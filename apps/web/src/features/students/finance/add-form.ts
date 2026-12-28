@@ -7,6 +7,7 @@ import {
   type LedgerKind,
   type Receipt,
 } from "@lazuli/domain/student-ledger";
+import { isWhole } from "./whole-number";
 import type { BookChoice } from "./books";
 import { payerExtras, payerLacks, type Payer } from "./payer";
 import type { LedgerExtras } from "./use-ledger-saving";
@@ -72,9 +73,9 @@ type Count = Pick<AddForm, "kind" | "count">;
 export const mostTimes = (kind: LedgerKind): number => (kind === "MATERIAL" ? MAX_BOOK : MAX);
 /** Whether it can be charged in as many times as it is written. */
 export const isCounted = ({ kind, count }: Count): boolean =>
-  Number(count) >= 1 && Number(count) <= mostTimes(kind);
+  isWhole(count) && Number(count) >= 1 && Number(count) <= mostTimes(kind);
 export function timesOf({ kind, count }: Count): number {
-  return Math.min(mostTimes(kind), Math.max(1, Number(count) || 1));
+  return Math.min(mostTimes(kind), Math.max(1, (isWhole(count) && Number(count)) || 1));
 }
 
 /** A book goes along with the next tuition; without one, and for anything else, it is today. */

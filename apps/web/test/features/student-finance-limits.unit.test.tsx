@@ -4,6 +4,7 @@ import type { Charge } from "@lazuli/domain/student-ledger";
 import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
 import { press, settle, type as write, waitFor, type Wire } from "../support/trpc-dom.js";
 import {
+  check,
   closePage,
   fieldOf,
   fill,
@@ -105,6 +106,98 @@ void test("a number of times that cannot be charged is said beside it and not sa
   await fill("Em quantas vezes", "2");
   assert.doesNotMatch(said(panel()), /Use de 1 a/u);
   assert.equal(submit().disabled, false);
+});
+
+void test("a number of times that is not whole is refused as it was typed", async () => {
+  await loose();
+  await fill("Valor", "1000");
+  for (const count of ["1,2", "1.2", "-2"]) {
+    await fill("Em quantas vezes", count);
+    assert.equal(fieldOf("Em quantas vezes").value, count);
+    assert.match(said(panel()), /Use um número inteiro, de 1 a 60/u, count);
+    assert.equal(submit().disabled, true, count);
+    assert.doesNotMatch(said(document.querySelector("tbody")), /Curso de férias/u);
+  }
+});
+
+/** One key, as the browser says it before writing anything. */
+const key = (field: HTMLInputElement, name: string): Promise<void> =>
+  settle(() => {
+    field.dispatchEvent(
+      new field.ownerDocument.defaultView!.KeyboardEvent("keydown", {
+        key: name,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+
+void test("digits after a minus sign stay negative until they are erased", async () => {
+  await loose();
+  await settle(() => fieldOf("Valor").focus());
+  await fill("Valor", "-");
+  for (const digit of ["1", "0", "0"]) await key(fieldOf("Valor"), digit);
+  assert.equal(fieldOf("Valor").value, "");
+  assert.equal(fieldOf("Valor").placeholder, "-100");
+  assert.equal(fieldOf("Valor").getAttribute("aria-invalid"), "true");
+  assert.match(said(panel()), /O valor não pode ser negativo/u);
+  assert.equal(submit().disabled, true);
+  for (const _digit of "-100") await key(fieldOf("Valor"), "Backspace");
+  assert.doesNotMatch(said(panel()), /não pode ser negativo/u);
+  for (const digit of ["1", "0", "0"]) await key(fieldOf("Valor"), digit);
+  assert.match(said(document.querySelector("tbody")), /R\$ 1,00/u);
+  assert.equal(submit().disabled, false);
+});
+
+void test("coming back to a negative amount, typing replaces it", async () => {
+  await loose();
+  await fill("Valor", "-100");
+  await settle(() => fieldOf("Descrição").focus());
+  await settle(() => fieldOf("Valor").focus());
+  await key(fieldOf("Valor"), "5");
+  assert.equal(fieldOf("Valor").value.replace("\u00A0", " "), "R$ 0,05");
+  assert.doesNotMatch(said(panel()), /não pode ser negativo/u);
+});
+
+void test("a negative amount over a suggested one is not saved as the suggestion", async () => {
+  const sent: object[] = [];
+  await openPage(() => known(), {
+    onWrite: (_path, input) => {
+      sent.push(input as object);
+      return { data: known() };
+    },
+  });
+  await settle(() => press("Lançar cobrança"));
+  await kind("Outra");
+  await fill("Descrição", "Curso de férias");
+  await fill("Valor", "5000");
+  await check("Já foi pag");
+  await fill("Recebido", "-10");
+  assert.equal(fieldOf("Recebido").value, "");
+  assert.match(said(panel()), /O valor não pode ser negativo/u);
+  await settle(() => submit().click());
+  assert.equal(sent.length, 0);
+  assert.equal(document.activeElement === fieldOf("Recebido"), true);
+});
+
+void test("a price that comes from the book takes the warning away", async () => {
+  await openPage(() => known(), { answers: BOOKS });
+  await settle(() => press("Lançar cobrança"));
+  await settle(() => write("aside input[name=ledger-book]", "Livro 2"));
+  await settle(() =>
+    [...document.querySelectorAll<HTMLElement>("[role=option]")]
+      .find((item) => said(item).includes("Livro 2"))!
+      .click(),
+  );
+  await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
+  await kind("Outra");
+  await fill("Valor", "-100");
+  assert.match(said(panel()), /não pode ser negativo/u);
+  await kind("Livro");
+  assert.match(fieldOf("Preço do livro").value, /300,00/u);
+  assert.doesNotMatch(said(panel()), /não pode ser negativo/u);
+  await kind("Outra");
+  assert.doesNotMatch(said(panel()), /não pode ser negativo/u);
 });
 
 void test("a negative amount is not read as a positive one", async () => {
@@ -257,6 +350,20 @@ void test("a new enrollment confirms a book the student has, and takes each book
     sent[0]!.books?.map(({ stageIds, soldBeforeIds }) => [stageIds, soldBeforeIds]),
     [[[FIRST], [SALE]]],
   );
+});
+
+void test("the installments of a new enrollment are a whole number", async () => {
+  await openPage(() => known(), { answers: BOOKS });
+  await settle(() => press("Nova matrícula"));
+  await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
+  await fillIn(sheet(), { label: "Mensalidade", value: "25000" });
+  const before = sheet().querySelectorAll("[data-line]").length;
+  await fillIn(sheet(), { label: "Parcelas", value: "1,2" });
+  assert.equal(fieldOf("Parcelas", sheet()).value, "1,2");
+  assert.match(said(sheet()), /Use um número inteiro, no máximo 60 parcelas/u);
+  assert.equal(sheet().querySelectorAll("[data-line]").length, before);
+  await settle(() => action().click());
+  assert.equal(document.activeElement === fieldOf("Parcelas", sheet()), true);
 });
 
 void test("the share of an amount never lies over it", async () => {

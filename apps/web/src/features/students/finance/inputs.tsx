@@ -15,6 +15,7 @@ import { maskDateBR } from "~/lib/masks";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { missingDay, plausible, readDate } from "./read-date";
+import { useRefusedSign } from "./refused-sign";
 import { useLedger, useStore } from "./store";
 import { plural, shareText } from "./texts";
 import styles from "./inputs.module.css";
@@ -77,40 +78,43 @@ function shareBeside(value: number | null, of: number | null | undefined): strin
   const share = of === undefined ? null : shareText(value, of);
   return share && formatBRLFromCents(value ?? 0).length + share.length <= ROOM ? share : null;
 }
-const NEGATIVE = /^\s*(?:R\$)?\s*[-\u2212\u2013]/iu;
+function Refusal(): ReactElement {
+  return (
+    <small className={styles.hint} data-tone="warning" role="alert">
+      {copyPt.ledgerNoNegative}
+    </small>
+  );
+}
+function Doubt({ cents }: { cents: number }): ReactElement {
+  return (
+    <small className={styles.hint} data-tone="warning" role="status">
+      {formatMessage(copyPt.ledgerReadAs, formatBRLFromCents(cents))}
+    </small>
+  );
+}
 /**
  * Entering selects the amount, so typing replaces it. A negative amount is never read as if it had
- * no sign: the field is left empty and says why.
+ * no sign: it stays written as it is, and nothing is saved, until somebody erases or replaces it.
  */
 export function Money({ value, onChange, of, label, ...props }: MoneyProps): ReactElement {
   const entering = useRef(false);
   const [doubt, setDoubt] = useState<number | null>(null);
-  const [negative, setNegative] = useState(false);
-  const share = props.invalid ? null : shareBeside(value, of);
-  const refuses = (text: string): boolean => {
-    const isNegative = NEGATIVE.test(text);
-    setNegative(isNegative);
-    if (isNegative) onChange(null);
-    return isNegative;
-  };
+  const { refused, enter, ...capture } = useRefusedSign({
+    value,
+    onChange,
+    disabled: props.disabled,
+  });
+  const invalid = props.invalid || refused !== null;
+  const share = invalid ? null : shareBeside(value, of);
   return (
-    <span
-      className={styles.money}
-      onChangeCapture={(event) => {
-        if (event.target instanceof HTMLInputElement && refuses(event.target.value))
-          event.stopPropagation();
-      }}
-      onPasteCapture={(event) => {
-        if (props.disabled || !refuses(event.clipboardData.getData("text"))) return;
-        event.preventDefault();
-        event.stopPropagation();
-      }}
-    >
+    <span className={styles.money} {...capture}>
       <CurrencyInput
         {...props}
-        invalid={props.invalid || (negative && value === null)}
+        invalid={invalid}
         aria-label={label}
         autoComplete="off"
+        // The button of the form reads it: see `dateWaits`.
+        data-unsettled={refused !== null || undefined}
         onClick={(event) => {
           if (!entering.current) return;
           entering.current = false;
@@ -119,26 +123,19 @@ export function Money({ value, onChange, of, label, ...props }: MoneyProps): Rea
         }}
         onFocus={(event) => {
           entering.current = true;
-          setNegative(false);
+          enter();
           event.preventDefault();
           event.currentTarget.select();
         }}
         onDoubt={setDoubt}
         onValueChange={onChange}
+        placeholder={refused ?? props.placeholder}
         size="sm"
-        value={value}
+        value={refused === null ? value : null}
       />
       {share ? <span className={styles.share}>{share}</span> : null}
-      {negative ? (
-        <small className={styles.hint} data-tone="warning" role="alert">
-          {copyPt.ledgerNoNegative}
-        </small>
-      ) : null}
-      {doubt !== null && doubt === value ? (
-        <small className={styles.hint} data-tone="warning" role="status">
-          {formatMessage(copyPt.ledgerReadAs, formatBRLFromCents(doubt))}
-        </small>
-      ) : null}
+      {refused === null ? null : <Refusal />}
+      {doubt !== null && doubt === value ? <Doubt cents={doubt} /> : null}
     </span>
   );
 }

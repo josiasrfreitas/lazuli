@@ -25,6 +25,7 @@ import { PayerPick } from "./payer-pick";
 import { Resumed } from "./resumed";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { enrollmentName } from "./texts";
+import { countText } from "./whole-number";
 import styles from "./panel.module.css";
 
 const KINDS: { id: LedgerKind; label: string }[] = [
@@ -383,7 +384,7 @@ function What({
               id={id}
               inputMode="numeric"
               invalid={wrongTimes !== null}
-              onChange={(event) => set({ count: event.target.value.replaceAll(/\D/gu, "") })}
+              onChange={(event) => set({ count: countText(event.target.value) })}
               onFocus={(event) => event.currentTarget.select()}
               size="sm"
               value={form.count}

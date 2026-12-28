@@ -27,6 +27,7 @@ import { payerLacks, type Payer } from "./payer";
 import { hasFullScholarship } from "./scholarship";
 import { unfitCharge } from "./terms-fit";
 import { nameOf, unfitWords } from "./texts";
+import { isWhole } from "./whole-number";
 import type { Ledger } from "./use-ledger-saving";
 
 /** Above any installment, for the charge that takes what was paid beyond the amount. */
@@ -138,7 +139,12 @@ export function workOf(
     wrongTimes:
       added.free || isCounted(form)
         ? null
-        : formatMessage(copyPt.ledgerTimesRange, mostTimes(kind)),
+        : formatMessage(
+            form.count === "" || isWhole(form.count)
+              ? copyPt.ledgerTimesRange
+              : copyPt.ledgerTimesWhole,
+            mostTimes(kind),
+          ),
   };
 }
 

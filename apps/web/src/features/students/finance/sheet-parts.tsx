@@ -30,6 +30,7 @@ import {
 import { chargesSomeone, endingToday, fullMonthly } from "./sheet-save";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
 import { TERM_LABEL, chargeLabel, plural, tooMuchWords } from "./texts";
+import { countText, isWhole } from "./whole-number";
 import styles from "./sheet.module.css";
 
 export type Part = {
@@ -227,14 +228,22 @@ function MainFields({
           )}
         </Field>
       </div>
-      {Number(typing) > MAX_COUNT ? (
+      {isWrongCount(typing) ? (
         <p className={styles.quiet} data-wrong role="alert">
-          {formatMessage(copyPt.ledgerAtMostInstallments, MAX_COUNT)}
+          {formatMessage(
+            isWhole(typing ?? "")
+              ? copyPt.ledgerAtMostInstallments
+              : copyPt.ledgerWholeInstallments,
+            MAX_COUNT,
+          )}
         </p>
       ) : null}
     </>
   );
 }
+
+const isWrongCount = (typing: string | null): boolean =>
+  Boolean(typing) && (!isWhole(typing ?? "") || Number(typing) > MAX_COUNT);
 
 function CountField({
   id,
@@ -244,22 +253,22 @@ function CountField({
   typing,
   setTyping,
 }: Pick<Part, "setState"> & Count & { id: string; count: number }): ReactElement {
-  const tooMany = Number(typing) > MAX_COUNT;
+  const wrong = isWrongCount(typing);
   const recount = (text: string): void => {
-    const digits = text.replaceAll(/\D/gu, "");
-    setTyping(() => digits);
-    if (digits !== "" && Number(digits) <= MAX_COUNT)
-      setState((now) => replan(now, { first: firstOf(now), count: Number(digits), fixing }));
+    const next = countText(text);
+    setTyping(() => next);
+    if (next !== "" && !isWrongCount(next))
+      setState((now) => replan(now, { first: firstOf(now), count: Number(next), fixing }));
   };
   return (
     <Few>
       <Input
         id={id}
         inputMode="numeric"
-        // Too many stays written, with the reason beside it, and is not saved.
-        data-unsettled={tooMany || undefined}
-        invalid={tooMany}
-        onBlur={() => setTyping((now) => (tooMany ? now : null))}
+        // A wrong count stays written, with the reason beside it, and is not saved.
+        data-unsettled={wrong || undefined}
+        invalid={wrong}
+        onBlur={() => setTyping((now) => (wrong ? now : null))}
         onChange={(event) => recount(event.target.value)}
         onFocus={(event) => event.currentTarget.select()}
         size="sm"

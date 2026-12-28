@@ -54,6 +54,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* What was typed and refused reads as written, not as an example. */
+.money input[data-unsettled]::placeholder {
+  color: var(--foreground);
+}
+
 /* As wide as what they hold, wherever the field stands. */
 .money input {
   max-width: 8rem;

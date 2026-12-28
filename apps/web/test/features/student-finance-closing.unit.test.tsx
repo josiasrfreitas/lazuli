@@ -221,7 +221,8 @@ function twice(patch: object = {}): StudentLedger {
   return now;
 }
 const stays = [stay(STAY, { name: "Turma inventada", from: "2026-08-10" })] as never;
-const HISTORY = /O aluno já teve presença na turma Turma inventada, então ela fica no histórico\./u;
+const HISTORY =
+  /O aluno já teve presença na turma Turma inventada, então ela continua no cadastro, sem contrato\./u;
 const SOMEWHERE =
   /A turma Turma inventada tem presença e continua no histórico do aluno, na matrícula que coincide com as datas\./u;
 for (const [name, ledger, expected] of [
