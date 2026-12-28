@@ -227,7 +227,7 @@ void test("without a payer anywhere, a loose charge asks who pays", async () => 
 
 void test("a renewal suggests the class and offers the next book, off until asked", async () => {
   await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
-  await settle(() => press("Renovar"));
+  await settle(() => press("Nova matrícula"));
   await waitFor("the class", () => said(sheet()).includes("Aprovado"));
   assert.match(said(sheet()), /Livro 1 · Aprovado · média 8,1 · frequência 92%/u);
   assert.match(said(sheet()), /Saúde baixa/u);
@@ -264,6 +264,24 @@ void test("the parts of a new enrollment can all be missing", async () => {
   assert.match(said(sheet()), /Total da matrícula/iu);
 });
 
+const monthly = (): string =>
+  sheet().querySelector<HTMLInputElement>("#mensalidade")!.value.replaceAll("\u00A0", " ");
+void test("a new enrollment goes on from the last one, or starts empty, and each keeps what was typed", async () => {
+  await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
+  assert.throws(() => press("Renovar"), /No control named/u);
+  await settle(() => press("Nova matrícula"));
+  await waitFor("the sheet", () => said(sheet()).includes("depois da matrícula"));
+  const before = monthly();
+  assert.notEqual(before, "");
+  await settle(() => write("#mensalidade", "31000"));
+  await settle(() => press("Começar do zero"));
+  await waitFor("the empty one", () => !said(sheet()).includes("depois da matrícula"));
+  assert.equal(monthly(), "");
+  await settle(() => press("Continuar da"));
+  await waitFor("the first", () => said(sheet()).includes("depois da matrícula"));
+  assert.equal(monthly(), "R$ 310,00");
+});
+
 const OFFER: Wire = {
   tuitionCeilingCents: 30_000,
   maximumDiscountPct: 100,
@@ -279,6 +297,7 @@ void test("a new contract starts from the school's terms, and they follow the tu
     answers: { ...BOOKS, "finance.readContractOffer": OFFER },
   });
   await settle(() => press("Nova matrícula"));
+  await settle(() => press("Começar do zero"));
   await waitFor("the terms", () => valueOf("Multa por atraso") === "R$ 5,00");
   assert.equal(valueOf("Juros por mês"), "R$ 6,00");
   assert.equal(valueOf("Desconto em dia"), "R$ 30,00");
@@ -293,7 +312,7 @@ void test("a new contract starts from the school's terms, and they follow the tu
 
 void test("the class of a renewal starts with the enrollment, and says when it cannot", async () => {
   await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
-  await settle(() => press("Renovar"));
+  await settle(() => press("Nova matrícula"));
   await waitFor("the class", () => said(sheet()).includes("Aprovado"));
   const since = (): HTMLInputElement =>
     sheet().querySelector<HTMLInputElement>("[aria-label='Na turma desde']")!;

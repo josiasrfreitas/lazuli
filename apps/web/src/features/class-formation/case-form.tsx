@@ -92,7 +92,7 @@ export function CaseForm(props: Props): ReactElement {
   const pending = staff.isPending || teacher.isPending;
   const title = {
     teacher: copyPt.signalExitRisk,
-    signal: copyPt.signalRisk,
+    signal: copyPt.signalExitRisk,
     intervention: copyPt.registerIntervention,
   }[props.mode];
   return (

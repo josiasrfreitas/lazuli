@@ -27,7 +27,7 @@ async function openEnrollment(risk: boolean): Promise<Page> {
       return { data: ledger };
     },
   });
-  await waitFor("the enrollment", () => /Renovar/u.test(said(panel())));
+  await waitFor("the enrollment", () => /Encerrar/u.test(said(panel())));
   return { sent, ledger: () => ledger };
 }
 

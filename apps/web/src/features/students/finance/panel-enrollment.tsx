@@ -39,7 +39,6 @@ import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
 import { signedPlanWords } from "../../shared/signed-plan";
 import { TERM_LABEL, enrollmentTitle, movedWords, plural } from "./texts";
-import { useWarmRenewal } from "./warm-renewal";
 import styles from "./panel.module.css";
 
 type Draft = {
@@ -80,11 +79,9 @@ export function EnrollmentPanel({ enrollment }: { enrollment: LedgerEnrollment }
   };
   const ended = enrollment.endedOn;
   const credit = creditOf(enrollment);
-  const own = ledger.charges.filter(({ enrollmentId }) => enrollmentId === enrollment.id);
-  const stillOwed = owedOf(ledger, { rows: own, today });
   return (
     <Panel
-      aside={moved ? undefined : <Ways enrollment={enrollment} />}
+      aside={moved || ended ? undefined : <Ways enrollment={enrollment} />}
       leaves="closed"
       note={periodWords(enrollment)}
       onSubmit={submit}
@@ -102,7 +99,9 @@ export function EnrollmentPanel({ enrollment }: { enrollment: LedgerEnrollment }
       ) : null}
       <Classes enrollment={enrollment} />
       <Agreement charged={!hasFullScholarship(ledger, enrollment)} enrollment={enrollment} />
-      {ended ? null : (
+      {ended ? (
+        <StillOwed enrollmentId={enrollment.id} />
+      ) : (
         <Shift
           draft={draft}
           enrollmentId={enrollment.id}
@@ -111,12 +110,20 @@ export function EnrollmentPanel({ enrollment }: { enrollment: LedgerEnrollment }
           shifted={shifted}
         />
       )}
-      {ended && stillOwed > 0 ? (
-        <p className={styles.quiet}>{formatMessage(copyPt.ledgerOpenHere, money(stillOwed))}</p>
-      ) : null}
       <ContractBooks contractId={enrollment.contractId} loose={!ended} />
     </Panel>
   );
+}
+
+/** What an enrollment that is over left to be paid. */
+function StillOwed({ enrollmentId }: { enrollmentId: string }): ReactElement | null {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const rows = ledger.charges.filter((row) => row.enrollmentId === enrollmentId);
+  const cents = owedOf(ledger, { rows, today });
+  return cents > 0 ? (
+    <p className={styles.quiet}>{formatMessage(copyPt.ledgerOpenHere, money(cents))}</p>
+  ) : null;
 }
 
 /** A part of the enrollment: what can be done with it stands across from its title. */
@@ -288,35 +295,19 @@ function Signed({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement 
 }
 
 function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
-  const { open, openSheet } = useStore();
-  const warmRenewal = useWarmRenewal();
-  const { id } = enrollment;
+  const { open } = useStore();
   return (
-    <>
-      <div className={styles.pair}>
-        <Button
-          onClick={() => openSheet({ mode: "renew", enrollmentId: id })}
-          onFocus={warmRenewal}
-          onPointerEnter={warmRenewal}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          {copyPt.renew}
-        </Button>
-        {enrollment.endedOn ? null : (
-          <Button
-            onClick={() => open({ kind: "close", id })}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {copyPt.endAction}
-          </Button>
-        )}
-        <SignalRisk enrollment={enrollment} />
-      </div>
-    </>
+    <div className={styles.pair}>
+      <Button
+        onClick={() => open({ kind: "close", id: enrollment.id })}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        {copyPt.endAction}
+      </Button>
+      <SignalRisk enrollment={enrollment} />
+    </div>
   );
 }
 
@@ -373,7 +364,7 @@ function Agreement({
     <>
       <EditContract
         enrollment={enrollment}
-        label={copyPt.ledgerEdit}
+        label={copyPt.edit}
         name={copyPt.editContract}
         tab="terms"
       />

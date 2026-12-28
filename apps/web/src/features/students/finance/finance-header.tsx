@@ -8,9 +8,10 @@ import copyPt from "../../../i18n/pt";
 import { FinanceMore } from "./finance-more";
 import { ReceiveRoom } from "./header-place";
 import { useWarmTerms } from "./school-terms";
-import { preloadSheet } from "./sheet-frame";
 import { forgetSheet } from "./sheet-draft";
+import { nextSheet } from "./sheet-start";
 import { useStore } from "./store";
+import { useWarmRenewal } from "./warm-renewal";
 import styles from "./student-finance.module.css";
 
 const lateLabel = (facts: LedgerSummary | null): string =>
@@ -70,18 +71,20 @@ export function FinanceHeader(): ReactElement {
 function HeaderActions(): ReactElement {
   const { ledger, open, openSheet, today } = useStore();
   const warmTerms = useWarmTerms();
+  const warmRenewal = useWarmRenewal();
+  const warm = (): void => {
+    warmTerms();
+    warmRenewal();
+  };
   const oldest = ledger ? ledgerSummary(ledger, today).oldest : null;
   return (
     <div className={styles.actions}>
       <LeftOpen />
       <Button
         disabled={!ledger}
-        onClick={() => openSheet({ mode: "new", enrollmentId: null })}
-        onFocus={warmTerms}
-        onPointerEnter={() => {
-          preloadSheet();
-          warmTerms();
-        }}
+        onClick={() => ledger && openSheet(nextSheet(ledger))}
+        onFocus={warm}
+        onPointerEnter={warm}
         size="sm"
         variant="secondary"
       >

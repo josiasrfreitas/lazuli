@@ -61,9 +61,7 @@ function Workspace(): ReactElement {
       <PendingLinks />
       <Halves />
       {ready ? <ContractWindow /> : null}
-      {ready && sheet ? (
-        <SheetFrame key={`${sheet.mode}:${sheet.enrollmentId ?? ""}`} target={sheet} />
-      ) : null}
+      {ready && sheet ? <SheetFrame target={sheet} /> : null}
     </div>
   );
 }

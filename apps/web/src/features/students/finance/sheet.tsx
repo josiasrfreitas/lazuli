@@ -11,6 +11,7 @@ import { dateWaits } from "./inputs";
 import { Conditions, Continuity } from "./sheet-parts";
 import { ExtraRows, focusLine } from "./sheet-extras";
 import { SheetRows } from "./sheet-rows";
+import { StartFrom } from "./sheet-start";
 import { Total } from "./sheet-total";
 import {
   discountOver,
@@ -43,7 +44,7 @@ const TITLE = {
 const ACTION = {
   new: copyPt.ledgerCreateEnrollment,
   fix: copyPt.ledgerSaveEnrollment,
-  renew: copyPt.ledgerRenewEnrollment,
+  renew: copyPt.ledgerCreateEnrollment,
 };
 
 type Change = (change: (now: SheetState) => SheetState) => void;
@@ -273,6 +274,7 @@ function Rail({
               )
             : studentName}
         </p>
+        <StartFrom target={target} />
       </header>
       <div className={styles.conditions}>
         <Conditions

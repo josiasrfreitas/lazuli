@@ -36,7 +36,11 @@ export function SheetFrame({ target }: { target: SheetTarget }): ReactElement {
           ref={surface}
           size="sheet"
         >
-          <EnrollmentSheet closer={closer} target={target} />
+          <EnrollmentSheet
+            closer={closer}
+            key={`${target.mode}:${target.enrollmentId ?? ""}`}
+            target={target}
+          />
         </EnrollmentSurface>
       </DialogPortal>
     </Dialog>
