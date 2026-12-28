@@ -147,6 +147,23 @@ function presentation(archive: Exchange[]): string[] {
     );
   return told.length > 0 ? ["Apresentação, se perguntarem o motivo é este: " + told.join(" ")] : [];
 }
+// Follow only a single-input chain. A join may have different filters on
+// each side, so its input conditions must not be applied to the whole result.
+function inheritedFilters(id: string, calls: Map<string, Input>): string[] {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  let current: string | undefined = id;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const input = calls.get(current);
+    terms.push(...conditions(input));
+    const ids = input?.ids;
+    current =
+      Array.isArray(ids) && ids.length === 1 && typeof ids[0] === "string" ? ids[0] : undefined;
+  }
+  return terms;
+}
+
 type Context = { archive: Exchange[]; results: Results };
 export function context(safe: string, { archive, results }: Context): string {
   if (archive.length === 0) return safe;
@@ -171,7 +188,7 @@ export function context(safe: string, { archive, results }: Context): string {
       [
         firstTable?.id === id ? "primeiro quadro" : "",
         index === recent.length - 1 ? "recorte atual " + id : id,
-        ...describe(result, { id, call, question }),
+        ...describe(result, { id, call, question, calls }),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -224,10 +241,16 @@ export function previousChoices({ archive }: History): Set<string> {
   const choices = new Set<string>();
   if (!last?.question.includes("PESSOA_AMBIGUA_")) return choices;
   const question = last.question.replaceAll(/\[Mesma pessoa nos papéis ([^\]]+)\]/gu, "$1");
-  for (const match of question.matchAll(/PESSOA_AMBIGUA_\d+ \[Escolha entre ([^\]]+)\]/gu)) {
+  for (const match of question.matchAll(
+    /PESSOA_AMBIGUA_\d+ \[(?:Escolha|Confirme com quem perguntou) entre ([^\]]+)\]/gu,
+  )) {
     for (const token of refs(match[1]!)) choices.add(token);
   }
   return choices;
+}
+
+function incomplete(result: Result): boolean {
+  return Boolean(result.cut || result.limited || result.partial);
 }
 
 export function resultIndex(ids: string[], results: Results): string[] {
@@ -238,7 +261,7 @@ export function resultIndex(ids: string[], results: Results): string[] {
       result.name === "calcular"
         ? Object.keys(result.filters).join(",")
         : JSON.stringify(result.filters);
-    return [id, result.name, filters, result.total, result.cut ? "incompleto" : "", fields]
+    return [id, result.name, filters, result.total, incomplete(result) ? "incompleto" : "", fields]
       .filter((item) => item !== "")
       .join(" ");
   });
@@ -288,11 +311,24 @@ export function compact(history: ModelMessage[], { archive, results }: Context):
 
 function describe(
   result: Result,
-  { id, call, question }: { id: string; call: Input | undefined; question: string },
+  {
+    id,
+    call,
+    question,
+    calls,
+  }: { id: string; call: Input | undefined; question: string; calls: Map<string, Input> },
 ): string[] {
   const scopes = result.coverage ?? [{ id, name: result.name, filters: result.filters }];
   const allFilters = [
-    ...new Set([...scopes.flatMap((scope) => filters(scope.filters)), ...conditions(call)]),
+    ...new Set([
+      ...scopes.flatMap((scope) => {
+        const terms = filters(scope.filters);
+        return scopes.length > 1 && terms.length > 0
+          ? [scope.id + " (" + terms.join(", ") + ")"]
+          : terms;
+      }),
+      ...inheritedFilters(id, calls),
+    ]),
   ];
   const names = [...new Set(scopes.map((scope) => term(scope.name.replace(/^lista_/, ""))))];
   const members = new Set<string>();
@@ -316,7 +352,7 @@ function describe(
     short(allFilters.join(", "), filterLimit),
     count,
     countZero(call, result),
-    result.cut ? "parcial" : "",
+    incomplete(result) ? "parcial" : "",
     members.size <= memberLimit ? [...members].join(", ") : "",
   ];
 }

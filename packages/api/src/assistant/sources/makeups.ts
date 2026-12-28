@@ -1,3 +1,4 @@
+import { isUnfinishedLesson } from "../../teachers/lesson-time.js";
 import { weekdayOf } from "@lazuli/domain";
 import { listAbsences } from "../../appointments/absences.js";
 import {
@@ -55,8 +56,8 @@ export const makeups: Source = {
   example: "a_agendar=true",
   date: { column: "data", basis: "event", meaning: "Data da aula perdida." },
   meaning:
-    "Falta por data da aula perdida. Minutos perdidos = repostos + agendados + livres. Por realizar = agendados + livres. a_agendar indica minutos livres.",
-  paths: ["appointments.absences"],
+    "Uma linha por falta confirmada (aula de origem). teve_agendamento inclui cancelados e datas futuras. com_presenca inclui reposição parcial. compensada exige todos os minutos. a_agendar indica minutos livres.",
+  paths: ["appointments.absences", "appointments.list"],
   capabilities: [],
   columns: {
     ...eventColumns,
@@ -71,9 +72,12 @@ export const makeups: Source = {
     minutos_livres: field("Minutos livres", minutes),
     minutos_por_realizar: field("Minutos por realizar", minutes),
     a_agendar: field("A agendar", flag),
+    teve_agendamento: field("Já teve agendamento", flag),
+    com_presenca: field("Com presença em reposição", flag),
+    sem_chamada: field("Reposição encerrada sem chamada", flag),
     compensada: field("Compensada", flag),
   },
-  async query({ tx, from, to, references, personIds }) {
+  async query({ tx, now, from, to, references, personIds }) {
     const page = await listAbsences(tx, {
       from: from ?? "0001-01-01",
       through: to ?? "9999-12-31",
@@ -86,11 +90,20 @@ export const makeups: Source = {
     checkSize(page.total);
     const links = await tx.attendance.findMany({
       where: { id: { in: page.rows.map((row) => row.id) } },
-      select: { id: true, classSessionId: true },
+      select: {
+        id: true,
+        classSessionId: true,
+        makeupCoverages: {
+          where: { deletedAt: null, appointment: { deletedAt: null, scheduledAt: { lte: now } } },
+          select: { appointment: { select: { status: true, date: true, endTime: true } } },
+        },
+      },
     });
-    const lessons = new Map(links.map((item) => [item.id, item.classSessionId]));
+    const lessons = new Map(links.map((item) => [item.id, item]));
     return page.rows.map((row) => {
-      const lesson = lessons.get(row.id);
+      const link = lessons.get(row.id);
+      const lesson = link?.classSessionId;
+      const bookings = link?.makeupCoverages ?? [];
       return {
         ...eventDate(row.date),
         ...clock(row.startTime),
@@ -104,6 +117,12 @@ export const makeups: Source = {
         minutos_livres: row.available,
         minutos_por_realizar: row.reserved + row.available,
         a_agendar: row.available > 0,
+        teve_agendamento: bookings.length > 0,
+        com_presenca: bookings.some(({ appointment }) => appointment.status === "ATTENDED"),
+        sem_chamada: bookings.some(
+          ({ appointment }) =>
+            appointment.status === "SCHEDULED" && !isUnfinishedLesson(appointment, now),
+        ),
         compensada: row.compensated >= row.duration,
       };
     });

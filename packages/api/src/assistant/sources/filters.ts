@@ -108,7 +108,7 @@ function labelFilter(
   const part = phrase(key);
   if (!part.trim()) return [];
   return uniqueStage(
-    options.filter((value) => phrase(label(value).split(" · ")[0] ?? "").includes(part)),
+    options.filter((value) => phrase(normalize(value).split(" · ")[0] ?? "").includes(part)),
   );
 }
 
@@ -239,6 +239,17 @@ function addCriterion(context: Context & Criteria, [field, value]: [string, Json
     categories.set(field, value);
   } else tests.push((row) => equals(row[field], applied[field]));
 }
+function unknownCategory(
+  field: string,
+  { options, stage }: { options: readonly string[]; stage: boolean },
+): never {
+  const warning = stage ? "Nível sem correspondência neste recorte. Não substitua por outro. " : "";
+  throw new SourceError(
+    warning + "Confira " + field + " entre " + suggestions(options),
+    "read_unknown_value",
+  );
+}
+
 function selectCategories(
   context: Context & Criteria,
   { base, rows }: { base: Row[]; rows: Row[] },
@@ -249,16 +260,14 @@ function selectCategories(
     const options = source.columns[field]?.acceptedValues ?? [
       ...new Set(base.map((row) => row[field]).filter((value) => typeof value === "string")),
     ];
+    const stages = source.columns[field]?.filter === "stage" ? refs.stages : undefined;
     const matches = labelFilter(options, {
       stageCodes: context.stageCodes,
       term,
-      stages: source.columns[field]?.filter === "stage" ? refs.stages : undefined,
+      stages,
     });
     if (options.length > 0 && matches.length === 0)
-      throw new SourceError(
-        "Confira " + field + " entre " + suggestions(options),
-        "read_unknown_value",
-      );
+      unknownCategory(field, { options, stage: Boolean(stages) });
     selected = selected.filter((row) => {
       const value = row[field];
       return typeof value === "string" && matches.includes(value);

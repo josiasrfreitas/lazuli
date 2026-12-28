@@ -94,6 +94,7 @@ export async function catalogLabels({
     select: {
       id: true,
       internalCode: true,
+      name: true,
       track: { select: { id: true, name: true, productLine: { select: { key: true } } } },
     },
   });
@@ -111,9 +112,14 @@ export async function catalogLabels({
       if (!row) throw new Error("Missing stage");
       const value = stageLabel(references, row);
       const key = normalize(row.internalCode);
-      if (value !== row.internalCode || !repeated.has(key)) return value;
+      if (value !== row.internalCode || !repeated.has(key)) {
+        references.stages.set(value!, row.name);
+        return value;
+      }
       const suffix = sameTrack.has(row.track.id + key) ? " · " + ordinal(references, row.id) : "";
-      return value + " · " + trackLabel(row.track) + suffix;
+      const qualified = value + " · " + trackLabel(row.track) + suffix;
+      references.stages.set(qualified, row.name);
+      return qualified;
     },
   };
 }

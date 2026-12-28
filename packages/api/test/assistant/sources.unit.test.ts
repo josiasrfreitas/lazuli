@@ -320,3 +320,11 @@ void it("accepts a visible staff member or teacher as the negotiator", () => {
     assert.equal(plan.people.get("negociador"), token);
   }
 });
+
+void it("requires a complete stage title and never suggests raw titles", () => {
+  const refs = { ...references, stages: new Map([["T5", "Intermediário 5"]]) };
+  const select = (estagio: string): Row[] =>
+    planFilters({ source: classes, refs }, { estagio }).select([{ estagio: "T5" }]).rows;
+  assert.deepEqual(select("intermediario 5"), [{ estagio: "T5" }]);
+  assert.throws(() => select("Intermediário"), /Não substitua por outro.*entre T5$/u);
+});

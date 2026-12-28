@@ -24,7 +24,8 @@ import {
 export const enrollments: Source = {
   subject: "matrículas",
   key: "lista_matriculas",
-  meaning: "Matrícula por entrada em turma, com saída, motivo e ocupação atual.",
+  meaning:
+    "Uma linha por entrada, inclusive futuras e encerradas. Conte alunos distintos. ocupa_vaga vale só hoje.",
   example: "ocupa_vaga=true",
   date: { column: "data", basis: "event", meaning: "Entrada na turma. Ocupação de hoje." },
   paths: ["classes.roster", "classes.list"],

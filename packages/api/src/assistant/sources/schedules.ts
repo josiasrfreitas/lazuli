@@ -24,7 +24,8 @@ export const schedules: Source = {
   key: "lista_horarios",
   subject: "horários",
   teacherMeaning: "Se o professor foi desligado e não há sucessor, a aula aparece sem professor.",
-  meaning: "Horário semanal por início da turma ou semestre, dia da grade e turno.",
+  meaning:
+    "Grade semanal por início da turma. Vagas se repetem por horário. Para aulas em datas específicas use lista_aulas.",
   example: "dia=terça",
   date: classes.date,
   paths: classes.paths,

@@ -637,3 +637,26 @@ void it("matches scheduling for projected classes, trials and free destinations"
     await db.admissionCandidate.delete({ where: { id: candidate.id } });
   }
 });
+
+void it("counts future seats at the class start and accepts the exact local stage title", async () => {
+  const chat = await adminChat(new Date("2044-01-15T12:00:00Z"));
+  const turma = await chat.mask(CLASS_A_CODE);
+  const group = await db.class.findFirstOrThrow({
+    where: { internalCode: CLASS_A_CODE },
+    include: { sharedStage: true },
+  });
+  const count = await db.enrollment.count({
+    where: {
+      classId: group.id,
+      deletedAt: null,
+      entryDate: { lte: new Date("2044-02-01") },
+      exitDate: null,
+    },
+  });
+  assert.ok(count > 0);
+  const estagio = group.sharedStage!.name;
+  const { result } = await chat.read({ nome: "lista_turmas", filtros: { turma, estagio } });
+  assert.equal(result.rows[0]?.alunos, count);
+  assert.equal(result.rows[0]?.vagas, Math.max(0, group.capacity - count));
+  assert.ok(!JSON.stringify(result).includes(estagio));
+});

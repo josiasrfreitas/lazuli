@@ -273,8 +273,10 @@ export class Aliases implements References {
         /\b(come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?([\p{L}]+)["”']?/giu,
         (...parts: string[]) => String(parts[1]) + " " + this.marker("BUSCA", parts[2] ?? ""),
       );
+    const options = matchingTerms(this.entries, clean);
+    this.previousClasses(clean, options);
     const masked = substitute(clean, {
-      options: matchingTerms(this.entries, clean),
+      options,
       choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
     });
     return redactContacts(
@@ -290,6 +292,29 @@ export class Aliases implements References {
             String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
         ),
     );
+  }
+  private previousClasses(text: string, options: Map<string, Set<string>>): void {
+    // A short class code is also a stage. Resolve only an explicit return
+    // to a previously mentioned class, never a general stage query.
+    for (const [, code] of text.matchAll(
+      /\b(?:turma|(?:volte|volta|voltando|retorne|retornando)\s+(?:à|a|na|para a))\s+([a-z]+\d+)\b/giu,
+    )) {
+      const key = compact(code!);
+      if (options.has(key)) continue;
+      const ids = new Set<string>();
+      for (const [id, token] of this.book.ids) {
+        if (!token.startsWith("TURMA_") || !this.book.mentions.has(token)) continue;
+        const entry = this.entries.get(id);
+        if (
+          entry &&
+          [entry.name, ...(entry.formerNames ?? [])].some(
+            (name) => compact(name.split("-")[0]!) === key,
+          )
+        )
+          ids.add(id);
+      }
+      if (ids.size > 0) options.set(key, ids);
+    }
   }
   private marker(kind: string, literal: string): string {
     const term = normalize(literal);
@@ -345,10 +370,10 @@ export class Aliases implements References {
     if (choices.length === 1) return choices.join("");
     return (
       this.marker("PESSOA_AMBIGUA", literal) +
-      " [Escolha entre " +
+      " [Confirme com quem perguntou entre " +
       choices.join("; ") +
-      (candidates.length > maxChoices ? " e outras opções" : "") +
-      "]"
+      (narrowed.length > maxChoices ? " e outras opções" : "") +
+      "] [Não deduza a identidade pela ocorrência relatada.]"
     );
   }
   private narrow(
@@ -509,7 +534,20 @@ function matchingTerms(entries: Directory, text: string): Map<string, Set<string
       options.set(key, ids);
     }
   }
+  protectUnmatchedNames(text, options);
   return options;
+}
+
+function protectUnmatchedNames(text: string, options: Map<string, Set<string>>): void {
+  // If two capitalized components match different records, the complete
+  // name is missing. Never grant or offer the two unrelated lists.
+  for (const [, literal, first, last] of text.matchAll(
+    /(?<![\p{L}\p{M}])(?=((\p{Lu}[\p{Ll}\p{M}]+)\s+(\p{Lu}[\p{Ll}\p{M}]+)(?![\p{L}\p{M}])))/gu,
+  )) {
+    const key = compact(literal!);
+    if (!options.has(key) && options.has(compact(first!)) && options.has(compact(last!)))
+      options.set(key, new Set());
+  }
 }
 
 function ordinaryWord({ before, literal }: Mention): boolean {
