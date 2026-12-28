@@ -8884,7 +8884,7 @@
   "ledgerManyFees": "{0} taxas",
   "ledgerOneLoose": "1 avulsa",
   "ledgerManyLoose": "{0} avulsas",
-  "ledgerSearchClass": "Professor, estágio, dia ou horário",
+  "ledgerSearchClass": "Professor, estágio ou dia",
   "ledgerNoClassFound": "Nenhuma turma com essas palavras.",
   "ledgerShiftDue": "Mover o vencimento",
   "ledgerFeeNoteWhere": "Aparece nesta página e pode aparecer em Recebíveis.",
