@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { db } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { editCharge, editMany, shiftTuition } from "@lazuli/domain/student-ledger";
+import { renewalFinance } from "../../src/finance/index.js";
 import { saveSignature } from "../../src/finance/internal/signature.js";
 import { assertSaves } from "../support/ledger-saves.js";
 import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
@@ -79,6 +80,83 @@ void test("a signed contract keeps what was signed and says when the plan is ano
     assert.equal(signedOf(page), null);
     await sign("2026-01-31", 4);
     assert.equal(signedOf(page), null);
+  });
+});
+
+void test("the same signature undone and recorded again has the plan it had", async () => {
+  await run(async (page, { tx, contractId, ids }) => {
+    const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
+    let version = 0;
+    const sign = async (signedOn: string | null): Promise<unknown> => {
+      const saved = await saveSignature(tx, { contractId, signedOn, version, actorId });
+      ({ version } = saved);
+      await page.reload();
+      return saved.signedPlan;
+    };
+    const cheaper = (cents: number): Promise<void> =>
+      assertSaves(
+        page,
+        editCharge(page.ledger, { id: ids[2]!, fields: { cents }, today: TODAY }).ledger,
+      );
+    await sign("2025-12-01");
+    await cheaper(25_000);
+    const signed = { count: 3, totalCents: 90_000, endsOn: "2026-12-30" };
+    assert.deepEqual(signedOf(page), signed);
+    assert.equal(await sign(null), null);
+    assert.deepEqual(await sign("2025-12-01"), signed);
+    // As many times as it is undone.
+    await sign(null);
+    assert.deepEqual(await sign("2025-12-01"), signed);
+    // On another day it is another signature, and going back to the first one is one too.
+    await sign(null);
+    assert.equal(await sign("2025-12-02"), "unknown");
+    await sign(null);
+    assert.equal(await sign("2025-12-01"), "unknown");
+  });
+});
+
+void test("a plan that changed after the signature was undone is not the one that was signed", async () => {
+  await run(async (page, { tx, contractId, ids }) => {
+    const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
+    const signedOn = "2025-12-01";
+    await saveSignature(tx, { contractId, signedOn, version: 0, actorId });
+    await saveSignature(tx, { contractId, signedOn: null, version: 1, actorId });
+    await page.reload();
+    await assertSaves(
+      page,
+      editCharge(page.ledger, { id: ids[2]!, fields: { cents: 25_000 }, today: TODAY }).ledger,
+    );
+    const again = await saveSignature(tx, { contractId, signedOn, version: 2, actorId });
+    assert.equal(again.signedPlan, "unknown");
+  });
+});
+
+void test("the signature beside the enrollment of a semester is of its own contract", async () => {
+  await run(async (page, { tx, contractId }) => {
+    const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
+    await saveSignature(tx, { contractId, signedOn: "2025-12-01", version: 0, actorId });
+    const { studentId } = page;
+    const { payerId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+    const read = async (): Promise<unknown[]> => {
+      const all = await renewalFinance(tx, {
+        ids: [studentId],
+        today: TODAY,
+        start: new Date("2026-01-10"),
+        end: new Date("2026-06-30"),
+      });
+      const { contractId: id, signature, contractEnd } = all.get(studentId)!;
+      return [id, signature.state, contractEnd];
+    };
+    assert.deepEqual(await read(), [contractId, "signed", "2026-12-30"]);
+    // A shorter one that starts later in the semester is the enrollment the panel shows.
+    const dates = { startsOn: new Date("2026-02-10"), endsOn: new Date("2026-06-10") };
+    const later = await tx.contract.create({ data: { studentId, payerId, ...dates } });
+    assert.deepEqual(await read(), [later.id, "unknown", "2026-12-30"]);
+    await tx.contract.update({ where: { id: later.id }, data: { deletedAt: new Date() } });
+    assert.deepEqual(await read(), [contractId, "signed", "2026-12-30"]);
+    // An enrollment still without a contract has no signature to show, nor another one's.
+    await tx.registration.create({ data: { studentId, ...dates } });
+    assert.deepEqual(await read(), [null, "unknown", "2026-12-30"]);
   });
 });
 

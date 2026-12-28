@@ -23,7 +23,7 @@ import { fullDate, type Person } from "./model";
 
 type Finance = NonNullable<Person["finance"]>;
 
-function useSignature(contractId: string): {
+function useSignature(contractId: string | null): {
   save: (version: number, signedOn: string | null) => Promise<Finance["signature"] | null>;
   busy: boolean;
 } {
@@ -33,6 +33,7 @@ function useSignature(contractId: string): {
   return {
     busy: mutation.isPending,
     save: async (version, signedOn) => {
+      if (!contractId) return null;
       try {
         const signature = await mutation.mutateAsync({ contractId, version, signedOn });
         await utils.semesterOrganization.invalidate();
@@ -99,30 +100,32 @@ export function SignatureValue({ finance }: { finance: Finance }): ReactElement 
       <span className="lz-arrive text-control text-muted-foreground">
         {copyPt.renewalNoInformation}
       </span>
-      <Popover onOpenChange={setOpen} open={open}>
-        <PopoverTrigger render={<Button size="inline" variant="link" />}>
-          {copyPt.renewalRecordSignature}
-        </PopoverTrigger>
-        <PopoverContent align="start" size="sm">
-          <form className="grid gap-3" noValidate onSubmit={submit}>
-            <PopoverTitle>{copyPt.renewalSignedOn}</PopoverTitle>
-            <Input
-              aria-invalid={!iso}
-              aria-label={copyPt.renewalSignedOn}
-              autoComplete="off"
-              inputMode="numeric"
-              name="signedOn"
-              onChange={(event) => setTyped(maskDateBR(event.currentTarget.value))}
-              placeholder={copyPt.ddMmYyyyLabel}
-              size="sm"
-              value={typed}
-            />
-            <Button disabled={busy || !iso} size="sm" type="submit">
-              {copyPt.record2}
-            </Button>
-          </form>
-        </PopoverContent>
-      </Popover>
+      {contractId && (
+        <Popover onOpenChange={setOpen} open={open}>
+          <PopoverTrigger render={<Button size="inline" variant="link" />}>
+            {copyPt.renewalRecordSignature}
+          </PopoverTrigger>
+          <PopoverContent align="start" size="sm">
+            <form className="grid gap-3" noValidate onSubmit={submit}>
+              <PopoverTitle>{copyPt.renewalSignedOn}</PopoverTitle>
+              <Input
+                aria-invalid={!iso}
+                aria-label={copyPt.renewalSignedOn}
+                autoComplete="off"
+                inputMode="numeric"
+                name="signedOn"
+                onChange={(event) => setTyped(maskDateBR(event.currentTarget.value))}
+                placeholder={copyPt.ddMmYyyyLabel}
+                size="sm"
+                value={typed}
+              />
+              <Button disabled={busy || !iso} size="sm" type="submit">
+                {copyPt.record2}
+              </Button>
+            </form>
+          </PopoverContent>
+        </Popover>
+      )}
     </span>
   );
 }

@@ -162,7 +162,9 @@ for (const { name, open, type } of [
       await waitFor("the panel", () => said(panel()).includes("Em quantas vezes"));
     },
     type: async () => {
-      await settle(() => press("Outra"));
+      await settle(() =>
+        [...panel().querySelectorAll("button")].find((item) => said(item) === "Outra")!.click(),
+      );
       await fill("Descrição", "Passeio");
     },
   },

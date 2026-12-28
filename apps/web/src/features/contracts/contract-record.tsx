@@ -203,7 +203,7 @@ function EnrollmentRecord({
   const links: Links = {
     enrollment: link({ matricula: enrollment.id }),
     renew: link({ renovarContrato: row.id }),
-    sell: link({ material: "1" }),
+    sell: link({ material: "vender" }),
   };
   return (
     <div className={styles.record}>

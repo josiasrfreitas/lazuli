@@ -18,6 +18,7 @@ export type LedgerExtras = Pick<
   | "closing"
   | "sheet"
   | "books"
+  | "sales"
   | "newPayer"
   | "payerIsAnother"
 > & {

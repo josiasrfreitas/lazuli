@@ -20,7 +20,7 @@ export type Target =
   | { kind: "home" }
   | { kind: "enrollment"; id: string }
   | { kind: "charge"; id: string; tab?: "edit" }
-  | { kind: "add"; stageId?: string }
+  | { kind: "add"; stageId?: string; book?: true }
   | { kind: "close"; id: string }
   | { kind: "log" };
 /** A part of the contract of an enrollment, open over the page to be changed. */

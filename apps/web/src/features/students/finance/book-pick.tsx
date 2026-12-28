@@ -12,15 +12,18 @@ export function BookPick({
   value: { stageId, name },
   onChange,
   bare = false,
+  told = false,
 }: {
   books: Books;
   value: BookChoice;
   onChange: (choice: BookChoice) => void;
   /** Without the label and the hint, for a line that already says what it is. */
   bare?: boolean;
+  /** The panel itself says that the student already has it. */
+  told?: boolean;
 }): ReactElement {
   let hint: string | null = null;
-  if (stageId && books.owns(stageId)) hint = copyPt.ledgerBookOwnedHint;
+  if (stageId && !told && books.owns(stageId)) hint = copyPt.ledgerBookOwnedHint;
   else if (!stageId && name && !books.loading) hint = copyPt.ledgerBookOutside;
   return (
     <div className={inputs.field} data-wide={bare ? undefined : true}>
