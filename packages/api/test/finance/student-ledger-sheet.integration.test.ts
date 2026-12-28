@@ -826,6 +826,73 @@ void test("the printed contract asks for the same amounts as the sheet", async (
   }, true);
 });
 
+void test("a course agreed by its total keeps each installment, the cents of its terms and the clause", async () => {
+  await world(async (input) => {
+    const { page, tx, school } = input;
+    const before = await snapshot(input);
+    const amounts = [40_001, 25_000, 25_000];
+    const row = enrollment({
+      // The average installment, rounded down.
+      monthly: 30_000,
+      byTotal: true,
+      rules: [
+        { from: null, terms: { lateFee: 500, interest: 333, punctuality: 2_507, discount: null } },
+      ],
+    });
+    const tuitions = monthsOf(row, ["2026-02-10", "2026-03-10", "2026-04-20"]).map(
+      (charge, index) => ({ ...charge, cents: amounts[index]! }),
+    );
+    await saved(input, { row, charges: tuitions, extra: { payerId: school.payerId } });
+    const contract = await tx.contract.findUniqueOrThrow({ where: { id: row.contractId! } });
+    assert.deepEqual([contract.pricedByTotal, contract.monthlyAmountCents], [true, 30_000]);
+    const known = page.ledger.enrollments.find(({ id }) => id === row.id);
+    assert.equal(known?.byTotal, true);
+    // The percentages are over other amounts, and each installment still gives the same cents.
+    assert.deepEqual(known?.rules, row.rules);
+    const own = page.ledger.charges.filter(({ enrollmentId }) => enrollmentId === row.id);
+    assert.deepEqual(
+      own.map(({ cents }) => cents),
+      amounts,
+    );
+    assert.ok(own.every((charge) => Object.keys(charge.own).length === 0));
+    await assertOneChange(input, before);
+    const terms = await readContractDraftTerms(tx, {
+      studentId: page.studentId,
+      contractId: row.contractId!,
+      now,
+    });
+    assert.deepEqual(terms.tuitionSchedule, [
+      { dueDate: "2026-02-10", cents: 40_001 },
+      { dueDate: "2026-03-10", cents: 25_000 },
+      { dueDate: "2026-04-20", cents: 25_000 },
+    ]);
+    assert.equal(terms.nominalMonthlyCents! - terms.onTimeMonthlyCents!, 2_507);
+  }, true);
+});
+
+void test("a contract that nobody agreed by the total never says so", async () => {
+  await world(async (input) => {
+    const { page, tx, school } = input;
+    const row = enrollment();
+    const tuitions = monthsOf(row, ["2026-02-10", "2026-03-10"]);
+    tuitions[0] = { ...tuitions[0]!, cents: 45_000 };
+    await saved(input, { row, charges: tuitions, extra: { payerId: school.payerId } });
+    // As the version before writes it, without the new column.
+    const [old] = await tx.$queryRaw<{ byTotal: boolean }[]>`
+      insert into "Contract" (id, updated_at, payer_id, student_id)
+      values (gen_random_uuid(), now(), ${school.payerId}::uuid, ${page.studentId}::uuid)
+      returning priced_by_total as "byTotal"`;
+    assert.equal(old?.byTotal, false);
+    assert.ok(page.ledger.enrollments.every((known) => !("byTotal" in known)));
+    const terms = await readContractDraftTerms(tx, {
+      studentId: page.studentId,
+      contractId: row.contractId!,
+      now,
+    });
+    assert.equal("tuitionSchedule" in terms, false);
+  }, true);
+});
+
 void test("the printed contract of a scholarship starts from what is charged", async () => {
   await world(async (input) => {
     const { page, tx, school } = input;

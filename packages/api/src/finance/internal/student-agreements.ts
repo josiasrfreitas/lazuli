@@ -55,9 +55,22 @@ export async function readStudentAgreements(
     }),
     database.contract.findMany({
       where: { ...contract, renewedFromId: { not: null } },
-      select: { id: true, startsOn: true, endsOn: true, monthlyAmountCents: true },
+      select: {
+        id: true,
+        startsOn: true,
+        endsOn: true,
+        monthlyAmountCents: true,
+        pricedByTotal: true,
+      },
       orderBy: { createdAt: "desc" },
     }),
   ]);
-  return { agreements, renewals };
+  return {
+    agreements,
+    // Agreed by the total of the course, there is no amount a month to tell.
+    renewals: renewals.map(({ pricedByTotal, ...row }) => ({
+      ...row,
+      monthlyAmountCents: pricedByTotal ? null : row.monthlyAmountCents,
+    })),
+  };
 }

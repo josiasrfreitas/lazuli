@@ -38,7 +38,7 @@ import {
 } from "./reading";
 import { plausible } from "./read-date";
 import { useLedger, useStore } from "./store";
-import { chargeLabel, feesWords, nameOf } from "./texts";
+import { chargeLabel, feesWords, nameOf, type Told } from "./texts";
 import styles from "./panel.module.css";
 
 /** Beside what was typed, what the agreement says for the day; one press brings it back. */
@@ -120,15 +120,15 @@ function actionWords(form: ReceiptForm, today: string): string {
 }
 
 /** What the history tells of it. */
-function didWords(form: ReceiptForm): string {
+function didWords(form: ReceiptForm, told: Told): string {
   const { charge, editing, on, studentOf } = form;
   const cents = form.cents ?? 0;
   const shares = form.spread?.shares ?? [];
   const own = cents - shares.reduce((sum, share) => sum + share.cents, 0);
   const label =
     shares.length > 0
-      ? sharedLabel([{ charge, cents: own }, ...shares], studentOf)
-      : chargeLabel(charge).toLowerCase();
+      ? sharedLabel([{ charge, cents: own }, ...shares], { studentOf, told })
+      : chargeLabel(charge, told).toLowerCase();
   if (form.onlyCredit) return formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label);
   const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
   return formatMessage(text, money(cents), date(on), label);
@@ -148,7 +148,8 @@ export function ReceivePanel({
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
-  const { studentId } = useLedger();
+  const ledger = useLedger();
+  const { studentId } = ledger;
   const form = useReceipt(saved, editing);
   const { charge, on, next, undecided } = form;
   const submit = (): void => {
@@ -157,14 +158,18 @@ export function ReceivePanel({
       form.forget();
       if (!editing && plausible(on, today)) rememberVisit(studentId, { on, method: form.method });
     };
-    save(next, { text: didWords(form), after: onDone, extras: { ...form.extras, saved: after } });
+    save(next, {
+      text: didWords(form, ledger),
+      after: onDone,
+      extras: { ...form.extras, saved: after },
+    });
   };
   return (
     <Panel
       action={actionWords(form, today)}
       note={
         <>
-          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
           <Resumed form={form} />
         </>
       }

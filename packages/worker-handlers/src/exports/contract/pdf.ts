@@ -44,6 +44,7 @@ const COLUMNS = {
   course: Object.values({ stages: 232, classLabel: "*" }) as Size[],
   values: Object.values({ enrollment: 115, tuition: "*", material: "*" }) as Size[],
   notes: Object.values({ label: 98, text: "*" }) as Size[],
+  schedule: Object.values({ place: 80, amount: 120, due: 120 }) as Size[],
 };
 
 function margin({
@@ -64,7 +65,11 @@ const halfPoint = (): number => LAYOUT.ruleWidth;
 const padding = (): number => LAYOUT.cellPadding;
 function table(
   widths: Size[],
-  { rows, labels = "side" }: { rows: TableCell[][]; labels?: TableLabels },
+  {
+    rows,
+    labels = "side",
+    headed = false,
+  }: { rows: TableCell[][]; labels?: TableLabels; headed?: boolean },
 ): Content {
   const body = rows.map((cells, row) =>
     cells.map((cell, column) => {
@@ -75,7 +80,11 @@ function table(
   );
   return {
     fontSize: LAYOUT.cellSize,
-    table: { widths, body },
+    table: {
+      widths,
+      body,
+      ...(headed && { headerRows: 1, keepWithHeaderRows: 1, dontBreakRows: true }),
+    },
     layout: {
       hLineWidth: halfPoint,
       vLineWidth: halfPoint,
@@ -106,6 +115,12 @@ function prose(text: string): Content {
     marginBottom: 2,
   };
 }
+
+/** Its header comes again on the next page, and no line is cut in two. */
+const scheduleTable = (rows: string[][]): Content => ({
+  stack: [table(COLUMNS.schedule, { rows, labels: "top", headed: true })],
+  margin: margin({ top: 2, bottom: 6 }),
+});
 
 function signatures(place: string): Content {
   return {
@@ -181,7 +196,9 @@ function contractContent(preview: Preview, image: string): Content[] {
     }),
     ...fields.clauses.flatMap((clause) => [
       heading(clause.heading, true),
-      ...clause.paragraphs.map(prose),
+      ...clause.paragraphs.map((block) =>
+        typeof block === "string" ? prose(block) : scheduleTable(block.schedule),
+      ),
     ]),
     signatures(fields.place),
   ];

@@ -1015,7 +1015,11 @@ model Contract {
   signedPlan Json? @map("signed_plan")
   /// Last signature undone, `{ signedOn, plan, current }`, for when the same one is recorded again.
   undoneSignature Json? @map("undone_signature")
+  /// What the percentages of the contract are over. By total it is the average installment, rounded
+  /// down: only a reference, since each installment has its own amount and the total is their sum.
   monthlyAmountCents Int? @map("monthly_amount_cents")
+  /// Agreed by the total of the course, in installments that may differ, and not by the month.
+  pricedByTotal Boolean @default(false) @map("priced_by_total")
   baseMonthlyAmountCents Int? @map("base_monthly_amount_cents")
   standardPunctualityDiscountPct Decimal? @map("standard_punctuality_discount_pct") @db.Decimal(7, 4)
   scholarshipPct Decimal @default(0) @map("scholarship_pct") @db.Decimal(7, 4)

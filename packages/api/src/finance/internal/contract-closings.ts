@@ -24,7 +24,16 @@ export async function readContractClosings(
         lte: new Date(input.asOf),
       },
     },
-    select: { agreedOn: true, monthlyAmountCents: true, durationMonths: true },
+    select: {
+      agreedOn: true,
+      monthlyAmountCents: true,
+      durationMonths: true,
+      pricedByTotal: true,
+      orders: {
+        where: { deletedAt: null, kind: "TUITION", commandId: null },
+        select: { principalAmountCents: true },
+      },
+    },
   });
   const months: ContractClosingMonth[] = Array.from(
     { length: MONTHS_IN_YEAR },
@@ -50,8 +59,14 @@ export async function readContractClosings(
       incompleteCount++;
       continue;
     }
-    month.monthlyEquivalentCents += contract.monthlyAmountCents;
-    month.projectedCents += contract.monthlyAmountCents * contract.durationMonths;
+    // By total there is no monthly amount to multiply: the course is what its installments add up to.
+    const total = contract.orders.reduce((sum, row) => sum + row.principalAmountCents, 0);
+    month.monthlyEquivalentCents += contract.pricedByTotal
+      ? Math.round(total / contract.durationMonths)
+      : contract.monthlyAmountCents;
+    month.projectedCents += contract.pricedByTotal
+      ? total
+      : contract.monthlyAmountCents * contract.durationMonths;
   }
   return { months, incompleteCount };
 }

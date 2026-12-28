@@ -34,6 +34,7 @@ export const studentContractSelect = {
   scholarshipAgreement: true,
   baseMonthlyAmountCents: true,
   monthlyAmountCents: true,
+  pricedByTotal: true,
   interestRatePctMonthly: true,
   cancellationFeePct: true,
   plannedBooks: {
@@ -281,6 +282,7 @@ export function draftTerms(
     ...absentMaterialTerms(contract, materials.length),
     ...(charged.length > 1 && { materialSales: charged }),
     tuitionInstallmentsCents: tuition.map(({ cents }) => cents),
+    ...(contract.pricedByTotal && tuition.length > 0 && { tuitionSchedule: tuition }),
     firstTuitionDueDate: tuition[0]?.dueDate ?? null,
     enrollmentFeeCents: fees.length > 0 ? totalOf(fees) : null,
     ...monthlyTerms(contract, free),

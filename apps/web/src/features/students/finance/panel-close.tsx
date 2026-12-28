@@ -187,6 +187,7 @@ function PickEach({
   isOn: (id: string) => boolean;
   onChange: (id: string, on: boolean) => void;
 }): ReactElement {
+  const ledger = useLedger();
   return (
     <div
       aria-label={copyPt.ledgerPickToCancel}
@@ -197,7 +198,7 @@ function PickEach({
       {rows.map(({ charge, cents }) => (
         <label className={styles.target} key={charge.id}>
           <Checkbox checked={isOn(charge.id)} onCheckedChange={(on) => onChange(charge.id, on)} />
-          <span>{chargeLabel(charge)}</span>
+          <span>{chargeLabel(charge, ledger)}</span>
           <strong>{money(cents)}</strong>
         </label>
       ))}
@@ -445,6 +446,7 @@ function Joined({ form, set }: { form: CloseForm; set: Set }): ReactElement {
 
 /** Owing something never keeps the enrollment from ending; it is only said how much. */
 function After({ ending: { goneCents, owes, credit } }: { ending: Ending }): ReactElement | null {
+  const ledger = useLedger();
   if (goneCents + owes + credit.left === 0 && credit.used.length === 0) return null;
   return (
     <div className={styles.after}>
@@ -457,7 +459,11 @@ function After({ ending: { goneCents, owes, credit } }: { ending: Ending }): Rea
       ) : null}
       {credit.used.map(({ charge, cents }) => (
         <p className={styles.quiet} key={charge.id}>
-          {formatMessage(copyPt.ledgerCreditTaken, money(cents), chargeLabel(charge).toLowerCase())}
+          {formatMessage(
+            copyPt.ledgerCreditTaken,
+            money(cents),
+            chargeLabel(charge, ledger).toLowerCase(),
+          )}
         </p>
       ))}
     </div>

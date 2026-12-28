@@ -251,7 +251,10 @@ export function didWords(work: Work): string {
   const { kind, book, due } = work.form;
   const { rows, total, free } = work.added;
   if (free) return formatMessage(copyPt.ledgerDidGiveBook, book.name);
-  const what = nameOf({ kind, description: rows[0]?.description ?? book.name });
+  const what = nameOf(
+    { kind, description: rows[0]?.description ?? book.name, enrollmentId: rows[0]?.enrollmentId },
+    work.next,
+  );
   return work.times > 1
     ? formatMessage(copyPt.ledgerDidAddMany, what, partsWords(work), money(total), date(due))
     : formatMessage(copyPt.ledgerDidAdd, what, eachOf(work), date(due));

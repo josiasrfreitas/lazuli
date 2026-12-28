@@ -350,7 +350,12 @@ type Lacks = {
   /** The contract is all that is missing, so the rest can be saved without it. */
   uncontracted: boolean;
 };
-const UNCONTRACTED = new Set<Blocked | null>(["monthly", "free-monthly", "no-installments"]);
+const UNCONTRACTED = new Set<Blocked | null>([
+  "monthly",
+  "total",
+  "free-monthly",
+  "no-installments",
+]);
 function lacksOf(
   state: SheetState,
   {
@@ -378,6 +383,8 @@ function problemWords(state: SheetState, problem: Blocked): string | null {
 
 const PROBLEM: Record<Exclude<Blocked, "discount">, string> = {
   monthly: copyPt.ledgerMissingMonthly,
+  total: copyPt.sheetMissingTotal,
+  amounts: copyPt.sheetMissingAmounts,
   "free-monthly": copyPt.ledgerMissingWhole,
   "no-installments": copyPt.ledgerMissingInstallments,
   period: copyPt.ledgerPeriodBackwards,

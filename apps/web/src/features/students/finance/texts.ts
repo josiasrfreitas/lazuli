@@ -49,11 +49,18 @@ export function plural(
   return formatMessage(count === 1 ? one : many, count, ...values);
 }
 
-export function nameOf({ kind, description }: Pick<Charge, "kind" | "description">): string {
-  return description ? `${KIND_LABEL[kind]} ${description}` : KIND_LABEL[kind];
+/** The enrollments that say how their tuition is told: by the month, or by the total of the course. */
+export type Told = { enrollments?: readonly Pick<LedgerEnrollment, "id" | "byTotal">[] };
+const isByTotal = (id: string | null | undefined, { enrollments = [] }: Told): boolean =>
+  enrollments.some((row) => row.id === id && row.byTotal === true);
+type Known = Pick<Charge, "kind" | "description"> & { enrollmentId?: string | null | undefined };
+export function nameOf({ kind, description, enrollmentId }: Known, told: Told): string {
+  const name =
+    kind === "TUITION" && isByTotal(enrollmentId, told) ? copyPt.installment : KIND_LABEL[kind];
+  return description ? `${name} ${description}` : name;
 }
-export function chargeLabel(charge: Charge): string {
-  return formatMessage(copyPt.formatOf3, nameOf(charge), date(charge.due));
+export function chargeLabel(charge: Charge, told: Told): string {
+  return formatMessage(copyPt.formatOf3, nameOf(charge, told), date(charge.due));
 }
 type Period = Pick<LedgerEnrollment, "start" | "end"> & { endedOn?: string | null };
 /** "2026.1", "2026.1 e 2026.2" or, with more of them, "2026.1 a 2027.1". */
@@ -75,7 +82,7 @@ export const semestersTitle = (period: Parameters<typeof semesterWords>[0]): str
 
 export type Naming = Pick<Ledger, "classes" | "semesters"> & {
   details: Pick<Ledger["details"], "semesters">;
-};
+} & Told;
 type Named = Period & Pick<LedgerEnrollment, "id" | "classes">;
 /** By its semesters; one that nobody saved yet has the ones it is going to be saved with. */
 export function enrollmentName(enrollment: Named, ledger: Naming): string {
@@ -179,9 +186,9 @@ function receivedWords(charge: Charge): string {
     : NOTHING;
 }
 type Fields = Record<string, string>;
-function chargeFields(charge: Charge): Fields {
+function chargeFields(charge: Charge, told: Told): Fields {
   return {
-    [copyPt.charge]: nameOf(charge),
+    [copyPt.charge]: nameOf(charge, told),
     [copyPt.amount]: money(charge.cents),
     [copyPt.dueDate]: date(charge.due),
     [copyPt.received]: receivedWords(charge),
@@ -205,7 +212,10 @@ function enrollmentFields(enrollment: LedgerEnrollment): Fields {
       date(enrollment.end),
     ),
     [copyPt.class]: enrollment.classes.map(({ name }) => name).join(", ") || NOTHING,
-    [copyPt.tuitionPayment]: enrollment.monthly === null ? NOTHING : money(enrollment.monthly),
+    // By total the average installment was never agreed: `totalLine` says what was.
+    ...(!enrollment.byTotal && {
+      [copyPt.tuitionPayment]: enrollment.monthly === null ? NOTHING : money(enrollment.monthly),
+    }),
     ...Object.fromEntries(TERM_NAMES.map((name) => [TERM_LABEL[name], termsWords(terms, name)])),
     [copyPt.status]: enrollment.endedOn
       ? formatMessage(copyPt.ledgerEndedOn, date(enrollment.endedOn))
@@ -242,19 +252,19 @@ export const lineWords = ({ label, before, after, text }: Line): string =>
   text ?? formatMessage(copyPt.ledgerBeforeAfter, label, before, after);
 
 type Pair = LedgerChange["charges"][number];
-function chargeLines({ id, before, after }: Pair): Line[] {
+function chargeLines({ id, before, after }: Pair, told: Told): Line[] {
   const known = before ?? after;
   if (!known) return [];
   if (before && after)
-    return differences({ id, what: chargeLabel(known) }, [
-      chargeFields(before),
-      chargeFields(after),
+    return differences({ id, what: chargeLabel(known, told) }, [
+      chargeFields(before, told),
+      chargeFields(after, told),
     ]);
   const amount = formatMessage(copyPt.ledgerAmountDue, money(known.cents), date(known.due));
   return [
     {
       id,
-      label: nameOf(known),
+      label: nameOf(known, told),
       before: before ? amount : NOTHING,
       after: after ? amount : copyPt.ledgerRemoved,
     },
@@ -265,34 +275,69 @@ function likeness({ before, after }: Pair): string | null {
   const known = before ?? after;
   if (known?.kind !== "TUITION") return null;
   if (!before || !after) return JSON.stringify([before === null, known.cents]);
-  const [was, is] = [chargeFields(before), chargeFields(after)];
+  const [was, is] = [chargeFields(before, {}), chargeFields(after, {})];
   return JSON.stringify(
     Object.keys(is).flatMap((key) => (was[key] === is[key] ? [] : [[key, was[key], is[key]]])),
   );
 }
 const isCanceling = ({ before, after }: Pair): boolean =>
   after?.canceled === true && !before?.canceled;
-function togetherLines(pairs: Pair[]): Line[] {
+const MANY = {
+  month: {
+    added: copyPt.ledgerTuitionAdded,
+    removed: copyPt.ledgerTuitionRemoved,
+    span: copyPt.ledgerTuitionSpan,
+    canceled: copyPt.ledgerTuitionCanceled,
+  },
+  total: {
+    added: copyPt.ledgerInstallmentsAdded,
+    removed: copyPt.ledgerInstallmentsRemoved,
+    span: copyPt.ledgerInstallmentsSpan,
+    canceled: copyPt.ledgerInstallmentsCanceled,
+  },
+};
+function togetherLines(pairs: Pair[], told: Told): Line[] {
   const [first] = pairs;
-  if (!first || pairs.length === 1) return pairs.flatMap((pair) => chargeLines(pair));
+  if (!first || pairs.length === 1) return pairs.flatMap((pair) => chargeLines(pair, told));
   const dues = pairs.map(({ before, after }) => (before ?? after)!.due).toSorted();
   const [from, to] = [date(dues[0]), date(dues.at(-1))];
   const count = pairs.length;
   const { id, before, after } = first;
+  const words = MANY[isByTotal((before ?? after)?.enrollmentId, told) ? "total" : "month"];
   const whole = (text: string): Line[] => [{ id, label: "", before: "", after: "", text }];
   if (!before && after)
-    return whole(formatMessage(copyPt.ledgerTuitionAdded, count, money(after.cents), from, to));
-  if (!after) return whole(formatMessage(copyPt.ledgerTuitionRemoved, count, from, to));
-  const lines = differences(
-    { id, what: formatMessage(copyPt.ledgerTuitionSpan, count, from, to) },
-    [before && chargeFields(before), chargeFields(after)],
-  );
+    return whole(formatMessage(words.added, count, money(after.cents), from, to));
+  if (!after) return whole(formatMessage(words.removed, count, from, to));
+  const lines = differences({ id, what: formatMessage(words.span, count, from, to) }, [
+    before && chargeFields(before, told),
+    chargeFields(after, told),
+  ]);
   return lines.length === 1 && isCanceling(first)
-    ? whole(formatMessage(copyPt.ledgerTuitionCanceled, count, from, to))
+    ? whole(formatMessage(words.canceled, count, from, to))
     : lines;
+}
+/** The total a course was agreed by, when it was: what its installments added up to. */
+function totalLine(id: string, { charges }: LedgerChange): Line {
+  const rows = charges.flatMap(({ after }) =>
+    after?.kind === "TUITION" && after.enrollmentId === id && !after.canceled ? [after] : [],
+  );
+  const cents = money(rows.reduce((sum, row) => sum + row.cents, 0));
+  const count = plural(rows.length, [copyPt.blocksInstallment, copyPt.formatInstallments]);
+  const after = formatMessage(copyPt.ledgerTotalIn, cents, count);
+  return {
+    id: `${id}:total`,
+    label: copyPt.totalValue,
+    before: NOTHING,
+    after,
+    text: `${copyPt.totalValue}: ${after}`,
+  };
 }
 /** What a saved change did, value by value: the one there was and the one there is. */
 export function changeLines(change: LedgerChange, ledger: Naming): Line[] {
+  const told = {
+    enrollments: change.enrollments.flatMap(({ after, before }) => after ?? before ?? []),
+  };
+  const names = { enrollments: [...told.enrollments, ...(ledger.enrollments ?? [])] };
   const alike = new Map<string, Pair[]>();
   for (const pair of change.charges) {
     const key = likeness(pair) ?? pair.id;
@@ -302,12 +347,15 @@ export function changeLines(change: LedgerChange, ledger: Naming): Line[] {
     ...change.enrollments.flatMap(({ id, before, after }) => {
       const known = after ?? before;
       if (!known || sameFacts(before, after)) return [];
-      return differences({ id, what: enrollmentTitle(known, ledger) }, [
-        before && enrollmentFields(before),
-        after && enrollmentFields(after),
-      ]);
+      return [
+        ...differences({ id, what: enrollmentTitle(known, ledger) }, [
+          before && enrollmentFields(before),
+          after && enrollmentFields(after),
+        ]),
+        ...(after?.byTotal && !before?.byTotal ? [totalLine(id, change)] : []),
+      ];
     }),
-    ...[...alike.values()].flatMap((pairs) => togetherLines(pairs)),
+    ...[...alike.values()].flatMap((pairs) => togetherLines(pairs, names)),
   ];
 }
 
@@ -317,9 +365,9 @@ export function otherLines({ others }: Pick<Ledger["changes"][number], "others">
     differences(
       {
         id: `${studentId}:${after.id}`,
-        what: formatMessage(copyPt.ledgerOfStudent, chargeLabel(after), studentName),
+        what: formatMessage(copyPt.ledgerOfStudent, chargeLabel(after, {}), studentName),
       },
-      [chargeFields(before), chargeFields(after)],
+      [chargeFields(before, {}), chargeFields(after, {})],
     ),
   );
 }

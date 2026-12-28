@@ -41,6 +41,26 @@ function assertExportable(preview: Preview): void {
   }
 }
 
+/** Most of a clause is text; the installments of a course agreed by its total may be a table. */
+export type ClauseBlock = string | { schedule: string[][] };
+function totalBlocks({ text, schedule, rest }: NonNullable<Preview["totalClause"]>): ClauseBlock[] {
+  return [
+    text,
+    ...(schedule ? [{ schedule: [schedule.header, ...schedule.rows] }] : []),
+    ...(rest ? [rest] : []),
+  ];
+}
+function monthlyBlocks(preview: Preview, text: string): ClauseBlock[] {
+  const isMonthly = text.startsWith(MONTHLY_CLAUSE);
+  if (preview.totalClause && isMonthly) return totalBlocks(preview.totalClause);
+  if (preview.monthlyClause && isMonthly) return [preview.monthlyClause];
+  return [
+    text
+      .replace("R$ 250,00", required(preview.nominalMonthly))
+      .replace("R$ <VALOR_PARCELA_COM_DESCONTO>", required(preview.onTimeMonthly)),
+  ];
+}
+
 type ContractFields = {
   intro: string;
   contractingParty: string[][];
@@ -49,7 +69,7 @@ type ContractFields = {
   values: string[][];
   dueDate: string;
   observations: string[];
-  clauses: { heading: string; paragraphs: string[] }[];
+  clauses: { heading: string; paragraphs: ClauseBlock[] }[];
   place: string;
 };
 
@@ -61,13 +81,7 @@ export function contractFields(preview: Preview): ContractFields {
     )
     .map(({ heading, paragraphs }) => ({
       heading,
-      paragraphs: paragraphs.map((text) =>
-        preview.monthlyClause && text.startsWith(MONTHLY_CLAUSE)
-          ? preview.monthlyClause
-          : text
-              .replace("R$ 250,00", required(preview.nominalMonthly))
-              .replace("R$ <VALOR_PARCELA_COM_DESCONTO>", required(preview.onTimeMonthly)),
-      ),
+      paragraphs: paragraphs.flatMap((text) => monthlyBlocks(preview, text)),
     }));
   return {
     intro: model.intro,

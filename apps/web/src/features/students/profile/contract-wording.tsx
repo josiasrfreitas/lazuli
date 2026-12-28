@@ -87,6 +87,7 @@ function WordingReview({ file }: { file: ContractFile }): ReactElement {
           draft.classLabel && formatMessage(copyPt.formatFileClass, draft.classLabel),
           draft.material && formatMessage(copyPt.formatFileBooks, draft.material.payment),
           !draft.monthlyClause &&
+            !draft.totalClause &&
             draft.nominalMonthly &&
             draft.onTimeMonthly &&
             formatMessage(copyPt.formatFileMonthly, draft.nominalMonthly, draft.onTimeMonthly),
@@ -95,6 +96,19 @@ function WordingReview({ file }: { file: ContractFile }): ReactElement {
           .join(". ")}
       </p>
       {draft.monthlyClause && <p>{draft.monthlyClause}</p>}
+      {draft.totalClause && (
+        <>
+          <p>{draft.totalClause.text}</p>
+          {draft.totalClause.schedule && (
+            <ul>
+              {draft.totalClause.schedule.rows.map((cells) => (
+                <li key={cells[0]}>{cells.join(" · ")}</li>
+              ))}
+            </ul>
+          )}
+          {draft.totalClause.rest && <p>{draft.totalClause.rest}</p>}
+        </>
+      )}
       {[...draft.priceConditions, ...draft.materialConditions].map((line) => (
         <p key={line}>{line}</p>
       ))}

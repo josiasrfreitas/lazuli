@@ -54,6 +54,10 @@ export type SheetState = {
   /** False while the enrollment has no contract: only the period and whatever else exists. */
   agreed: boolean;
   monthly: number | null;
+  /** The tuition is told by the total of the course: see `sheet-price`. */
+  byTotal: boolean;
+  /** The monthly amount before an installment at the right took the sheet to the total by itself. */
+  wasMonthly: number | null;
   /** Empty follows the installments; once typed, it is never moved by anything else. */
   start: string;
   end: string;
@@ -97,6 +101,8 @@ export type SchoolTerms = {
   punctualityPct: number;
 };
 export const NOT_ASKED = {
+  byTotal: false,
+  wasMonthly: null,
   going: null,
   goingByHand: false,
   books: {},
@@ -169,7 +175,7 @@ function isAutomatic(row: Charge, scope: Terms): boolean {
   return only.on === usual.on && only.cents === usual.cents;
 }
 /** Marks that follow the installment keep following it when its date or amount changes. */
-function reshape(
+export function reshape(
   row: Charge,
   { patch, scope }: { patch: { due?: string; cents?: number }; scope: Terms },
 ): Charge {
@@ -259,7 +265,10 @@ export function withOffer(state: SheetState, offer: SchoolTerms | null): SheetSt
   return { ...withTerms(priced, termsFor(offer, monthly)), offer };
 }
 /** The school's percentages follow the tuition, except where another amount was typed. */
-function followingTerms({ offer, terms, monthly: old }: SheetState, monthly: number): LedgerTerms {
+export function followingTerms(
+  { offer, terms, monthly: old }: SheetState,
+  monthly: number,
+): LedgerTerms {
   if (!offer) return terms;
   const [was, is] = [termsFor(offer, old ?? 0), termsFor(offer, monthly)];
   const kept = { ...terms };
@@ -378,7 +387,7 @@ export function addedInstallment(state: SheetState): SheetState {
     enrollmentId: state.id,
     kind: "TUITION",
     due: last ? addMonths(last.due, { months: 1, day: usualDay(tuition) }) : state.first,
-    cents: state.monthly ?? last?.cents ?? 0,
+    cents: (state.byTotal ? last?.cents : state.monthly) ?? last?.cents ?? 0,
     today: state.today,
   });
   return { ...state, rows: [...state.rows, next] };
@@ -499,6 +508,7 @@ export function outsideRoom({ going, classes: [stay] }: SheetState): Going["room
   if (!room || !stay) return null;
   return stay.from < room.opensOn || stay.from > room.closesOn ? room : null;
 }
+const BY_MONTH = { byTotal: false, wasMonthly: null };
 /** The contract is a part like the others: it comes in with a year of installments, or goes out. */
 export function withAgreement(
   state: SheetState,
@@ -511,7 +521,14 @@ export function withAgreement(
   const enrollment = enrollmentFrom(state);
   let without = state;
   for (const { id } of tuitionIn(state.rows)) without = removed(without, { id, fixing });
-  return { ...without, agreed, monthly: null, start: enrollment.start, end: enrollment.end };
+  return {
+    ...without,
+    agreed,
+    ...BY_MONTH,
+    monthly: null,
+    start: enrollment.start,
+    end: enrollment.end,
+  };
 }
 export function putBack(state: SheetState, id: string): SheetState {
   const row = state.loose.find((item) => item.id === id);
@@ -531,6 +548,7 @@ export const isFree = (state: SheetState): boolean =>
   state.agreed && state.scholarship?.pct === WHOLE && tuitionIn(state.rows).length === 0;
 export const asFree = (state: SheetState): SheetState => ({
   ...replan(state, { first: state.first, count: 0, fixing: false }),
+  ...BY_MONTH,
   scholarship: { pct: WHOLE, agreement: "" },
 });
 
@@ -544,12 +562,14 @@ function periodOf(state: SheetState): { start: string; end: string } {
 function agreementOf(
   state: SheetState,
   known: LedgerEnrollment | undefined,
-): Pick<LedgerEnrollment, "contractId" | "monthly" | "rules"> {
+): Pick<LedgerEnrollment, "contractId" | "monthly" | "byTotal" | "rules"> {
+  const told = state.byTotal && { byTotal: true as const };
   if (known) {
     const kept = TERM_NAMES.every((name) => currentTerms(known)[name] === state.terms[name]);
     return {
       contractId: known.contractId,
       monthly: state.monthly,
+      ...told,
       rules: kept ? known.rules : [{ from: null, terms: state.terms }],
     };
   }
@@ -557,6 +577,7 @@ function agreementOf(
   return {
     contractId: state.agreed ? state.contractId : null,
     monthly: free ? null : state.monthly,
+    ...(!free && told),
     rules: state.agreed ? [{ from: null, terms: free ? NO_TERMS : state.terms }] : [],
   };
 }
@@ -589,6 +610,7 @@ export function discountOver({ monthly, terms, rows }: SheetState): TooMuch | nu
 export type SheetTotals = {
   tuition: number;
   count: number;
+  byTotal?: boolean;
   /** `open` is still without its amount, so it is not in the total yet. */
   extras: { id: string; kind: LedgerKind; name: string; cents: number; open: boolean }[];
   total: number;
@@ -608,6 +630,7 @@ export function sheetTotals(state: SheetState): SheetTotals {
   return {
     tuition: sum(tuition, always),
     count: tuition.length,
+    byTotal: state.byTotal,
     extras: active
       .filter(({ kind }) => kind !== "TUITION")
       .map(({ id, kind, description, cents }) => ({

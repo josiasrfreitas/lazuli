@@ -168,7 +168,7 @@ function MovedDates({
 /** The first of them that cannot be as it is asked, by its name. */
 function overWords(ledger: LedgerFacts, next: LedgerFacts): string | null {
   const unfit = unfitCharge(ledger, next);
-  return unfit && `${chargeLabel(unfit.charge)}: ${unfitWords(unfit)}`;
+  return unfit && `${chargeLabel(unfit.charge, ledger)}: ${unfitWords(unfit)}`;
 }
 const isReady = (asked: {
   changed: boolean;

@@ -42,6 +42,7 @@ const ENROLLMENT_FIELDS: Partial<Record<keyof LedgerEnrollment, string>> = {
   end: "fim",
   endedOn: "encerramento",
   monthly: "mensalidade",
+  byTotal: "valor total",
   former: "mensalidades anteriores",
   rules: "condições",
   risk: "risco",

@@ -20,6 +20,7 @@ import {
   withPrice,
   type SheetState,
 } from "./sheet-state";
+import { namesIn } from "./sheet-price";
 import { KIND_LABEL, chargeLabel, nameOf } from "./texts";
 import styles from "./sheet-rows.module.css";
 
@@ -159,7 +160,7 @@ type Named = Pick<Props, "state" | "setState" | "known"> & {
 function ExtraName({ row, books, onBook, state, setState, known }: Named): ReactElement | string {
   if (row.kind === "MATERIAL")
     return known.has(row.id) ? (
-      nameOf(row)
+      nameOf(row, namesIn(state))
     ) : (
       <BookPick
         bare
@@ -223,7 +224,7 @@ function ExtraRow({
   return (
     <>
       <tr data-canceled={row.canceled || undefined} data-line={row.id} {...drag.row(row.id, index)}>
-        <td>{drag.grip({ id: row.id, index, name: chargeLabel(row) })}</td>
+        <td>{drag.grip({ id: row.id, index, name: chargeLabel(row, namesIn(state)) })}</td>
         <td className={styles.named}>
           <ExtraName {...{ books, known, onBook, row, setState, state }} />
           {row.canceled ? <small> {copyPt.ledgerCanceledSmall}</small> : null}

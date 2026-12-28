@@ -9256,5 +9256,18 @@
   "ledgerOpenInstallments": "Open installments",
   "ledgerPutOff": "Postpone or bring forward",
   "ledgerStartFrom": "Continue from {0}",
-  "ledgerStartBlank": "Start from scratch"
+  "ledgerStartBlank": "Start from scratch",
+  "sheetByTotal": "Fill in by the total",
+  "sheetByMonth": "Fill in by the month",
+  "sheetEvened": "The installments are now equal.",
+  "sheetEvenedBack": "Bring back the amounts from before",
+  "sheetTotalShort": "The installments already received add up to {0}, and the total must also cover the others.",
+  "sheetPerInstallment": "{0}, per installment",
+  "sheetMissingTotal": "The total of the contract is missing.",
+  "sheetMissingAmounts": "The amount of an installment is missing.",
+  "ledgerInstallmentsAdded": "{0} installments of {1}, from {2} to {3}",
+  "ledgerInstallmentsRemoved": "{0} installments removed, from {1} to {2}",
+  "ledgerInstallmentsSpan": "{0} installments, from {1} to {2}",
+  "ledgerInstallmentsCanceled": "{0} installments canceled, from {1} to {2}",
+  "ledgerTotalIn": "{0} in {1}"
 }

@@ -22,12 +22,13 @@ import {
   replan,
   tuitionIn,
   withAgreement,
-  withAmount,
   withTerms,
   type SheetState,
   type TooMuch,
 } from "./sheet-state";
 import { chargesSomeone, endingToday, fullMonthly } from "./sheet-save";
+import { recounted } from "./sheet-price";
+import { EvenedNote, PriceField, useEvening } from "./sheet-price-fields";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
 import { TERM_LABEL, chargeLabel, plural, tooMuchWords } from "./texts";
 import { countText, isWhole } from "./whole-number";
@@ -200,21 +201,22 @@ function MainFields({
 }: Part & Count & { free: boolean }): ReactElement {
   const { fixing, typing } = counting;
   const count = tuitionIn(state.rows).length;
+  const evening = useEvening(state, setState);
   return (
     <>
       <div className={styles.three}>
-        <Field id="mensalidade" label={free ? copyPt.ledgerWholeMonthly : copyPt.tuitionPayment}>
+        <PriceField {...{ fixing, free, setState, state }} write={evening.write} />
+        <Field label={copyPt.installments}>
           {(id) => (
-            <Money
+            <CountField
+              {...counting}
+              count={count}
               id={id}
-              onChange={(cents) => setState((now) => withAmount(now, { monthly: cents, fixing }))}
-              placeholder={money(0)}
-              value={state.monthly || null}
+              onCount={(next) =>
+                evening.write(recounted(state, { first: firstOf(state), count: next, fixing }))
+              }
             />
           )}
-        </Field>
-        <Field label={copyPt.installments}>
-          {(id) => <CountField {...counting} count={count} id={id} setState={setState} />}
         </Field>
         <Field label={copyPt.value1StDueDate}>
           {(id) => (
@@ -238,6 +240,7 @@ function MainFields({
           )}
         </p>
       ) : null}
+      <EvenedNote back={evening.back} />
     </>
   );
 }
@@ -248,17 +251,19 @@ const isWrongCount = (typing: string | null): boolean =>
 function CountField({
   id,
   count,
-  setState,
-  fixing,
+  onCount,
   typing,
   setTyping,
-}: Pick<Part, "setState"> & Count & { id: string; count: number }): ReactElement {
+}: Omit<Count, "fixing"> & {
+  id: string;
+  count: number;
+  onCount: (count: number) => void;
+}): ReactElement {
   const wrong = isWrongCount(typing);
   const recount = (text: string): void => {
     const next = countText(text);
     setTyping(() => next);
-    if (next !== "" && !isWrongCount(next))
-      setState((now) => replan(now, { first: firstOf(now), count: Number(next), fixing }));
+    if (next !== "" && !isWrongCount(next)) onCount(Number(next));
   };
   return (
     <Few>
@@ -311,7 +316,14 @@ function TermFields({
     <>
       <div className={styles.terms}>
         {TERM_NAMES.map((name) => (
-          <Field key={name} label={TERM_LABEL[name]}>
+          <Field
+            key={name}
+            label={
+              state.byTotal
+                ? formatMessage(copyPt.sheetPerInstallment, TERM_LABEL[name])
+                : TERM_LABEL[name]
+            }
+          >
             {(id) => (
               <Money
                 id={id}
@@ -338,7 +350,8 @@ function TermFields({
 
 /** The classes and the charges it already has, which this contract does not touch. */
 function OnRecord({ state: { id, classes } }: Pick<Part, "state">): ReactElement {
-  const { charges } = useLedger();
+  const ledger = useLedger();
+  const { charges } = ledger;
   const had = charges.filter((row) => row.enrollmentId === id && !row.canceled);
   return (
     <div>
@@ -353,7 +366,7 @@ function OnRecord({ state: { id, classes } }: Pick<Part, "state">): ReactElement
         <p className={styles.quiet}>
           {formatMessage(
             copyPt.ledgerAlreadyIn,
-            had.map((row) => `${chargeLabel(row)}, ${money(row.cents)}`).join("; "),
+            had.map((row) => `${chargeLabel(row, ledger)}, ${money(row.cents)}`).join("; "),
           )}
         </p>
       ) : null}

@@ -23,6 +23,7 @@ import { Pick } from "./inputs";
 import { AddLine } from "./sheet-extras";
 import { useDrag, type Drag } from "./sheet-drag";
 import { LineCells, LineHead, Overdue } from "./sheet-line";
+import { followingRows, namesIn } from "./sheet-price";
 import {
   addedInstallment,
   moved,
@@ -103,8 +104,8 @@ export function SheetRows({ state, setState, fixing, children }: Props): ReactEl
         </table>
         <div className={styles.add}>
           <AddLine
-            label={copyPt.tuitionPayment}
-            onAdd={() => setState((now) => addedInstallment(now))}
+            label={state.byTotal ? copyPt.installment : copyPt.tuitionPayment}
+            onAdd={() => setState((now) => followingRows(addedInstallment(now)))}
           />
         </div>
         {state.loose.length > 0 ? <Loose setState={setState} state={state} /> : null}
@@ -224,14 +225,18 @@ function TuitionRow({
       {...(index === undefined ? {} : drag.row(row.id, index))}
     >
       <td>
-        {index === undefined ? null : drag.grip({ id: row.id, index, name: chargeLabel(row) })}
+        {index === undefined
+          ? null
+          : drag.grip({ id: row.id, index, name: chargeLabel(row, namesIn(state)) })}
       </td>
       <td>
         {index === undefined ? (
-          nameOf(row)
+          nameOf(row, namesIn(state))
         ) : (
           <>
-            <span className={styles.what}>{copyPt.tuitionPayment} </span>
+            <span className={styles.what} data-enter key={String(state.byTotal)}>
+              {state.byTotal ? copyPt.installment : copyPt.tuitionPayment}{" "}
+            </span>
             {formatMessage(copyPt.formatOf3, index + 1, count)}
           </>
         )}
@@ -240,9 +245,11 @@ function TuitionRow({
         <Overdue row={row} today={state.today} />
       </td>
       <LineCells
-        onAmount={(cents) => setState((now) => patched(now, { id: row.id, cents: cents ?? 0 }))}
+        onAmount={(cents) =>
+          setState((now) => followingRows(patched(now, { id: row.id, cents: cents ?? 0 })))
+        }
         onDue={onDue}
-        onRemove={() => setState((now) => removed(now, { id: row.id, fixing }))}
+        onRemove={() => setState((now) => followingRows(removed(now, { id: row.id, fixing })))}
         row={row}
         setState={setState}
         state={state}

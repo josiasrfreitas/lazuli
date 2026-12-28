@@ -48,7 +48,7 @@ import { Resumed } from "./resumed";
 import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
 import { unfitCharge, type UnfitCharge } from "./terms-fit";
-import { chargeLabel, movedWords, plural, unfitWords } from "./texts";
+import { chargeLabel, movedWords, plural, unfitWords, type Told } from "./texts";
 import styles from "./panel.module.css";
 
 /** The ones after this one that still owe, but keep their date, or their amount. */
@@ -263,13 +263,13 @@ function MoneyIn({ charge, form }: { charge: Charge; form: Form }): ReactElement
 /** Beside the button: why it is off, or that the result is in the list. */
 function sentenceOf(
   { unfit, changed }: Form,
-  { id, reached }: { id: string; reached: string },
+  { id, reached, told }: { id: string; reached: string; told: Told },
 ): string {
   // One of the next ones is told by its name.
   if (unfit)
     return unfit.charge.id === id
       ? unfitWords(unfit)
-      : `${chargeLabel(unfit.charge)}: ${unfitWords(unfit)}`;
+      : `${chargeLabel(unfit.charge, told)}: ${unfitWords(unfit)}`;
   // Whom it reaches is said beside the choice, and one sentence is enough.
   return changed && !reached ? copyPt.ledgerInPencil : "";
 }
@@ -292,7 +292,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
   return (
     <Panel
       {...(changed ? { action: copyPt.saveTransferToReview } : {})}
-      sentence={sentenceOf({ ...form, unfit }, { id: charge.id, reached })}
+      sentence={sentenceOf({ ...form, unfit }, { id: charge.id, reached, told: ledger })}
       note={
         <>
           <Subtitle charge={charge} fields={fields} />
@@ -301,7 +301,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
       }
       onSubmit={() =>
         save(next, {
-          text: didWords(form, chargeLabel(charge)),
+          text: didWords(form, chargeLabel(charge, ledger)),
           after: () => open({ kind: "charge", id: charge.id, tab: "edit" }),
           extras: { saved: typing.forget },
         })
@@ -413,7 +413,9 @@ function Deeds({
   const reactivate = (): void => {
     const deed = { do: "reactivate" } as const;
     const next = editMany<LedgerFacts>(ledger, { ids: [charge.id], deed, today });
-    save(next.ledger, { text: formatMessage(copyPt.ledgerDidReactivate, chargeLabel(charge)) });
+    save(next.ledger, {
+      text: formatMessage(copyPt.ledgerDidReactivate, chargeLabel(charge, ledger)),
+    });
   };
   return (
     <div className={styles.pair}>

@@ -274,7 +274,7 @@ async function createContract(
 ): Promise<void> {
   const { database, studentId, commandId } = context;
   const { enrollment, sheet, prior, payerId } = input;
-  const { id, contractId, start, end, monthly, rules } = enrollment;
+  const { id, contractId, start, end, monthly, byTotal = false, rules } = enrollment;
   if (!payerId) throw badRequest("Escolha quem paga esta matrícula e salve de novo.");
   const school = await database.financeSettings.findUnique({ where: { id: "singleton" } });
   const planned = sheet.plannedBooks ?? [];
@@ -293,6 +293,7 @@ async function createContract(
       startsOn: toDateOnly(start),
       endsOn: toDateOnly(end),
       durationMonths: end > start ? nearestContractUnits({ start, end }) : 1,
+      pricedByTotal: byTotal,
       ...priceData(monthly, sheet.scholarship),
       ...referencesOf({ school, prior }, sheet.scholarship?.monthly ?? monthly ?? 0),
       ...termsData({ terms: rules[0]!.terms, monthly }, { school, prior }),

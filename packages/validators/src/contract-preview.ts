@@ -62,6 +62,10 @@ export const contractPreviewSnapshotSchema = z
     stages: z.array(required),
     enrollmentFeeCents: cents,
     tuitionInstallmentsCents: z.array(cents),
+    tuitionSchedule: z
+      .array(z.object({ dueDate: civilDateSchema, cents }))
+      .min(1)
+      .optional(),
     firstTuitionDueDate: civilDateSchema.nullable(),
     nominalMonthlyCents: cents,
     onTimeMonthlyCents: cents,

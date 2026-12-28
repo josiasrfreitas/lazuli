@@ -254,12 +254,12 @@ function PaidView({
               type="button"
               variant="secondary"
             >
-              {formatMessage(copyPt.ledgerGoTo, nameOf(next).toLowerCase(), date(next.due))}
+              {formatMessage(copyPt.ledgerGoTo, nameOf(next, ledger).toLowerCase(), date(next.due))}
             </Button>
           ) : null}
         </>
       }
-      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       title={
         partial ? formatMessage(copyPt.formatPayMissing, money(owed.total)) : copyPt.paidFeminine
       }
@@ -337,7 +337,7 @@ function WaysBack({
   // What came later was worked out over this receipt, so it goes back first.
   const held = hasLaterFacts(accountOf(ledger, charge));
   const without = withoutLastReceipt(ledger, charge.id);
-  const did = formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge).toLowerCase());
+  const did = formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge, ledger).toLowerCase());
   const never = owedAfter(charge, { before: ledger, after: without, deed: "withdraw", today });
   const withdraw = (): void => {
     if (hadPart && payment) setCanceling(true);

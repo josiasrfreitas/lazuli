@@ -74,6 +74,8 @@ export const ledgerEnrollmentSchema = z
     endedOn: civilDateSchema.nullable(),
     /** Null while unknown, and for a full scholarship. */
     monthly: cents.nullable(),
+    /** Agreed by the total of the course; `monthly` is then only the average installment. */
+    byTotal: z.literal(true).optional(),
     /** Tuitions agreed before, oldest first: installments still at one of them follow a change. */
     former: z.array(cents),
     /** Terms by the first due date they rule; `from` null is the beginning of the enrollment. */

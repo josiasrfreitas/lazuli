@@ -8,6 +8,7 @@ import {
   type LedgerEnrollment,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
+import { averageInstallment } from "@lazuli/domain";
 import type { StudentLedger } from "@lazuli/validators";
 import {
   MAX_COUNT,
@@ -62,16 +63,20 @@ function recorded(
     previous: "keep",
     risk: source.risk,
     ...NOT_ASKED,
+    byTotal: source.byTotal === true,
   };
 }
 
 /** What a new enrollment starts from. */
-type Beginning = Pick<SheetState, "first" | "monthly" | "terms" | "scholarship"> & {
+type Beginning = Pick<SheetState, "first" | "monthly" | "byTotal" | "terms" | "scholarship"> & {
   count: number;
+  /** By total, the amount of each installment. */
+  amounts?: number[];
 };
 const fromNothing = (today: string): Beginning => ({
   first: addMonths(today, { months: 1, day: USUAL_DAY }),
   monthly: null,
+  byTotal: false,
   terms: NO_TERMS,
   scholarship: null,
   count: YEAR,
@@ -81,15 +86,25 @@ function fromBefore(
   { tuition, agreement }: { tuition: Charge[]; agreement: Contracts[string] | undefined },
 ): Beginning {
   const pct = agreement?.scholarshipPct;
+  // The total goes on too: the same installments, one after the other.
+  const amounts = renewed.byTotal && pct !== WHOLE ? tuition.map(({ cents }) => cents) : [];
+  const byTotal = amounts.length > 0;
   return {
     first: addMonths(tuition.at(-1)?.due ?? renewed.end, 1),
-    monthly: renewed.monthly,
+    monthly: byTotal
+      ? averageInstallment(
+          amounts.reduce((sum, cents) => sum + cents, 0),
+          amounts.length,
+        )
+      : renewed.monthly,
+    byTotal,
+    ...(byTotal && { amounts }),
     terms: currentTerms(renewed),
     scholarship: pct ? { pct, agreement: agreement.scholarshipAgreement ?? "" } : null,
     count: pct === WHOLE ? 0 : installmentsOf(renewed, tuition.length),
   };
 }
-function started({ count, ...beginning }: Beginning, today: string): SheetState {
+function started({ count, amounts, ...beginning }: Beginning, today: string): SheetState {
   const id = crypto.randomUUID();
   const { first, monthly } = beginning;
   return {
@@ -106,7 +121,7 @@ function started({ count, ...beginning }: Beginning, today: string): SheetState 
         enrollmentId: id,
         kind: "TUITION",
         due: addMonths(first, index),
-        cents: monthly ?? 0,
+        cents: amounts?.[index] ?? monthly ?? 0,
         today,
       }),
     ),

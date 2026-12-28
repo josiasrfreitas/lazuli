@@ -180,7 +180,7 @@ function sheetOf({ state, target }: Scope, classes: readonly ClassStay[]): Ledge
 /** What is on record stays; the contract says the period and what is agreed. */
 function agreedIn(
   { endOfDay, ...known }: LedgerEnrollment,
-  { contractId, agreed, monthly, rules, start, end }: LedgerEnrollment,
+  { contractId, agreed, monthly, byTotal, rules, start, end }: LedgerEnrollment,
 ): LedgerEnrollment {
   return {
     ...known,
@@ -188,6 +188,7 @@ function agreedIn(
     contractId,
     agreed,
     monthly,
+    ...(byTotal && { byTotal }),
     rules,
     start,
     end,
@@ -260,6 +261,8 @@ export function savingOf(
 /** Why the sheet cannot be saved yet, besides what its lines lack. */
 export type Blocked =
   | "monthly"
+  | "total"
+  | "amounts"
   | "free-monthly"
   | "no-installments"
   | "discount"
@@ -290,7 +293,8 @@ function agreementProblem(state: SheetState): Blocked | null {
   if (!state.agreed) return null;
   const free = isFree(state);
   if (!free && tuitionIn(state.rows).length === 0) return "no-installments";
-  if (!state.monthly) return free ? "free-monthly" : "monthly";
+  if (!state.monthly) return free ? "free-monthly" : state.byTotal ? "total" : "monthly";
+  if (state.byTotal && tuitionIn(state.rows).some(({ cents }) => cents === 0)) return "amounts";
   return !free && discountOver(state) ? "discount" : null;
 }
 export function blockedBy(state: SheetState): Blocked | null {

@@ -82,13 +82,14 @@ function periodOf(
 
 function agreementOf(
   contract?: ContractRow,
-): Pick<LedgerEnrollment, "contractId" | "agreed" | "monthly" | "former" | "rules"> {
+): Pick<LedgerEnrollment, "contractId" | "agreed" | "monthly" | "byTotal" | "former" | "rules"> {
   if (!contract) return { contractId: null, agreed: false, monthly: null, former: [], rules: [] };
   const monthly = contract.monthlyCents || null;
   return {
     contractId: contract.id,
     agreed: true,
     monthly,
+    ...(contract.byTotal && { byTotal: true }),
     former: [],
     rules: [{ from: null, terms: termsOn(monthly, contract) }],
   };

@@ -45,13 +45,19 @@ export function linesOf({
   extras,
   received,
   free,
+  byTotal,
 }: SheetTotals): [string, string][] {
   const of = (kind: Extra["kind"]): Extra[] => extras.filter((row) => row.kind === kind);
   const [books, fees] = [of("MATERIAL"), of("ENROLLMENT_FEE")];
   const book = books.length === 1 ? books[0]!.name.trim() : "";
   const label = free
     ? copyPt.fullScholarship
-    : plural(count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount]);
+    : plural(
+        count,
+        byTotal
+          ? [copyPt.blocksInstallment, copyPt.formatInstallments]
+          : [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount],
+      );
   return [
     [label, money(tuition)],
     ...lineOf(books, book || plural(books.length, BOOKS)),

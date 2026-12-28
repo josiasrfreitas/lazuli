@@ -18,7 +18,7 @@ import { Panel } from "./panel";
 import { withReason } from "./reason";
 import type { LedgerExtras } from "./use-ledger-saving";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
-import { chargeLabel, nameOf } from "./texts";
+import { chargeLabel, nameOf, type Told } from "./texts";
 import styles from "./panel.module.css";
 
 const TYPING_MS = 250;
@@ -136,9 +136,9 @@ const fixedOf = (last: Charge["receipts"][number] | undefined, today: string): F
 
 function didWords(
   charge: Charge,
-  done: { cents: number; on: string } | { reason: string },
+  { told, ...done }: { told: Told } & ({ cents: number; on: string } | { reason: string }),
 ): string {
-  const label = chargeLabel(charge).toLowerCase();
+  const label = chargeLabel(charge, told).toLowerCase();
   return "reason" in done
     ? withReason(formatMessage(copyPt.ledgerDidWithdraw, label), done.reason)
     : formatMessage(copyPt.ledgerDidCorrectReceipt, money(done.cents), date(done.on), label);
@@ -159,6 +159,7 @@ export function HeldReceiptPanel({
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
+  const ledger = useLedger();
   const typing = deed === "fix";
   const last = lastHeld(charge) ?? charge.receipts.at(-1);
   const [fixed, setFixed] = useState(() => fixedOf(last, today));
@@ -166,7 +167,10 @@ export function HeldReceiptPanel({
   const receipts = typing
     ? charge.receipts.map((row) => (row === last ? { ...row, ...fixed, cents } : row))
     : charge.receipts.filter((row) => row !== last);
-  const text = didWords(charge, typing ? { cents, on: fixed.on } : { reason });
+  const text = didWords(charge, {
+    told: ledger,
+    ...(typing ? { cents, on: fixed.on } : { reason }),
+  });
   const preview = useHeldPreview({ charge, receipts, text, refunds: null });
   const { after, refused } = preview;
   const title = copyPt.ledgerWithdraw;
@@ -175,7 +179,7 @@ export function HeldReceiptPanel({
   return (
     <Panel
       action={typing ? copyPt.saveCorrection : title}
-      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       onSubmit={() => {
         if (after) save(after, { text, after: onDone });
       }}

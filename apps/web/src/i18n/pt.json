@@ -9256,5 +9256,18 @@
   "ledgerOpenInstallments": "Parcelas em aberto",
   "ledgerPutOff": "Adiar ou adiantar",
   "ledgerStartFrom": "Continuar da {0}",
-  "ledgerStartBlank": "Começar do zero"
+  "ledgerStartBlank": "Começar do zero",
+  "sheetByTotal": "Preencher pelo valor total",
+  "sheetByMonth": "Preencher pela mensalidade",
+  "sheetEvened": "As parcelas ficaram iguais.",
+  "sheetEvenedBack": "Voltar aos valores de antes",
+  "sheetTotalShort": "As parcelas já recebidas somam {0}, e o total precisa cobrir também as que faltam.",
+  "sheetPerInstallment": "{0}, por parcela",
+  "sheetMissingTotal": "Falta o valor total do contrato.",
+  "sheetMissingAmounts": "Falta o valor de uma parcela.",
+  "ledgerInstallmentsAdded": "{0} parcelas de {1}, de {2} a {3}",
+  "ledgerInstallmentsRemoved": "{0} parcelas excluídas, de {1} a {2}",
+  "ledgerInstallmentsSpan": "{0} parcelas, de {1} a {2}",
+  "ledgerInstallmentsCanceled": "{0} parcelas canceladas, de {1} a {2}",
+  "ledgerTotalIn": "{0} em {1}"
 }

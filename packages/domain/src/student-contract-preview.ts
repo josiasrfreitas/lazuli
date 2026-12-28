@@ -1,3 +1,5 @@
+import { totalClause, type TotalClause, type TuitionInstallment } from "./total-clause.js";
+
 type ContractParty = {
   name: string | null;
   phone: string | null;
@@ -30,6 +32,8 @@ export type StudentContractPreviewInput = {
   enrollmentFeeCents: number | null;
   /** Customer-facing agreed prices in installment order, before settlement. */
   tuitionInstallmentsCents: readonly number[] | null;
+  /** Only when it was agreed by the total of the course: each installment with its due date. */
+  tuitionSchedule?: readonly TuitionInstallment[] | undefined;
   firstTuitionDueDate: string | null;
   nominalMonthlyCents: number | null;
   onTimeMonthlyCents: number | null;
@@ -84,6 +88,8 @@ export type StudentContractPreview = {
   onTimeMonthly: string | null;
   /** The clause of the monthly amount, only when a fixed discount changes how it is said. */
   monthlyClause?: string;
+  /** The same clause, when what was agreed is the total of the course. */
+  totalClause?: TotalClause;
   /** The scholarship and the fixed discount, printed with the observations. */
   priceConditions: string[];
   clauseReview: string[];
@@ -154,7 +160,9 @@ const PRINTED_TERMS: readonly {
   review: string;
 }[] = [
   {
-    matches: (input) => input.nominalMonthlyCents === PRINTED_NOMINAL_MONTHLY_CENTS,
+    // By total the clause is written from the contract, and has no printed amount to check.
+    matches: (input) =>
+      Boolean(input.tuitionSchedule) || input.nominalMonthlyCents === PRINTED_NOMINAL_MONTHLY_CENTS,
     review: "Conferir o valor nominal de R$ 250,00 da cláusula II, §3º.",
   },
   {
@@ -282,6 +290,9 @@ function materialConditions(input: StudentContractPreviewInput): string[] {
 function fixedDiscount(input: StudentContractPreviewInput): string | null {
   const { nominalMonthlyCents: nominal, onTimeMonthlyCents: onTime, fixedDiscountCents } = input;
   if (!fixedDiscountCents || !nominal) return null;
+  if (input.tuitionSchedule && input.fixedDiscountVaries) return null;
+  if (input.tuitionSchedule)
+    return `Desconto fixo de ${money(fixedDiscountCents)} em cada parcela, qualquer que seja o dia do pagamento, já descontado dos valores acima.`;
   const net = Math.max(0, nominal - fixedDiscountCents);
   const text = `Desconto fixo de ${money(fixedDiscountCents)} em cada mensalidade, qualquer que seja o dia do pagamento: de ${money(nominal)} por ${money(net)}.`;
   return onTime === null || onTime === net
@@ -360,7 +371,8 @@ export function previewStudentContract(input: StudentContractPreviewInput): Stud
   const tuition = tuitionTerms(input);
   const conditions = materialConditions(input);
   const prices = priceConditions(input);
-  const clause = monthlyClause(input);
+  const byTotal = totalClause(input, { money, date: civilDate });
+  const clause = byTotal ? null : monthlyClause(input);
   const party = input.contractingParty;
   return {
     student: partyFields(input.student),
@@ -375,6 +387,7 @@ export function previewStudentContract(input: StudentContractPreviewInput): Stud
     nominalMonthly: optionalMoney(input.nominalMonthlyCents),
     onTimeMonthly: optionalMoney(input.onTimeMonthlyCents),
     ...(clause && { monthlyClause: clause }),
+    ...(byTotal && { totalClause: byTotal }),
     priceConditions: prices,
     clauseReview: clauseReview(input),
     materialConditions: conditions,

@@ -42,7 +42,7 @@ function underTermsNow(
       .map((row) =>
         formatMessage(
           copyPt.ledgerBackUnderTerms,
-          nameOf(row),
+          nameOf(row, after),
           date(row.due),
           money(owedToday(accountOf(after, row), today)),
         ),

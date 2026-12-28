@@ -335,13 +335,30 @@ function Classes({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement
 
 function Terms({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
   const { monthly } = enrollment;
+  const total = tuitionOf(useLedger().charges, enrollment.id).reduce(
+    (sum, { cents, canceled }) => (canceled ? sum : sum + cents),
+    0,
+  );
   const terms = currentTerms(enrollment);
   const none = TERM_NAMES.every((name) => !terms[name]);
   return (
     <>
-      <Line label={copyPt.tuitionPayment}>{monthly ? money(monthly) : copyPt.ledgerNotAgreed}</Line>
+      {enrollment.byTotal ? (
+        <Line label={copyPt.totalValue}>{money(total)}</Line>
+      ) : (
+        <Line label={copyPt.tuitionPayment}>
+          {monthly ? money(monthly) : copyPt.ledgerNotAgreed}
+        </Line>
+      )}
       {TERM_NAMES.filter((name) => terms[name]).map((name) => (
-        <Line key={name} label={TERM_LABEL[name]}>
+        <Line
+          key={name}
+          label={
+            enrollment.byTotal
+              ? formatMessage(copyPt.sheetPerInstallment, TERM_LABEL[name])
+              : TERM_LABEL[name]
+          }
+        >
           {money(terms[name] ?? 0)}
         </Line>
       ))}

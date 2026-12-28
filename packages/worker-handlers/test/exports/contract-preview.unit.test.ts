@@ -6,6 +6,7 @@ import {
   contractPreviewPdfPayloadSchema,
 } from "@lazuli/job-contracts";
 import { studentContractExamples } from "../../../domain/test/support/student-contract-examples.js";
+import { studentContractDocx } from "../../src/exports/contract/docx.js";
 import { studentContractPdf } from "../../src/exports/contract/pdf.js";
 import { contractFields } from "../../src/exports/contract/template.js";
 
@@ -92,7 +93,9 @@ void test("single and paired documents retain their labels without placeholder v
 
 const monthlyOf = (change: object): string[] => {
   const preview = previewStudentContract({ ...studentContractExamples.EX1, ...change });
-  return contractFields(preview).clauses.flatMap(({ paragraphs }) => paragraphs);
+  return contractFields(preview).clauses.flatMap(({ paragraphs }) =>
+    paragraphs.map((block) => (typeof block === "string" ? block : JSON.stringify(block))),
+  );
 };
 
 void test("only the clause of the monthly amount changes, and only with a fixed discount", () => {
@@ -114,4 +117,30 @@ void test("only the clause of the monthly amount changes, and only with a fixed 
     monthlyOf({ ...agreed, fixedDiscountCents: 1_000, fixedDiscountVaries: true }),
     plain,
   );
+});
+
+void test("a course agreed by its total changes only that clause, with its table in both files", async () => {
+  const plain = contractFields(previewStudentContract(studentContractExamples.EX1)).clauses;
+  const tuitionSchedule = Array.from({ length: 60 }, (_item, index) => ({
+    dueDate: `${2027 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-10`,
+    cents: index === 0 ? 40_000 : 25_000,
+  }));
+  const preview = previewStudentContract({
+    ...studentContractExamples.EX1,
+    tuitionSchedule,
+    tuitionInstallmentsCents: tuitionSchedule.map(({ cents }) => cents),
+  });
+  const { clauses } = contractFields(preview);
+  const changed = clauses.flatMap(({ paragraphs }, at) =>
+    paragraphs.filter((block) => !plain[at]!.paragraphs.includes(block)),
+  );
+  assert.equal(changed.length, 3);
+  const [text, table, rest] = changed;
+  assert.match(String(text), /^§3º - O valor total do curso é de R\$ 15\.150,00/u);
+  assert.ok(typeof table === "object" && table.schedule.length === 61);
+  assert.match(String(rest), /^Será concedido desconto/u);
+  const requestId = "37876528-62af-406c-84f9-8ff57f0c99bc";
+  const pdf = (await studentContractPdf(preview, requestId)).toString("latin1");
+  assert.equal(pdf.match(/\/Type \/Page\b/gu)?.length, 5);
+  assert.ok((await studentContractDocx(preview, requestId)).length > 0);
 });

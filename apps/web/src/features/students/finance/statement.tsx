@@ -342,6 +342,7 @@ function Groups({
                   {parts ? <OthersRow detailed={detailed} /> : null}
                   <ChargeRow
                     charge={row}
+                    enrollment={enrollment}
                     chosen={picked.includes(row.id)}
                     pickable={pickable.has(row.id)}
                     detailed={detailed}

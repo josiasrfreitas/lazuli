@@ -30,6 +30,7 @@ export type ContractRow = {
   termination: Prisma.JsonValue;
   createdOn: string;
   monthlyCents: number | null;
+  byTotal: boolean;
   interestPct: number | null;
   punctualityPct: number | null;
   lateFeeCents: number | null;
@@ -237,6 +238,7 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
         'termination', termination_snapshot,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date,
         'monthlyCents', monthly_amount_cents,
+        'byTotal', priced_by_total,
         'interestPct', interest_rate_pct_monthly,
         'punctualityPct', punctuality_discount_pct,
         'lateFeeCents', fixed_late_fee_cents,

@@ -4,6 +4,7 @@ import type { Charge, OpenCharge } from "@lazuli/domain/student-ledger";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { useLedger } from "./store";
 import { chargeLabel, plural } from "./texts";
 import styles from "./panel.module.css";
 
@@ -30,6 +31,7 @@ export function Elsewhere({
   /** Named only when it is somebody else's. */
   studentOf: (chargeId: string) => string | null;
 }): ReactElement {
+  const ledger = useLedger();
   const [all, setAll] = useState(false);
   const shown = targets.filter(
     ({ charge }, index) => all || index < SHORT || chosen.includes(charge.id),
@@ -50,8 +52,8 @@ export function Elsewhere({
             />
             <span>
               {student
-                ? formatMessage(copyPt.ledgerOfStudent, chargeLabel(charge), student)
-                : chargeLabel(charge)}
+                ? formatMessage(copyPt.ledgerOfStudent, chargeLabel(charge, ledger), student)
+                : chargeLabel(charge, ledger)}
               {index === 0 && owed === surplus ? (
                 <small>{copyPt.ledgerMatchesSurplus}</small>
               ) : null}

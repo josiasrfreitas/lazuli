@@ -8,7 +8,7 @@ import {
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { chargeLabel, nameOf } from "./texts";
+import { chargeLabel, nameOf, type Told } from "./texts";
 
 const NAMED = 4;
 const list = new Intl.ListFormat("pt-BR");
@@ -17,7 +17,7 @@ const month = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" 
 /** A tuition is known by its month, with the year only when it is another one. */
 function shortName(charge: Charge, today: string): string {
   if (charge.kind !== "TUITION") {
-    const name = nameOf(charge);
+    const name = nameOf(charge, {});
     return name.charAt(0).toLowerCase() + name.slice(1);
   }
   const name = month.format(new Date(`${charge.due}T00:00:00Z`));
@@ -34,11 +34,11 @@ function named(names: readonly string[]): string {
 /** Every charge the money was split among, for the history: the part of each and whose it is. */
 export function sharedLabel(
   shares: readonly { charge: Charge; cents: number }[],
-  studentOf: (chargeId: string) => string | null,
+  { studentOf, told }: { studentOf: (chargeId: string) => string | null; told: Told },
 ): string {
   const parts = shares.map(({ charge, cents }) => {
     const student = studentOf(charge.id);
-    const label = chargeLabel(charge).toLowerCase();
+    const label = chargeLabel(charge, told).toLowerCase();
     return formatMessage(
       copyPt.deleteStudentFormatCharges,
       student ? formatMessage(copyPt.ledgerOfStudent, label, student) : label,
