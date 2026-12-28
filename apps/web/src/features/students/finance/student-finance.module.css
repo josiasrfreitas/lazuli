@@ -168,7 +168,7 @@
   }
 
   .header dl > div {
-    min-width: 0;
+    min-width: min-content;
   }
 
   .header dd {
