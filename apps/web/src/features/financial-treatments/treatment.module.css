@@ -202,7 +202,12 @@ label[data-checked] > .dot::after {
   .parcels {
     max-height: none;
   }
+  /* The day and how late it is stay on one line. */
+  .parcelLine {
+    gap: 0.5rem;
+  }
   .parcelAmount {
+    min-width: 0;
     flex-direction: column;
     align-items: flex-end;
     gap: 0;

@@ -167,7 +167,7 @@ export function RefundPartPanel({
         <Field
           hint={
             receipt ? (
-              <span className={tooMuch ? styles.failed : undefined}>
+              <span className={tooMuch ? "text-destructive" : undefined}>
                 {formatMessage(copyPt.ledgerUpTo, money(receipt.cents))}
               </span>
             ) : null
