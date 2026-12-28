@@ -332,6 +332,20 @@ const ledgerDetailsSchema = z
         })
         .strict(),
     ),
+    /** Contracts edited outside the list of changes, oldest first. */
+    contractEdits: z
+      .array(
+        z
+          .object({
+            enrollmentId: id,
+            at: z.string(),
+            on: civilDateSchema,
+            /** The unpaid installments that took the new terms; null when the terms stayed. */
+            terms: z.enum(["ALL", "UPCOMING"]).nullable(),
+          })
+          .strict(),
+      )
+      .optional(),
     /** Reductions of the tuition of a whole contract, newest first. */
     renegotiations: z.array(
       z

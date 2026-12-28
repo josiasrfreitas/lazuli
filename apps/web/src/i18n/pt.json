@@ -8861,6 +8861,7 @@
   "ledgerWithFeesIn": "{0}, incluindo {1} de multa e juros",
   "ledgerDidGiveBack": "Dinheiro devolvido: {0}, {1}",
   "ledgerTypedAlreadyPaid": "Você tinha digitado {0}, e esta cobrança já foi recebida por outra pessoa.",
+  "ledgerBackUnderTerms": "Com as condições de hoje, {0} de {1} fica em {2}.",
   "ledgerLosesMoney": "{0}: menos {1}",
   "ledgerGainsMoney": "{0}: mais {1}",
   "ledgerReadElsewhereDiscount": "{0} ficam nesta cobrança, com desconto de {2}. Sobram {1}.",

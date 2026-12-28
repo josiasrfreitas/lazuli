@@ -26,7 +26,7 @@ const UNDO: Record<Ended["kind"], string> = {
 
 /** Every saved change, with the value there was and the value there is, and its way back. */
 export function LogPanel(): ReactElement {
-  const { revert, saving, studentName } = useStore();
+  const { revert, saving, studentName, today } = useStore();
   const ledger = useLedger();
   const changes = ledger.changes.toReversed();
   const { endedElsewhere, returnsTo, status } = ledger.details;
@@ -49,9 +49,9 @@ export function LogPanel(): ReactElement {
       {changes.map((change, index) => {
         const lines = changeLines(change);
         const more = lines.length - SHOWN;
-        const effects = undoEffects(ledger, { change, since: false, studentName });
+        const effects = undoEffects(ledger, { change, since: false, studentName, today });
         const since = index > 0 && !change.undone;
-        const back = since ? undoEffects(ledger, { change, since, studentName }) : null;
+        const back = since ? undoEffects(ledger, { change, since, studentName, today }) : null;
         const only = change.undone ? null : situation(change.id, "only");
         return (
           <Fragment key={change.id}>
@@ -72,7 +72,8 @@ export function LogPanel(): ReactElement {
               <WayBack
                 disabled={saving}
                 effects={words(
-                  effects?.reachesOthers ? effects.words : null,
+                  effects.reachesOthers ? effects.words : null,
+                  effects.terms,
                   only,
                   change.newPayer && !change.undone
                     ? formatMessage(copyPt.ledgerPayerStays, change.newPayer)
@@ -85,7 +86,7 @@ export function LogPanel(): ReactElement {
               {since ? (
                 <WayBack
                   disabled={saving}
-                  effects={words(back?.words, situation(change.id, "since"))}
+                  effects={words(back?.words, back?.terms, situation(change.id, "since"))}
                   onPress={() => revert(change, true)}
                 >
                   {copyPt.ledgerBackToBefore}
