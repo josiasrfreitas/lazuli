@@ -308,10 +308,16 @@ const receiptsJson = Prisma.sql`
                   or entry.group_id = receipt.group_id)
             ),
             'returned', (select coalesce(json_agg(json_build_object(
-              'on', back.occurred_on, 'cents', back.cents, 'method', back.refund_method,
-              'reason', back.reason
+              'id', back.id, 'on', back.occurred_on, 'cents', back.cents,
+              'method', back.refund_method, 'reference', back.refund_reference,
+              'reason', back.reason,
+              'proofs', (select coalesce(json_agg(json_build_object(
+                'id', proof.id, 'fileName', proof.file_name
+              ) order by proof.created_at, proof.id), '[]') from payment_reversal_proofs proof
+                where proof.payment_reversal_id = back.id and proof.deleted_at is null)
             ) order by back.occurred_on, back.created_at, back.id), '[]') from (
               select reversal.id, reversal.occurred_on, reversal.created_at, reversal.reason,
+                reversal.refund_reference,
                 nullif(reversal.refund_method, ${NO_METHOD}) as refund_method,
                 sum(line.amount_cents)::int as cents
               from standing given

@@ -8,7 +8,8 @@ import { badRequest, notFound } from "../../trpc/errors.js";
 import { loadNamesakes, namedStudent, type NamedStudent } from "../../students/namesakes.js";
 import { lockInstallments } from "./payment-store.js";
 import { settleCancellation, settleRefund } from "./payment-cancellation.js";
-import { sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { moneyBRL, sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { inLedgerHistory } from "./student-ledger-outside.js";
 import {
   lockReversedContracts,
   reversalConsequences,
@@ -292,6 +293,36 @@ export async function reversePayment(input: {
     SELECT id FROM "PaymentEntry" WHERE id = ${values.paymentEntryId}::uuid FOR UPDATE
   `;
   await lockReversedContracts(input);
+  const reversed = new Set(values.allocations.map((row) => row.paymentAllocationId));
+  const paid = await database.paymentAllocation.findMany({
+    where: { id: { in: [...reversed] }, paymentEntryId: values.paymentEntryId, deletedAt: null },
+    select: { installmentId: true },
+  });
+  const change = {
+    database,
+    studentId: values.studentId,
+    installmentIds: sortStrings(paid.map(({ installmentId }) => installmentId)),
+    actorId: input.staffUserId,
+    now: input.now,
+    text: (what: string): string => reversalSentence(values, what),
+  };
+  return inLedgerHistory(change, () => reverseHeld(input, reversed));
+}
+
+function reversalSentence(
+  { kind, allocations, reason }: ReversePaymentInput,
+  what: string,
+): string {
+  const cents = moneyBRL(allocations.reduce((sum, { amountCents }) => sum + amountCents, 0));
+  const did = kind === "REFUND" ? "Dinheiro devolvido" : "Recebimento cancelado";
+  return `${did}: ${cents}, ${what}${reason?.trim() ? `. Motivo: ${reason.trim()}` : ""}`;
+}
+
+async function reverseHeld(
+  input: { database: FinanceDatabase; values: ReversePaymentInput; staffUserId: string; now: Date },
+  reversed: ReadonlySet<string>,
+): Promise<ReversalResult> {
+  const { database, values } = input;
   const payment = await paymentReversalOptions(database, values.paymentEntryId);
   assertStillSeen(values, payment);
   const amountCents = values.allocations.reduce((total, row) => total + row.amountCents, 0);
@@ -319,7 +350,6 @@ export async function reversePayment(input: {
     },
     select: { id: true, paymentEntryId: true, kind: true, amountCents: true },
   });
-  const reversed = new Set(values.allocations.map((row) => row.paymentAllocationId));
   const installmentIds = payment.allocations
     .filter((row) => reversed.has(row.id))
     .map((row) => row.installmentId);

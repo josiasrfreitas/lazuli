@@ -101,7 +101,11 @@ type Line = { allocation: Found; cents: number };
 
 async function reverse(
   { database, actor, text, today }: LedgerContext,
-  input: { lines: Line[]; refund: LedgerContext["refunds"][number] | null },
+  input: {
+    lines: Line[];
+    refund: LedgerContext["refunds"][number] | null;
+    id?: string | undefined;
+  },
 ): Promise<void> {
   const { lines, refund } = input;
   const [first] = lines;
@@ -120,6 +124,7 @@ async function reverse(
   await database.paymentReversal.create({
     data: {
       ...data,
+      ...(input.id && { id: input.id }),
       commandId,
       commandFingerprint: commandId,
       paymentEntryId: first.allocation.paymentEntryId,
@@ -222,10 +227,12 @@ export async function refundReceipt(
   const total = lines.reduce((sum, { cents }) => sum + cents, 0);
   const given = givenBack(lines, refund.cents ?? total);
   // A receipt may stand on more than one payment after a correction, and a refund is of one.
-  for (const entryId of new Set(given.map(({ allocation }) => allocation.paymentEntryId)))
+  const entryIds = new Set(given.map(({ allocation }) => allocation.paymentEntryId));
+  for (const [index, entryId] of [...entryIds].entries())
     await reverse(context, {
       lines: given.filter(({ allocation }) => allocation.paymentEntryId === entryId),
       refund,
+      id: index === 0 ? refund.id : undefined,
     });
   return given.map(({ allocation }) => allocation.installmentId);
 }
