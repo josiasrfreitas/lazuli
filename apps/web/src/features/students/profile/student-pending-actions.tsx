@@ -16,6 +16,7 @@ import type { LucideIcon } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, InlineSkeleton, cn, useArrival } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
+import { placementHref } from "../../continuity/class-links";
 import { NewStudentDialog, type IntakeStep } from "../new-student/new-student-dialog";
 import type { useStudentPedagogy } from "./logic";
 import styles from "./student-pending.module.css";
@@ -217,7 +218,7 @@ function PendingActionList({
             }
             detail={`${placement.plan?.name} · ${semester.name}`}
             action={placement.publishedAt ? copyPt.viewClass : copyPt.viewProposal}
-            href={`/turmas/formacao/pessoa/${placement.id}?semestre=${semester.id}`}
+            href={placementHref({ id: placement.id, semesterId: semester.id })}
           />
         </li>
       ))}

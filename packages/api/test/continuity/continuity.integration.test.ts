@@ -560,6 +560,8 @@ void describe("the board and the record are one decision", () => {
     });
     const { studies, classes } = await scope.api.continuity.read({ studentId: scope.studentId });
     assert.equal(studies[0]?.proposal?.classKey, plan.id);
+    assert.equal(studies[0].proposal.className, plan.name);
+    assert.equal(studies[0].proposal.placement.semesterId, scope.nextSemesterId);
     assert.ok(classes.some((item) => item.key === plan.id && item.classId === null));
     const result = await save(scope, {
       move: { ...goingUp(scope), target: { planId: plan.id } },
@@ -680,7 +682,7 @@ void it("tells where someone without a class yet starts, and makes the first con
       recordedById: admin.id,
     },
   });
-  await db.semesterPlacement.create({
+  const placed = await db.semesterPlacement.create({
     data: {
       semesterId: scope.nextSemesterId,
       studentId: student.id,
@@ -695,6 +697,8 @@ void it("tells where someone without a class yet starts, and makes the first con
     [read.studies.length, read.entry?.stageId, read.entry?.startsOn, read.finance?.contracts],
     [0, scope.firstStageId, NEXT_START, []],
   );
+  const placement = { id: placed.id, semesterId: scope.nextSemesterId };
+  assert.deepEqual([read.entry?.placement, read.entry?.entryActionId], [placement, null]);
   const { renewedFromId: _first, ...contract } = renewal(scope);
   const saved = await scope.api.continuity.save({
     studentId: student.id,

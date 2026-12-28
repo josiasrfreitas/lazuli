@@ -114,6 +114,14 @@ async function firstEntry(
     select: {
       entryDate: true,
       class: { select: { portalClassName: true, semester: { select: { endDate: true } } } },
+      actions: {
+        where: { kind: { in: ["ENTRY", "RETURN"] }, status: "SCHEDULED", deletedAt: null },
+        select: { id: true },
+      },
+      futureSemesterPlacements: {
+        where: { deletedAt: null, publishedAt: { not: null } },
+        select: { id: true, semesterId: true },
+      },
       progressRecords: {
         where: { deletedAt: null },
         orderBy: { startDate: "asc" },
@@ -125,12 +133,15 @@ async function firstEntry(
   });
   if (!row) return openEntry(context, studentId);
   const stage = row.progressRecords[0]?.stage;
+  const placement = row.futureSemesterPlacements[0] ?? null;
   return {
     className: row.class.portalClassName,
     stageId: stage?.id ?? null,
     stage: stage?.name ?? null,
     startsOn: dateOnly(row.entryDate),
     semesterEnd: dateOnly(row.class.semester.endDate),
+    placement,
+    entryActionId: placement ? null : (row.actions[0]?.id ?? null),
   };
 }
 
