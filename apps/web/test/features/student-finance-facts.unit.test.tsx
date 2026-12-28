@@ -174,6 +174,8 @@ void test("a receipt registered with another student says where, one press away"
     thirdPartyName: null,
     cardFeeCents: 0,
     proofs: [],
+    returned: [],
+    shared: false,
     registeredIn: { studentId: chargeId(81), studentName: "Irmão Inventado" },
   };
   await openPage(() => ledger);

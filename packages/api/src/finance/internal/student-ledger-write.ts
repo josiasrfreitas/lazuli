@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { sameFacts } from "@lazuli/domain/student-ledger";
 import { settleRegistrations } from "@lazuli/db/registrations";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
@@ -173,12 +174,15 @@ function withoutEmptied(charges: LedgerCharge[], taken: ReadonlySet<string>): Le
 /** Only what changed leaves; when the rest does not fit it, what came later leaves too, or all. */
 async function takeBackMoney(
   context: LedgerContext,
-  students: Student[],
+  { students, unsettled }: { students: Student[]; unsettled: string[] },
 ): Promise<TRPCError | null> {
+  // Money that came back is only told apart once its charge is written.
+  const waits = ({ id, now, wanted }: ChargePlan): boolean =>
+    unsettled.includes(id) && sameFacts(now?.receipts, wanted?.receipts);
   let misfit: TRPCError | null = null;
   const taken = new Set<string>();
   for (const reach of REACHES) {
-    const plans = students.flatMap((student) => plansOf(student));
+    const plans = students.flatMap((student) => plansOf(student)).filter((plan) => !waits(plan));
     const rows = plans
       .map((plan) => ({ id: plan.id, receiptIds: leaving(plan, { reach, context }) }))
       .filter(({ receiptIds }) => receiptIds.length > 0);
@@ -198,6 +202,19 @@ async function takeBackMoney(
     }
   }
   return misfit;
+}
+
+/**
+ * A canceled charge whose money came back reads as paid, but it still has to be opened again, with
+ * its book, before that money is settled.
+ */
+async function afterRefunds(context: LedgerContext, { studentId, now }: Student): Promise<Known> {
+  const canceled = new Set(now.charges.filter((row) => row.canceled).map(({ id }) => id));
+  const read = await readFacts(context, studentId);
+  const charges = read.charges.map((row) =>
+    canceled.has(row.id) ? { ...row, canceled: true } : row,
+  );
+  return { ...read, charges };
 }
 
 async function restoreRemoved(context: LedgerContext, student: Student): Promise<void> {
@@ -262,13 +279,13 @@ export async function reachLedger(
   for (const student of students) await restoreRemoved(context, student);
   const readAgain = async (isChanged: boolean): Promise<void> => {
     if (!isChanged) return;
-    for (const student of students) student.now = await readFacts(context, student.studentId);
+    for (const student of students) student.now = await afterRefunds(context, student);
   };
   await readAgain(await writeUncounted(context, { sides: students, way: "BACK" }));
   const unsettled = await writeRefunds(context, students);
   await readAgain(unsettled !== null);
   await readAgain(await writeUncounted(context, { sides: students, way: "OUT" }));
-  const misfit = await takeBackMoney(context, students);
+  const misfit = await takeBackMoney(context, { students, unsettled: unsettled ?? [] });
   const payerId = context.payerId ?? (await payerOf(context));
   const touched: string[] = [];
   for (const student of students) {
@@ -347,9 +364,18 @@ async function chargeAgain(
     student.now.charges = student.now.charges.map((row) => found.get(row.id) ?? row);
   };
   await takeOver();
+  const misread = plansOf(student).filter((plan) => unsettled.includes(plan.id));
+  if (misread.length > 0) {
+    // The refund had changed what later receipts were charged, so all of them are read again.
+    await replayReceipts(context, { ids: misread.map(({ id }) => id), isRedated: false });
+    await takeOver();
+  }
   const off = plansOf(student).filter(({ id }) => ids.includes(id));
-  const receipts = off.flatMap(({ id, now }) =>
-    (now?.receipts ?? []).map((receipt) => ({ chargeId: id, receiptId: receipt.id })),
+  const receipts = off.flatMap(({ id, now, wanted }) =>
+    // A late fee typed by hand came with the last receipt; the ones before it are already right.
+    (now?.receipts ?? [])
+      .slice(movesSplit(now, wanted) ? -1 : 0)
+      .map((receipt) => ({ chargeId: id, receiptId: receipt.id })),
   );
   if (receipts.length === 0) return;
   const paymentAllocationIds = await takeBackReceipts(context, receipts);

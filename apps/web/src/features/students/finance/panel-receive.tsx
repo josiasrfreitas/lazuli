@@ -6,9 +6,7 @@ import {
   accountOf,
   chargeStatus,
   expectedOn,
-  isPaid,
   isUnusual,
-  receivedOf,
   takesMoney,
   yearOf,
   type Charge,
@@ -19,13 +17,16 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
-import { Line, Notice, Panel } from "./panel";
+import { ChargeStatement } from "./charge-statement";
+import { Notice, Panel } from "./panel";
 import { sharedLabel } from "./destinations";
 import { MethodField } from "./method-field";
 import { CardFacts, MoreFacts } from "./panel-facts";
 import { Elsewhere } from "./receive-elsewhere";
 import {
   answerOptions,
+  exactWords,
+  hasMore,
   readingQuestion,
   interestLabel,
   readingWords,
@@ -36,7 +37,7 @@ import {
 } from "./reading";
 import { plausible } from "./read-date";
 import { useLedger, useStore } from "./store";
-import { chargeLabel, nameOf } from "./texts";
+import { chargeLabel, feesWords, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
 /** Beside what was typed, what the agreement says for the day; one press brings it back. */
@@ -169,7 +170,10 @@ export function ReceivePanel({
         <Field label={copyPt.ledgerAmountReceived}>
           {(id) => <Money autoFocus id={id} onChange={form.setAmount} value={cents} />}
         </Field>
-        <Field label={copyPt.ledgerDayReceived}>
+        <Field
+          hint={<DayShortcuts due={charge.due} on={on} onDay={form.setDay} />}
+          label={copyPt.ledgerDayReceived}
+        >
           {(id) => (
             <DateBox
               id={id}
@@ -181,7 +185,6 @@ export function ReceivePanel({
           )}
         </Field>
         <MethodField onChange={form.setMethod} value={form.method} />
-        <DayShortcuts due={charge.due} on={on} onDay={form.setDay} />
       </div>
       <CardFacts form={form} />
       {form.credit > 0 ? (
@@ -192,6 +195,7 @@ export function ReceivePanel({
       {form.weekend ? <Weekend form={form} /> : null}
       {form.refusal ? <DoesNotFit form={form} refusal={form.refusal} /> : null}
       <Amounts form={form} />
+      <Sum form={form} saved={saved} />
       <div className={styles.account}>
         <p aria-live="polite">
           {form.onlyCredit
@@ -208,16 +212,15 @@ export function ReceivePanel({
                 )
               : form.matched && form.answer === "fee"
                 ? sumWords(reading, expected, cents ?? 0)
-                : readingWords(reading, expected)}
+                : reading.case === "exact"
+                  ? exactWords(charge, expected)
+                  : readingWords(reading, expected)}
         </p>
         {form.onlyCredit ? null : <Question form={form} />}
         {form.creditStays ? (
           <p className={styles.quiet}>
             {formatMessage(copyPt.ledgerCreditStays, money(reading.extra))}
           </p>
-        ) : null}
-        {isPaid(charge) ? (
-          <Line label={copyPt.ledgerAlreadyIn}>{money(receivedOf(charge))}</Line>
         ) : null}
       </div>
       {form.onlyCredit ? null : <MoreFacts form={form} />}
@@ -233,6 +236,29 @@ export function ReceivePanel({
         <p className={styles.quiet}>{copyPt.ledgerLooseLate}</p>
       ) : null}
     </Panel>
+  );
+}
+
+/**
+ * The whole sum when the charge is more than its price: what already came in or went back, a
+ * discount or a credit. With an amount typed it is the sum that the button leaves.
+ */
+function Sum({ form, saved }: { form: ReceiptForm; saved: Charge }): ReactElement | null {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const { charge, next } = form;
+  if (!hasMore(charge)) return null;
+  const after = next?.charges.find(({ id }) => id === charge.id);
+  const known = new Set(charge.receipts.map(({ id }) => id));
+  const entering = after?.receipts.find(({ id }) => !known.has(id))?.id;
+  const account = next && after ? accountOf(next, after) : accountOf(ledger, saved);
+  return (
+    <ChargeStatement
+      account={account}
+      entering={entering}
+      today={today}
+      total={next ? copyPt.ledgerStillOpen : copyPt.ledgerOpenToday}
+    />
   );
 }
 
@@ -341,6 +367,7 @@ function Outcome({ form }: { form: ReceiptForm }): ReactElement {
           ? copyPt.ledgerWillBePartialInterest
           : copyPt.ledgerWillBePartialAfter,
         money(left.total),
+        feesWords(left),
       )}
     </>
   );
@@ -357,7 +384,7 @@ function DayShortcuts({
 }): ReactElement {
   const { today } = useStore();
   return (
-    <div className={styles.beside}>
+    <span className={styles.shortcuts}>
       {on !== due && due <= today ? (
         <button className={styles.link} onClick={() => onDay(due)} type="button">
           {copyPt.ledgerPaidOnDue}
@@ -368,7 +395,7 @@ function DayShortcuts({
           {on === due ? copyPt.ledgerNoToday : copyPt.ledgerCameToday}
         </button>
       )}
-    </div>
+    </span>
   );
 }
 

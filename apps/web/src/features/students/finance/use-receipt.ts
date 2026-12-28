@@ -7,6 +7,7 @@ import {
   chargeStatus,
   creditShares,
   enrollmentOf,
+  hasReceipt,
   isWeekendDelay,
   overdueReached,
   readReceipt,
@@ -75,13 +76,21 @@ const WITH_FEES = {
   fees: true,
 } satisfies Partial<Typed>;
 /** The amounts that make sense for that day, so nobody has to do the math. */
-function likely({ base, punctual, total }: Expected, withFees: number, typed: boolean): Named[] {
+function likely(
+  { base, punctual, total }: Expected,
+  { withFees, typed, rest }: { withFees: number; typed: boolean; rest: boolean },
+): Named[] {
   const list: Named[] = [];
   const fees = typed || total > base;
   if (fees) list.push({ id: "fees", label: copyPt.ledgerWithFees, cents: withFees });
   list.push({
     id: "base",
-    label: fees ? copyPt.ledgerWithoutFees : copyPt.ledgerFullAmount,
+    // What is left after another receipt is not the full amount.
+    label: fees
+      ? copyPt.ledgerWithoutFees
+      : rest
+        ? copyPt.ledgerWithoutDiscount
+        : copyPt.ledgerFullAmount,
     cents: base,
   });
   if (punctual > 0)
@@ -205,7 +214,7 @@ export function useReceipt(saved: Charge, editing: boolean) {
   const withFees = typedFees
     ? expected.base + fee + (value.interest ?? expected.interest)
     : expected.total;
-  const names = likely(expected, withFees, typedFees);
+  const names = likely(expected, { withFees, typed: typedFees, rest: hasReceipt(charge) });
   // Whoever chose the amount with fees changes it by them; whoever typed an amount rules them.
   const follows = !touched && names[0]?.id === "fees";
   const cents = touched ? value.amount : withFees;

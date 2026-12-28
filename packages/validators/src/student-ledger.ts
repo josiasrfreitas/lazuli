@@ -276,6 +276,19 @@ const ledgerDetailsSchema = z
           thirdPartyName: z.string().nullable(),
           cardFeeCents: cents,
           proofs: z.array(z.object({ id, fileName: z.string(), contentType: z.string() }).strict()),
+          /** The same money also paid other charges, of this student or of others. */
+          shared: z.boolean(),
+          /** Money of this receipt given back, oldest first, and why. */
+          returned: z.array(
+            z
+              .object({
+                on: civilDateSchema,
+                cents,
+                method: paymentMethodSchema.nullable(),
+                reason: z.string().nullable(),
+              })
+              .strict(),
+          ),
           /** The other student whose page received it, together with a charge of that one. */
           registeredIn: z.object({ studentId: id, studentName: z.string() }).strict().nullable(),
         })
@@ -483,6 +496,8 @@ const refundSchema = z
     method: paymentMethodSchema,
     cents: cents.positive().optional(),
     reference: z.string().trim().max(MAX_TEXT).optional(),
+    /** In words, for the history of the charge. */
+    reason: z.string().trim().min(1).max(MAX_SENTENCE).optional(),
   })
   .strict();
 

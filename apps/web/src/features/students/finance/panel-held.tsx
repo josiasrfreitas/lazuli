@@ -14,7 +14,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { DateBox, Field, MethodPick, Money } from "./inputs";
 import { Panel } from "./panel";
-import { refundOf, refundText } from "./refund";
+import { withReason } from "./reason";
 import type { LedgerExtras } from "./use-ledger-saving";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { chargeLabel, nameOf } from "./texts";
@@ -26,7 +26,7 @@ const TYPING_MS = 250;
  * Something was agreed after this receipt, over what it left. Only the server can redo that, so
  * the result is asked for, and nothing is saved before the answer to what is typed now.
  */
-function useHeldPreview(input: {
+export function useHeldPreview(input: {
   charge: Charge;
   receipts: Charge["receipts"];
   text: string;
@@ -86,17 +86,19 @@ function useHeldPreview(input: {
 export function HeldReceiptPanel({
   charge,
   deed,
+  reason,
   tabs,
   onDone,
 }: {
   charge: Charge;
-  deed: "fix" | "withdraw" | "refund";
+  deed: "fix" | "withdraw";
+  /** Why a mistake is taken back, when somebody said it. */
+  reason: string;
   tabs: ReactElement;
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
   const withdraw = deed === "withdraw";
-  const refunds = deed === "refund" ? refundOf(charge, today) : null;
   const typing = deed === "fix";
   const older = charge.receipts.slice(0, -1);
   const last = charge.receipts.at(-1);
@@ -105,15 +107,17 @@ export function HeldReceiptPanel({
   const [method, setMethod] = useState(last?.method ?? null);
   const label = chargeLabel(charge).toLowerCase();
   const receipts =
-    withdraw || !last
-      ? older
-      : [...older, refunds ? { ...last, cents: 0 } : { ...last, on, cents: cents ?? 0, method }];
-  let text = withdraw
-    ? formatMessage(copyPt.ledgerDidWithdraw, label)
+    withdraw || !last ? older : [...older, { ...last, on, cents: cents ?? 0, method }];
+  const text = withdraw
+    ? withReason(formatMessage(copyPt.ledgerDidWithdraw, label), reason)
     : formatMessage(copyPt.ledgerDidCorrectReceipt, money(cents ?? 0), date(on), label);
-  if (refunds) text = refundText(charge);
-  const { after, refused, waiting } = useHeldPreview({ charge, receipts, text, refunds });
-  const title = deed === "refund" ? copyPt.reversal : copyPt.ledgerWithdraw;
+  const { after, refused, waiting } = useHeldPreview({
+    charge,
+    receipts,
+    text,
+    refunds: null,
+  });
+  const title = copyPt.ledgerWithdraw;
   useProposal(after);
   const row = after?.charges.find(({ id }) => id === charge.id);
   const account = after && row ? accountOf(after, row) : null;
@@ -127,7 +131,7 @@ export function HeldReceiptPanel({
       action={typing ? copyPt.saveCorrection : title}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
       onSubmit={() => {
-        if (after) save(after, text, onDone, refunds ? { refunds } : undefined);
+        if (after) save(after, text, onDone);
       }}
       ready={after !== null}
       saves

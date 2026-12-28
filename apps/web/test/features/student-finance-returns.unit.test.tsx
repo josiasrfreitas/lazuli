@@ -35,7 +35,7 @@ function received(ledger: StudentLedger, index: number, on: string, part?: numbe
   const reading = readReceipt({ expected, received: cents, typedFee: null, withoutFees: false });
   const answer: ReceiptAnswer | null = part ? "open" : (reading.answers[0] ?? null);
   return withReceipt(ledger, charge, {
-    id: chargeId(70 + index),
+    id: chargeId(70 + index + charge.receipts.length * 10),
     on,
     cents,
     method: "PIX",
@@ -52,14 +52,14 @@ void test("what the button would leave open is said beside it, with the fees in 
   // With its history read from the server, as every charge has, or the terms alone price it.
   await openPage(() => received(studentLedger(), 1, TODAY));
   await openCharge("26/11/2026");
-  assert.match(
-    text(),
-    /O dinheiro foi devolvido\s*Voltam a ficar em aberto R\$ 257,50, incluindo R\$ 7,50 de multa e juros/u,
-  );
-  assert.match(
-    text(),
-    /Foi lançado errado\s*Como se não tivesse entrado, com R\$ 257,50 em aberto/u,
-  );
+  assert.match(text(), /Lançado errado: Como se não tivesse entrado, com R\$ 257,50 em aberto/u);
+  await settle(() => press("O dinheiro foi devolvido"));
+  assert.match(text(), /Volta a dever R\$ 257,50, incluindo R\$ 7,50 de multa e juros/u);
+  await settle(() => press("Cancelar"));
+  assert.match(text(), /Não se deve mais nada dela, nem multa e juros/u);
+  await settle(() => press("Mudar o vencimento"));
+  assert.match(text(), /Escolha a data nova/u);
+  await settle(() => press("Um mês depois"));
 });
 
 void test("a late charge given back counts its delay from the due date", async () => {
@@ -78,8 +78,23 @@ void test("after money was given back it is received today, or for what is reall
   await fill(DAY, "25/12/2026");
   assert.match(said(fieldOf(AMOUNT).form), /Registrar R\$ 225,00/u);
   assert.match(text(), /A parcela fica paga/u);
+  // The whole sum, with what came in before at its own amount and what went back beside it.
+  assert.match(
+    text(),
+    /Combinado\s*R\$ 250,00\s*Desconto em dia\s*− R\$ 25,00\s*25\/12\/2026, Pix.*R\$ 100,00/u,
+  );
   await fill(AMOUNT, "12500");
   assert.match(text(), /parcialmente paga, faltando R\$ 100,00/u);
+});
+
+void test("the statement keeps the amount of each Pix, with what went back beside it", async () => {
+  const partly = received(studentLedger(), 3, YESTERDAY, 10_000);
+  await openPage(() => received(givenBack(partly, chargeId(3), { on: TODAY }), 3, TODAY, 12_500));
+  await openCharge("10/02/2027");
+  assert.match(
+    text(),
+    /25\/12\/2026, Pix\s*− R\$ 100,00\s*Devolvido em 26\/12\/2026\s*\+ R\$ 100,00\s*26\/12\/2026, Pix\s*Corrigir\s*− R\$ 125,00\s*Em aberto hoje\s*R\$ 100,00/u,
+  );
 });
 
 void test("the notice of an unusual amount tells the surplus of the answer chosen", async () => {

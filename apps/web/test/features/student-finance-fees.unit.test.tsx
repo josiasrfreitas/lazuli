@@ -118,7 +118,7 @@ void test("a correction opens with the late fee and the interest that were recor
   });
   await openPage(() => studentLedger([late, ...OPEN.slice(1)]));
   await openCharge(LATE);
-  await choose("Corrigir valor ou data");
+  await choose("Corrigir");
   assert.deepEqual(figures(), ["R$ 262,00", "R$ 2,00", "R$ 10,00"]);
   await fill(FEE, "500");
   assert.equal(valueOf(AMOUNT), "R$ 265,00");

@@ -11,6 +11,7 @@ import {
 } from "@lazuli/domain";
 import {
   accountOf,
+  editCharge,
   expectedOn,
   giveMoreTime,
   withSpreadReceipt,
@@ -683,5 +684,68 @@ void test("late fee and interest of a receipt are corrected without changing its
       }
       await page.revert(lastChange(received), "SINCE");
     }
+  });
+});
+
+/** Two receipts, each with its part of the interest. */
+async function twoReceipts(page: LedgerPage, id: string): Promise<void> {
+  await page.receive({ id, on: "2026-01-10", cents: 5_000 });
+  await page.receive({ id, on: TODAY, cents: 7_000, lateFee: 300 });
+}
+const bookedWith = ({ timelines }: StudentLedger, id: string, receiptId: string): object[] => {
+  const { payments, postedInterest, chargeAdjustments } = timelines[id]!;
+  return [payments, postedInterest, chargeAdjustments].map((rows) =>
+    rows.filter((row) => row.sourceId === receiptId),
+  );
+};
+
+void test("correcting the second receipt leaves the first as it was booked, on later days too", async () => {
+  await scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [id] = scene.ids as [string];
+    await twoReceipts(page, id);
+    const before = page.ledger;
+    const { settled, receipts } = page.charge(id);
+    const [first] = receipts;
+    const { lateFee, interest } = settled!;
+    const wanted = { ...settled!, lateFee: lateFee + 100, interest: interest - 100 };
+    await page.change(id, { settled: wanted });
+    assert.deepEqual(page.charge(id).settled, wanted);
+    assert.deepEqual(pricesOf(page.ledger), pricesOf(before));
+    assert.deepEqual(bookedWith(page.ledger, id, first!.id), bookedWith(before, id, first!.id));
+    await assertUndoes(page, before);
+  });
+});
+
+void test("another amount and another split in one save cost the same as one after the other", async () => {
+  await scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [id] = scene.ids as [string];
+    await twoReceipts(page, id);
+    const before = page.ledger;
+    const edited = editCharge(before, {
+      id,
+      fields: { cents: 28_000 },
+      reading: "wrong",
+      today: TODAY,
+    }).ledger;
+    const charge = edited.charges.find((row) => row.id === id)!;
+    const settled = {
+      ...charge.settled!,
+      lateFee: charge.settled!.lateFee + 100,
+      interest: charge.settled!.interest - 100,
+    };
+    await page.change(id, { ...charge, extended: charge.extended ?? null });
+    const alone = pricesOf(page.ledger);
+    assert.notDeepEqual(alone, pricesOf(before));
+    await page.change(id, { settled });
+    assert.deepEqual(pricesOf(page.ledger), alone);
+    await page.revert(lastChange(page.ledger));
+    await page.revert(page.ledger.changes.findLast(({ undone }) => !undone)!.id);
+    assert.deepEqual(without(page.ledger), without(before));
+    await page.change(id, { ...charge, extended: charge.extended ?? null, settled });
+    assert.deepEqual(page.charge(id).settled, settled);
+    assert.deepEqual(pricesOf(page.ledger), alone);
+    await assertUndoes(page, before);
   });
 });

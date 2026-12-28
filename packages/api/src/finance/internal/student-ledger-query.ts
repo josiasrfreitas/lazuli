@@ -298,6 +298,31 @@ const receiptsJson = Prisma.sql`
             'id', receipt.payment_id,
             'thirdPartyName', receipt.third_party_name,
             'cardFeeCents', receipt.card_fee_cents,
+            'shared', exists (
+              select 1 from "PaymentAllocation" part
+              join "PaymentEntry" entry on entry.id = part.payment_entry_id
+                and entry.deleted_at is null
+              where part.deleted_at is null
+                and coalesce(part.credit_from_id, part.installment_id) <> installment.id
+                and (entry.id in (receipt.payment_id, receipt.group_id)
+                  or entry.group_id = receipt.group_id)
+            ),
+            'returned', (select coalesce(json_agg(json_build_object(
+              'on', back.occurred_on, 'cents', back.cents, 'method', back.refund_method,
+              'reason', back.reason
+            ) order by back.occurred_on, back.created_at, back.id), '[]') from (
+              select reversal.id, reversal.occurred_on, reversal.created_at, reversal.reason,
+                nullif(reversal.refund_method, ${NO_METHOD}) as refund_method,
+                sum(line.amount_cents)::int as cents
+              from standing given
+              join payment_reversal_allocations line on line.payment_allocation_id = given.id
+                and line.deleted_at is null
+              join payment_reversals reversal on reversal.id = line.payment_reversal_id
+                and reversal.deleted_at is null and reversal.kind = 'REFUND'
+              where given.source_id = installment.id
+                and given.payment_entry_id = receipt.payment_id
+              group by reversal.id
+            ) back),
             'proofs', (select coalesce(json_agg(json_build_object(
               'id', proof.id, 'fileName', proof.file_name, 'contentType', proof.content_type
             ) order by proof.created_at, proof.id), '[]') from payment_proofs proof
