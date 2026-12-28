@@ -15,6 +15,7 @@ import {
   type SettlementQuote,
 } from "@lazuli/domain";
 import { badRequest } from "../../trpc/errors.js";
+import { withoutLeftovers } from "./canceled-leftovers.js";
 import { isPunctualityDiscount, settlementHistory, settlementTerms } from "./settlement-history.js";
 import { refusedPayment } from "./settlement-later.js";
 import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
@@ -40,7 +41,8 @@ const settlementInclude = {
   },
 } satisfies Prisma.InstallmentInclude;
 export type SettlementItem = Prisma.InstallmentGetPayload<{ include: typeof settlementInclude }>;
-export async function loadSettlementItems(
+/** Everything on the books, also what a receipt cancelled just now is about to take with it. */
+export async function loadRecordedItems(
   database: Pick<FinanceDatabase, "installment">,
   ids: string[],
 ): Promise<SettlementItem[]> {
@@ -48,6 +50,16 @@ export async function loadSettlementItems(
     where: { id: { in: ids } },
     include: settlementInclude,
   });
+}
+export async function loadSettlementItems(
+  database: Pick<FinanceDatabase, "installment">,
+  ids: string[],
+): Promise<SettlementItem[]> {
+  const items = await loadRecordedItems(database, ids);
+  return items.map((item) => ({
+    ...item,
+    adjustments: withoutLeftovers(item.adjustments, item.allocations),
+  }));
 }
 /** What a typed fine and interest are measured against, before they are added. */
 export type ChargeBasis = {

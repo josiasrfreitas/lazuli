@@ -2,6 +2,7 @@ import { Prisma } from "@lazuli/db/prisma";
 import { REGISTRATION_FACTS } from "@lazuli/db/registration-sync";
 import type { RegistrationFacts } from "@lazuli/domain/registration-links";
 import type { LedgerCharge, SignedPlanNow, StudentLedger } from "@lazuli/validators";
+import { leftoverSql } from "./canceled-leftovers.js";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
 import { signedPlanSql } from "./signature.js";
@@ -395,7 +396,8 @@ const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Pr
           ),
           'cents', entry.amount_cents
         ) order by entry.id), '[]') from "InstallmentAdjustment" entry
-          where entry.installment_id = installment.id and entry.deleted_at is null),
+          where entry.installment_id = installment.id and entry.deleted_at is null
+            and not ${Prisma.raw(leftoverSql("entry"))}),
         ${receiptsJson},
         'credits', (select coalesce(json_agg(json_build_object(
           'from', credit_from_id, 'cents', net

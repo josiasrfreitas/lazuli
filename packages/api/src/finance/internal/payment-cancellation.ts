@@ -4,7 +4,7 @@ import { linkEntries } from "./payment-store.js";
 import { correctInterest } from "./restructure-interest.js";
 import { reconcileCancellation, reconcileLaterFacts } from "./settlement-corrections.js";
 import { persistReplay, replaySettlement } from "./settlement-replay.js";
-import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
+import { loadRecordedItems, loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import {
   adjustmentDate,
   isBackdatedCorrection,
@@ -41,7 +41,7 @@ export async function settleCancellation(
   await dropEmptyHoldings(database, input);
   const unlinked = await linkEntries(database, input.installmentIds);
   // Money already beyond the debt, from before these rules, must not stop a cancellation.
-  const loaded = await loadSettlementItems(database, input.installmentIds);
+  const loaded = await loadRecordedItems(database, input.installmentIds);
   const items = loaded.filter((item) => listedBalanceCents(item) >= 0);
   const installmentIds = items.map((item) => item.id);
   const others: SettlementItem[] = [];
@@ -57,7 +57,7 @@ export async function settleCancellation(
   await release(database, {
     ...input,
     select: isUnearnedDiscount,
-    items: await loadSettlementItems(
+    items: await loadRecordedItems(
       database,
       others.map((item) => item.id),
     ),
