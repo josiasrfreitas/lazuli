@@ -22,41 +22,48 @@ const ContinuityDialog = dynamic(() =>
   import("~/features/continuity/continuity-dialog").then((module) => module.ContinuityDialog),
 );
 
-/** The terms, the dates and the installments of the whole contract, reviewed before they are saved. */
+/** Opens the whole contract over its enrollment, whatever panel this is in. */
 export function EditContract({
-  enrollment: { start, end },
-  contractId,
+  enrollment: { id },
   tab,
   label,
 }: {
   enrollment: LedgerEnrollment;
-  contractId: string;
   tab: ContractTab;
   label: string;
 }): ReactElement {
-  const { today } = useStore();
-  const [opened, setOpened] = useState(false);
+  const { open } = useStore();
   return (
-    <>
-      <Button
-        className="w-fit"
-        onClick={() => setOpened(true)}
-        size="sm"
-        type="button"
-        variant="secondary"
-      >
-        {label}
-      </Button>
-      {opened ? (
-        <ContractEditorDialog
-          contractId={contractId}
-          name={formatMessage(copyPt.formatDateRange, date(start), date(end))}
-          onClose={() => setOpened(false)}
-          tab={tab}
-          today={today}
-        />
-      ) : null}
-    </>
+    <Button
+      className="w-fit"
+      onClick={() => open({ kind: "enrollment", id, edit: tab })}
+      size="sm"
+      type="button"
+      variant="secondary"
+    >
+      {label}
+    </Button>
+  );
+}
+
+/**
+ * The terms, the dates and the installments of the whole contract, reviewed before they are saved.
+ * It is a form of its own, so it stays out of the panels, which are forms too.
+ */
+export function ContractWindow(): ReactElement | null {
+  const { open, target, today } = useStore();
+  const { enrollments } = useLedger();
+  const { id, edit } = target.kind === "enrollment" ? target : {};
+  const enrollment = enrollments.find((row) => row.id === id);
+  if (!edit || !enrollment?.contractId) return null;
+  return (
+    <ContractEditorDialog
+      contractId={enrollment.contractId}
+      name={formatMessage(copyPt.formatDateRange, date(enrollment.start), date(enrollment.end))}
+      onClose={() => open({ kind: "enrollment", id: enrollment.id })}
+      tab={edit}
+      today={today}
+    />
   );
 }
 

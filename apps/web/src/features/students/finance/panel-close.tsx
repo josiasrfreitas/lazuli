@@ -468,7 +468,6 @@ function WrongRecord({
         <div className={styles.enter}>
           <p className={styles.quiet}>{copyPt.ledgerWrongNote}</p>
           <EditContract
-            contractId={enrollment.contractId}
             enrollment={enrollment}
             label={copyPt.ledgerFixInstead}
             tab="installments"
