@@ -79,6 +79,22 @@ void test("a refusal says why and keeps what was typed", async () => {
   assert.equal(submit().disabled, false);
 });
 
+void test("a refusal leaves once the answer is another one, typed or chosen", async () => {
+  const onWrite: Answer = () => ({ refused: "O dia ainda não chegou." });
+  await openPage(() => studentLedger(), { onWrite });
+  await openCharge("26/11/2026");
+  const refuse = async (): Promise<void> => {
+    await settle(() => submit().click());
+    await waitFor("the reason", () => said(panel()).includes("O dia ainda não chegou."));
+  };
+  await refuse();
+  await fill("Valor recebido", "10000");
+  assert.doesNotMatch(said(panel()), /O dia ainda não chegou/u);
+  await refuse();
+  await settle(() => press("Usar a data do vencimento"));
+  assert.doesNotMatch(said(panel()), /O dia ainda não chegou/u);
+});
+
 void test("a conflict shows the values of now and keeps what was typed", async () => {
   let now = studentLedger();
   const onWrite: Answer = () => {
@@ -345,6 +361,43 @@ void test("the history names everybody a payment reached and what going back tak
     /Voltar para antes daqui.*Aluna Inventada: menos R\$ 225,00; Irmão Inventado: menos R\$ 198,00/u,
   );
   assert.match(said(document.querySelector("aside")), /Irmão Inventado, recebido.*198,00/u);
+});
+
+void test("undoing says what a charge comes to when the contract was edited since", async () => {
+  const now = tuition(1, "2027-01-26", {
+    extended: { on: TODAY, owed: 250, from: "2027-01-26" },
+  });
+  const change = {
+    id: chargeId(90),
+    at: "2026-12-26T12:00:00.000Z",
+    text: "Dei mais prazo",
+    undone: false,
+    enrollments: [],
+    charges: [{ id: now.id, before: OPEN[0]!, after: now }],
+    others: [],
+  };
+  const known = studentLedger([now, OPEN[1]!, OPEN[2]!], {
+    changes: [change] as StudentLedger["changes"],
+  });
+  const edit = {
+    enrollmentId: now.enrollmentId!,
+    at: "2026-12-26T13:00:00.000Z",
+    on: TODAY,
+    terms: "ALL" as const,
+  };
+  let read = known;
+  await openPage(() => read);
+  await settle(() => press("Ver mudanças"));
+  assert.doesNotMatch(said(document.querySelector("aside")), /Com as condições de hoje/u);
+  await closePage();
+  read = { ...known, details: { ...known.details, contractEdits: [edit] } };
+  await openPage(() => read);
+  await settle(() => press("Ver mudanças"));
+  // The amount, the late fee and the interest of one month.
+  assert.match(
+    said(document.querySelector("aside")),
+    /Com as condições de hoje, Mensalidade de 26\/11\/2026 fica em R\$ 257,50\./u,
+  );
 });
 
 void test("money given back and a receipt written by mistake are two different things", async () => {

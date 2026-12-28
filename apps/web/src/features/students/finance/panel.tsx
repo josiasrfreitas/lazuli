@@ -8,6 +8,13 @@ import { dateWaits } from "./inputs";
 import { useStore } from "./store";
 import styles from "./panel.module.css";
 
+/** A button that answers something: neither the one that saves nor one that opens a part. */
+function isChoice(target: EventTarget): boolean {
+  if (!(target instanceof Element)) return false;
+  const pressed = target.closest("button, [role='option'], [role='radio'], [role='checkbox']");
+  return pressed !== null && !pressed.matches("[aria-expanded], [type='submit']");
+}
+
 /** One task at a time, always with the list beside it showing the result. */
 export function Panel({
   title,
@@ -53,6 +60,10 @@ export function Panel({
   // What was already done is told by the whole panel, once.
   const failure = sheet || isTold ? null : refused;
   const blocked = readOnly && !saves;
+  // What was refused is no longer what is filled in. A lost session stays until somebody signs in.
+  const changed = (): void => {
+    if (failure && failure !== "signed-out") dismiss();
+  };
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (ready && !saving && !blocked && !dateWaits(event.currentTarget)) onSubmit?.();
@@ -62,7 +73,19 @@ export function Panel({
       className={styles.panel}
       data-whole={whole || undefined}
       noValidate
+      onChange={changed}
+      onClick={(event) => {
+        if (isChoice(event.target)) changed();
+      }}
       onKeyDown={(event) => {
+        // An option taken with the keyboard is neither typed nor clicked.
+        const { target } = event;
+        if (
+          event.key === "Enter" &&
+          target instanceof Element &&
+          target.getAttribute("aria-expanded") === "true"
+        )
+          changed();
         // Escape in a window over the panel closes only the window.
         const here = event.currentTarget.contains(event.target as Node);
         if (event.key === "Escape" && here && closable && !event.defaultPrevented)

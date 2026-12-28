@@ -26,7 +26,10 @@ void it("matches contracts for the selected payer and excludes private fields", 
       terminatedAt: new Date("2026-06-03T01:00:00Z"),
     },
   });
-  const list = subject({ nome: "lista_contratos", paths: ["finance.listContracts"] });
+  const list = subject({
+    nome: "lista_contratos",
+    paths: ["finance.listContracts", "finance.listEnrollments"],
+  });
   await list.check("observacoes", true);
   const page = await finance(db, ADMIN.id).listContracts({ page: 1, payerId, now: PAYMENT_NOW });
   const result = await list.read({ pagador: list.token(payerId, "PAGADOR") });

@@ -291,14 +291,15 @@ export const financeRouter = router({
     )
     .mutation(({ ctx, input }) => {
       const { signedOn, contractId } = input;
-      if (signedOn && signedOn > saoPauloDateOnly(ctx.now ?? new Date()))
+      const today = saoPauloDateOnly(ctx.now ?? new Date());
+      if (signedOn && signedOn > today)
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "A assinatura não pode ter data futura.",
         });
       return activityTransaction(ctx, {
         action: signedOn ? "finance.recordSignature" : "finance.undoSignature",
-        work: (db) => saveSignature(db, { ...input, actorId: ctx.staffUser.id }),
+        work: (db) => saveSignature(db, { ...input, today, actorId: ctx.staffUser.id }),
         describe: async (_signature, db) => {
           const contract = await db.contract.findUniqueOrThrow({
             where: { id: contractId },

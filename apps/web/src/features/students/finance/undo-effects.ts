@@ -5,6 +5,7 @@ import {
   receivedOf,
   rewindTo,
   sameFacts,
+  termsMovedSince,
   type Charge,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
@@ -22,16 +23,19 @@ const gain = (before: Charge, after: Charge): number => receivedOf(after) - rece
 
 /** The charges that come back worth something else, since the terms of the contract are others. */
 function underTermsNow(
-  after: Ledger,
+  { ledger, after }: { ledger: Ledger; after: Ledger },
   { changes, today }: { changes: readonly Change[]; today: string },
 ): string | null {
   const stored = new Map<string, Charge | null>();
   // The oldest one says how each charge was.
   for (const { charges, undone } of changes.toReversed())
     for (const row of charges) stored.set(row.id, undone ? row.after : row.before);
+  const hasMoved = ({ enrollmentId }: Charge): boolean =>
+    changes.some((change) => termsMovedSince(ledger, change, enrollmentId ?? ""));
   const rows = after.charges.filter((row) => {
     const was = stored.get(row.id);
-    return was && !row.canceled && !sameFacts(was, row);
+    if (!was || row.canceled || owedToday(accountOf(after, row), today) <= 0) return false;
+    return !sameFacts(was, row) || hasMoved(row);
   });
   return (
     rows
@@ -73,7 +77,7 @@ export function undoEffects(
   const rows = [{ name: studentName, cents: total(after) - total(ledger) }, ...byStudent.values()];
   const moved = rows.filter(({ cents }) => cents !== 0);
   return {
-    terms: underTermsNow(after, { changes, today }),
+    terms: underTermsNow({ ledger, after }, { changes, today }),
     words:
       moved
         .map(({ name, cents }) =>
