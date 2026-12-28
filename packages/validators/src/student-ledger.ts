@@ -308,6 +308,8 @@ const ledgerDetailsSchema = z
         })
         .strict(),
     ),
+    /** By tuition: its number in the order and how many there are, as every screen says it. */
+    places: z.record(id, z.object({ at: z.number().int(), of: z.number().int() }).strict()),
     /** By charge that is not a tuition: the sale it is an installment of. */
     sales: z.record(id, id),
     /** By charge, for the ones without a contract: who pays it. */

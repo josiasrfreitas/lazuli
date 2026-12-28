@@ -95,6 +95,15 @@ async function saveNumbers(
     });
 }
 
+/**
+ * The date that says the number of an installment: more time given to it is no other place in the
+ * schedule, so the date from before the agreements counts.
+ */
+export const agreedDueDate = (row: {
+  dueDate: Date;
+  agreements: readonly { previousDueDate: Date }[];
+}): Date => row.agreements[0]?.previousDueDate ?? row.dueDate;
+
 /** Numbers the active rows 1..n by due date; `previous` numbers settle rows due the same day. */
 export async function numberByDueDate(
   database: FinanceDatabase,
@@ -103,14 +112,24 @@ export async function numberByDueDate(
   const { orderId, staffUserId, previous } = input;
   const rows = await database.installment.findMany({
     where: { orderId },
-    select: { id: true, sequenceNumber: true, dueDate: true },
+    select: {
+      id: true,
+      sequenceNumber: true,
+      dueDate: true,
+      agreements: {
+        where: { deletedAt: null },
+        orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }],
+        select: { previousDueDate: true },
+      },
+    },
   });
   const order = (row: { id: string; sequenceNumber: number }): number =>
     previous.get(row.id) ?? row.sequenceNumber;
   const renumbered = rows
     .toSorted(
       (left, right) =>
-        left.dueDate.getTime() - right.dueDate.getTime() || order(left) - order(right),
+        agreedDueDate(left).getTime() - agreedDueDate(right).getTime() ||
+        order(left) - order(right),
     )
     .map((row, index) => ({ installmentId: row.id, from: row.sequenceNumber, to: index + 1 }))
     .filter((row) => row.from !== row.to);

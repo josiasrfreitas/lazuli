@@ -1,5 +1,5 @@
 import { studentStatusSchema, type StudentLedger } from "@lazuli/validators";
-import { statusAfterUndoing } from "@lazuli/domain/student-ledger";
+import { placesOf, statusAfterUndoing } from "@lazuli/domain/student-ledger";
 import { endedOnLedger, recordedAtOf, terminationKind } from "./termination-snapshot.js";
 import type { LedgerRows } from "./student-ledger-query.js";
 
@@ -80,6 +80,7 @@ export function ledgerDetails(
     planned: Object.fromEntries(
       rows.charges.flatMap(({ id, planned }) => (planned ? [[id, planned]] : [])),
     ),
+    places: Object.fromEntries(placesOf(rows.charges.filter(({ kind }) => kind === "TUITION"))),
     sales: Object.fromEntries(
       rows.charges.flatMap(({ id, kind, orderId }) => (kind === "TUITION" ? [] : [[id, orderId]])),
     ),

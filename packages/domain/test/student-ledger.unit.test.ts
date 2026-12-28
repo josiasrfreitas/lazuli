@@ -22,6 +22,7 @@ import {
   readReceipt,
   remainingOf as remainingOfAccount,
   owedAround,
+  placesOf,
   removeEnrollment,
   statusAfterClosing,
   statusAfterUndoing,
@@ -914,4 +915,40 @@ void test("money goes back from the last receipt that holds any, or from the one
   const gone = givenBack(chosen, "a", { on: TODAY, receiptId });
   assert.deepEqual(held(gone), [0, 5000]);
   assert.equal(givenBack(gone, "a", { on: TODAY, receiptId }), gone);
+});
+
+void test("an installment is known by its number in the order, whatever its date", () => {
+  const said = (rows: [string, number][]): string[] =>
+    [
+      ...placesOf(
+        rows.map(([orderId, sequence], index) => ({ id: String(index), orderId, sequence })),
+      ).values(),
+    ].map(({ at, of }) => `${at} de ${of}`);
+  // Listed by date, after the first one was given time until the end.
+  assert.deepEqual(
+    said([
+      ["contract", 2],
+      ["contract", 3],
+      ["contract", 1],
+    ]),
+    ["2 de 3", "3 de 3", "1 de 3"],
+  );
+  // The third was removed long ago, without numbering the rest again: never "4 de 3".
+  assert.deepEqual(
+    said([
+      ["contract", 1],
+      ["contract", 2],
+      ["contract", 4],
+    ]),
+    ["1 de 4", "2 de 4", "4 de 4"],
+  );
+  // Two contracts, or a tuition apart from the contract, repeat numbers and count on their own.
+  assert.deepEqual(
+    said([
+      ["contract", 1],
+      ["other", 1],
+      ["contract", 2],
+    ]),
+    ["1 de 2", "1 de 1", "2 de 2"],
+  );
 });
