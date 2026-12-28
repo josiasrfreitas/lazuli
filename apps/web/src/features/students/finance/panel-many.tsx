@@ -4,20 +4,15 @@ import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   accountOf,
-  baseOf,
   editMany,
-  enrollmentOf,
   isOverdue,
   isPaid,
   receivedOf,
   sameFacts,
-  takesMoney,
-  withPaidAddition,
+  withPaidOnDue,
   type Charge,
   type DateReading,
   type EditedMany,
-  type Kept,
-  type KeptWhy,
   type LedgerFacts,
   type ManyDeed,
 } from "@lazuli/domain/student-ledger";
@@ -58,34 +53,6 @@ const STAYS = {
   remove: "same",
 } as const;
 
-/** Each one received its own amount on its due date, or today when that is still to come. */
-function paidOnDue(
-  ledger: LedgerFacts,
-  { rows, today, newId }: { rows: Charge[]; today: string; newId: (index: number) => string },
-): EditedMany<LedgerFacts> {
-  let next = ledger;
-  const kept: Kept[] = [];
-  for (const [index, charge] of rows.entries()) {
-    const cents = baseOf(charge, enrollmentOf(charge, ledger.enrollments));
-    const owes = takesMoney(accountOf(ledger, charge));
-    if (isPaid(charge) || !owes || cents === 0) {
-      let why: KeptWhy = owes && isPaid(charge) ? "partial" : "paid";
-      if (charge.canceled) why = "canceled";
-      kept.push({ charge, why });
-      continue;
-    }
-    next = withPaidAddition(next, {
-      chargeId: charge.id,
-      id: newId(index * 2),
-      on: charge.due < today ? charge.due : today,
-      cents,
-      method: null,
-      apart: { id: newId(index * 2 + 1), description: "" },
-    });
-  }
-  return { ledger: next, asked: [], surplus: 0, kept };
-}
-
 type Typed = { deed: Deed; cents: number | null; months: number };
 function manyDeed({ deed, cents, months }: Typed): ManyDeed | null {
   if (deed === "cents") return cents ? { do: "cents", cents } : null;
@@ -121,10 +88,15 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
   const [months, setMonths] = useState(0);
   const [why, setWhy] = useState<DateReading>("more");
   const [reason, setReason] = useState("");
+  const [takesDiscount, setTakesDiscount] = useState(true);
   const asked = manyDeed({ deed, cents, months });
   const none: EditedMany<LedgerFacts> = { ledger, asked: [], surplus: 0, kept: [] };
+  const paying =
+    deed === "paid"
+      ? withPaidOnDue<LedgerFacts>(ledger, { ids, today, takesDiscount, newId })
+      : null;
   const work = (reading: DateReading): EditedMany<LedgerFacts> => {
-    if (deed === "paid") return paidOnDue(ledger, { rows, today, newId });
+    if (paying) return paying;
     return asked ? editMany<LedgerFacts>(ledger, { ids, deed: asked, today, reading }) : none;
   };
   const more = work("more");
@@ -157,7 +129,14 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
       }}
       ready={changed && reasonGiven(reason, length)}
       saves
-      sentence={changed ? copyPt.ledgerInPencil : ""}
+      sentence={
+        <>
+          {paying && changed
+            ? `${formatMessage(copyPt.ledgerPaidAll, money(paying.received))} `
+            : ""}
+          {changed ? copyPt.ledgerInPencil : ""}
+        </>
+      }
       title={plural(rows.length, [copyPt.ledgerChargeOne, copyPt.formatPayCharges])}
       tone={deed === "remove" ? "destructive" : "primary"}
     >
@@ -185,6 +164,20 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
       ) : null}
       {(deed === "cancel" || deed === "remove") && reached.length > 0 ? (
         <p className={styles.ask}>{effectOf(deed, reached.length)}</p>
+      ) : null}
+      {paying && paying.punctual > 0 ? (
+        <Choice
+          label={copyPt.contractTermsPunctuality}
+          onChange={(answer) => setTakesDiscount(answer === "yes")}
+          options={[
+            {
+              id: "yes",
+              label: formatMessage(copyPt.ledgerPaidWithDiscount, money(paying.punctual)),
+            },
+            { id: "no", label: copyPt.ledgerPaidWithout },
+          ]}
+          value={takesDiscount ? "yes" : "no"}
+        />
       ) : null}
       {deed === "paid" ? (
         <p className={styles.quiet}>

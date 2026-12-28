@@ -8,6 +8,7 @@ import { FinanceHeader } from "./finance-header";
 import { READ_ONLY, useStudentLedger } from "./logic";
 import { useMaterialLink, usePlaceLink } from "./material-link";
 import { AddPanel } from "./panel-add";
+import { AlreadyPanel } from "./panel-already";
 import { ChargePanel } from "./panel-charge";
 import { ClassPanel } from "./panel-class";
 import { ClosePanel } from "./panel-close";
@@ -78,8 +79,10 @@ function Workspace(): ReactElement {
 
 /** Whatever is chosen on the left is answered here; with nothing chosen, the one in course. */
 function Side(): ReactElement {
-  const { ledger, target, picked, version, today } = useStore();
+  const { ledger, target, picked, version, today, failure, sheet } = useStore();
   if (!ledger) return <WaitingSide />;
+  if (!sheet && typeof failure === "object" && failure?.done)
+    return <AlreadyPanel text={failure.text} />;
   const { charges, enrollments } = ledger;
   const byId = (id: string): LedgerEnrollment | undefined =>
     enrollments.find((item) => item.id === id);

@@ -9182,5 +9182,17 @@
   "contractApplyAgreedOne": "Aplicar {0} à próxima de {2}",
   "contractApplyAgreedMany": "Aplicar {0} às {1} próximas de {2}",
   "contractOpenKeeps": "Parcelas em aberto que continuam como estão: {0}.",
+  "ledgerAlreadyRefunded": "Este dinheiro já foi devolvido em outra tela.",
+  "ledgerReceivedElsewhere": "Este recebimento já foi registrado em outra tela.",
+  "ledgerAlreadyWithdrawn": "Este recebimento já foi retirado em outra tela.",
+  "ledgerAlreadyCanceled": "O cancelamento já foi feito em outra tela.",
+  "ledgerAlreadyRemoved": "A exclusão já foi feita em outra tela.",
+  "ledgerAlreadyNothing": "Não falta salvar nada. A lista ao lado já mostra como ficou.",
+  "ledgerSeeCharge": "Ver a cobrança",
+  "ledgerOwesAgain": "{0} de {1} volta a dever {2}.",
+  "ledgerPaidAll": "Entram {0} ao todo.",
+  "ledgerPaidWithDiscount": "Com desconto de {0}",
+  "ledgerPaidWithout": "Sem desconto",
+  "ledgerForgivenRest": "{0} dispensados",
   "ledgerDidChooseClass": "{0} na turma {1}, desde {2}"
 }

@@ -203,6 +203,7 @@ void test("the installment with the odd cents is said, and saved as shown", asyn
   };
   books.now = { ...books.now, charges: [...books.now.charges, owed] };
   await openPage(() => books.now, { answers, onWrite, search: "?material=vender" });
+  await waitFor("the field", () => said(panel()).includes("Preço do livro"));
   await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
   await fill("Preço do livro", "10001");
   await fill("Em quantas vezes", "3");
