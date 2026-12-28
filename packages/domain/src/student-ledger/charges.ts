@@ -252,6 +252,9 @@ export function chargeStatus(account: Account, today: string): ChargeStatus {
   if (isCoveredByCredit(account)) return "paid";
   return lastOnTime(charge.due) < today ? "late" : "open";
 }
+/** Its day passed and something is still owed, also when a part was paid. */
+export const isOverdue = (account: Account, today: string): boolean =>
+  takesMoney(account) && lastOnTime(account.charge.due) < today;
 export function owedToday(account: Account, today: string): number {
   return takesMoney(account) ? expectedOn(account, today).total : 0;
 }
@@ -263,6 +266,8 @@ export type LedgerSummary = {
   nextCents: number;
   /** Something still falls due, and all of it was paid ahead. */
   allAhead: boolean;
+  /** All that is still to come in, late or not. */
+  owed: number;
   /** Everything that came in during the year of `today`. */
   received: number;
   /** The charge that has been waiting the longest. */
@@ -275,6 +280,7 @@ export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary
     next: null,
     nextCents: 0,
     allAhead: false,
+    owed: 0,
     received: 0,
     oldest: null,
   };
@@ -290,6 +296,7 @@ export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary
     }
     summary.oldest ??= charge;
     const owed = expectedOn(account, today).total;
+    summary.owed += Math.max(0, owed);
     if (coming) {
       if (owed <= 0) continue;
       if (!summary.next) {

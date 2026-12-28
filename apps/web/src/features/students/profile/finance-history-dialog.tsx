@@ -15,7 +15,6 @@ import {
   DialogHeader,
   DialogPortal,
   DialogTitle,
-  DialogTrigger,
   InlineSkeleton,
   SegmentedControl,
   SegmentedControlItem,
@@ -26,28 +25,45 @@ import { StudentTreatments } from "~/features/financial-treatments/student-treat
 import { PaymentBehavior } from "./payment-behavior";
 import { StudentPayments } from "./student-payments";
 
-export function FinanceHistoryDialog({
+type HistoryOwner = {
+  studentId: string;
+  studentName: string;
+  /** How punctual the payments were; read here when the screen behind does not have it. */
+  history?: StudentFinanceSummary["history"];
+};
+
+/** The button and its window. */
+export function FinanceHistoryDialog(owner: HistoryOwner): ReactJSX.Element {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+        <History aria-hidden="true" /> {copyPt.history}
+      </Button>
+      {open && <FinanceHistoryWindow {...owner} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+export function FinanceHistoryWindow({
   studentId,
   studentName,
   history,
-}: {
-  studentId: string;
-  studentName: string;
-  history: StudentFinanceSummary["history"];
-}): ReactJSX.Element {
-  const [open, setOpen] = useState(false);
+  onClose,
+}: HistoryOwner & { onClose: () => void }): ReactJSX.Element {
   const [pending, setPending] = useState(false);
+  const summary = trpc.finance.studentSummary.useQuery(
+    { studentId },
+    { enabled: history === undefined },
+  );
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(next, event) => {
         if (pending) event.cancel();
-        else setOpen(next);
+        else if (!next) onClose();
       }}
     >
-      <DialogTrigger render={<Button variant="ghost" size="sm" />}>
-        <History aria-hidden="true" /> {copyPt.history}
-      </DialogTrigger>
       <DialogPortal>
         <DialogBackdrop />
         <DialogContent
@@ -61,14 +77,12 @@ export function FinanceHistoryDialog({
               {studentName} {copyPt.bulletContractsCollectionsPaymentsAndTreatatives}
             </DialogDescription>
           </DialogHeader>
-          {open && (
-            <FinanceHistoryContent
-              studentId={studentId}
-              history={history}
-              pending={pending}
-              onPendingChange={setPending}
-            />
-          )}
+          <FinanceHistoryContent
+            studentId={studentId}
+            history={history ?? summary.data?.history}
+            pending={pending}
+            onPendingChange={setPending}
+          />
         </DialogContent>
       </DialogPortal>
     </Dialog>
@@ -82,7 +96,7 @@ function FinanceHistoryContent({
   onPendingChange,
 }: {
   studentId: string;
-  history: StudentFinanceSummary["history"];
+  history: StudentFinanceSummary["history"] | undefined;
   pending: boolean;
   onPendingChange: (pending: boolean) => void;
 }): ReactJSX.Element {
@@ -157,7 +171,7 @@ function FinanceHistoryBody({
 }: {
   tab: string;
   studentId: string;
-  punctuality: StudentFinanceSummary["history"];
+  punctuality: StudentFinanceSummary["history"] | undefined;
   onPendingChange: (pending: boolean) => void;
   activity: ReactJSX.Element;
 }): ReactJSX.Element {
@@ -165,7 +179,7 @@ function FinanceHistoryBody({
     return (
       <div className="grid gap-4 pb-2">
         <StudentPayments studentId={studentId} onPendingChange={onPendingChange} />
-        {punctuality.settledCount > 0 && <PaymentBehavior history={punctuality} />}
+        {punctuality && punctuality.settledCount > 0 && <PaymentBehavior history={punctuality} />}
         <Button
           className="justify-self-end"
           variant="link"

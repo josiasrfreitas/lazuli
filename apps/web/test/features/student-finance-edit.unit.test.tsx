@@ -302,7 +302,9 @@ void test("a new charge left half typed waits in the page until it is launched o
     await waitFor("the panel", () => said(panel()).includes("Em quantas vezes"));
   };
   await add();
-  await settle(() => press("Outra"));
+  await settle(() =>
+    [...panel().querySelectorAll("button")].find((item) => said(item) === "Outra")!.click(),
+  );
   await fill("Descrição", "Passeio");
   await settle(() => press("Fechar"));
   await add();

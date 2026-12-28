@@ -6,6 +6,7 @@ import {
   accountOf,
   byDate,
   chargeStatus,
+  isOverdue,
   placesOf,
   sameFacts,
   type Charge,
@@ -21,10 +22,12 @@ import styles from "./statement.module.css";
 
 const LOOSE = "loose";
 const FADE = 160;
-type Filter = "all" | "due" | LedgerKind;
+type Filter = "all" | "due" | "late" | "paid" | LedgerKind;
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: copyPt.all },
   { id: "due", label: copyPt.receivable },
+  { id: "late", label: copyPt.ledgerLateMany },
+  { id: "paid", label: copyPt.ledgerPaidMany },
   { id: "TUITION", label: copyPt.tuitionPayments },
   { id: "MATERIAL", label: copyPt.books },
   { id: "ENROLLMENT_FEE", label: copyPt.feesLabelAlt },
@@ -56,8 +59,10 @@ function groupsOf(input: {
   const visible = byDate([...view.charges, ...goneRows]).filter((row) => {
     // What the open panel is changing never hides behind a filter.
     if (filter === "all" || changed.has(row.id)) return true;
-    if (filter !== "due") return row.kind === filter;
+    if (filter !== "due" && filter !== "late" && filter !== "paid") return row.kind === filter;
     const status = chargeStatus(accountOf(view, row), today);
+    if (filter === "late") return isOverdue(accountOf(view, row), today);
+    if (filter === "paid") return status === "paid";
     return status === "late" || status === "open" || status === "partial";
   });
   const enrollments = [
