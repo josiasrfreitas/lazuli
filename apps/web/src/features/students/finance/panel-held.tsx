@@ -32,6 +32,8 @@ export function useHeldPreview(input: {
   receipts: Charge["receipts"];
   text: string;
   refunds: LedgerExtras["refunds"] | null;
+  /** Refunds taken off instead, by themselves. */
+  undone?: string[];
 }): {
   after: StudentLedger | null;
   refused: string | null;
@@ -39,6 +41,7 @@ export function useHeldPreview(input: {
 } {
   const { charge, receipts, text } = input;
   const returned = JSON.stringify(input.refunds ?? null);
+  const undone = JSON.stringify(input.undone ?? null);
   const { studentId, version } = useLedger();
   const commandId = useNewIds()(0);
   const changed = !sameFacts(receipts, charge.receipts);
@@ -60,8 +63,9 @@ export function useHeldPreview(input: {
       enrollments: none,
       charges,
       ...(refunds && { refunds }),
+      ...(undone !== "null" && { undoneRefunds: JSON.parse(undone) as string[] }),
     };
-  }, [returned, studentId, commandId, version, text, charge, wanted]);
+  }, [undone, returned, studentId, commandId, version, text, charge, wanted]);
   const [asked, setAsked] = useState(request);
   useEffect(() => {
     const timer = setTimeout(() => setAsked(request), TYPING_MS);

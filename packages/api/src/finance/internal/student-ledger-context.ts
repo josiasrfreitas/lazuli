@@ -29,6 +29,7 @@ export type LedgerContext = {
   /** Going back to what there already was, so what was agreed then is agreed again. */
   reverting: boolean;
   refunds: NonNullable<SaveStudentLedgerInput["refunds"]>;
+  undoneRefunds: string[];
   payments: NonNullable<SaveStudentLedgerInput["payments"]>;
   commandId: string;
   /** The enrollment that this save ends. */
@@ -80,7 +81,10 @@ export function ledgerContext(
   database: FinanceDatabase,
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text" | "commandId"> &
     Partial<
-      Pick<SaveStudentLedgerInput, "payerId" | "refunds" | "payments" | "books" | "sales"> &
+      Pick<
+        SaveStudentLedgerInput,
+        "payerId" | "refunds" | "undoneRefunds" | "payments" | "books" | "sales"
+      > &
         Pick<LedgerContext, "closing" | "sheet" | "undoing" | "onePayer" | "reverting">
     > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
@@ -95,6 +99,7 @@ export function ledgerContext(
     onePayer: input.onePayer ?? false,
     reverting: input.reverting ?? false,
     refunds: input.refunds ?? [],
+    undoneRefunds: input.undoneRefunds ?? [],
     payments: input.payments ?? [],
     commandId: input.commandId,
     closing: input.closing,

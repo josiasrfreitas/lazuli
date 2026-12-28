@@ -298,3 +298,86 @@ void test("what was already done on another screen is said, without offering the
   const withdrawn = await late(paid, { then: open, act: send(/^Foi lançado errado/u) });
   assert.match(withdrawn, /Este recebimento já foi retirado em outra tela/u);
 });
+
+void test("only a part goes back: nothing is typed for the person, and what it leaves is asked", async () => {
+  const now = received(studentLedger(), 3, YESTERDAY);
+  const receipt = now.charges.find(({ id }) => id === chargeId(3))!.receipts[0]!;
+  const asked: SaveStudentLedgerInput[] = [];
+  await openPage(() => now, {
+    onWrite: (_path, input) => {
+      asked.push(input as SaveStudentLedgerInput);
+      return { data: now };
+    },
+  });
+  await openCharge("10/02/2027");
+  await settle(() => press("Devolver só uma parte"));
+  assert.equal(fieldOf("Valor devolvido").value, "");
+  assert.match(text(), /Até R\$ 225,00/u);
+  assert.equal(asked.length, 0);
+  await fill("Valor devolvido", "30000");
+  assert.equal(asked.length, 0);
+  await fill("Valor devolvido", "3000");
+  await waitFor("what the server says", () => Boolean(asked.at(-1)?.refunds));
+  const { refunds, charges } = asked.at(-1)!;
+  assert.deepEqual(
+    refunds?.map(({ receiptId, cents, on }) => [receiptId, cents, on]),
+    [[receipt.id, 3000, TODAY]],
+  );
+  assert.deepEqual(
+    charges.put[0]!.receipts.map(({ cents }) => cents),
+    [19_500],
+  );
+});
+
+void test("one refund among others is undone by itself, from its own line", async () => {
+  const now = received(studentLedger(), 3, YESTERDAY);
+  const receipt = now.charges.find(({ id }) => id === chargeId(3))!.receipts[0]!;
+  const back = (id: string, cents: number) => ({
+    id,
+    on: TODAY,
+    cents,
+    method: "PIX",
+    reference: null,
+    reason: "Aula cancelada",
+    proofs: [],
+  });
+  const part: StudentLedger = {
+    ...now,
+    charges: now.charges.map((charge) =>
+      charge.id === chargeId(3)
+        ? { ...charge, receipts: [{ ...receipt, cents: receipt.cents - 6500 }] }
+        : charge,
+    ),
+    details: {
+      ...now.details,
+      payments: {
+        ...now.details.payments,
+        [receipt.id]: {
+          id: receipt.id,
+          reference: null,
+          proofs: [],
+          ...now.details.payments[receipt.id],
+          returned: [back(chargeId(91), 2500), back(chargeId(92), 3000), back(chargeId(93), 1000)],
+        } as StudentLedger["details"]["payments"][string],
+      },
+    },
+  };
+  const asked: SaveStudentLedgerInput[] = [];
+  await openPage(() => part, {
+    onWrite: (_path, input) => {
+      asked.push(input as SaveStudentLedgerInput);
+      return { data: part };
+    },
+  });
+  await openCharge("10/02/2027");
+  const undo = [...panel().querySelectorAll("button")].filter(
+    ({ textContent }) => textContent === "Desfazer",
+  );
+  assert.equal(undo.length, 3);
+  await settle(() => undo[1]!.click());
+  assert.match(text(), /R\$ 30,00 devolvidos em 26\/12\/2026/u);
+  assert.match(text(), /As outras devoluções ficam como estão/u);
+  await waitFor("what the server says", () => asked.length > 0);
+  assert.deepEqual(asked.at(-1)!.undoneRefunds, [chargeId(92)]);
+  assert.equal(asked.at(-1)!.charges.put[0]!.receipts[0]!.cents, receipt.cents - 3500);
+});

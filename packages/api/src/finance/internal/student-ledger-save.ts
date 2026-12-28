@@ -48,7 +48,7 @@ const otherChangesSchema = z.array(
 type OtherChange = z.infer<typeof otherChangesSchema>[number];
 
 const STALE = "O financeiro deste aluno mudou em outra tela. Confira como ficou e salve de novo.";
-const json = (value: object): Prisma.InputJsonValue => structuredClone(value);
+export const json = (value: object): Prisma.InputJsonValue => structuredClone(value);
 type StoredAround = Pick<
   Prisma.StudentLedgerChangeUncheckedCreateInput,
   "closing" | "sheet" | "statusBefore" | "statusAfter"
@@ -154,7 +154,10 @@ export function replaced<T extends { id: string }>(
 
 type Other = NonNullable<SaveStudentLedgerInput["others"]>[number];
 
-async function ownersOf(database: FinanceDatabase, ids: string[]): Promise<Map<string, string>> {
+export async function ownersOf(
+  database: FinanceDatabase,
+  ids: string[],
+): Promise<Map<string, string>> {
   const rows = await database.installment.findMany({
     where: { id: { in: ids } },
     select: {

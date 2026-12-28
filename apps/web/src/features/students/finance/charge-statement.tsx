@@ -10,12 +10,16 @@ import type { StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { RefundFacts } from "./refund-facts";
 import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger } from "./store";
 import styles from "./panel.module.css";
 
 type Payment = StudentLedger["details"]["payments"][string];
-type Returned = Omit<Payment["returned"][number], "method">;
+type Recorded = Payment["returned"][number];
+type Returned = Pick<Recorded, "on" | "cents"> & Partial<Recorded>;
+/** Opens the way to take one refund off by itself. */
+export type UndoRefund = (refund: { id: string; receiptId: string }) => void;
 type Came = { id: string; on: string; method: string | null; cents: number; returned: Returned[] };
 type Kind = Exclude<StatementRow["kind"], "received" | "returned">;
 const LABEL: Record<Kind, string> = {
@@ -43,7 +47,7 @@ function cameIn(
     // One that the panel proposes is still only in the facts.
     const facts = rows
       .filter(({ kind, receiptId }) => kind === "returned" && receiptId === id)
-      .map((row) => ({ on: row.on ?? on, cents: row.cents, reason: null }));
+      .map((row) => ({ on: row.on ?? on, cents: row.cents }));
     const returned = sum(known) >= sum(facts) ? known : facts;
     return { id, on, method, cents: cents + sum(returned), returned };
   });
@@ -59,6 +63,7 @@ export function ChargeStatement({
   entering,
   total,
   onFix,
+  onUndoRefund,
 }: {
   account: Account;
   today: string;
@@ -67,6 +72,7 @@ export function ChargeStatement({
   total: string;
   /** Corrects the last receipt, from its own line. Without it, only the sum is told. */
   onFix?: () => void;
+  onUndoRefund?: UndoRefund | undefined;
 }): ReactElement {
   const { methods, details } = useLedger();
   const { rows, left } = statementOf(account, today);
@@ -94,7 +100,7 @@ export function ChargeStatement({
           methods.find(({ code }) => code === method)?.name ?? method ?? copyPt.ledgerMethodMissing;
         const payment = details.payments[id];
         // While receiving, what came in and all went back is one line that adds nothing.
-        if (!onFix && cents === sum(returned) && returned.length > 0)
+        if (!onFix && !onUndoRefund && cents === sum(returned) && returned.length > 0)
           return (
             <Entry
               key={id}
@@ -123,11 +129,17 @@ export function ChargeStatement({
             </Entry>
             {returned.map((row, index) => (
               <Entry
-                key={index}
+                key={row.id ?? index}
                 label={
                   <>
                     {formatMessage(copyPt.ledgerReturnedOn, date(row.on))}
-                    {row.reason && onFix ? <small>{row.reason}</small> : null}
+                    {row.id && onUndoRefund ? (
+                      <RefundFacts
+                        onUndo={onUndoRefund}
+                        receiptId={id}
+                        refund={{ ...row, id: row.id }}
+                      />
+                    ) : null}
                   </>
                 }
               >

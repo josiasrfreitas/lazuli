@@ -282,10 +282,13 @@ const ledgerDetailsSchema = z
           returned: z.array(
             z
               .object({
+                id,
                 on: civilDateSchema,
                 cents,
                 method: paymentMethodSchema.nullable(),
+                reference: z.string().nullable(),
                 reason: z.string().nullable(),
+                proofs: z.array(z.object({ id, fileName: z.string() }).strict()),
               })
               .strict(),
           ),
@@ -491,6 +494,8 @@ const paymentGroupSchema = z
 /** Without `cents` all of the receipt went back; with it, the receipt stays with what was kept. */
 const refundSchema = z
   .object({
+    /** Chosen by the page when it still has a proof to send after the save. */
+    id: id.optional(),
     receiptId: id,
     on: civilDateSchema,
     method: paymentMethodSchema,
@@ -676,6 +681,8 @@ export const saveStudentLedgerInputSchema = z
     payments: z.array(paymentGroupSchema).max(MAX_ROWS).optional(),
     /** Money given back, so the receipt was no mistake. */
     refunds: z.array(refundSchema).max(MAX_ROWS).optional(),
+    /** Refunds taken off the books, whatever was given back before or after them. */
+    undoneRefunds: z.array(id).max(MAX_ROWS).optional(),
     /** Who pays the new charges, when it is not the contract's payer or the student has none. */
     payerId: id.optional(),
     closing: ledgerClosingSchema.optional(),

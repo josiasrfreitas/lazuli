@@ -494,6 +494,8 @@ const MAX_REFUND_REFERENCE_LENGTH = 120;
 export const financeReversePaymentInputSchema = z
   .object({
     commandId: z.string().uuid(),
+    /** On whose finance page it was done, when the payment is of more than one student. */
+    studentId: z.string().uuid().optional(),
     paymentEntryId: z.string().uuid(),
     kind: financePaymentReversalKindSchema,
     occurredOn: dateOnlyInputSchema.optional(),

@@ -4,10 +4,12 @@ import type { LedgerCharge, SaveStudentLedgerInput, StudentLedger } from "@lazul
 import { badRequest } from "../../trpc/errors.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import { listedBalanceCents, standingCents } from "./settlement-history.js";
+import { settleRefund } from "./payment-cancellation.js";
 import { takeBackReceipts } from "./student-ledger-cancel.js";
 import { ledgerContext, type ChargePlan, type LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
 import { changedReceipts, missingTargets } from "./student-ledger-funding.js";
+import { replayReceipts } from "./student-ledger-recharge.js";
 import { enterReceipts } from "./student-ledger-receipts.js";
 import { writeRefunds } from "./student-ledger-refunds.js";
 import { holdLedger, replaced, type Request } from "./student-ledger-save.js";
@@ -112,7 +114,15 @@ export async function previewStudentLedger(
   const ids = plans.map(({ id }) => id);
   const before = await loadSettlementItems(database, ids);
   const decisions = new Map(before.flatMap((item) => decisionsOf(item)));
-  if (await writeRefunds(context, [student])) student.now = await readFacts(context, studentId);
+  const cameBack = await writeRefunds(context, [student]);
+  if (cameBack && cameBack.length > 0) {
+    // As if the money had never gone back: every receipt is charged again, as the save does.
+    await settleRefund(database, { installmentIds: cameBack, staffUserId: actor.id });
+    await replayReceipts(context, { ids: cameBack, isRedated: false });
+  }
+  if (cameBack) student.now = await readFacts(context, studentId);
+  // Everything that this money had paid is as the books say now, also in the charges it went to.
+  if (values.undoneRefunds?.length) student.wanted = student.now;
   const paymentAllocationIds = await takeBackReceipts(
     context,
     plansOf(student).flatMap((plan) =>
@@ -125,7 +135,7 @@ export async function previewStudentLedger(
   const misfit = await settleRest(context, { installmentIds: ids, paymentAllocationIds });
   student.now = await readFacts(context, studentId);
   await enterAgain(context, { student, decisions });
-  const after = await loadSettlementItems(database, ids);
+  const after = await loadSettlementItems(database, [...new Set([...ids, ...(cameBack ?? [])])]);
   if (after.some((item) => !item.waivedAt && listedBalanceCents(item) < 0))
     throw (
       misfit ??

@@ -3,9 +3,10 @@ import { useSyncExternalStore } from "react";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
 import { uploadPaymentProof } from "../../installments/payment/payment-proof";
+import { uploadPaymentReversalProof } from "../../installments/payment/payment-reversal-proof";
 
 type Upload = { id: string; file: File; error: string | null };
-/** By payment. The file outlives the panel that sent it, so a failure can be tried again. */
+/** By payment, or by refund. The file outlives the panel that sent it, so a failure can be tried again. */
 let uploads: ReadonlyMap<string, Upload> = new Map();
 const listeners = new Set<() => void>();
 function put(paymentId: string, upload: Upload | null): void {
@@ -21,8 +22,17 @@ function subscribe(tell: () => void): () => void {
 }
 export type SendProof = (paymentId: string, file: File) => void;
 
+type Transfer = (proof: { id: string; ownerId: string; file: File }) => Promise<void>;
+const ofPayment: Transfer = ({ ownerId: paymentEntryId, ...proof }) =>
+  uploadPaymentProof({ ...proof, paymentEntryId });
+const ofRefund: Transfer = ({ ownerId: paymentReversalId, ...proof }) =>
+  uploadPaymentReversalProof({ ...proof, paymentReversalId });
+export const useSendProof = (studentId: string): SendProof => useSend(studentId, ofPayment);
+/** The same, for the file that shows that money went back. */
+export const useSendRefundProof = (studentId: string): SendProof => useSend(studentId, ofRefund);
+
 /** The money is already recorded: the proof goes after it, and never records it again. */
-export function useSendProof(studentId: string): SendProof {
+function useSend(studentId: string, transfer: Transfer): SendProof {
   const utils = trpc.useUtils();
   return (paymentId, file) => {
     const before = uploads.get(paymentId);
@@ -32,7 +42,7 @@ export function useSendProof(studentId: string): SendProof {
     put(paymentId, { id, file, error: null });
     const run = async (): Promise<void> => {
       try {
-        await uploadPaymentProof({ id, paymentEntryId: paymentId, file });
+        await transfer({ id, ownerId: paymentId, file });
         await utils.finance.studentLedger.invalidate({ studentId });
         put(paymentId, null);
       } catch (error) {

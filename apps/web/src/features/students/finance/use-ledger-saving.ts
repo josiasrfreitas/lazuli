@@ -16,6 +16,7 @@ export type LedgerExtras = Pick<
   | "others"
   | "payments"
   | "refunds"
+  | "undoneRefunds"
   | "risks"
   | "closing"
   | "sheet"
