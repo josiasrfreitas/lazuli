@@ -281,6 +281,7 @@ export {
 export { bookPageRange } from "./book-page-range.js";
 
 export {
+  CONTRACT_PENDING,
   contractPreviewFingerprint,
   missingStudentContractFields,
   previewStudentContract,

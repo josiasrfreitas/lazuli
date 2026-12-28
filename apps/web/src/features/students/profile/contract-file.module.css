@@ -70,3 +70,27 @@
   flex-shrink: 0;
   color: var(--success);
 }
+.pending {
+  display: grid;
+  flex: 1 1 100%;
+  min-width: 0;
+  gap: 0.25rem;
+  font-size: var(--lz-text-caption);
+}
+.pending > p {
+  color: var(--muted-foreground);
+}
+.pending ul {
+  display: grid;
+  gap: 0.25rem;
+}
+.pending button {
+  margin-inline-start: 0.625rem;
+  border-radius: var(--radius-sm);
+  color: var(--interactive);
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+.pending button:hover {
+  text-decoration: underline;
+}

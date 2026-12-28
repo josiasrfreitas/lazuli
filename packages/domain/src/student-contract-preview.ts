@@ -220,22 +220,33 @@ function stagesNeedReview(input: StudentContractPreviewInput): boolean {
   return (input.stages.length === 0 && !alreadyPaid) || input.stages.some(absent);
 }
 
+/** What the enrollment of the contract completes, by the name it has among the missing fields. */
+export const CONTRACT_PENDING = {
+  classLabel: "Turma",
+  stages: "Conferir estágios",
+  tuition: "Lançar as mensalidades deste contrato no Financeiro",
+  material: "Conferir parcelas do material",
+  firstDueDate: "Vencimento do curso",
+  nominal: "Mensalidade nominal",
+  onTime: "Mensalidade com pontualidade",
+} as const;
+
 const tuitionPending = ({ tuitionInstallmentsCents }: StudentContractPreviewInput): string =>
   tuitionInstallmentsCents
-    ? "Lançar as mensalidades deste contrato no Financeiro"
+    ? CONTRACT_PENDING.tuition
     : "Conferir parcelas do curso";
 
 export function missingStudentContractFields(input: StudentContractPreviewInput): string[] {
   const charged = Boolean(input.tuitionInstallmentsCents?.length);
   const checks: [boolean, string][] = [
-    [isMissing(input.classLabel), "Turma"],
-    [stagesNeedReview(input), "Conferir estágios"],
+    [isMissing(input.classLabel), CONTRACT_PENDING.classLabel],
+    [stagesNeedReview(input), CONTRACT_PENDING.stages],
     [!charged && !input.fullScholarship, tuitionPending(input)],
-    [!input.materialInstallmentsCents, "Conferir parcelas do material"],
+    [!input.materialInstallmentsCents, CONTRACT_PENDING.material],
     [isMissing(input.enrollmentFeeCents), "Valor da (re)matrícula"],
-    [charged && isMissing(input.firstTuitionDueDate), "Vencimento do curso"],
-    [isMissing(input.nominalMonthlyCents), "Mensalidade nominal"],
-    [isMissing(input.onTimeMonthlyCents), "Mensalidade com pontualidade"],
+    [charged && isMissing(input.firstTuitionDueDate), CONTRACT_PENDING.firstDueDate],
+    [isMissing(input.nominalMonthlyCents), CONTRACT_PENDING.nominal],
+    [isMissing(input.onTimeMonthlyCents), CONTRACT_PENDING.onTime],
     [isMissing(input.imageClause), "Conferir variante da cláusula de imagem e voz"],
     [isMissing(input.issuedOn), "Data de emissão"],
   ];
