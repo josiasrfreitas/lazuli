@@ -37,7 +37,7 @@ export const migrationJob = deployed?.migrationJob ?? "";
 export const webService = deployed?.webService ?? "";
 export const workerPool = deployed?.workerPool ?? "";
 export const workerAccount = deployed?.workerAccount ?? "";
-export const dnsRecords = environment === "edge" ? edge(region) : {};
+export const dnsRecords = environment === "edge" ? edge() : {};
 export const stagingWorkerVm =
   environment === "staging" && deployed?.vm
     ? {
@@ -48,7 +48,6 @@ export const stagingWorkerVm =
     : "";
 export const productionVmName = environment === "prod" ? (deployed?.vm?.name ?? "") : "";
 export const productionVmZone = environment === "prod" ? (deployed?.vm?.zone ?? "") : "";
-export const productionVmBackend = deployed?.vm?.backend ?? "";
 export const appUrl = deployed?.vm?.appUrl ?? "";
 export const emailFrom = deployed?.vm?.emailFrom ?? "";
 export const optionalSecrets = deployed?.vm?.optionalSecrets ?? [];
