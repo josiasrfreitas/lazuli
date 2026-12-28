@@ -8990,6 +8990,7 @@
   "ledgerAgreeTitle": "Tuition of {0}",
   "ledgerAgreeAction": "Save tuition",
   "ledgerDidAgree": "Tuition of enrollment {0} agreed",
+  "ledgerOpenContract": "Open contract and Word",
   "ledgerReadOnly": "View only for now: saving does not work here yet.",
   "ledgerReceivedIn": "Received in {0}",
   "ledgerReceivedOf": "Received: {0}",

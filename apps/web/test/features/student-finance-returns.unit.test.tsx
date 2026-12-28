@@ -20,7 +20,7 @@ import {
   rowOf,
   said,
 } from "../support/student-finance-page.js";
-import { OPEN, STUDENT, TODAY, chargeId, studentLedger } from "../support/student-ledger.js";
+import { OPEN, STUDENT, TODAY, chargeId, paid, studentLedger } from "../support/student-ledger.js";
 
 const { rememberVisit } = await import("../../src/features/students/finance/kept.js");
 const YESTERDAY = "2026-12-25";
@@ -106,6 +106,81 @@ void test("the notice of an unusual amount tells the surplus of the answer chose
   assert.match(text(), /São R\$ 50,00 além de R\$ 250,00/u);
   assert.doesNotMatch(text(), /R\$ 75,00/u);
 });
+
+void test("a refund left half filled waits for its own charge, and for no other", async () => {
+  await openPage(() => studentLedger([paid(1, "2026-11-26"), paid(2, "2027-01-11"), OPEN[2]!]));
+  const refund = async (due: string): Promise<void> => {
+    await openCharge(due);
+    await settle(() => press("O dinheiro foi devolvido"));
+  };
+  await refund("11/01/2027");
+  await fill("Motivo", "Mudou de cidade");
+  await settle(() => press("Mudar o vencimento"));
+  await settle(() => press("Um mês depois"));
+  await settle(() => press("Voltar"));
+  // The reason goes on beside the button, and the rest is where it was.
+  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
+  await settle(() => press("O dinheiro foi devolvido"));
+  assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+  assert.equal(fieldOf("Novo vencimento").value, "11/02/2027");
+  await refund("26/11/2026");
+  assert.equal(fieldOf("Motivo").value, "");
+  assert.doesNotMatch(text(), /Ficou guardado|11\/02\/2027/u);
+  await settle(() => press("Fechar"));
+  await refund("11/01/2027");
+  assert.match(text(), /Ficou guardado/u);
+  assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+  assert.equal(fieldOf("Novo vencimento").value, "11/02/2027");
+  await settle(() => press("Descartar"));
+  assert.equal(fieldOf("Motivo").value, "");
+  await settle(() => press("Fechar"));
+  await refund("11/01/2027");
+  assert.doesNotMatch(text(), /Ficou guardado/u);
+});
+
+/** Whether the browser asks before the page is loaded again. */
+const asks = (): boolean =>
+  !window.dispatchEvent(new window.Event("beforeunload", { cancelable: true }));
+for (const { name, open, type } of [
+  {
+    name: "a refund",
+    open: async () => {
+      await openCharge("11/01/2027");
+      await settle(() => press("O dinheiro foi devolvido"));
+    },
+    type: () => fill("Motivo", "Mudou de cidade"),
+  },
+  {
+    name: "a change",
+    open: () => openCharge("10/02/2027", "Mudar a cobrança"),
+    type: () => fill("Valor", "R$ 275,00"),
+  },
+  {
+    name: "a new charge",
+    open: async () => {
+      await settle(() => press("Lançar cobrança"));
+      await waitFor("the panel", () => said(panel()).includes("Em quantas vezes"));
+    },
+    type: async () => {
+      await settle(() =>
+        [...panel().querySelectorAll("button")].find((item) => said(item) === "Outra")!.click(),
+      );
+      await fill("Descrição", "Passeio");
+    },
+  },
+])
+  void test(`loading the page again asks first with ${name} half typed, open or closed`, async () => {
+    await openPage(() => studentLedger([paid(2, "2027-01-11"), OPEN[2]!]));
+    await open();
+    assert.equal(asks(), false);
+    await type();
+    assert.equal(asks(), true);
+    await settle(() => press("Fechar"));
+    assert.equal(asks(), true);
+    await open();
+    await settle(() => press("Descartar"));
+    assert.equal(asks(), false);
+  });
 
 void test("with the last receipt all given back, the panel takes back the one before it", async () => {
   const both = received(received(studentLedger(), 3, YESTERDAY, 10_000), 3, YESTERDAY, 5000);
