@@ -62,10 +62,10 @@ export function inOrder(lines: readonly ScheduleLine[]): ScheduleLine[] {
 function day(iso: string): number {
   return Number(iso.slice(DAY_START));
 }
+const monthsOf = (iso: string): number =>
+  Number(iso.slice(0, YEAR_END)) * MONTHS_PER_YEAR + Number(iso.slice(MONTH_START, MONTH_END));
 export function monthsBetween(from: string, to: string): number {
-  const months = (iso: string): number =>
-    Number(iso.slice(0, YEAR_END)) * MONTHS_PER_YEAR + Number(iso.slice(MONTH_START, MONTH_END));
-  return months(to) - months(from);
+  return monthsOf(to) - monthsOf(from);
 }
 /** The same day in another month; 31 becomes the last day of a shorter one. */
 function dateAt(iso: string, { months, onDay }: { months: number; onDay: number }): string {
@@ -99,19 +99,18 @@ function placeOf({ dueDate, before }: ScheduleLine): Place {
  */
 export function moveDue(
   lines: readonly ScheduleLine[],
-  move: { key: string; dueDate: string; onlyThis?: boolean },
-  agreed: Agreed,
+  move: Agreed & { key: string; dueDate: string; onlyThis?: boolean },
 ): ScheduleLine[] {
   const changed = lines.find((line) => line.key === move.key);
   if (!changed) return [...lines];
   const months = monthsBetween(changed.dueDate, move.dueDate);
-  const onDay = agreedDay(changed.dueDate, agreed);
+  const onDay = agreedDay(changed.dueDate, move);
   const sameDay = move.dueDate === dateAt(changed.dueDate, { months, onDay });
   return lines.map((line) => {
     if (line.key === move.key) return { ...line, dueDate: move.dueDate };
     if (move.onlyThis || line.before?.kept || !follows(placeOf(line), placeOf(changed)))
       return line;
-    const own = sameDay ? agreedDay(line.dueDate, agreed) : day(move.dueDate);
+    const own = sameDay ? agreedDay(line.dueDate, move) : day(move.dueDate);
     return { ...line, dueDate: dateAt(line.dueDate, { months, onDay: own }) };
   });
 }
@@ -122,7 +121,7 @@ export function postponeOpen(lines: readonly ScheduleLine[], agreed: Agreed): Sc
   if (!first) return [...lines];
   const onDay = agreedDay(first.dueDate, agreed);
   const dueDate = dateAt(first.dueDate, { months: 1, onDay });
-  return moveDue(lines, { key: first.key, dueDate }, agreed);
+  return moveDue(lines, { key: first.key, dueDate, dueDay: agreed.dueDay });
 }
 
 let added = 0;
@@ -233,12 +232,11 @@ function movedText(dates: Changes["dates"]): string {
   );
 }
 
+/** With the end somebody chose; without one, the end the dates give. */
+type Ending = ScheduleSource & { newEnd?: string | null };
 /** "6 parcelas passam para o mês seguinte; o contrato vai até 05/02/2027." Empty without changes. */
-export function scheduleSummary(
-  lines: readonly ScheduleLine[],
-  source: ScheduleSource,
-  endsOn: string | null = resultingEnd(lines, source),
-): string {
+export function scheduleSummary(lines: readonly ScheduleLine[], source: Ending): string {
+  const { newEnd: endsOn = resultingEnd(lines, source) } = source;
   const { dates, amounts, added: extra, removed } = changes(lines, source);
   const parts = [
     movedText(dates),
@@ -261,6 +259,16 @@ type Shift = {
   /** Later installments with a payment or a negotiation, which stay where they are. */
   kept: ScheduleRow[];
 };
+
+const shiftOf = (
+  installmentId: string,
+  { months, dueDay }: { months: number; dueDay: number | undefined },
+): Shift["operation"] => ({
+  type: "SHIFT",
+  installmentId,
+  ...(months !== 0 && { months }),
+  ...(dueDay && { dueDay }),
+});
 
 /**
  * The draft read as one move of a whole sequence. Asked that way, the server keeps the agreed day
@@ -291,31 +299,24 @@ export function scheduleShift(
   });
   if (!follow) return null;
   return {
-    operation: {
-      type: "SHIFT",
-      installmentId,
-      ...(months !== 0 && { months }),
-      ...(dueDay && { dueDay }),
-    },
+    operation: shiftOf(installmentId, { months, dueDay }),
     lastDueDate: lastDue(dates.map(({ line }) => line.dueDate)),
     kept: after.filter((row) => row.kept),
   };
 }
 
+function additionOf({ dueDate, cents }: ScheduleLine, { orderId }: ScheduleSource): Operation[] {
+  return orderId && cents ? [{ type: "ADD", orderId, dueDate, amountCents: cents }] : [];
+}
+
 /** What the server is asked to do. New lines need an amount; the form checks it first. */
-export function scheduleInput(
-  lines: readonly ScheduleLine[],
-  source: ScheduleSource,
-  endsOn: string | null = resultingEnd(lines, source),
-): RestructureInput {
+export function scheduleInput(lines: readonly ScheduleLine[], source: Ending): RestructureInput {
+  const { newEnd: endsOn = resultingEnd(lines, source) } = source;
   const shift = scheduleShift(lines, source);
   const operations: Operation[] = shift ? [shift.operation] : [];
   const edits = lines.flatMap((line): Operation[] => {
-    const { before, dueDate, cents } = line;
-    if (!before)
-      return source.orderId && cents
-        ? [{ type: "ADD", orderId: source.orderId, dueDate, amountCents: cents }]
-        : [];
+    const { before, dueDate } = line;
+    if (!before) return additionOf(line, source);
     const amountCents = amountChange(line);
     const moves = !shift && dueDate !== before.dueDate;
     if (!moves && amountCents === null) return [];
@@ -347,11 +348,11 @@ export type ScheduleTotal = {
   openAfterCents: number;
 };
 
+const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
 export function scheduleTotal(
   lines: readonly ScheduleLine[],
   { rows }: Pick<ScheduleSource, "rows">,
 ): ScheduleTotal {
-  const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
   return {
     paidCents: sum(rows.map((row) => row.paidCents)),
     openBeforeCents: sum(rows.map((row) => row.openPrincipalCents)),
@@ -384,6 +385,7 @@ export function sameSchedule(left: ScheduleSource, right: ScheduleSource): boole
   return key(left) === key(right);
 }
 
+const isMoved = ({ dueDate, before }: ScheduleLine): boolean => dueDate !== before?.dueDate;
 /**
  * The same edits over the schedule as it is now. `lost` are the numbers of installments whose
  * change no longer fits: paid meanwhile, or gone.
@@ -408,14 +410,14 @@ export function rebaseSchedule(
     return [
       {
         ...line,
-        ...(draft.dueDate !== draft.before?.dueDate && { dueDate: draft.dueDate }),
+        ...(isMoved(draft) && { dueDate: draft.dueDate }),
         ...(cents !== null && !locked && { cents }),
       },
     ];
   });
   const current = new Set(to.rows.map((row) => row.installmentId));
   for (const line of lines) {
-    const edited = line.dueDate !== line.before?.dueDate || amountChange(line) !== null;
+    const edited = isMoved(line) || amountChange(line) !== null;
     if (line.before && edited && !current.has(line.key)) lost.push(line.before.sequenceNumber);
   }
   return { lines: [...kept, ...lines.filter((line) => !line.before)], lost };

@@ -26,99 +26,144 @@ const UNDO: Record<Ended["kind"], string> = {
   COMPLETION: copyPt.renewalUndoFinish,
 };
 
+type Change = StudentLedger["changes"][number];
+/** Only an ending moves the student's situation; the other changes say nothing about it. */
+function situationAfter(
+  { returnsTo, status }: StudentLedger["details"],
+  { id, reach }: { id: string; reach: "only" | "since" },
+): string | null {
+  const back = returnsTo[id];
+  if (!back) return null;
+  const to = back[reach];
+  return to
+    ? formatMessage(copyPt.ledgerReturnsTo, STUDENT_STATUS_LABELS[to])
+    : formatMessage(copyPt.ledgerStatusChosenSince, STUDENT_STATUS_LABELS[status]);
+}
+
+type Span = { after: string | undefined; until: string | undefined };
+const between = <T extends { at: string }>(rows: T[], { after, until }: Span): T[] =>
+  rows.filter((row) => (!after || row.at > after) && (!until || row.at <= until));
+type Elsewhere = { ended: Ended[]; negotiations: Negotiation[]; edits: ContractEdit[] };
+/** What was done in other places between two changes. */
+function Meanwhile({ elsewhere, ...span }: Span & { elsewhere: Elsewhere }): ReactElement {
+  return (
+    <>
+      <EndedBefore rows={between(elsewhere.ended, span)} />
+      <Negotiations rows={between(elsewhere.negotiations, span)} />
+      <ContractEdits rows={between(elsewhere.edits, span)} />
+    </>
+  );
+}
+
 /** Every saved change, with the value there was and the value there is, and its way back. */
 export function LogPanel(): ReactElement {
-  const { revert, saving, studentName, today } = useStore();
   const ledger = useLedger();
   const changes = ledger.changes.toReversed();
-  const { endedElsewhere, returnsTo, status } = ledger.details;
-  // Only an ending moves the student's situation; the other changes say nothing about it.
-  const situation = (id: string, reach: "only" | "since"): string | null => {
-    const back = returnsTo[id];
-    if (!back) return null;
-    const to = back[reach];
-    return to
-      ? formatMessage(copyPt.ledgerReturnsTo, STUDENT_STATUS_LABELS[to])
-      : formatMessage(copyPt.ledgerStatusChosenSince, STUDENT_STATUS_LABELS[status]);
+  const elsewhere: Elsewhere = {
+    ended: ledger.details.endedElsewhere,
+    negotiations: negotiationsOf(ledger),
+    edits: contractEditsOf(ledger),
   };
-  const oldUntil = (at: string | undefined, from: string | undefined): Ended[] =>
-    endedElsewhere.filter((row) => (!at || row.at > at) && (!from || row.at <= from));
-  const negotiations = negotiationsOf(ledger);
-  const negotiatedUntil = (at: string | undefined, from: string | undefined): Negotiation[] =>
-    negotiations.filter((row) => (!at || row.at > at) && (!from || row.at <= from));
-  const edits = contractEditsOf(ledger);
-  const editedUntil = (at: string | undefined, from: string | undefined): ContractEdit[] =>
-    edits.filter((row) => (!at || row.at > at) && (!from || row.at <= from));
+  const { ended, negotiations, edits } = elsewhere;
   // Going back to before a change undoes the ones after it too, so one held back holds it.
   const held = changes.map((change) => !change.undone && negotiatedAfter(ledger, change));
   return (
     <Panel note={copyPt.ledgerLogNote} title={copyPt.ledgerLog}>
-      {changes.length + endedElsewhere.length + negotiations.length + edits.length === 0 ? (
+      {changes.length + ended.length + negotiations.length + edits.length === 0 ? (
         <p className={styles.quiet}>{copyPt.ledgerNoChanges}</p>
       ) : null}
       {changes.map((change, index) => {
-        const lines = changeLines(change);
-        const more = lines.length - SHOWN;
-        const effects = undoEffects(ledger, { change, since: false, studentName, today });
         // The editions of the contract stay where they are, so nothing goes back across one.
         const isEditedAfter = edits.some(({ at, undone }) => !undone && at > change.at);
         const since =
           index > 0 && !change.undone && !isEditedAfter && !held.slice(0, index + 1).some(Boolean);
-        const back = since ? undoEffects(ledger, { change, since, studentName, today }) : null;
-        const only = change.undone ? null : situation(change.id, "only");
         return (
           <Fragment key={change.id}>
-            <EndedBefore rows={oldUntil(change.at, changes[index - 1]?.at)} />
-            <Negotiations rows={negotiatedUntil(change.at, changes[index - 1]?.at)} />
-            <ContractEdits rows={editedUntil(change.at, changes[index - 1]?.at)} />
-            <div className={styles.entry} data-undone={change.undone || undefined}>
-              <p>{change.text}</p>
-              <ul className={styles.values}>
-                {lines.slice(0, SHOWN).map((line) => (
-                  <li key={line.id}>{lineWords(line)}</li>
-                ))}
-                {more > 0 ? (
-                  <li>{plural(more, [copyPt.ledgerMoreValuesOne, copyPt.ledgerMoreValuesMany])}</li>
-                ) : null}
-                {otherLines(change).map((line) => (
-                  <li key={line.id}>{lineWords(line)}</li>
-                ))}
-              </ul>
-              {held[index] ? (
-                <p className={styles.quiet}>{copyPt.ledgerNegotiatedAfter}</p>
-              ) : (
-                <WayBack
-                  disabled={saving}
-                  effects={words(
-                    effects.reachesOthers ? effects.words : null,
-                    effects.terms,
-                    only,
-                    change.newPayer && !change.undone
-                      ? formatMessage(copyPt.ledgerPayerStays, change.newPayer)
-                      : null,
-                  )}
-                  onPress={() => revert(change)}
-                >
-                  {change.undone ? copyPt.scheduleRemakeApply : copyPt.undo}
-                </WayBack>
-              )}
-              {since ? (
-                <WayBack
-                  disabled={saving}
-                  effects={words(back?.words, back?.terms, situation(change.id, "since"))}
-                  onPress={() => revert(change, true)}
-                >
-                  {copyPt.ledgerBackToBefore}
-                </WayBack>
-              ) : null}
-            </div>
+            <Meanwhile after={change.at} elsewhere={elsewhere} until={changes[index - 1]?.at} />
+            <ChangeEntry change={change} held={held[index] ?? false} since={since} />
           </Fragment>
         );
       })}
-      <EndedBefore rows={oldUntil(undefined, changes.at(-1)?.at)} />
-      <Negotiations rows={negotiatedUntil(undefined, changes.at(-1)?.at)} />
-      <ContractEdits rows={editedUntil(undefined, changes.at(-1)?.at)} />
+      <Meanwhile after={undefined} elsewhere={elsewhere} until={changes.at(-1)?.at} />
     </Panel>
+  );
+}
+
+function ChangeValues({ change }: { change: Change }): ReactElement {
+  const lines = changeLines(change);
+  const more = lines.length - SHOWN;
+  return (
+    <ul className={styles.values}>
+      {lines.slice(0, SHOWN).map((line) => (
+        <li key={line.id}>{lineWords(line)}</li>
+      ))}
+      {more > 0 ? (
+        <li>{plural(more, [copyPt.ledgerMoreValuesOne, copyPt.ledgerMoreValuesMany])}</li>
+      ) : null}
+      {otherLines(change).map((line) => (
+        <li key={line.id}>{lineWords(line)}</li>
+      ))}
+    </ul>
+  );
+}
+
+type Undoing = { change: Change; studentName: string; today: string };
+/** What undoing only this one does to the money and to the student. */
+function onlyWords(ledger: StudentLedger, undoing: Undoing): string | null {
+  const { id, undone, newPayer } = undoing.change;
+  const effects = undoEffects(ledger, { ...undoing, since: false });
+  return words(
+    effects.reachesOthers ? effects.words : null,
+    effects.terms,
+    undone ? null : situationAfter(ledger.details, { id, reach: "only" }),
+    newPayer && !undone ? formatMessage(copyPt.ledgerPayerStays, newPayer) : null,
+  );
+}
+function sinceWords(ledger: StudentLedger, undoing: Undoing): string | null {
+  const back = undoEffects(ledger, { ...undoing, since: true });
+  const { id } = undoing.change;
+  return words(back.words, back.terms, situationAfter(ledger.details, { id, reach: "since" }));
+}
+
+function ChangeEntry({
+  change,
+  held,
+  since,
+}: {
+  change: Change;
+  /** Something negotiated afterwards counts on it. */
+  held: boolean;
+  /** It can also go back to before this change, with the ones after it. */
+  since: boolean;
+}): ReactElement {
+  const { revert, saving, studentName, today } = useStore();
+  const ledger = useLedger();
+  const undoing = { change, studentName, today };
+  return (
+    <div className={styles.entry} data-undone={change.undone || undefined}>
+      <p>{change.text}</p>
+      <ChangeValues change={change} />
+      {held ? (
+        <p className={styles.quiet}>{copyPt.ledgerNegotiatedAfter}</p>
+      ) : (
+        <WayBack
+          disabled={saving}
+          effects={onlyWords(ledger, undoing)}
+          onPress={() => revert(change)}
+        >
+          {change.undone ? copyPt.scheduleRemakeApply : copyPt.undo}
+        </WayBack>
+      )}
+      {since ? (
+        <WayBack
+          disabled={saving}
+          effects={sinceWords(ledger, undoing)}
+          onPress={() => revert(change, true)}
+        >
+          {copyPt.ledgerBackToBefore}
+        </WayBack>
+      ) : null}
+    </div>
   );
 }
 

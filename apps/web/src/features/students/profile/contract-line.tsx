@@ -86,7 +86,11 @@ export function ContractPicker({
       value={selection.chosen?.id ?? ALL_CONTRACTS}
       onValueChange={(value) => value && choose(value)}
     >
-      <SelectTrigger size="sm" className={styles.picker} aria-label={copyPt.contractPickerLabel}>
+      <SelectTrigger
+        size="sm"
+        render={<button className={styles.picker} type="button" />}
+        aria-label={copyPt.contractPickerLabel}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

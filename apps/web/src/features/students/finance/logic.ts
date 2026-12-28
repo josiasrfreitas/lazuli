@@ -37,8 +37,11 @@ export function useStudentLedger(studentId: string): {
     () => ({
       save: (input) => utils.client.finance.saveStudentLedger.mutate(input),
       revert: (input) => utils.client.finance.revertStudentLedger.mutate(input),
-      wasSaved: async (commandId) =>
-        (await utils.client.finance.studentLedgerCommand.query({ studentId, commandId })).saved,
+      wasSaved: async (commandId) => {
+        const command = { studentId, commandId };
+        const { saved } = await utils.client.finance.studentLedgerCommand.query(command);
+        return saved;
+      },
       look: () => utils.client.finance.studentLedger.query(key),
       attach: ({ paymentId, file }) => sendProof.current(paymentId, file),
       begin: (write) => notePendingWrite({ studentId, ...write }),
@@ -55,7 +58,7 @@ export function useStudentLedger(studentId: string): {
         // Ending an enrollment, and undoing it, change the situation beside the name.
         void utils.students.byId.invalidate({ id: studentId });
       },
-      signedOut: (error) => error instanceof Error && isSignedOut(error),
+      signedOut: isSignedOut,
       refusal: (error) => {
         const { data } = refusalSchema.safeParse(error);
         return data ? { conflict: data.data.code === "CONFLICT", text: data.message } : null;
@@ -117,6 +120,6 @@ function useInterruptedWrite(input: {
       });
     };
     // Without an answer the note stays, and the next visit asks again.
-    tell().catch(() => undefined);
+    tell().catch(() => {});
   }, [studentId]);
 }

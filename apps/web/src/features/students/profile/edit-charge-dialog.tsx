@@ -71,6 +71,27 @@ export function EditChargeDialog(props: Props): ReactElement {
   );
 }
 
+type OrderChange = Parameters<ReturnType<typeof trpc.finance.updateOrder.useMutation>["mutate"]>[0];
+/** The charge as it will be, and as it was seen when the form opened. */
+function orderChange(
+  { studentId, row }: Pick<Props, "studentId" | "row">,
+  { draft, initial }: { draft: ChargeDraft; initial: ChargeDraft },
+): OrderChange {
+  return {
+    orderId: row.orderId,
+    kind: row.origin,
+    beneficiaryStudentIds: [studentId],
+    ...chargeValues(draft),
+    description: draft.description.trim() || null,
+    seen: {
+      ...chargeValues(initial),
+      kind: row.origin,
+      beneficiaryStudentId: row.beneficiaries[0]?.studentId ?? null,
+      description: row.description ?? null,
+    },
+  };
+}
+
 function EditForm({
   studentId,
   row,
@@ -108,8 +129,8 @@ function EditForm({
     setTried(true);
     if (pending || Object.keys(errors).length > 0 || focusUnsettledDate(event.currentTarget))
       return;
-    const values = chargeValues(draft);
     if (edit.kind === "fee") {
+      const values = chargeValues(draft);
       const seen = chargeValues(initial);
       const change = {
         contractId: edit.contractId,
@@ -117,20 +138,7 @@ function EditForm({
         seen: { amountCents: seen.principalAmountCents, dueDate: seen.firstDueDate },
       };
       fee.mutate({ ...change, commandId: commandId(change) });
-    } else
-      order.mutate({
-        orderId: row.orderId,
-        kind: row.origin,
-        beneficiaryStudentIds: [studentId],
-        ...values,
-        description: draft.description.trim() || null,
-        seen: {
-          ...chargeValues(initial),
-          kind: row.origin,
-          beneficiaryStudentId: row.beneficiaries[0]?.studentId ?? null,
-          description: row.description ?? null,
-        },
-      });
+    } else order.mutate(orderChange({ studentId, row }, { draft, initial }));
   }
   return (
     <>

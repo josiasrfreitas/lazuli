@@ -165,6 +165,35 @@ function BeforeFact({ person, last }: { person: Person; last: Period }): ReactEl
   );
 }
 
+type Known = NonNullable<Props["enrollment"]>;
+function PeriodLine({
+  person,
+  enrollment: { current },
+  notes,
+  step,
+}: Pick<Props, "person" | "step"> & { enrollment: Known } & Parameters<
+    typeof Notes
+  >[0]): ReactElement {
+  return (
+    <span className={LINE}>
+      {current && (
+        <PeriodLink period={current} person={person}>
+          {datesOf(current)}
+        </PeriodLink>
+      )}
+      <Notes notes={notes} />
+      {!current && person.renewal === "presumed" && (
+        <span className="text-muted-foreground">{copyPt.renewalPresumed}</span>
+      )}
+      {step}
+    </span>
+  );
+}
+function labelOf({ current, last, semester }: Known): string {
+  const label = !current && last ? copyPt.formatNextPeriod : copyPt.formatEnrollment;
+  return formatMessage(label, current ? enrollmentName(current) : semester);
+}
+
 /** Each period in its own line, with what it lacks and the way to settle it beside it. */
 export function EnrollmentFact({ person, enrollment, lacks, step }: Props): ReactElement {
   const settled = person.exit !== null || person.finishing === "done";
@@ -183,27 +212,15 @@ export function EnrollmentFact({ person, enrollment, lacks, step }: Props): Reac
         )}
       </DetailFact>
     );
-  const { current, last, semester } = enrollment;
+  const { current, last } = enrollment;
   const all = notesOf(enrollment, { ...lacks, entering: person.entry !== null, warnings: plain });
   const notes = settled ? all.filter(({ tone }) => tone === "quiet") : all;
-  const label = !current && last ? copyPt.formatNextPeriod : copyPt.formatEnrollment;
   return (
     <>
       {!current && last && <BeforeFact last={last} person={person} />}
       {(current ?? !settled) && (
-        <DetailFact label={formatMessage(label, current ? enrollmentName(current) : semester)} wide>
-          <span className={LINE}>
-            {current && (
-              <PeriodLink period={current} person={person}>
-                {datesOf(current)}
-              </PeriodLink>
-            )}
-            <Notes notes={notes} />
-            {!current && person.renewal === "presumed" && (
-              <span className="text-muted-foreground">{copyPt.renewalPresumed}</span>
-            )}
-            {step}
-          </span>
+        <DetailFact label={labelOf(enrollment)} wide>
+          <PeriodLine enrollment={enrollment} notes={notes} person={person} step={step} />
         </DetailFact>
       )}
     </>

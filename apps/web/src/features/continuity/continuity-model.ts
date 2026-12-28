@@ -85,6 +85,16 @@ function agreedAnswer(study: Study, classes: readonly NextClass[]): ClassAnswer 
     : null;
 }
 
+/** The answer for who came to do one thing. */
+export function askedAnswer(
+  study: Study | undefined,
+  { kind, classes }: { kind: ContinuityKind; classes: readonly NextClass[] },
+): ClassAnswer {
+  const agreed = study?.proposal?.confirmed ? agreedAnswer(study, classes) : null;
+  // A class nobody agreed on is not suggested to who came to change it.
+  return agreed?.kind === kind ? agreed : { kind, key: NO_CLASS };
+}
+
 /**
  * The answer the screen opens with: what the formation already agreed, else the suggestion.
  * Nobody changes stage in the middle of a semester unless that was decided, so then it waits.
@@ -92,13 +102,7 @@ function agreedAnswer(study: Study, classes: readonly NextClass[]): ClassAnswer 
 export function initialAnswer(
   study: Study | undefined,
   classes: readonly NextClass[],
-  asked?: ContinuityKind,
 ): ClassAnswer {
-  if (asked) {
-    const agreed = study && study.proposal?.confirmed ? agreedAnswer(study, classes) : null;
-    // A class nobody agreed on is not suggested to who came to change it.
-    return agreed?.kind === asked ? agreed : { kind: asked, key: NO_CLASS };
-  }
   if (!study) return { kind: "ADVANCE", key: NO_CLASS };
   const agreed = agreedAnswer(study, classes);
   if (agreed) return agreed;

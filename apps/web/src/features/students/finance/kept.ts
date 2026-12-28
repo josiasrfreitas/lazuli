@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { sameFacts } from "@lazuli/domain/student-ledger";
-import { forgetTyped, keepTyped, typedDraft } from "~/lib/typed-drafts";
+import { forgetTyped, keepTyped, typedDraft, type TypedValue } from "~/lib/typed-drafts";
 
 type Visit = { on: string; method: string | null };
 let visit: (Visit & { studentId: string }) | null = null;
@@ -28,7 +28,7 @@ export const receiptKey = (chargeId: string): string => `receive:${chargeId}`;
  * The state of a form, still there when the person comes back to it: after opening something else,
  * another student, or the page again. `seen` is what it was filled over; a change in it is told.
  */
-export function useKept<T extends Record<string, unknown>>(
+export function useKept<T extends Record<string, TypedValue>>(
   {
     owner,
     key,
@@ -37,7 +37,7 @@ export function useKept<T extends Record<string, unknown>>(
   }: {
     owner: string;
     key: string;
-    seen: unknown;
+    seen: TypedValue;
     /** Only while the page is open, never written in the browser. */
     inMemory?: boolean;
   },
@@ -72,11 +72,10 @@ export function useKept<T extends Record<string, unknown>>(
         return;
       }
       const since = typedDraft(owner, key)?.seen ?? seen;
-      keepTyped(owner, key, {
-        seen: since,
-        value: { ...latest.current },
-        ...(inMemory && { inMemory }),
-      });
+      keepTyped(
+        { owner, key },
+        { seen: since, value: { ...latest.current }, ...(inMemory && { inMemory }) },
+      );
     },
     resumed,
     changed: draft !== null && !sameFacts(draft.seen, seen),

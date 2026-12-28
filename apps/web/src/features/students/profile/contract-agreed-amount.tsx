@@ -115,6 +115,32 @@ export function keptAmounts(lines: readonly ScheduleLine[], change: AgreedChange
   return formatMessage(copyPt.contractOpenKeeps, listed.format(groups));
 }
 
+function LessFixed({ change }: { change: AgreedChange }): ReactElement | null {
+  const { afterCents, fixedDiscountCents: fixed } = change;
+  if (fixed <= 0 || !afterCents) return null;
+  return (
+    <p>
+      {formatMessage(
+        copyPt.contractLessFixedDiscount,
+        money(fixed),
+        money(afterCents + fixed),
+        money(afterCents),
+      )}
+    </p>
+  );
+}
+function applyWords(change: AgreedChange, count: number): string {
+  const [one, many] = isFree(change)
+    ? [copyPt.contractCancelAgreedOne, copyPt.contractCancelAgreedMany]
+    : [copyPt.contractApplyAgreedOne, copyPt.contractApplyAgreedMany];
+  return formatMessage(
+    count === 1 ? one : many,
+    money(change.afterCents ?? 0),
+    count,
+    money(change.beforeCents ?? 0),
+  );
+}
+
 /** A new agreed amount does not touch what was already posted: says so, and offers to. */
 export function AgreedAmount({
   lines,
@@ -130,16 +156,11 @@ export function AgreedAmount({
   disabled: boolean;
   onApply: (applied: boolean) => void;
 }): ReactElement | null {
-  const free = isFree(change);
-  const kept = free
+  const kept = isFree(change)
     ? keptByName(lines, change)
     : keptAmounts(applied ? withAgreedAmount(lines, change) : lines, change);
   const { length: count } = followers(lines, change);
   if (!kept && count === 0) return null;
-  const { afterCents, fixedDiscountCents: fixed } = change;
-  const [one, many] = free
-    ? [copyPt.contractCancelAgreedOne, copyPt.contractCancelAgreedMany]
-    : [copyPt.contractApplyAgreedOne, copyPt.contractApplyAgreedMany];
   return (
     <div className="grid gap-2 text-control">
       {kept && (
@@ -147,27 +168,11 @@ export function AgreedAmount({
           {kept} {count === 0 && copyPt.contractOpenHowToChange}
         </p>
       )}
-      {count > 0 && fixed > 0 && afterCents ? (
-        <p>
-          {formatMessage(
-            copyPt.contractLessFixedDiscount,
-            money(fixed),
-            money(afterCents + fixed),
-            money(afterCents),
-          )}
-        </p>
-      ) : null}
+      {count > 0 && <LessFixed change={change} />}
       {count > 0 && (
         <label className="flex items-center gap-2 justify-self-start">
           <Checkbox checked={applied} disabled={disabled} onCheckedChange={onApply} />
-          <span>
-            {formatMessage(
-              count === 1 ? one : many,
-              money(afterCents ?? 0),
-              count,
-              money(change.beforeCents ?? 0),
-            )}
-          </span>
+          <span>{applyWords(change, count)}</span>
         </label>
       )}
     </div>

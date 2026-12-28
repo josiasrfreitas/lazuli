@@ -12,6 +12,16 @@ import styles from "./panel.module.css";
 
 type Payment = StudentLedger["details"]["payments"][string];
 
+function Attach({
+  upload,
+  ...picker
+}: Parameters<typeof ProofPicker>[0] & {
+  upload: ReturnType<typeof useProofUpload>;
+}): ReactElement | null {
+  if (!upload) return <ProofPicker {...picker} />;
+  return upload.error ? null : <span role="status">{copyPt.sendingProof}</span>;
+}
+
 /** What is known of a payment besides the money: its proofs, who made it and the card fee. */
 export function ReceiptProofs({ payment }: { payment: Payment }): ReactElement {
   const { studentId } = useLedger();
@@ -45,17 +55,14 @@ export function ReceiptProofs({ payment }: { payment: Payment }): ReactElement {
           {fileName}
         </a>
       ))}
-      {upload && !upload.error ? (
-        <span role="status">{copyPt.sendingProof}</span>
-      ) : upload ? null : (
-        <ProofPicker
-          onError={setRefused}
-          onFile={(file) => {
-            setRefused(null);
-            send(payment.id, file);
-          }}
-        />
-      )}
+      <Attach
+        onError={setRefused}
+        onFile={(file) => {
+          setRefused(null);
+          send(payment.id, file);
+        }}
+        upload={upload}
+      />
       {error ? (
         <p className={styles.failed} role="alert">
           {error}{" "}

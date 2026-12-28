@@ -37,6 +37,64 @@ type Props = {
   onEndsOn: (iso: string) => void;
 };
 
+function Tools({
+  lines,
+  source,
+  endsOn,
+  today,
+  onEndsOn,
+  onApply,
+}: Pick<Props, "lines" | "source" | "endsOn" | "today" | "onEndsOn"> & {
+  onApply: (lines: ScheduleLine[]) => void;
+}): ReactElement {
+  return (
+    <div className={styles.tools}>
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        onClick={() => onApply(postponeOpen(lines, source))}
+      >
+        <CalendarPlus aria-hidden="true" /> {copyPt.schedulePostponeMonth}
+      </Button>
+      {source.orderId && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => onApply(addLine(lines, today))}
+        >
+          <Plus aria-hidden="true" /> {copyPt.addInstallment}
+        </Button>
+      )}
+      <RemakeInstallments {...{ lines, today }} onLines={onApply} />
+      {source.endsOn && (
+        <Field name="contract-ends-on" render={<div className={styles.end} />}>
+          <Label htmlFor="contract-ends-on">{copyPt.restructureEndsOn}</Label>
+          <DateField
+            id="contract-ends-on"
+            value={endsOn ?? resultingEnd(lines, source)}
+            today={today}
+            onChange={onEndsOn}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
+/** The others went along with the date just typed; one press holds them back. */
+function Followed({ onOnlyThis }: { onOnlyThis: () => void }): ReactElement {
+  return (
+    <p className={styles.cascade} role="status">
+      <span>{copyPt.scheduleFollowed}</span>
+      <Button type="button" size="sm" variant="secondary" onClick={onOnlyThis}>
+        {copyPt.scheduleOnlyThis}
+      </Button>
+    </p>
+  );
+}
+
 /** Every installment of the contract, changed where it is. */
 export function ScheduleFields(props: Props): ReactElement {
   const { lines, source, endsOn, today, onLines } = props;
@@ -53,7 +111,7 @@ export function ScheduleFields(props: Props): ReactElement {
     onLines(next);
   }
   function move(key: string, dueDate: string): void {
-    const next = moveDue(lines, { key, dueDate }, source);
+    const next = moveDue(lines, { key, dueDate, dueDay: source.dueDay });
     const others = next.some(
       (line) =>
         line.key !== key && line.dueDate !== lines.find((row) => row.key === line.key)?.dueDate,
@@ -63,58 +121,15 @@ export function ScheduleFields(props: Props): ReactElement {
   }
   return (
     <div className={styles.schedule}>
-      <div className={styles.tools}>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => apply(postponeOpen(lines, source))}
-        >
-          <CalendarPlus aria-hidden="true" /> {copyPt.schedulePostponeMonth}
-        </Button>
-        {source.orderId && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => apply(addLine(lines, today))}
-          >
-            <Plus aria-hidden="true" /> {copyPt.addInstallment}
-          </Button>
-        )}
-        <RemakeInstallments {...{ lines, today }} onLines={apply} />
-        {source.endsOn && (
-          <Field name="contract-ends-on" className={styles.end ?? ""}>
-            <Label htmlFor="contract-ends-on">{copyPt.restructureEndsOn}</Label>
-            <DateField
-              id="contract-ends-on"
-              value={endsOn ?? resultingEnd(lines, source)}
-              today={today}
-              onChange={props.onEndsOn}
-            />
-          </Field>
-        )}
-      </div>
+      <Tools {...{ lines, source, endsOn, today }} onApply={apply} onEndsOn={props.onEndsOn} />
       {cascade && changed && (
-        <p className={styles.cascade} role="status">
-          <span>{copyPt.scheduleFollowed}</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() =>
-              apply(
-                moveDue(
-                  cascade.before,
-                  { key: cascade.key, dueDate: changed.dueDate, onlyThis: true },
-                  source,
-                ),
-              )
-            }
-          >
-            {copyPt.scheduleOnlyThis}
-          </Button>
-        </p>
+        <Followed
+          onOnlyThis={() => {
+            const { dueDate } = changed;
+            const { dueDay } = source;
+            apply(moveDue(cascade.before, { key: cascade.key, dueDate, onlyThis: true, dueDay }));
+          }}
+        />
       )}
       <KeptInPlace
         rows={(scheduleShift(lines, source)?.kept ?? []).map((row) => ({

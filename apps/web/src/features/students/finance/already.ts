@@ -26,7 +26,10 @@ function wasRefunded({ before, refunds }: Attempt, now: LedgerFacts): boolean {
 
 type Told = { text: string; done: boolean };
 /** What one charge was about to go through, and whether it already did. Null for anything else. */
-function toldOf(was: Charge, wanted: Charge | null, now: Charge | undefined): Told | null {
+function toldOf(
+  was: Charge,
+  { wanted, now }: { wanted: Charge | null; now: Charge | undefined },
+): Told | null {
   if (!wanted) return { text: copyPt.ledgerAlreadyRemoved, done: !now };
   if (wanted.canceled && !was.canceled)
     return { text: copyPt.ledgerAlreadyCanceled, done: now?.canceled === true };
@@ -53,12 +56,7 @@ export function alreadyDone(attempt: Attempt, now: LedgerFacts): string | null {
   const told = changesBetween(attempt.before, attempt.next).charges.flatMap(({ id, after }) => {
     const was = attempt.before.charges.find((row) => row.id === id);
     const one =
-      was &&
-      toldOf(
-        was,
-        after,
-        now.charges.find((row) => row.id === id),
-      );
+      was && toldOf(was, { wanted: after, now: now.charges.find((row) => row.id === id) });
     return one ? [one] : [];
   });
   return told.length > 0 && told.every(({ done }) => done) ? (told[0]?.text ?? null) : null;

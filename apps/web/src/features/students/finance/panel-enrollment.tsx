@@ -40,6 +40,12 @@ type Draft = {
 };
 type Shifted = ReturnType<typeof shiftTuition<LedgerFacts>>;
 
+function periodWords({ start, end, endedOn }: LedgerEnrollment): string {
+  return endedOn
+    ? formatMessage(copyPt.ledgerPeriodEnded, date(start), date(end), date(endedOn))
+    : formatMessage(copyPt.inicioAnswerMonths, date(start), date(end));
+}
+
 /** What was agreed, always at hand; the due dates go back or ahead right here. */
 export function EnrollmentPanel({
   enrollment,
@@ -67,26 +73,17 @@ export function EnrollmentPanel({
     if (!moved) return;
     const why = shifted.asked.length > 0 ? WHY_LABEL[draft.why] : "";
     const did = `${title}: ${movedWords(moved).replace(/\.$/u, "")}`;
-    save(shifted.ledger, withReason(did, why));
+    save(shifted.ledger, { text: withReason(did, why) });
   };
   const ended = enrollment.endedOn;
   const credit = creditOf(enrollment);
   const own = ledger.charges.filter(({ enrollmentId }) => enrollmentId === enrollment.id);
-  const stillOwed = owedOf(ledger, own, today);
+  const stillOwed = owedOf(ledger, { rows: own, today });
   return (
     <Panel
       aside={moved ? undefined : <Ways enrollment={enrollment} />}
       closable={closable}
-      note={
-        ended
-          ? formatMessage(
-              copyPt.ledgerPeriodEnded,
-              date(enrollment.start),
-              date(enrollment.end),
-              date(ended),
-            )
-          : formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))
-      }
+      note={periodWords(enrollment)}
       onSubmit={submit}
       ready={Boolean(moved)}
       saves
@@ -132,6 +129,59 @@ function Unmovable({ kept }: { kept: readonly Kept[] }): ReactElement {
   );
 }
 
+function Moved({
+  moved,
+  stays,
+}: {
+  moved: NonNullable<NonNullable<Shifted>["moved"]>;
+  stays: string | null | undefined;
+}): ReactElement {
+  return (
+    <p aria-live="polite" className={styles.ask}>
+      {formatMessage(copyPt.ledgerFirstGoes, date(moved.from), date(moved.to))}{" "}
+      {formatMessage(
+        moved.endMoved ? copyPt.ledgerEndFollows : copyPt.ledgerEndStays,
+        date(moved.end),
+      )}{" "}
+      {stays}
+    </p>
+  );
+}
+
+/** What the installments already recalculated ask, and what is left over in them. */
+function Recalculated({
+  shifted: { asked, surplus },
+  reading,
+  value,
+  onChange,
+}: {
+  shifted: NonNullable<Shifted>;
+  reading: (why: DateReading) => Shifted;
+  value: DateReading;
+  onChange: (why: DateReading) => void;
+}): ReactElement {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const readAs = (why: DateReading): LedgerFacts => reading(why)?.ledger ?? ledger;
+  return (
+    <>
+      {asked.length > 0 ? (
+        <WhyChanged
+          {...whyFacts(
+            { before: ledger, more: readAs("more"), wrong: readAs("wrong") },
+            { asked, today },
+          )}
+          onChange={onChange}
+          value={value}
+        />
+      ) : null}
+      {surplus > 0 ? (
+        <Notice>{formatMessage(copyPt.ledgerRecalcSurplus, money(surplus))}</Notice>
+      ) : null}
+    </>
+  );
+}
+
 /** Every open installment goes back or ahead together, and the end of the period with them. */
 function Shift({
   enrollmentId,
@@ -152,8 +202,6 @@ function Shift({
   const hasTuition = tuitionOf(ledger.charges, enrollmentId).length > 0;
   const [first] = rows;
   if (!first) return hasTuition ? <Unmovable kept={kept} /> : null;
-  const asked = shifted?.asked ?? [];
-  const readAs = (why: DateReading): LedgerFacts => reading(why)?.ledger ?? ledger;
   const stays = shifted && staysWords(shifted.kept, "date");
   const moved = shifted?.moved;
   return (
@@ -166,32 +214,19 @@ function Shift({
         value={draft.months}
       />
       {moved ? (
-        <p aria-live="polite" className={styles.ask}>
-          {formatMessage(copyPt.ledgerFirstGoes, date(moved.from), date(moved.to))}{" "}
-          {formatMessage(
-            moved.endMoved ? copyPt.ledgerEndFollows : copyPt.ledgerEndStays,
-            date(moved.end),
-          )}{" "}
-          {stays}
-        </p>
+        <Moved moved={moved} stays={stays} />
       ) : (
         <p className={styles.quiet}>
-          {stays || formatMessage(copyPt.ledgerNominalSum, money(owedOf(ledger, rows, today)))}
+          {stays || formatMessage(copyPt.ledgerNominalSum, money(owedOf(ledger, { rows, today })))}
         </p>
       )}
-      {asked.length > 0 ? (
-        <WhyChanged
-          {...whyFacts(
-            { before: ledger, more: readAs("more"), wrong: readAs("wrong") },
-            asked,
-            today,
-          )}
+      {shifted ? (
+        <Recalculated
           onChange={(why) => set({ why })}
+          reading={reading}
+          shifted={shifted}
           value={draft.why}
         />
-      ) : null}
-      {shifted && shifted.surplus > 0 ? (
-        <Notice>{formatMessage(copyPt.ledgerRecalcSurplus, money(shifted.surplus))}</Notice>
       ) : null}
     </section>
   );
@@ -280,6 +315,23 @@ function Classes({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement
   );
 }
 
+function Terms({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
+  const { monthly } = enrollment;
+  const terms = currentTerms(enrollment);
+  const none = TERM_NAMES.every((name) => !terms[name]);
+  return (
+    <>
+      <Line label={copyPt.tuitionPayment}>{monthly ? money(monthly) : copyPt.ledgerNotAgreed}</Line>
+      {TERM_NAMES.filter((name) => terms[name]).map((name) => (
+        <Line key={name} label={TERM_LABEL[name]}>
+          {money(terms[name] ?? 0)}
+        </Line>
+      ))}
+      {none && monthly ? <p className={styles.quiet}>{copyPt.ledgerNothingAdded}</p> : null}
+    </>
+  );
+}
+
 /** What is asked for each installment; the whole contract changes where it is reviewed first. */
 function Agreement({
   enrollment,
@@ -288,34 +340,23 @@ function Agreement({
   enrollment: LedgerEnrollment;
   charged: boolean;
 }): ReactElement {
-  const { agreed, monthly, contractId, endedOn } = enrollment;
-  const terms = currentTerms(enrollment);
-  const none = TERM_NAMES.every((name) => !terms[name]);
+  const { agreed, contractId, endedOn } = enrollment;
+  const current = endedOn ? null : contractId;
   return (
     <section className={styles.part}>
       <h3>{copyPt.contract}</h3>
       <Signed enrollment={enrollment} />
       {agreed || endedOn ? null : <AgreeTuition enrollmentId={enrollment.id} />}
-      {agreed && charged ? (
-        <>
-          <Line label={copyPt.tuitionPayment}>
-            {monthly ? money(monthly) : copyPt.ledgerNotAgreed}
-          </Line>
-          {TERM_NAMES.filter((name) => terms[name]).map((name) => (
-            <Line key={name} label={TERM_LABEL[name]}>
-              {money(terms[name] ?? 0)}
-            </Line>
-          ))}
-          {none && monthly ? <p className={styles.quiet}>{copyPt.ledgerNothingAdded}</p> : null}
-        </>
-      ) : null}
+      {agreed && charged ? <Terms enrollment={enrollment} /> : null}
       {agreed && !charged ? (
         <p className={styles.quiet}>{copyPt.ledgerFullScholarshipPanel}</p>
       ) : null}
-      {contractId && !endedOn ? (
-        <EditContract enrollment={enrollment} label={copyPt.editContract} tab="terms" />
+      {current ? (
+        <>
+          <EditContract enrollment={enrollment} label={copyPt.editContract} tab="terms" />
+          <OpenContract contractId={current} />
+        </>
       ) : null}
-      {contractId && !endedOn ? <OpenContract contractId={contractId} /> : null}
     </section>
   );
 }

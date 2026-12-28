@@ -349,6 +349,16 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
   );
 }
 
+type ExitProps = Omit<Parameters<typeof ExitPopover>[0], "people" | "existing">;
+function Exit({ person, ...rest }: ExitProps & { person: Person }): ReactElement | null {
+  if (mayLeave(person))
+    return <ExitPopover key={`exit-${person.id}`} people={[person]} {...rest} />;
+  if (!person.exit || person.exitFlow !== "central") return null;
+  return (
+    <ExitPopover key={`complete-${person.id}`} existing={person} people={[person]} {...rest} />
+  );
+}
+
 function Actions({
   id,
   model,
@@ -363,20 +373,6 @@ function Actions({
   const { board, semesterId } = model.central;
   const formation = useFormation(semesterId);
   const pool = board?.people ?? [];
-  const exit = mayLeave(person) ? (
-    <ExitPopover key={`exit-${person.id}`} people={[person]} pool={pool} semesterId={semesterId} />
-  ) : (
-    person.exit &&
-    person.exitFlow === "central" && (
-      <ExitPopover
-        key={`complete-${person.id}`}
-        existing={person}
-        people={[person]}
-        pool={pool}
-        semesterId={semesterId}
-      />
-    )
-  );
   const extra = (
     <>
       <PersonMenu
@@ -388,7 +384,7 @@ function Actions({
       {mayFlag(person) && (
         <RiskFlag key={`risk-${person.id}`} person={person} semesterId={semesterId} />
       )}
-      {exit}
+      <Exit person={person} pool={pool} semesterId={semesterId} />
     </>
   );
   return (

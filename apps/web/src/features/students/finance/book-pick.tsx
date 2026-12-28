@@ -6,6 +6,19 @@ import type { BookChoice, Books } from "./books";
 import inputs from "./inputs.module.css";
 import styles from "./panel.module.css";
 
+function hintOf(
+  books: Books,
+  { stageId, name, told }: BookChoice & { told: boolean },
+): string | null {
+  if (stageId) return !told && books.owns(stageId) ? copyPt.ledgerBookOwnedHint : null;
+  return name && !books.loading ? copyPt.ledgerBookOutside : null;
+}
+
+function BookLabel({ bare }: { bare: boolean }): ReactElement {
+  if (bare) return <Label className="sr-only">{copyPt.ledgerWhichBook}</Label>;
+  return <Label render={<label className={inputs.label} />}>{copyPt.ledgerWhichBook}</Label>;
+}
+
 /** Finds a book of the catalog; a name that is not there stays as it was typed. */
 export function BookPick({
   books,
@@ -22,13 +35,13 @@ export function BookPick({
   /** The panel itself says that the student already has it. */
   told?: boolean;
 }): ReactElement {
-  let hint: string | null = null;
-  if (stageId && !told && books.owns(stageId)) hint = copyPt.ledgerBookOwnedHint;
-  else if (!stageId && name && !books.loading) hint = copyPt.ledgerBookOutside;
+  const hint = hintOf(books, { stageId, name, told });
+  const { find: search } = books;
+  const found = search(name);
   return (
     <div className={inputs.field} data-wide={bare ? undefined : true}>
-      <Field className={inputs.search} name="ledger-book">
-        <Label className={bare ? "sr-only" : inputs.label}>{copyPt.ledgerWhichBook}</Label>
+      <Field name="ledger-book" render={<div className={inputs.search} />}>
+        <BookLabel bare={bare} />
         <SearchSelect
           emptyMessage={copyPt.ledgerBookOutside}
           loading={books.loading}
@@ -37,7 +50,7 @@ export function BookPick({
           onQueryChange={(text) => onChange({ stageId: null, name: text })}
           onSelect={(book) => onChange({ stageId: book.id, name: book.label })}
           openOnFocus
-          options={books.find(name)}
+          options={found}
           placeholder={copyPt.searchByBookCodeOrTrack}
           query={name}
           value={stageId ? { id: stageId, label: books.nameOf(stageId) ?? name } : null}

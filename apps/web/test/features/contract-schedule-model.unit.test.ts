@@ -48,7 +48,12 @@ const dues = (lines: ReturnType<typeof startSchedule>): string[] =>
   inOrder(lines).map((line) => line.dueDate);
 
 void it("moves every later open installment and stretches the contract to the last one", () => {
-  const lines = moveDue(startSchedule(source.rows), { key: key(2), dueDate: "2026-03-05" }, source);
+  const { dueDay } = source;
+  const lines = moveDue(startSchedule(source.rows), {
+    key: key(2),
+    dueDate: "2026-03-05",
+    dueDay,
+  });
   assert.deepEqual(dues(lines), ["2026-01-05", "2026-03-05", "2026-04-05", "2026-05-05"]);
   assert.equal(resultingEnd(lines, source), "2026-05-05");
   assert.equal(
@@ -62,7 +67,7 @@ void it("moves every later open installment and stretches the contract to the la
 
 void it("keeps the others and the term when only one moves", () => {
   const move = { key: key(2), dueDate: "2026-02-20", onlyThis: true };
-  const lines = moveDue(startSchedule(source.rows), move, source);
+  const lines = moveDue(startSchedule(source.rows), { ...move, dueDay: source.dueDay });
   assert.deepEqual(dues(lines), ["2026-01-05", "2026-02-20", "2026-03-05", "2026-04-05"]);
   assert.equal(
     scheduleSummary(lines, source),
@@ -115,7 +120,12 @@ void it("takes day 31 through a short month and back", () => {
 });
 
 void it("sends a new day of the month to the whole sequence", () => {
-  const lines = moveDue(startSchedule(source.rows), { key: key(2), dueDate: "2026-02-10" }, source);
+  const { dueDay } = source;
+  const lines = moveDue(startSchedule(source.rows), {
+    key: key(2),
+    dueDate: "2026-02-10",
+    dueDay,
+  });
   assert.deepEqual(dues(lines), ["2026-01-05", "2026-02-10", "2026-03-10", "2026-04-10"]);
   assert.deepEqual(scheduleInput(lines, source).operations, [
     { type: "SHIFT", installmentId: key(2), dueDay: 10 },

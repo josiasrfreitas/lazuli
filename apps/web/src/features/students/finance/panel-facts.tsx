@@ -12,7 +12,7 @@ import { timesLabel } from "../../installments/payment/card-terms";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice, Field, Pick } from "./inputs";
-import { proofRead, samePerson, type CardTerms } from "./payment-facts";
+import { proofRead, samePerson, type CardTerms, type ProofRead } from "./payment-facts";
 import { useStore } from "./store";
 import type { ReceiptForm } from "./use-receipt";
 import styles from "./panel.module.css";
@@ -120,7 +120,7 @@ function Times({ card, form }: { card: CardTerms; form: ReceiptForm }): ReactEle
             else form.setFacts({ times: Number(next) });
           }}
           options={[
-            ...Array.from({ length: USUAL_TIMES }, (_, index) => ({
+            ...Array.from({ length: USUAL_TIMES }, (_time, index) => ({
               id: String(index + 1),
               label: timesLabel(index + 1, total),
             })),
@@ -133,52 +133,52 @@ function Times({ card, form }: { card: CardTerms; form: ReceiptForm }): ReactEle
   );
 }
 
-/** Quiet until somebody needs them: the proof, and who made the Pix when it was someone else. */
-export function MoreFacts({ form }: { form: ReceiptForm }): ReactElement | null {
+/** Who made the Pix, when it was someone else; the proof may already say it. */
+function WhoMadePix({ form }: { form: ReceiptForm }): ReactElement {
   const { facts, setFacts, payerName } = form;
   const { studentName } = useStore();
-  if (!form.factsOpen) return null;
   const read = facts.proof?.read?.payer;
   const known = [payerName, studentName].some((name) => name && read && samePerson(name, read));
   const stranger = read && !known ? read : null;
-  const asked = facts.thirdParty !== null;
+  if (facts.thirdParty === null)
+    return (
+      <button
+        className={styles.link}
+        onClick={() => setFacts({ thirdParty: stranger ?? "" })}
+        type="button"
+      >
+        {stranger ? formatMessage(copyPt.ledgerWasThisPerson, stranger) : copyPt.ledgerSomeoneElse}
+      </button>
+    );
+  return (
+    <div className={styles.enter}>
+      <Field label={copyPt.payWhoMadePix}>
+        {(id) => (
+          <Input
+            autoComplete="off"
+            autoFocus={!facts.thirdParty}
+            id={id}
+            maxLength={MAX_THIRD_PARTY_NAME_LENGTH}
+            onChange={(event) => setFacts({ thirdParty: event.target.value })}
+            size="sm"
+            value={facts.thirdParty ?? ""}
+          />
+        )}
+      </Field>
+      <button className={styles.link} onClick={() => setFacts({ thirdParty: null })} type="button">
+        {copyPt.payNotThirdParty}
+      </button>
+    </div>
+  );
+}
+
+/** Quiet until somebody needs them: the proof, and who made the Pix when it was someone else. */
+export function MoreFacts({ form }: { form: ReceiptForm }): ReactElement | null {
+  if (!form.factsOpen) return null;
   return (
     <div className={styles.facts}>
       {form.editing ? null : <Proof form={form} />}
-      {!form.byPix ? null : asked ? (
-        <div className={styles.enter}>
-          <Field label={copyPt.payWhoMadePix}>
-            {(id) => (
-              <Input
-                autoComplete="off"
-                autoFocus={!facts.thirdParty}
-                id={id}
-                maxLength={MAX_THIRD_PARTY_NAME_LENGTH}
-                onChange={(event) => setFacts({ thirdParty: event.target.value })}
-                size="sm"
-                value={facts.thirdParty ?? ""}
-              />
-            )}
-          </Field>
-          <button
-            className={styles.link}
-            onClick={() => setFacts({ thirdParty: null })}
-            type="button"
-          >
-            {copyPt.payNotThirdParty}
-          </button>
-        </div>
-      ) : (
-        <button
-          className={styles.link}
-          onClick={() => setFacts({ thirdParty: stranger ?? "" })}
-          type="button"
-        >
-          {stranger
-            ? formatMessage(copyPt.ledgerWasThisPerson, stranger)
-            : copyPt.ledgerSomeoneElse}
-        </button>
-      )}
+      {form.byPix ? <WhoMadePix form={form} /> : null}
     </div>
   );
 }
@@ -271,14 +271,16 @@ function Proof({ form }: { form: ReceiptForm }): ReactElement {
   );
 }
 
+const isSame = ({ cents, on }: ProofRead, form: ReceiptForm): boolean =>
+  (cents === null || cents === form.cents) && (on === null || on === form.on);
+
 function ProofSays({ form }: { form: ReceiptForm }): ReactElement {
   const read = form.facts.proof?.read;
   if (!read) return <>{copyPt.readingReceipts}</>;
   const { cents, on } = read;
   const words = [cents === null ? null : money(cents), on && date(on)].filter(Boolean).join(", ");
   if (!words) return <>{copyPt.inconclusiveReadingCheckTheFieldsManually}</>;
-  const same = (cents === null || cents === form.cents) && (on === null || on === form.on);
-  if (same) return <>{formatMessage(copyPt.ledgerProofMatches, words)}</>;
+  if (isSame(read, form)) return <>{formatMessage(copyPt.ledgerProofMatches, words)}</>;
   // On the slip of a card the fee may be inside, so the amount is not one to copy.
   const usable = !form.card?.fee;
   return (

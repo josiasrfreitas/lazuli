@@ -13,6 +13,45 @@ import styles from "./charge-form.module.css";
 const MAX_INSTALLMENTS = 24;
 const MAX_DESCRIPTION = 120;
 
+type ChargeFieldsProps = {
+  kind: FinanceInstallmentRow["origin"];
+  draft: ChargeDraft;
+  errors: ChargeErrors;
+  today: string;
+  /** The fee printed in a contract is one payment without a name of its own. */
+  single?: boolean;
+  onChange: (patch: Partial<ChargeDraft>) => void;
+};
+
+function Description({
+  kind,
+  draft,
+  errors,
+  onChange,
+}: Omit<ChargeFieldsProps, "today" | "single">): ReactElement {
+  return (
+    <Field name="charge-description" render={<div className={styles.wide} />}>
+      <Label htmlFor="charge-description">
+        {kind === "OTHER" ? copyPt.description : copyPt.descriptionOptional}
+      </Label>
+      <Input
+        id="charge-description"
+        name="charge-description"
+        size="sm"
+        autoComplete="off"
+        maxLength={MAX_DESCRIPTION}
+        placeholder={
+          kind === "MATERIAL" ? copyPt.chargeBookPlaceholder : copyPt.chargeWhatPlaceholder
+        }
+        value={draft.description}
+        invalid={Boolean(errors.description)}
+        onChange={(event) => onChange({ description: event.target.value })}
+      />
+      <FieldError match={Boolean(errors.description)}>{errors.description}</FieldError>
+    </Field>
+  );
+}
+
 /** Description, amount, installments and first due date: the same for a new charge and a change. */
 export function ChargeFields({
   kind,
@@ -21,40 +60,12 @@ export function ChargeFields({
   today,
   single = false,
   onChange,
-}: {
-  kind: FinanceInstallmentRow["origin"];
-  draft: ChargeDraft;
-  errors: ChargeErrors;
-  today: string;
-  /** The fee printed in a contract is one payment without a name of its own. */
-  single?: boolean;
-  onChange: (patch: Partial<ChargeDraft>) => void;
-}): ReactElement {
+}: ChargeFieldsProps): ReactElement {
   const split = installmentsText(draft);
   const counts = Math.max(MAX_INSTALLMENTS, draft.count);
   return (
     <>
-      {!single && (
-        <Field name="charge-description" className={styles.wide}>
-          <Label htmlFor="charge-description">
-            {kind === "OTHER" ? copyPt.description : copyPt.descriptionOptional}
-          </Label>
-          <Input
-            id="charge-description"
-            name="charge-description"
-            size="sm"
-            autoComplete="off"
-            maxLength={MAX_DESCRIPTION}
-            placeholder={
-              kind === "MATERIAL" ? copyPt.chargeBookPlaceholder : copyPt.chargeWhatPlaceholder
-            }
-            value={draft.description}
-            invalid={Boolean(errors.description)}
-            onChange={(event) => onChange({ description: event.target.value })}
-          />
-          <FieldError match={Boolean(errors.description)}>{errors.description}</FieldError>
-        </Field>
-      )}
+      {!single && <Description {...{ kind, draft, errors, onChange }} />}
       <Field name="charge-amount">
         <Label htmlFor="charge-amount">{draft.count > 1 ? copyPt.totalValue : copyPt.amount}</Label>
         <MoneyField

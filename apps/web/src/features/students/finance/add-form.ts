@@ -73,7 +73,10 @@ export function timesOf({ kind, count }: Pick<AddForm, "kind" | "count">): numbe
 }
 
 /** A book goes along with the next tuition; without one, and for anything else, it is today. */
-export function dueOf({ charges }: LedgerFacts, kind: LedgerKind, today: string): string {
+export function dueOf(
+  { charges }: LedgerFacts,
+  { kind, today }: { kind: LedgerKind; today: string },
+): string {
   if (kind !== "MATERIAL") return today;
   const ahead = charges.filter(
     (row) => row.kind === "TUITION" && !row.canceled && row.due >= today,
@@ -126,11 +129,26 @@ function anotherPayer(form: AddForm, scope: Scope): LedgerExtras {
   return payer && !payer.fresh && payer.id === scope.known?.id ? {} : payerExtras(payer);
 }
 
+/** How a scholarship, of all or of part of the price, is said to the server. */
+function scholarshipOf(
+  form: AddForm,
+  { scope, price }: { scope: Scope; price: Price },
+): Partial<NonNullable<LedgerExtras["books"]>[number]> {
+  const scholarshipAgreement = form.reason.trim();
+  return {
+    ...(price.free && { enrollmentId: scope.enrollment?.id ?? null, scholarshipAgreement }),
+    ...(price.share !== null && {
+      scholarshipPct: price.share,
+      scholarshipAgreement,
+      priceCents: scope.cents ?? 0,
+    }),
+  };
+}
+
 /** The books, the sale and the payer, said beside the charges. */
 function extrasOf(
   form: AddForm,
-  scope: Scope,
-  { rows, price }: { rows: Charge[]; price: Price },
+  { scope, rows, price }: { scope: Scope; rows: Charge[]; price: Price },
 ): LedgerExtras {
   const chargeIds = rows.map(({ id }) => id);
   const { stageId } = form.book;
@@ -144,15 +162,7 @@ function extrasOf(
         chargeIds,
         seenPriceCents: scope.seenPrice,
         ...(scope.soldBefore.length > 0 && { soldBeforeIds: [...scope.soldBefore] }),
-        ...(price.free && {
-          enrollmentId: scope.enrollment?.id ?? null,
-          scholarshipAgreement: form.reason.trim(),
-        }),
-        ...(price.share !== null && {
-          scholarshipPct: price.share,
-          scholarshipAgreement: form.reason.trim(),
-          priceCents: scope.cents ?? 0,
-        }),
+        ...scholarshipOf(form, { scope, price }),
       },
     ];
   return extras;
@@ -168,17 +178,17 @@ export function additionOf(form: AddForm, scope: Scope): Addition {
       ? splitPrincipal(price.left, times)
       : Array.from({ length: times }, () => price.left);
   const rows =
-    price.free || !due ? [] : amounts.map((part, index) => chargeOf(form, scope, [part, index]));
+    price.free || !due ? [] : amounts.map((part, index) => chargeOf(form, { scope, part, index }));
   return {
     rows,
-    paid: paidOf(form, scope, rows[0]),
+    paid: paidOf(form, { scope, first: rows[0] }),
     total: rows.reduce((sum, row) => sum + row.cents, 0),
     free: price.free,
     outside:
       enrollment !== null &&
       kind !== "TUITION" &&
       rows.some((row) => row.due < enrollment.start || row.due > enrollment.end),
-    extras: extrasOf(form, scope, { rows, price }),
+    extras: extrasOf(form, { scope, rows, price }),
     ready:
       due !== "" &&
       isNamed(form) &&
@@ -190,8 +200,7 @@ export function additionOf(form: AddForm, scope: Scope): Addition {
 /** Only the first one: a row of installments is paid month by month. */
 function paidOf(
   { paid, on, received, method }: AddForm,
-  { newId, today }: Scope,
-  first: Charge | undefined,
+  { scope: { newId, today }, first }: { scope: Scope; first: Charge | undefined },
 ): Addition["paid"] {
   if (!paid || !first) return null;
   return {
@@ -207,9 +216,9 @@ export const paidOn = (due: string, today: string): string => (due < today ? due
 
 function chargeOf(
   form: AddForm,
-  { newId, enrollment, today }: Scope,
-  [cents, index]: [number, number],
+  { scope, part, index }: { scope: Scope; part: number; index: number },
 ): Charge {
+  const { newId, enrollment, today } = scope;
   const { kind, description, book } = form;
   const due = addMonths(form.due, index);
   return {
@@ -218,7 +227,7 @@ function chargeOf(
     description: (kind === "MATERIAL" ? book.name : description).trim(),
     enrollmentId: enrollment?.id ?? null,
     due,
-    cents,
+    cents: part,
     own: {},
     credits: [],
     receipts: [],

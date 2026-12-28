@@ -32,5 +32,5 @@ export function staysWords(
       ? formatMessage(copyPt.ledgerStaysOneOf, word)
       : formatMessage(copyPt.ledgerStaysSomeOf, count, word);
   });
-  return plural(kept.length, STAYS[what], reasons.join(", "));
+  return plural(kept.length, [...STAYS[what], reasons.join(", ")]);
 }

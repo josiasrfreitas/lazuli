@@ -56,6 +56,14 @@ const ORIGIN_LABELS: Record<ChargeOrigin, string> = {
   OTHER: copyPt.chargeAdHoc,
 };
 
+/** Without one contract chosen, two of them can each have their "parcela 4 de 12". */
+function termsIn(
+  { contractId }: StudentFinanceState,
+  { contracts }: StudentContracts,
+): ReturnType<typeof termsById> | null {
+  return !contractId && contracts.length > 1 ? termsById(contracts) : null;
+}
+
 /** Every charge of the student in one table: tuition, fees, books and ad hoc ones. */
 export function StudentCharges({
   state,
@@ -77,9 +85,7 @@ export function StudentCharges({
   const books = scopedBooks(state);
   const filtered = state.situations.length + state.origins.length > 0;
   const empty = data?.total === 0 && !filtered;
-  // Without one contract chosen, two of them can each have their "parcela 4 de 12".
-  const terms =
-    !state.contractId && contracts.contracts.length > 1 ? termsById(contracts.contracts) : null;
+  const terms = termsIn(state, contracts);
   return (
     <section className={styles.charges} aria-labelledby="student-charges-heading">
       <ChargesHeader

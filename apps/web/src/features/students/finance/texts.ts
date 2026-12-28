@@ -1,7 +1,6 @@
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   TERM_NAMES,
-  addMonths,
   creditOf,
   dayOf,
   monthsBetween,
@@ -11,11 +10,13 @@ import {
   type Charge,
   type LedgerChange,
   type LedgerEnrollment,
+  type LedgerFacts,
   type LedgerKind,
   type LedgerTerms,
   type Postponed,
   type TermName,
 } from "@lazuli/domain/student-ledger";
+export { addMonths } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { TooMuch } from "./sheet-state";
@@ -37,8 +38,7 @@ export const TERM_LABEL: Record<TermName, string> = {
 /** Both patterns take the count as `{0}`; the others follow. */
 export function plural(
   count: number,
-  [one, many]: readonly [one: string, many: string],
-  ...values: string[]
+  [one, many, ...values]: readonly [one: string, many: string, ...values: string[]],
 ): string {
   return formatMessage(count === 1 ? one : many, count, ...values);
 }
@@ -86,7 +86,8 @@ export function shareText(cents: number | null, base: number | null): string | n
   return `${percent.format((cents / base) * WHOLE)}%`;
 }
 
-function distanceWords({ from, to, count }: Postponed<unknown>): string {
+type Moved = Omit<Postponed<LedgerFacts>, "ledger">;
+function distanceWords({ from, to, count }: Moved): string {
   const months = monthsBetween(from, to);
   const day = dayOf(from) === dayOf(to) ? "" : formatMessage(copyPt.ledgerOnDay, dayOf(to));
   const one = count === 1;
@@ -99,7 +100,7 @@ function distanceWords({ from, to, count }: Postponed<unknown>): string {
   return formatMessage(one ? copyPt.ledgerGoesBack : copyPt.ledgerGoBack, size) + day;
 }
 /** "6 parcelas passam para o mês seguinte; a matrícula vai até 05/02/2027." */
-export function movedWords(moved: Postponed<unknown>): string {
+export function movedWords(moved: Moved): string {
   return formatMessage(
     moved.endMoved ? copyPt.ledgerMovedUntil : copyPt.ledgerMovedSameEnd,
     plural(moved.count, [copyPt.blocksInstallment, copyPt.formatInstallments]),
@@ -163,7 +164,10 @@ function enrollmentFields(enrollment: LedgerEnrollment): Fields {
     [copyPt.ledgerCredit]: money(creditOf(enrollment)),
   };
 }
-function differences(id: string, what: string, [was, is]: [Fields | null, Fields | null]): Line[] {
+function differences(
+  { id, what }: { id: string; what: string },
+  [was, is]: [Fields | null, Fields | null],
+): Line[] {
   if (!was && is)
     return [
       {
@@ -193,7 +197,10 @@ function chargeLines({ id, before, after }: Pair): Line[] {
   const known = before ?? after;
   if (!known) return [];
   if (before && after)
-    return differences(id, chargeLabel(known), [chargeFields(before), chargeFields(after)]);
+    return differences({ id, what: chargeLabel(known) }, [
+      chargeFields(before),
+      chargeFields(after),
+    ]);
   const amount = formatMessage(copyPt.ledgerAmountDue, money(known.cents), date(known.due));
   return [
     {
@@ -214,22 +221,24 @@ function likeness({ before, after }: Pair): string | null {
     Object.keys(is).flatMap((key) => (was[key] === is[key] ? [] : [[key, was[key], is[key]]])),
   );
 }
+const isCanceling = ({ before, after }: Pair): boolean =>
+  after?.canceled === true && !before?.canceled;
 function togetherLines(pairs: Pair[]): Line[] {
   const [first] = pairs;
   if (!first || pairs.length === 1) return pairs.flatMap((pair) => chargeLines(pair));
   const dues = pairs.map(({ before, after }) => (before ?? after)!.due).toSorted();
-  const [from, to] = [date(dues[0]!), date(dues.at(-1)!)];
+  const [from, to] = [date(dues[0]), date(dues.at(-1))];
   const count = pairs.length;
   const { id, before, after } = first;
   const whole = (text: string): Line[] => [{ id, label: "", before: "", after: "", text }];
   if (!before && after)
     return whole(formatMessage(copyPt.ledgerTuitionAdded, count, money(after.cents), from, to));
   if (!after) return whole(formatMessage(copyPt.ledgerTuitionRemoved, count, from, to));
-  const lines = differences(id, formatMessage(copyPt.ledgerTuitionSpan, count, from, to), [
-    before && chargeFields(before),
-    chargeFields(after),
-  ]);
-  return lines.length === 1 && after.canceled && !before?.canceled
+  const lines = differences(
+    { id, what: formatMessage(copyPt.ledgerTuitionSpan, count, from, to) },
+    [before && chargeFields(before), chargeFields(after)],
+  );
+  return lines.length === 1 && isCanceling(first)
     ? whole(formatMessage(copyPt.ledgerTuitionCanceled, count, from, to))
     : lines;
 }
@@ -244,7 +253,7 @@ export function changeLines(change: LedgerChange): Line[] {
     ...change.enrollments.flatMap(({ id, before, after }) => {
       const known = after ?? before;
       if (!known || sameFacts(before, after)) return [];
-      return differences(id, enrollmentTitle(known), [
+      return differences({ id, what: enrollmentTitle(known) }, [
         before && enrollmentFields(before),
         after && enrollmentFields(after),
       ]);
@@ -257,11 +266,11 @@ export function changeLines(change: LedgerChange): Line[] {
 export function otherLines({ others }: Pick<Ledger["changes"][number], "others">): Line[] {
   return others.flatMap(({ studentId, studentName, before, after }) =>
     differences(
-      `${studentId}:${after.id}`,
-      formatMessage(copyPt.ledgerOfStudent, chargeLabel(after), studentName),
+      {
+        id: `${studentId}:${after.id}`,
+        what: formatMessage(copyPt.ledgerOfStudent, chargeLabel(after), studentName),
+      },
       [chargeFields(before), chargeFields(after)],
     ),
   );
 }
-
-export { addMonths };

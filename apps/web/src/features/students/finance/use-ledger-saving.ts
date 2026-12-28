@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { changesBetween, type LedgerChange, type LedgerFacts } from "@lazuli/domain/student-ledger";
 import type {
   RevertStudentLedgerInput,
@@ -48,9 +48,9 @@ export type LedgerTransport = {
   /** Puts the answer where the page reads from, and stops older reads from replacing it. */
   keep: (ledger: Ledger) => Promise<void>;
   /** What the server said about it, when it was the one to say no. */
-  refusal: (error: unknown) => Refusal | null;
+  refusal: (error: object | null) => Refusal | null;
   /** Refused before anything, for lack of a session. */
-  signedOut: (error: unknown) => boolean;
+  signedOut: (error: object | null) => boolean;
   /** Kept until the answer, for a page that dies before it. */
   begin: (write: { commandId: string; text: string }) => void;
   end: () => void;
@@ -132,6 +132,107 @@ async function findOut(
   return null;
 }
 
+const commandFor = (signature: string, unanswered: Unanswered | null): string =>
+  unanswered?.signature === signature ? unanswered.commandId : crypto.randomUUID();
+type Sending = {
+  transport: LedgerTransport;
+  before: Ledger;
+  write: LedgerWrite;
+  commandId: string;
+  onUnsure: () => void;
+};
+function post({ transport, before, write, commandId }: Sending): Promise<Ledger> {
+  const address = { studentId: before.studentId, commandId, version: before.version };
+  return write.kind === "save"
+    ? transport.save({ ...address, ...saved(before, write), text: write.text })
+    : transport.revert({ ...address, changeId: write.change.id, reach: write.reach });
+}
+async function answerOf(sending: Sending): Promise<Ledger> {
+  const { transport, commandId, onUnsure } = sending;
+  try {
+    return await post(sending);
+  } catch (error) {
+    const failure = typeof error === "object" ? error : null;
+    if (transport.refusal(failure) || transport.signedOut(failure)) throw error;
+    onUnsure();
+    const found = await findOut(transport, commandId);
+    if (!found) throw error;
+    return found;
+  }
+}
+
+function afterSave(transport: LedgerTransport, write: LedgerWrite): void {
+  if (write.kind !== "save") return;
+  write.extras?.saved?.();
+  if (write.extras?.proof) transport.attach(write.extras.proof);
+}
+const wordsOf = (write: LedgerWrite): string =>
+  write.kind === "save" ? write.text : write.change.text;
+
+type Refused = { refusal: Refusal | null; fresh: Ledger | null; failure: SaveFailure };
+async function refusedBy(
+  transport: LedgerTransport,
+  { error, before, write }: { error: object | null; before: Ledger; write: LedgerWrite },
+): Promise<Refused> {
+  const refused = transport.refusal(error);
+  // Read before it is said, so nobody answers over what is not there anymore.
+  const again = refused?.conflict
+    ? await lookAgain(transport, { before, write, refusal: refused })
+    : null;
+  const refusal = again?.refusal ?? refused;
+  return {
+    refusal,
+    fresh: again?.fresh ?? null,
+    failure: refusal ?? (transport.signedOut(error) ? "signed-out" : "failed"),
+  };
+}
+
+type Landing = {
+  land: (answer: Ledger) => void;
+  fail: (refused: Refused) => void;
+  end: () => void;
+};
+/** From the request to what the page shows about it. */
+async function travel(sending: Sending, { land, fail, end }: Landing): Promise<void> {
+  const { transport, before, write } = sending;
+  try {
+    const [answer] = await Promise.all([answerOf(sending), wait(SHOWN_MS)]);
+    await transport.keep(answer);
+    afterSave(transport, write);
+    land(answer);
+  } catch (error) {
+    const thrown = typeof error === "object" ? error : null;
+    fail(await refusedBy(transport, { error: thrown, before, write }));
+  } finally {
+    transport.end();
+    end();
+  }
+}
+
+function useMounted(): RefObject<boolean> {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return mounted;
+}
+/** The answer rules until the page reads the same version, so the old value never comes back. */
+function useSettled(server: Ledger | undefined): {
+  settled: Ledger | undefined;
+  base: RefObject<Ledger | undefined>;
+  setLanded: (ledger: Ledger | null) => void;
+} {
+  const [landed, setLanded] = useState<Ledger | null>(null);
+  if (landed && server?.version === landed.version) setLanded(null);
+  const settled = landed ?? server;
+  const base = useRef(settled);
+  base.current = settled;
+  return { settled, base, setLanded };
+}
+
 /**
  * One write at a time. While it travels the list already shows its result; if it fails, everything
  * goes back to how the person left it.
@@ -143,96 +244,57 @@ export function useLedgerSaving(input: {
   /** The person is somewhere else by now, so the failure cannot be told beside the button. */
   onLostFailure: (text: string) => void;
 }): LedgerSaving {
-  const { server } = input;
-  const [landed, setLanded] = useState<Ledger | null>(null);
+  const { settled, base, setLanded } = useSettled(input.server);
   const [flight, setFlight] = useState<Flight | null>(null);
   const [unsure, setUnsure] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const current = useRef<{ left: boolean } | null>(null);
   const unanswered = useRef<Unanswered | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const latest = useRef(input);
   latest.current = input;
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  // The answer rules until the page reads the same version, so the old value never comes back.
-  if (landed && server?.version === landed.version) setLanded(null);
-  const settled = landed ?? server;
-  const base = useRef(settled);
-  base.current = settled;
 
-  const send = useCallback((write: LedgerWrite, done: () => void): void => {
-    const before = base.current;
-    if (current.current || !before) return;
-    const own = { left: false };
-    current.current = own;
-    setFailure(null);
-    // What undoing leaves is only known from the server; the list never shows a guess.
-    const next = write.kind === "save" ? resultOf(before, write.next) : null;
-    setFlight({ next, shown: false });
-    const { transport } = latest.current;
-    const signature = JSON.stringify([before.version, write]);
-    const commandId =
-      unanswered.current?.signature === signature
-        ? unanswered.current.commandId
-        : crypto.randomUUID();
-    unanswered.current = null;
-    const address = { studentId: before.studentId, commandId, version: before.version };
-    if (write.kind === "save") transport.begin({ commandId, text: write.text });
-    const finish = async (): Promise<void> => {
-      const post = (): Promise<Ledger> =>
-        write.kind === "save"
-          ? transport.save({ ...address, ...saved(before, write), text: write.text })
-          : transport.revert({ ...address, changeId: write.change.id, reach: write.reach });
-      const answerOf = async (): Promise<Ledger> => {
-        try {
-          return await post();
-        } catch (error) {
-          if (transport.refusal(error) || transport.signedOut(error)) throw error;
-          if (mounted.current) setUnsure(true);
-          const found = await findOut(transport, commandId);
-          if (!found) throw error;
-          return found;
-        }
+  const send = useCallback(
+    (write: LedgerWrite, done: () => void): void => {
+      const before = base.current;
+      if (current.current || !before) return;
+      const own = { left: false };
+      current.current = own;
+      setFailure(null);
+      // What undoing leaves is only known from the server; the list never shows a guess.
+      const next = write.kind === "save" ? resultOf(before, write.next) : null;
+      setFlight({ next, shown: false });
+      const { transport } = latest.current;
+      const signature = JSON.stringify([before.version, write]);
+      const commandId = commandFor(signature, unanswered.current);
+      unanswered.current = null;
+      if (write.kind === "save") transport.begin({ commandId, text: write.text });
+      const onUnsure = (): void => {
+        if (mounted.current) setUnsure(true);
       };
-      try {
-        const [answer] = await Promise.all([answerOf(), wait(SHOWN_MS)]);
-        await transport.keep(answer);
-        if (write.kind === "save") write.extras?.saved?.();
-        if (write.kind === "save" && write.extras?.proof) transport.attach(write.extras.proof);
+      const land = (answer: Ledger): void => {
         if (!mounted.current) return;
         setLanded(answer);
         if (!own.left) done();
-      } catch (error) {
-        const refused = transport.refusal(error);
-        // Read before it is said, so nobody answers over what is not there anymore.
-        const again = refused?.conflict
-          ? await lookAgain(transport, { before, write, refusal: refused })
-          : null;
-        const refusal = again?.refusal ?? refused;
+      };
+      const fail = ({ refusal, fresh, failure: why }: Refused): void => {
         if (!refusal) unanswered.current = { signature, commandId };
         if (own.left || !mounted.current || write.kind === "revert")
-          latest.current.onLostFailure(
-            refusal?.text ?? (write.kind === "save" ? write.text : write.change.text),
-          );
-        else setFailure(refusal ?? (transport.signedOut(error) ? "signed-out" : "failed"));
-        if (refusal?.conflict) {
-          setLanded(again?.fresh ?? null);
-          latest.current.refetch();
-        }
-      } finally {
-        transport.end();
+          latest.current.onLostFailure(refusal?.text ?? wordsOf(write));
+        else setFailure(why);
+        if (!refusal?.conflict) return;
+        setLanded(fresh);
+        latest.current.refetch();
+      };
+      const end = (): void => {
         current.current = null;
         setFlight(null);
         setUnsure(false);
-      }
-    };
-    void finish();
-  }, []);
+      };
+      void travel({ transport, before, write, commandId, onUnsure }, { land, fail, end });
+    },
+    [base, mounted, setLanded],
+  );
   const leave = useCallback((): void => {
     if (!current.current || current.current.left) return;
     current.current.left = true;

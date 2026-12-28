@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   continuityStep,
   contractSituation,
+  askedAnswer,
   initialAnswer,
   moveInput,
   NO_CLASS,
@@ -224,7 +225,7 @@ void test("who came to change class sees the class already confirmed, and no oth
       ...KEPT,
     },
   });
-  const open = (row: Study): string => initialAnswer(row, [later], "TRANSFER").key;
+  const open = (row: Study): string => askedAnswer(row, { kind: "TRANSFER", classes: [later] }).key;
   assert.equal(open(agreed(true)), "later");
   assert.equal(open(agreed(false)), NO_CLASS);
   assert.equal(open(agreed(true, "ADVANCE")), NO_CLASS);

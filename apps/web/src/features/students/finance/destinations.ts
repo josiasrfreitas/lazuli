@@ -33,11 +33,10 @@ function named(names: readonly string[]): string {
 
 /** Every charge the money was split among, for the history: the part of each and whose it is. */
 export function sharedLabel(
-  own: { charge: Charge; cents: number },
-  shares: Spread<LedgerFacts>["shares"],
+  shares: readonly { charge: Charge; cents: number }[],
   studentOf: (chargeId: string) => string | null,
 ): string {
-  const parts = [own, ...shares].map(({ charge, cents }) => {
+  const parts = shares.map(({ charge, cents }) => {
     const student = studentOf(charge.id);
     const label = chargeLabel(charge).toLowerCase();
     return formatMessage(

@@ -107,15 +107,7 @@ export function StudentFinanceSection({
       />
       <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
       <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
-      {receipt.shown && (
-        <ReceiptDialog
-          attach={receipt.shown.attach}
-          installmentId={receipt.shown.row.installmentId}
-          onClose={receipt.close}
-          open={receipt.open}
-          subject={receiptSubject(receipt.shown.row)}
-        />
-      )}
+      <ShownReceipt receipt={receipt} />
       <BookChangeDialogs
         {...{ cancelTarget, removeTarget }}
         onClose={() => {
@@ -125,6 +117,23 @@ export function StudentFinanceSection({
       />
       <StudentBookSale {...{ sale, state }} />
     </div>
+  );
+}
+
+function ShownReceipt({
+  receipt: { shown, open, close },
+}: {
+  receipt: ReturnType<typeof useReceipt>;
+}): ReactElement | null {
+  if (!shown) return null;
+  return (
+    <ReceiptDialog
+      attach={shown.attach}
+      installmentId={shown.row.installmentId}
+      onClose={close}
+      open={open}
+      subject={receiptSubject(shown.row)}
+    />
   );
 }
 

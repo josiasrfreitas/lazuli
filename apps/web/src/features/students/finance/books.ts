@@ -45,7 +45,9 @@ export function useBooks(enabled: boolean): Books {
         .filter(({ name, internalCode, track }) =>
           normalizeSearch(`${name} ${internalCode} ${track.name}`).includes(term),
         )
-        .toSorted((a, b) => Number(owned.includes(a.id)) - Number(owned.includes(b.id)))
+        .toSorted(
+          (left, right) => Number(owned.includes(left.id)) - Number(owned.includes(right.id)),
+        )
         .map(({ id, name, internalCode, track }) => ({
           id,
           label: name,

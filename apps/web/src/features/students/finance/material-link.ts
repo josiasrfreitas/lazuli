@@ -1,15 +1,48 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { parseAsString, useQueryState, useQueryStates } from "nuqs";
-import { accountOf, byDate, takesMoney, type LedgerFacts } from "@lazuli/domain/student-ledger";
+import type { RouterOutputs } from "@lazuli/api";
+import {
+  accountOf,
+  byDate,
+  takesMoney,
+  type Charge,
+  type LedgerFacts,
+} from "@lazuli/domain/student-ledger";
 import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
 import { useStore, type SheetTarget, type Target } from "./store";
 
+type Books = RouterOutputs["finance"]["studentBooks"];
 /** The lists may only know the contract of an enrollment, so its id serves too. */
 const enrollmentAt = (ledger: LedgerFacts, asked: string | null): string | undefined =>
   ledger.enrollments.find(({ id, contractId }) => id === asked || contractId === asked)?.id;
+
+/** The one already owed, of this enrollment before any other. */
+function owedBook(ledger: LedgerFacts, enrollmentId: string | undefined): Charge | undefined {
+  const waiting = byDate(ledger.charges).filter(
+    (charge) => charge.kind === "MATERIAL" && takesMoney(accountOf(ledger, charge)),
+  );
+  return waiting.find((charge) => charge.enrollmentId === enrollmentId) ?? waiting[0];
+}
+function nextStage(books: Books | undefined, contractId: string | null | undefined): string | null {
+  const planned = (books?.planned ?? []).filter(({ stageId }) => stageId);
+  const next = planned.find((book) => book.contractId === contractId) ?? planned[0];
+  return next?.stageId ?? books?.suggestedStageId ?? null;
+}
+type Sale = { enrollmentId: string | undefined; named: string | null; books: Books | undefined };
+/** The charge of a book: the one named, the one agreed or the one the school suggests. */
+function saleOf(ledger: LedgerFacts, { enrollmentId, named, books }: Sale): Target {
+  const contractId = ledger.enrollments.find(({ id }) => id === enrollmentId)?.contractId;
+  const stageId = named ?? nextStage(books, contractId);
+  return {
+    kind: "add",
+    book: true,
+    ...(stageId && { stageId }),
+    ...(enrollmentId && { enrollmentId }),
+  };
+}
 
 /**
  * `?material=1`, from the home and the list of enrollments: opens the book still owed or, without
@@ -38,26 +71,12 @@ export function useMaterialLink(): void {
     const free = target.kind === "home" || (sells && target.kind === "enrollment");
     if (!ledger || !free || picked.length > 0) return;
     const enrollmentId = enrollmentAt(ledger, from);
-    const waiting = sells
-      ? []
-      : byDate(ledger.charges).filter(
-          (charge) => charge.kind === "MATERIAL" && takesMoney(accountOf(ledger, charge)),
-        );
-    const owed = waiting.find((charge) => charge.enrollmentId === enrollmentId) ?? waiting[0];
-    if (owed) {
-      open({ kind: "charge", id: owed.id });
-      return;
-    }
-    const contractId = ledger.enrollments.find(({ id }) => id === enrollmentId)?.contractId;
-    const planned = (books.data?.planned ?? []).filter(({ stageId }) => stageId);
-    const next = planned.find((book) => book.contractId === contractId) ?? planned[0];
-    const stageId = named ?? next?.stageId ?? books.data?.suggestedStageId;
-    open({
-      kind: "add",
-      book: true,
-      ...(stageId && { stageId }),
-      ...(enrollmentId && { enrollmentId }),
-    });
+    const owed = sells ? undefined : owedBook(ledger, enrollmentId);
+    open(
+      owed
+        ? { kind: "charge", id: owed.id }
+        : saleOf(ledger, { enrollmentId, named, books: books.data }),
+    );
   };
   const settled = asked && ledger !== undefined && !books.isPending;
   useEffect(() => {
@@ -81,7 +100,10 @@ function placeOf(ledger: LedgerFacts, { charge, enrollment }: Asked): Target | n
  * `?novaMatricula=`, from the list of enrollments, which closing goes back to. Whoever was just
  * registered (`cadastro`) may already have got an enrollment there; then there is none to add.
  */
-function newSheet(ledger: LedgerFacts, asked: string, back: string | null): SheetTarget | null {
+function newSheet(
+  ledger: LedgerFacts,
+  { asked, back }: { asked: string; back: string | null },
+): SheetTarget | null {
   if (asked === "cadastro" && ledger.enrollments.length > 0) return null;
   const sheet: SheetTarget = { mode: "new", enrollmentId: null };
   return back?.startsWith("/") && !back.startsWith("//") ? { ...sheet, back } : sheet;
@@ -96,6 +118,13 @@ function classlessIn(
   const known = enrollments.find(({ id, contractId }) => id === asked || contractId === asked);
   return (known ?? waits.find(({ classes }) => classes.length === 0) ?? waits.at(-1))?.id;
 }
+
+const sayGone = ({ charge }: Asked): void => {
+  toastManager.add({
+    title: charge ? copyPt.financeLinkNoCharge : copyPt.financeLinkNoEnrollment,
+    type: "info",
+  });
+};
 
 /**
  * `?escolherTurma=1` asks for a class even over what is open, since a deed of the page leads to it.
@@ -116,18 +145,20 @@ export function usePlaceLink(): void {
   const [material] = useQueryState("material");
   const { cobranca: charge, matricula: enrollment, renovarContrato: renewed } = asked;
   const { novaMatricula: added, escolherTurma: classless } = asked;
+  const askClass = (id: string | undefined): void => {
+    if (id) open({ kind: "class", id });
+    else openSheet({ mode: "new", enrollmentId: null });
+  };
   const answer = useRef(() => {});
   answer.current = () => {
     void setAsked(null);
     if (ledger && classless) {
-      const id = classlessIn(ledger, { asked: enrollment, today });
-      if (id) open({ kind: "class", id });
-      else openSheet({ mode: "new", enrollmentId: null });
+      askClass(classlessIn(ledger, { asked: enrollment, today }));
       return;
     }
     if (!ledger || target.kind !== "home" || picked.length > 0) return;
     if (added) {
-      const sheet = newSheet(ledger, added, back);
+      const sheet = newSheet(ledger, { asked: added, back });
       if (sheet) openSheet(sheet);
       return;
     }
@@ -135,11 +166,7 @@ export function usePlaceLink(): void {
     const place = placeOf(ledger, { charge, enrollment });
     if (enrollmentId) openSheet({ mode: "renew", enrollmentId });
     else if (place) open(place);
-    else
-      toastManager.add({
-        title: charge ? copyPt.financeLinkNoCharge : copyPt.financeLinkNoEnrollment,
-        type: "info",
-      });
+    else sayGone({ charge, enrollment });
   };
   const settled =
     Boolean(charge ?? enrollment ?? renewed ?? added ?? classless) &&

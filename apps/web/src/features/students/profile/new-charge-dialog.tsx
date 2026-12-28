@@ -81,7 +81,7 @@ export function NewChargeDialog(props: NewChargeProps): ReactElement {
       <RecordDialogBody>
         <form id={FORM_ID} noValidate onSubmit={form.submit}>
           <fieldset disabled={form.pending} className={styles.form}>
-            <Field name="charge-kind" className={styles.wide}>
+            <Field name="charge-kind" render={<div className={styles.wide} />}>
               <Label id="charge-kind-label">{copyPt.newChargeKind}</Label>
               <SegmentedControl
                 size="sm"
@@ -178,7 +178,7 @@ function PayerField({
         />
       </div>
       {undocumented ? (
-        <Field name="payer-document" className={styles.wide}>
+        <Field name="payer-document" render={<div className={styles.wide} />}>
           <Label htmlFor="payer-document">
             {formatMessage(copyPt.formatPayerDocument, undocumented)}
           </Label>
@@ -195,7 +195,7 @@ function PayerField({
       ) : (
         !payer &&
         !loading && (
-          <Field className={styles.wide}>
+          <Field render={<div className={styles.wide} />}>
             <FieldDescription>{copyPt.chargePayerHint}</FieldDescription>
           </Field>
         )
@@ -204,6 +204,22 @@ function PayerField({
   );
 }
 
+/** Who the record names as payer, when only the document is missing there. */
+function undocumentedIn(profile: StudentProfile | undefined): string | null {
+  const person = recordPerson(profile);
+  return person && hasContact(person) && recordDocument(profile, "") === null
+    ? person.fullName
+    : null;
+}
+const asExisting = (payer: NewChargeProps["knownPayer"]): PayerChoice | null =>
+  payer ? { mode: "existing", payerId: payer.id, name: payer.name } : null;
+
+/** Taken off by hand it stays empty, until a document is typed. */
+const payerNow = (
+  chosen: PayerChoice | null | undefined,
+  { typed, suggested }: { typed: string; suggested: PayerChoice | null },
+): PayerChoice | null => chosen ?? (chosen === null && !typed ? null : suggested);
+
 /** Starts with who already pays for this student, or with the person of the record. */
 function usePayer({ profile, knownPayer }: NewChargeProps): PayerState {
   const [chosen, setChosen] = useState<PayerChoice | null | undefined>();
@@ -211,22 +227,14 @@ function usePayer({ profile, knownPayer }: NewChargeProps): PayerState {
   const query = recordDocument(profile, typed)?.documentNumber ?? "";
   const searching = !knownPayer && query !== "";
   const parties = trpc.finance.searchContractParties.useQuery({ query }, { enabled: searching });
-  const person = recordPerson(profile);
-  const undocumented =
-    !knownPayer &&
-    (chosen === undefined || chosen === null) &&
-    person !== null &&
-    hasContact(person) &&
-    recordDocument(profile, "") === null;
-  let suggested: PayerChoice | null = null;
-  if (knownPayer) suggested = { mode: "existing", payerId: knownPayer.id, name: knownPayer.name };
-  else if (parties.data && searching)
+  let suggested = asExisting(knownPayer);
+  if (parties.data && searching)
     suggested = payerFromRecord(profile, { payers: parties.data.payers, typed });
   return {
-    payer: chosen ?? (chosen === null && !typed ? null : suggested),
+    payer: payerNow(chosen, { typed, suggested }),
     loading: searching && parties.isPending,
     choose: setChosen,
-    undocumented: undocumented ? person.fullName : null,
+    undocumented: knownPayer || chosen ? null : undocumentedIn(profile),
     document: typed,
     setDocument: setTyped,
   };
@@ -266,24 +274,29 @@ function useNewCharge(props: NewChargeProps): NewCharge {
   const contractId = picked === undefined ? ((covering ?? focus)?.id ?? null) : picked;
   const contractError = contractProblem({ kind, contractId }, props);
 
+  function sell(): void {
+    if (contractId) props.onSellBook({ contractId });
+    else if (payer.payer)
+      props.onSellBook({ buyer: { studentId: props.studentId, payer: payer.payer } });
+  }
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setTried(true);
     if (!kind || contractError || create.pending || focusUnsettledDate(event.currentTarget)) return;
     if (kind === "MATERIAL") {
-      if (contractId) props.onSellBook({ contractId });
-      else if (payer.payer)
-        props.onSellBook({ buyer: { studentId: props.studentId, payer: payer.payer } });
+      sell();
       return;
     }
     if (Object.keys(chargeErrors(draft, kind)).length > 0) return;
-    if (!contractId && !payer.payer) return;
+    const owner = ownerOf(contractId, payer.payer);
+    if (!owner) return;
+    const description = draft.description.trim();
     create.run({
       kind,
       beneficiaryStudentIds: [props.studentId],
       ...chargeValues(draft),
-      ...(draft.description.trim() && { description: draft.description.trim() }),
-      ...(contractId ? { contractId } : { payer: payerInput(payer.payer!) }),
+      ...(description && { description }),
+      ...owner,
     });
   }
   return {
@@ -300,6 +313,14 @@ function useNewCharge(props: NewChargeProps): NewCharge {
     pending: create.pending,
     error: create.error,
   };
+}
+
+function ownerOf(
+  contractId: string | null,
+  payer: PayerChoice | null,
+): { contractId: string } | { payer: ReturnType<typeof payerInput> } | null {
+  if (contractId) return { contractId };
+  return payer && { payer: payerInput(payer) };
 }
 
 function contractProblem(

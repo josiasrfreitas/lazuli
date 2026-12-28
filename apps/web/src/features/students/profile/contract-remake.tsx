@@ -51,15 +51,28 @@ export function RemakeInstallments({
   );
 }
 
+/** What is still open now, for the form to start from. */
+function openedWith(
+  lines: ScheduleLine[],
+  today: string,
+): { firstDue: string; count: string; cents: number | null } {
+  const current = remakable(lines);
+  return {
+    firstDue: current[0]?.dueDate ?? today,
+    count: String(current.length || 1),
+    cents: current[0]?.cents ?? lines.at(-1)?.cents ?? null,
+  };
+}
+
 function RemakeForm({
   lines,
   today,
   onLines,
 }: Parameters<typeof RemakeInstallments>[0]): ReactElement {
-  const current = remakable(lines);
-  const [firstDue, setFirstDue] = useState(current[0]?.dueDate ?? today);
-  const [count, setCount] = useState(String(current.length || 1));
-  const [cents, setCents] = useState(current[0]?.cents ?? lines.at(-1)?.cents ?? null);
+  const opened = openedWith(lines, today);
+  const [firstDue, setFirstDue] = useState(opened.firstDue);
+  const [count, setCount] = useState(opened.count);
+  const [cents, setCents] = useState(opened.cents);
   const [tried, setTried] = useState(false);
   const wanted = Number(count);
   const validCount = Number.isInteger(wanted) && wanted > 0 && wanted <= MOST;

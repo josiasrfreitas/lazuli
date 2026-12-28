@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactElement } from "react";
-import { stayOutside, type LedgerEnrollment } from "@lazuli/domain/student-ledger";
+import { stayOutside, type LedgerEnrollment, type ClassStay } from "@lazuli/domain/student-ledger";
 import { usePlannedClass } from "~/features/continuity/planned-class";
 import { formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -13,35 +13,78 @@ import { StageOf } from "./sheet-class";
 import { firstDayIn } from "./sheet-state";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { enrollmentTitle } from "./texts";
+import type { Ledger } from "./use-ledger-saving";
 import styles from "./panel.module.css";
 
 type Chosen = { classId: string; from: string | null; stageId: string };
 
-/** The first class of an enrollment that has none, chosen here and saved to this enrollment. */
-export function ClassPanel({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
-  const { save, open, today } = useStore();
+/** Who chooses now starts now, unless the enrollment or the class only starts later. */
+function dayToEnter(
+  { start, end }: LedgerEnrollment,
+  { opensOn = start, today }: { opensOn: string | undefined; today: string },
+): string {
+  const first = firstDayIn({ opensOn }, start);
+  return first < today && today <= end ? today : first;
+}
+
+function missingIn(
+  stay: ClassStay,
+  { enrollment, lacksStage }: { enrollment: LedgerEnrollment; lacksStage: boolean },
+): string {
+  const outside = stayOutside(stay, enrollment);
+  if (outside) return outside.message;
+  return lacksStage ? copyPt.ledgerMissingStage : "";
+}
+
+function useFirstClass(enrollment: LedgerEnrollment): {
+  rooms: ReturnType<typeof useRooms>;
+  chosen: Chosen;
+  choose: (patch: Partial<Chosen>) => void;
+  asksStage: boolean;
+  from: string;
+  stay: ClassStay | undefined;
+  /** Why it cannot be saved yet. */
+  missing: string;
+  next: Ledger | null;
+} {
+  const { today } = useStore();
   const ledger = useLedger();
-  const planned = usePlannedClass(ledger.studentId);
   const newId = useNewIds();
   const { id, start, end } = enrollment;
   const rooms = useRooms({ start, end });
   const [chosen, setChosen] = useState<Chosen>({ classId: "", from: null, stageId: "" });
   const option = rooms.find(({ key }) => key === chosen.classId);
-  const asksStage = option?.room?.scheduleType === "PERSONALIZED";
-  // Who chooses now starts now, unless the enrollment or the class only starts later.
-  const first = firstDayIn({ opensOn: option?.room?.opensOn ?? start }, start);
-  const suggested = first < today && today <= end ? today : first;
-  const from = chosen.from ?? suggested;
+  const room = option?.room;
+  const asksStage = room?.scheduleType === "PERSONALIZED";
+  const from = chosen.from ?? dayToEnter(enrollment, { opensOn: room?.opensOn, today });
   const stay = option && { id: newId(0), classId: option.key, name: option.name, from, to: null };
-  const outside = stay && stayOutside(stay, enrollment);
-  const ready = stay !== undefined && !outside && !(asksStage && !chosen.stageId);
-  const next = stay && {
-    ...ledger,
-    enrollments: ledger.enrollments.map((row) =>
-      row.id === id ? { ...row, classes: [stay] } : row,
-    ),
+  const lacksStage = asksStage && !chosen.stageId;
+  const missing = stay ? missingIn(stay, { enrollment, lacksStage }) : "";
+  const next = stay ? withClass(ledger, { id, stay }) : null;
+  useProposal(missing ? null : next);
+  return {
+    rooms,
+    chosen,
+    choose: (patch) => setChosen((now) => ({ ...now, ...patch })),
+    asksStage,
+    from,
+    stay,
+    missing,
+    next,
   };
-  useProposal(ready && next ? next : null);
+}
+const withClass = (ledger: Ledger, { id, stay }: { id: string; stay: ClassStay }): Ledger => ({
+  ...ledger,
+  enrollments: ledger.enrollments.map((row) => (row.id === id ? { ...row, classes: [stay] } : row)),
+});
+
+/** The first class of an enrollment that has none, chosen here and saved to this enrollment. */
+export function ClassPanel({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
+  const { save, open, today } = useStore();
+  const { studentId } = useLedger();
+  const planned = usePlannedClass(studentId);
+  const { rooms, chosen, choose, asksStage, from, stay, missing, next } = useFirstClass(enrollment);
+  const { id } = enrollment;
   const title = enrollmentTitle(enrollment);
   if (planned)
     return (
@@ -53,56 +96,45 @@ export function ClassPanel({ enrollment }: { enrollment: LedgerEnrollment }): Re
     );
   const submit = (): void => {
     if (!stay || !next) return;
-    save(
-      next,
-      formatMessage(copyPt.ledgerDidChooseClass, title, stay.name, date(from)),
-      () => open({ kind: "enrollment", id }),
-      {
+    save(next, {
+      text: formatMessage(copyPt.ledgerDidChooseClass, title, stay.name, date(from)),
+      after: () => open({ kind: "enrollment", id }),
+      extras: {
         sheet: {
           enrollmentId: id,
           agreedOn: today,
           ...(asksStage && { stages: [{ stayId: stay.id, stageId: chosen.stageId }] }),
         },
       },
-    );
+    });
   };
-  let sentence = "";
-  if (outside) sentence = outside.message;
-  else if (stay && !ready) sentence = copyPt.ledgerMissingStage;
   return (
     <Panel
       action={copyPt.saveTransferToReview}
       note={title}
       onSubmit={submit}
-      ready={ready && planned !== undefined}
+      ready={stay !== undefined && !missing && planned !== undefined}
       saves
-      sentence={sentence}
+      sentence={missing}
       title={copyPt.chooseClass}
     >
       <Field label={copyPt.class} wide>
         {(field) => (
           <ClassPick
             id={field}
-            onChange={(classId) => setChosen((now) => ({ ...now, classId, stageId: "" }))}
+            onChange={(classId) => choose({ classId, stageId: "" })}
             options={rooms}
             value={chosen.classId}
           />
         )}
       </Field>
       {asksStage ? (
-        <StageOf
-          onChange={(stageId) => setChosen((now) => ({ ...now, stageId }))}
-          value={chosen.stageId}
-        />
+        <StageOf onChange={(stageId) => choose({ stageId })} value={chosen.stageId} />
       ) : null}
-      {option ? (
+      {stay ? (
         <Field label={copyPt.ledgerInClassSince}>
           {(field) => (
-            <DateBox
-              id={field}
-              onCommit={(day) => setChosen((now) => ({ ...now, from: day || null }))}
-              value={from}
-            />
+            <DateBox id={field} onCommit={(day) => choose({ from: day || null })} value={from} />
           )}
         </Field>
       ) : null}

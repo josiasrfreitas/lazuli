@@ -143,6 +143,62 @@ export type Ending = {
 const paysFee = ({ reason }: CloseForm): boolean => reason === "DROPPED" || reason === "SUSPENDED";
 export const feeOf = (form: CloseForm): CloseForm["fee"] => (paysFee(form) ? form.fee : null);
 
+/** What the person chose to stop charging, on each side of the day. */
+function goneOf(sides: Sides, form: CloseForm): Owed[] {
+  const dropped = (rows: Owed[], fate: Fate): Owed[] =>
+    rows.filter(({ charge }) =>
+      fate === "pick" ? form.picked.includes(charge.id) : fate === "cancel",
+    );
+  return [
+    ...dropped(sides.overdue, form.overdue),
+    ...(form.coming === "pick"
+      ? sides.coming.filter(({ charge }) => !form.kept.includes(charge.id))
+      : dropped(sides.coming, form.coming)),
+    ...dropped(sides.books, form.books),
+  ];
+}
+
+type Asked = Parameters<typeof closeEnrollment>[1];
+/** The fee and, when they are put together, the one debt that takes its place and of what is left. */
+function newDebts(
+  form: CloseForm,
+  { kept, newId }: { kept: Owed[]; newId: (index: number) => string },
+): Required<Pick<Asked, "fee" | "joined">> & Pick<Ending, "left"> {
+  const { on, joined } = form;
+  const fee = feeOf(form);
+  const feeCents = fee?.cents ?? 0;
+  const left = kept.length + (feeCents > 0 ? 1 : 0);
+  if (joined !== null && left > 1)
+    return {
+      left,
+      fee: null,
+      joined: {
+        id: newId(1),
+        cents: sumOf(kept) + feeCents,
+        description: copyPt.ledgerLeavingDebt,
+        due: joined,
+        chargeIds: idsOf(kept),
+      },
+    };
+  if (feeCents <= 0) return { left, fee: null, joined: null };
+  const description = copyPt.ledgerLeavingFee;
+  return {
+    left,
+    fee: { id: newId(0), cents: feeCents, description, due: fee?.due ?? on },
+    joined: null,
+  };
+}
+
+/** The classes outside any enrollment as they stay; one that only starts later is gone. */
+function staysAfter(ledger: Ledger, leaving: LedgerClosing["leaving"]): ClassStay[] {
+  const days = new Map(leaving.map(({ stayId, on }) => [stayId, on]));
+  return ledger.unlinkedClasses.flatMap((stay) => {
+    const day = days.get(stay.id);
+    if (day === undefined) return [stay];
+    return day === null ? [] : [{ ...stay, to: day }];
+  });
+}
+
 /** What ending the enrollment that way leaves behind; nothing is saved here. */
 export function endingOf(
   ledger: Ledger,
@@ -162,25 +218,12 @@ export function endingOf(
   const enrollmentId = enrollment.id;
   const sides = sidesOf(ledger, { enrollmentId, on });
   const places = placesOf(ledger, { enrollment, form, today });
-  const dropped = (rows: Owed[], fate: Fate): Owed[] =>
-    rows.filter(({ charge }) =>
-      fate === "pick" ? form.picked.includes(charge.id) : fate === "cancel",
-    );
-  const gone = [
-    ...dropped(sides.overdue, form.overdue),
-    ...(form.coming === "pick"
-      ? sides.coming.filter(({ charge }) => !form.kept.includes(charge.id))
-      : dropped(sides.coming, form.coming)),
-    ...dropped(sides.books, form.books),
-  ];
+  const gone = goneOf(sides, form);
   const away = new Set(idsOf(gone));
   const kept = [...sides.overdue, ...sides.coming, ...sides.books].filter(
     ({ charge, cents }) => !away.has(charge.id) && cents > 0,
   );
-  const fee = feeOf(form);
-  const feeCents = fee?.cents ?? 0;
-  const left = kept.length + (feeCents > 0 ? 1 : 0);
-  const joins = form.joined !== null && left > 1;
+  const { left, fee, joined } = newDebts(form, { kept, newId });
   const chosen = places.filter((place) => place.leaves).map(({ stay }) => stay.id);
   const leaving = leavingOn(ledger.details.openStays, { chosen, on });
   const closed = closeEnrollment<LedgerFacts>(ledger, {
@@ -188,27 +231,10 @@ export function endingOf(
     on,
     overdue: idsOf(gone),
     coming: [],
-    fee:
-      feeCents > 0 && !joins
-        ? {
-            id: newId(0),
-            cents: feeCents,
-            description: copyPt.ledgerLeavingFee,
-            due: fee?.due ?? on,
-          }
-        : null,
-    joined: joins
-      ? {
-          id: newId(1),
-          cents: sumOf(kept) + feeCents,
-          description: copyPt.ledgerLeavingDebt,
-          due: form.joined ?? on,
-          chargeIds: idsOf(kept),
-        }
-      : null,
+    fee,
+    joined,
     leaving,
   });
-  const days = new Map(leaving.map(({ stayId, on: day }) => [stayId, day]));
   const owes = owedAround(closed.ledger, { enrollmentId, on: today });
   return {
     next: closed.ledger,
@@ -223,11 +249,7 @@ export function endingOf(
     status: statusAfterClosing(
       {
         enrollments: closed.ledger.enrollments,
-        otherStays: ledger.unlinkedClasses.flatMap((stay) => {
-          const day = days.get(stay.id);
-          if (day === undefined) return [stay];
-          return day === null ? [] : [{ ...stay, to: day }];
-        }),
+        otherStays: staysAfter(ledger, leaving),
       },
       { enrollmentId, reason, status: ledger.details.status, today },
     ),

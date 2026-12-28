@@ -78,24 +78,30 @@ function useFinanceRefresh(): () => Promise<void> {
   };
 }
 
-export function PaymentReversalDialog({
-  studentId,
-  asked,
-  part,
-  onClose,
-}: {
+type DialogProps = {
   studentId: string;
   /** The part of a receipt somebody was told to cancel; the dialog closes once that is done. */
   asked?: AskedCancellation | undefined;
   /** The receipt it is opened for; the dialog closes once that is recorded. */
   part?: AskedReversal | undefined;
   onClose: () => void;
-}): ReactElement {
+};
+/** The receipt already chosen, by an attempt without an answer or by who opened the dialog. */
+const openedFor = (
+  attempt: Attempt | null,
+  { asked, part }: Pick<DialogProps, "asked" | "part">,
+): string | null =>
+  attempt?.paymentEntryId ?? asked?.paymentEntryId ?? part?.paymentEntryId ?? null;
+
+export function PaymentReversalDialog({
+  studentId,
+  asked,
+  part,
+  onClose,
+}: DialogProps): ReactElement {
   const [attempt, setAttempt] = useState<Attempt | null>(() => savedAttempt(studentId));
   const [uncertain, setUncertain] = useState(Boolean(attempt));
-  const [selectedId, setSelectedId] = useState<string | null>(
-    attempt?.paymentEntryId ?? asked?.paymentEntryId ?? part?.paymentEntryId ?? null,
-  );
+  const [selectedId, setSelectedId] = useState(openedFor(attempt, { asked, part }));
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
   const [version, setVersion] = useState(0);

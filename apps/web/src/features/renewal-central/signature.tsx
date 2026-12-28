@@ -26,7 +26,7 @@ function useSignature(contractId: string): {
   const { mutateAsync } = trpc.finance.setContractSignature.useMutation();
   const [busy, setBusy] = useState(false);
   // The student's page and the class formation tell the same signature, and stay busy until they do.
-  const refresh = (): Promise<unknown> =>
+  const refresh = (): Promise<void[]> =>
     Promise.all([utils.semesterOrganization.invalidate(), utils.finance.invalidate()]);
   return {
     busy,

@@ -45,7 +45,7 @@ export function FinanceLoading(): ReactElement {
             </Button>
           </div>
           <div className={statement.scroll}>
-            <Table aria-label={copyPt.charges} className={statement.table} density="dense">
+            <Table aria-label={copyPt.charges} density="dense">
               <TableHeader sticky>
                 <TableRow interactive={false}>
                   <TableHead className="w-10" />
@@ -66,7 +66,7 @@ export function FinanceLoading(): ReactElement {
         <aside className={styles.side}>
           <div className={styles.waiting}>
             <InlineSkeleton className="h-5 w-40" shape="block" />
-            {Array.from({ length: FIELDS }, (_, index) => (
+            {Array.from({ length: FIELDS }, (_field, index) => (
               <InlineSkeleton className="h-8 w-full" key={index} shape="block" />
             ))}
           </div>
