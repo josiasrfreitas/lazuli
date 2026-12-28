@@ -362,7 +362,7 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     const personDetail = await api.person({ ...scope, id: person.id });
     assert.equal(personDetail.awaitingSchoolResponse, false);
     const signature = {
-      contractId: overdue.finance.contractId,
+      contractId: overdue.finance.contractId!,
       version: 0,
       signedOn: "2097-04-14",
     };

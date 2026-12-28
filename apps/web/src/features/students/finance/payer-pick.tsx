@@ -6,9 +6,24 @@ import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Field } from "./inputs";
-import { useStore } from "./store";
+import { useLedger, useStore } from "./store";
 import { freshPayer, type NewPayer, type Payer } from "./payer";
 import styles from "./inputs.module.css";
+
+const NOBODY: NewPayer = { name: "", document: "", phone: "", email: "" };
+/** Who the student's record already tells about: the guardian, or the student. */
+function useRecord(enabled: boolean): NewPayer {
+  const { studentId } = useLedger();
+  const { data } = trpc.students.byId.useQuery({ id: studentId }, { enabled });
+  const person = data?.guardian ?? data?.contact;
+  if (!person) return NOBODY;
+  return {
+    name: person.fullName,
+    document: person.documentNumber ?? "",
+    phone: person.phone ?? "",
+    email: person.email ?? "",
+  };
+}
 
 type PickProps = { value: Payer | null; onChange: (payer: Payer | null) => void };
 
@@ -17,6 +32,7 @@ export function PayerPick({ value, onChange }: PickProps): ReactElement {
   const [typed, setTyped] = useState("");
   const field = useRef<HTMLDivElement>(null);
   const picked = useRef(false);
+  const record = useRecord(value === null);
   // The search leaves with the choice, and what is there to focus is the way to change it.
   useEffect(() => {
     if (picked.current) field.current?.querySelector<HTMLElement>("button, input")?.focus();
@@ -26,8 +42,7 @@ export function PayerPick({ value, onChange }: PickProps): ReactElement {
     picked.current = payer !== null;
     onChange(payer);
   };
-  const create = (name: string): void =>
-    change(freshPayer({ name, document: "", phone: "", email: "" }));
+  const create = (name: string): void => change(freshPayer(name ? { ...NOBODY, name } : record));
   if (value?.fresh)
     return (
       <div className={styles.field} data-wide ref={field}>

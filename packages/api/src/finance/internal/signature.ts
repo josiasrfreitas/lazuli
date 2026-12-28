@@ -70,6 +70,12 @@ export async function saveSignature(
     actorId,
   }: { contractId: string; signedOn: string | null; version: number; actorId: string },
 ): Promise<Signature> {
+  // Undoing forgets who signed when, not what the plan was: it is there if the same one comes back.
+  if (!signedOn)
+    await db.$executeRaw`
+      update "Contract" set undone_signature = case when signed_plan is not null then
+        jsonb_build_object('signedOn', signed_on, 'plan', signed_plan, 'current', contract_plan(id)) end
+      where id = ${contractId}::uuid and signed_on is not null and signature_version = ${version}`;
   const result = await db.contract.updateMany({
     where: {
       id: contractId,
@@ -88,11 +94,14 @@ export async function saveSignature(
       code: "CONFLICT",
       message: "Confira o registro de assinatura e atualize o contrato.",
     });
-  // An old signature recorded today cannot take a plan that changed in between for the signed one.
+  // An old signature recorded today cannot take a plan that changed in between for the signed one,
+  // unless it is the one just undone, of the same day and with nothing changed since.
   await (signedOn
     ? db.$executeRaw`
-        update "Contract" set signed_plan =
-          case when not contract_changed_since(id, signed_on) then contract_plan(id) end
+        update "Contract" set undone_signature = null, signed_plan = case
+          when undone_signature->>'signedOn' = signed_on::text
+            and undone_signature->'current' = contract_plan(id) then undone_signature->'plan'
+          when not contract_changed_since(id, signed_on) then contract_plan(id) end
         where id = ${contractId}::uuid`
     : db.contract.update({ where: { id: contractId }, data: { signedPlan: Prisma.DbNull } }));
   const plans = await signedPlans(db, [contractId]);

@@ -1012,6 +1012,8 @@ model Contract {
   endsOfDay Int? @map("ends_of_day")
   /// The plan as it was when it was signed, by `contract_plan`; what changed later differs from it.
   signedPlan Json? @map("signed_plan")
+  /// Last signature undone, `{ signedOn, plan, current }`, for when the same one is recorded again.
+  undoneSignature Json? @map("undone_signature")
   monthlyAmountCents Int? @map("monthly_amount_cents")
   baseMonthlyAmountCents Int? @map("base_monthly_amount_cents")
   standardPunctualityDiscountPct Decimal? @map("standard_punctuality_discount_pct") @db.Decimal(7, 4)
