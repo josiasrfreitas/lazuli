@@ -232,9 +232,7 @@ export const CONTRACT_PENDING = {
 } as const;
 
 const tuitionPending = ({ tuitionInstallmentsCents }: StudentContractPreviewInput): string =>
-  tuitionInstallmentsCents
-    ? CONTRACT_PENDING.tuition
-    : "Conferir parcelas do curso";
+  tuitionInstallmentsCents ? CONTRACT_PENDING.tuition : "Conferir parcelas do curso";
 
 export function missingStudentContractFields(input: StudentContractPreviewInput): string[] {
   const charged = Boolean(input.tuitionInstallmentsCents?.length);

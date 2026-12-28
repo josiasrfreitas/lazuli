@@ -1,5 +1,6 @@
 import type { SignedPlanNow } from "@lazuli/validators";
-import { Prisma, type TransactionClient } from "@lazuli/db";
+import type { TransactionClient } from "@lazuli/db";
+import { Prisma } from "@lazuli/db/prisma";
 import { TRPCError } from "@trpc/server";
 const DATE_LENGTH = 10;
 type Signature = {
