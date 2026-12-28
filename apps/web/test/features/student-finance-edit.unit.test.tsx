@@ -293,10 +293,19 @@ function creditAhead(): Charge[] {
   ];
 }
 
+void test("the panel separates the enrollment total from the on-time price", async () => {
+  await openPage(() => studentLedger());
+  assert.match(said(panel()), /3 mensalidades\s*R\$ 750,00/u);
+  assert.match(said(panel()), /Total da matrícula\s*R\$ 750,00/u);
+  assert.match(said(panel()), /R\$ 675,00 pagando sempre em dia/u);
+});
+
 void test("what the enrollment says is open is what is still owed, with the credit taken off", async () => {
   await openPage(() => studentLedger(creditAhead()));
   assert.match(said(panel()), /Parcelas em aberto\s*3 parcelas/u);
   assert.match(said(panel()), /3 parcelas\s*R\$ 850,00/u);
+  assert.match(said(panel()), /Total da matrícula\s*R\$ 1.200,00/u);
+  assert.doesNotMatch(said(panel()), /pagando sempre em dia/u);
 });
 
 void test("an ended enrollment counts what is missing of the one paid in part", async () => {

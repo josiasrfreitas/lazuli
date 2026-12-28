@@ -310,6 +310,8 @@ void test("a full scholarship says how much tuition agreed apart is still owed",
     said(panel()),
     /Bolsa integral\. Continuam a pagar 2 mensalidades combinadas à parte, R\$ 450,00\./u,
   );
+  assert.match(said(panel()), /3 mensalidades\s*R\$ 750,00/u);
+  assert.doesNotMatch(said(panel()), /Bolsa integral\s*R\$/u);
   assert.doesNotMatch(said(panel()), NO_TUITION);
 });
 

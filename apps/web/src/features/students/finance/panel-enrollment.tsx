@@ -20,6 +20,7 @@ import {
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { RecordSignature, UndoSignature } from "../../renewal-central/signature";
+import { RecordedTotal } from "./sheet-total";
 import { ContractBooks } from "./contract-books";
 import { WHY_LABEL, WhyChanged, owedOf, whyFacts } from "./edit-parts";
 import { usePlannedClass } from "~/features/continuity/planned-class";
@@ -79,6 +80,7 @@ export function EnrollmentPanel({ enrollment }: { enrollment: LedgerEnrollment }
   };
   const ended = enrollment.endedOn;
   const credit = creditOf(enrollment);
+  const free = hasFullScholarship(ledger, enrollment);
   return (
     <Panel
       aside={moved || ended ? undefined : <Ways enrollment={enrollment} />}
@@ -98,7 +100,7 @@ export function EnrollmentPanel({ enrollment }: { enrollment: LedgerEnrollment }
         </Line>
       ) : null}
       <Classes enrollment={enrollment} />
-      <Agreement charged={!hasFullScholarship(ledger, enrollment)} enrollment={enrollment} />
+      <Agreement charged={!free} enrollment={enrollment} />
       {ended ? (
         <StillOwed enrollmentId={enrollment.id} />
       ) : (
@@ -111,7 +113,24 @@ export function EnrollmentPanel({ enrollment }: { enrollment: LedgerEnrollment }
         />
       )}
       <ContractBooks contractId={enrollment.contractId} loose={!ended} />
+      {moved ? null : <EnrollmentSummary enrollment={enrollment} free={free} />}
     </Panel>
+  );
+}
+
+function EnrollmentSummary({
+  enrollment,
+  free,
+}: {
+  enrollment: LedgerEnrollment;
+  free: boolean;
+}): ReactElement | null {
+  const rows = useLedger().charges.filter((row) => row.enrollmentId === enrollment.id);
+  if (!free && !rows.some((row) => !row.canceled)) return null;
+  return (
+    <div className={styles.summary}>
+      <RecordedTotal enrollment={enrollment} free={free} rows={rows} />
+    </div>
   );
 }
 

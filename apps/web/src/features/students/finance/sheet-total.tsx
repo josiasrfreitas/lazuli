@@ -1,3 +1,9 @@
+import {
+  receivedOf,
+  termOf,
+  type Charge,
+  type LedgerEnrollment,
+} from "@lazuli/domain/student-ledger";
 import type { ReactElement } from "react";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -6,6 +12,7 @@ import type { SheetTotals } from "./sheet-state";
 import { plural } from "./texts";
 import styles from "./sheet.module.css";
 
+type Summary = Omit<SheetTotals, "missing"> & { missing?: number };
 type Extra = SheetTotals["extras"][number];
 type Words = readonly [string, string];
 const BOOKS: Words = [copyPt.ledgerOneBook, copyPt.formatBooks];
@@ -46,7 +53,7 @@ export function linesOf({
   received,
   free,
   byTotal,
-}: SheetTotals): [string, string][] {
+}: Summary): [string, string][] {
   const of = (kind: Extra["kind"]): Extra[] => extras.filter((row) => row.kind === kind);
   const [books, fees] = [of("MATERIAL"), of("ENROLLMENT_FEE")];
   const book = books.length === 1 ? books[0]!.name.trim() : "";
@@ -69,11 +76,51 @@ export function linesOf({
   ];
 }
 
+/** Recorded installments retain their own terms, even after the contract changes. */
+export function RecordedTotal({
+  enrollment,
+  rows,
+  free,
+}: {
+  enrollment: LedgerEnrollment;
+  rows: readonly Charge[];
+  free: boolean;
+}): ReactElement {
+  const totals: Summary = {
+    count: 0,
+    tuition: 0,
+    extras: [],
+    received: 0,
+    onTime: 0,
+    total: 0,
+    byTotal: enrollment.byTotal === true,
+    free: false,
+  };
+  for (const charge of rows) {
+    if (charge.canceled) continue;
+    const source = { charge, enrollment };
+    const cents = Math.max(0, charge.cents - (termOf(source, "discount") ?? 0));
+    totals.total += cents;
+    totals.onTime += Math.max(0, cents - (termOf(source, "punctuality") ?? 0));
+    totals.received += receivedOf(charge);
+    if (charge.kind === "TUITION") {
+      totals.count++;
+      totals.tuition += cents;
+    } else {
+      const { id, kind, description: name } = charge;
+      totals.extras.push({ id, kind, name, cents, open: false });
+    }
+  }
+  // As in the sheet: whoever still pays some installments sees them counted, not a scholarship.
+  totals.free = free && totals.count === 0;
+  return <Total before={null} totals={totals} />;
+}
+
 export function Total({
   totals,
   before,
 }: {
-  totals: SheetTotals;
+  totals: Summary;
   before: SheetTotals | null;
 }): ReactElement {
   const partial = totals.extras.some(({ open }) => open);
