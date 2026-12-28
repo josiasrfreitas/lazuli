@@ -8,7 +8,10 @@ import { formatDateOnlyBR as date } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { firstClassHref } from "~/features/continuity/class-links";
+import { usePlannedClass } from "~/features/continuity/planned-class";
 import type { ContractTab } from "../profile/contract-editor-dialog";
+import { Line } from "./panel";
 import { useLedger, useStore } from "./store";
 import styles from "./panel.module.css";
 
@@ -22,41 +25,53 @@ const ContinuityDialog = dynamic(() =>
   import("~/features/continuity/continuity-dialog").then((module) => module.ContinuityDialog),
 );
 
-/** The terms, the dates and the installments of the whole contract, reviewed before they are saved. */
+/** Opens the whole contract, whatever panel this is in. */
 export function EditContract({
-  enrollment: { start, end },
-  contractId,
+  enrollment: { id },
   tab,
   label,
+  onOpen,
 }: {
   enrollment: LedgerEnrollment;
-  contractId: string;
   tab: ContractTab;
   label: string;
+  /** What this panel does before it. */
+  onOpen?: () => void;
 }): ReactElement {
-  const { today } = useStore();
-  const [opened, setOpened] = useState(false);
+  const { openContract } = useStore();
   return (
-    <>
-      <Button
-        className="w-fit"
-        onClick={() => setOpened(true)}
-        size="sm"
-        type="button"
-        variant="secondary"
-      >
-        {label}
-      </Button>
-      {opened ? (
-        <ContractEditorDialog
-          contractId={contractId}
-          name={formatMessage(copyPt.formatDateRange, date(start), date(end))}
-          onClose={() => setOpened(false)}
-          tab={tab}
-          today={today}
-        />
-      ) : null}
-    </>
+    <Button
+      className="w-fit"
+      onClick={() => {
+        onOpen?.();
+        openContract({ enrollmentId: id, tab });
+      }}
+      size="sm"
+      type="button"
+      variant="secondary"
+    >
+      {label}
+    </Button>
+  );
+}
+
+/**
+ * The terms, the dates and the installments of the whole contract, reviewed before they are saved.
+ * It is a form of its own, so it stays out of the panels, which are forms too.
+ */
+export function ContractWindow(): ReactElement | null {
+  const { contract, openContract, today } = useStore();
+  const { enrollments } = useLedger();
+  const enrollment = enrollments.find((row) => row.id === contract?.enrollmentId);
+  if (!contract || !enrollment?.contractId) return null;
+  return (
+    <ContractEditorDialog
+      contractId={enrollment.contractId}
+      name={formatMessage(copyPt.formatDateRange, date(enrollment.start), date(enrollment.end))}
+      onClose={() => openContract(null)}
+      tab={contract.tab}
+      today={today}
+    />
   );
 }
 
@@ -94,9 +109,18 @@ export function AgreeTuition(): ReactElement {
 export function ChangeClass({ some }: { some: boolean }): ReactElement {
   const { studentId } = useLedger();
   const [opened, setOpened] = useState(false);
+  const planned = usePlannedClass(studentId, { enabled: !some });
+  if (!some && planned)
+    return (
+      <Line label={formatMessage(copyPt.ledgerPlannedClass, planned.name)}>
+        <Link className={styles.link} href={planned.href}>
+          {copyPt.continuityReview}
+        </Link>
+      </Line>
+    );
   if (!some)
     return (
-      <Link className={styles.link} href={`/alunos/${studentId}?secao=pedagogico&definirTurma=1`}>
+      <Link className={styles.link} href={firstClassHref(studentId)}>
         {copyPt.ledgerChooseClass}
       </Link>
     );

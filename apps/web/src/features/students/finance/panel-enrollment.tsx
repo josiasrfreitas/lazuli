@@ -305,12 +305,7 @@ function Agreement({
         <p className={styles.quiet}>{copyPt.ledgerFullScholarshipPanel}</p>
       ) : null}
       {contractId && !endedOn ? (
-        <EditContract
-          contractId={contractId}
-          enrollment={enrollment}
-          label={copyPt.editContract}
-          tab="terms"
-        />
+        <EditContract enrollment={enrollment} label={copyPt.editContract} tab="terms" />
       ) : null}
     </section>
   );

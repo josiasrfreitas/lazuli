@@ -92,7 +92,13 @@ function agreedAnswer(study: Study, classes: readonly NextClass[]): ClassAnswer 
 export function initialAnswer(
   study: Study | undefined,
   classes: readonly NextClass[],
+  asked?: ContinuityKind,
 ): ClassAnswer {
+  if (asked) {
+    const agreed = study && study.proposal?.confirmed ? agreedAnswer(study, classes) : null;
+    // A class nobody agreed on is not suggested to who came to change it.
+    return agreed?.kind === asked ? agreed : { kind: asked, key: NO_CLASS };
+  }
   if (!study) return { kind: "ADVANCE", key: NO_CLASS };
   const agreed = agreedAnswer(study, classes);
   if (agreed) return agreed;
