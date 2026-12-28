@@ -298,7 +298,7 @@ export function OwnTerms({
 }): ReactElement {
   const has = Object.values(charge.own).some((value) => value !== undefined);
   const [open, setOpen] = useState(has);
-  const values = TERM_NAMES.map((name) => ({ name, value: termOf(charge, enrollment, name) }));
+  const values = TERM_NAMES.map((name) => ({ name, value: termOf({ charge, enrollment }, name) }));
   const active = values.some(({ value }) => (value ?? 0) > 0);
   const set = (name: TermName, cents: number | null): void => {
     const rest = Object.entries(charge.own).filter(([key]) => key !== name);

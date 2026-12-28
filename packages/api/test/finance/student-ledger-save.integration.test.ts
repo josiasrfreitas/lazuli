@@ -284,7 +284,11 @@ void test("money received before an agreement is undone first by the agreement, 
     const before = page.ledger;
     await page.receive({ id: late, on: "2026-01-20", cents: 10_000 });
     const received = page.ledger;
-    const agreed = giveMoreTime(received, page.charge(late), { due: "2026-03-10", today: TODAY });
+    const agreed = giveMoreTime(received, {
+      charge: page.charge(late),
+      due: "2026-03-10",
+      today: TODAY,
+    });
     const { due, extended = null, settled } = agreed.charges.find(({ id }) => id === late)!;
     await page.change(late, { due, extended, settled });
     await assert.rejects(page.revert(lastChange(received)), /Desfaça essa primeiro ou volte/);
@@ -495,7 +499,8 @@ void test("one payment for two charges, each with its own late fee, is one payme
     const charge = page.charge(late);
     const expected = expectedOn(accountOf(before, charge), TODAY);
     const ids = [randomUUID(), randomUUID()] as const;
-    const { ledger } = withSpreadReceipt(before, charge, {
+    const { ledger } = withSpreadReceipt(before, {
+      charge,
       id: ids[0],
       on: TODAY,
       cents: expected.total + 27_000,

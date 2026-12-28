@@ -48,7 +48,7 @@ const chargedIn = ({ lateFee, interest, pending }: Settled): number => lateFee +
 function choicesFor(plan: ChargePlan): ReceiptChoice[] {
   const [now, wanted] = [settledOrNothing(plan.now), settledOrNothing(plan.wanted)];
   const added = Math.max(0, chargedIn(wanted) - chargedIn(now));
-  const agreed = termOf(plan.wanted!, plan.enrollment, "lateFee") ?? 0;
+  const agreed = termOf({ charge: plan.wanted!, enrollment: plan.enrollment }, "lateFee") ?? 0;
   const fees = unique([0, Math.max(0, wanted.lateFee - now.lateFee), agreed]);
   const grants = wanted.punctual > now.punctual ? [false, true] : [false];
   return grants.flatMap((grantsPunctuality) =>

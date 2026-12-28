@@ -74,8 +74,8 @@ const put = <T extends LedgerFacts>(ledger: T, charge: Charge): T => ({
 });
 
 type Extended = Charge["extended"];
-const sameAgreement = (a: Extended, b: Extended): boolean =>
-  (a?.on ?? null) === (b?.on ?? null) && (a?.forgiven ?? 0) === (b?.forgiven ?? 0);
+const sameAgreement = (left: Extended, right: Extended): boolean =>
+  (left?.on ?? null) === (right?.on ?? null) && (left?.forgiven ?? 0) === (right?.forgiven ?? 0);
 
 /** The agreement goes or comes back, with what the delay costs under the terms of today. */
 function agreed<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
@@ -83,15 +83,17 @@ function agreed<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
   const { extended } = to;
   if (left.due === to.due && sameAgreement(left.extended, extended)) return ledger;
   if (!extended || (left.extended && left.extended.on > extended.on))
-    return takeTimeBack(ledger, row, to.due);
+    return takeTimeBack(ledger, { charge: row, back: to.due });
   const next =
-    left.due === to.due ? ledger : giveMoreTime(ledger, row, { due: to.due, today: extended.on });
+    left.due === to.due
+      ? ledger
+      : giveMoreTime(ledger, { charge: row, due: to.due, today: extended.on });
   const before = left.extended?.on === extended.on ? (left.extended.forgiven ?? 0) : 0;
   const cents = (extended.forgiven ?? 0) - before;
-  if (cents < 0) return takeTimeBack(ledger, row, to.due);
+  if (cents < 0) return takeTimeBack(ledger, { charge: row, back: to.due });
   return cents === 0
     ? next
-    : forgiveCharges(next, rowOf(next, to.id), { cents, today: extended.on });
+    : forgiveCharges(next, { charge: rowOf(next, to.id), cents, today: extended.on });
 }
 
 /** The receipts of the side it goes back to, divided under the terms of today while it is owed. */
@@ -131,7 +133,8 @@ function received<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
     withoutFees: false,
   });
   if (!reading.answers.includes("open")) return back;
-  return withReceipt(ledger, row, {
+  return withReceipt(ledger, {
+    charge: row,
     ...receipt,
     reading,
     expected,

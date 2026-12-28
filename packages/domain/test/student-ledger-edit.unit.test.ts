@@ -237,7 +237,7 @@ void test("what is given up of the delay comes back when it is taken back", () =
   const quote = (facts: LedgerFacts): number =>
     expectedOn(accountOf(facts, facts.charges[0]!), TODAY).interest;
   assert.equal(quote(start), 250);
-  const given = forgiveCharges(start, start.charges[0]!, { cents: 100, today: TODAY });
+  const given = forgiveCharges(start, { charge: start.charges[0]!, cents: 100, today: TODAY });
   assert.deepEqual([quote(given), given.charges[0]!.extended?.forgiven], [150, 100]);
-  assert.equal(quote(takeTimeBack(given, given.charges[0]!, "2026-11-26")), 250);
+  assert.equal(quote(takeTimeBack(given, { charge: given.charges[0]!, back: "2026-11-26" })), 250);
 });

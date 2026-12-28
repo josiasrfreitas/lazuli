@@ -143,7 +143,7 @@ function useEdit(charge: Charge) {
     /** One press takes it and the ones after it, unless the person said only this one. */
     step: (months: number): void =>
       kept.set((now) => ({
-        fields: { ...now.fields, due: addMonths(charge.due, months, now.day) },
+        fields: { ...now.fields, due: addMonths(charge.due, { months, day: now.day }) },
         stepped: months !== 0,
       })),
     dateChanged,

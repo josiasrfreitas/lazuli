@@ -194,7 +194,7 @@ export function initialSheet(
   const renewed = mode === "renew" ? source : undefined;
   const first = renewed
     ? addMonths(tuition.at(-1)?.due ?? renewed.end, 1)
-    : addMonths(today, 1, USUAL_DAY);
+    : addMonths(today, { months: 1, day: USUAL_DAY });
   const monthly = renewed?.monthly ?? null;
   const agreement = renewed && ledger.details?.contracts[renewed.id];
   const free = agreement?.scholarshipPct === WHOLE;
@@ -306,7 +306,7 @@ export function replan(
   };
   if (!fixing) {
     const rows = Array.from({ length: count }, (_, index) => {
-      const due = addMonths(plan.first, index, dayOf(plan.first));
+      const due = addMonths(plan.first, { months: index, day: dayOf(plan.first) });
       const known = tuition[index];
       return known ? reshape(known, { due }, state) : blank({ ...base, due });
     });
@@ -321,7 +321,7 @@ export function replan(
   }
   const pool = [...tuition, ...state.loose];
   const dues = Array.from({ length: count }, (_, index) =>
-    addMonths(plan.first, index, dayOf(plan.first)),
+    addMonths(plan.first, { months: index, day: dayOf(plan.first) }),
   );
   // The charge travels with its payment, so the history reads "moved", never "removed and new".
   const rows = matchDues(pool, dues).map((known, index) => {
@@ -423,7 +423,7 @@ export function moved(state: SheetState, id: string, due: string, fixing: boolea
   const after = tuitionIn(state.rows).filter(
     (item) => item.id !== id && item.due >= row.due && !(fixing && hasReceipt(item)),
   );
-  const dues = duesFrom([row, ...after], due);
+  const dues = duesFrom([row, ...after], { first: due });
   return {
     state: {
       ...state,
@@ -438,7 +438,7 @@ export function moved(state: SheetState, id: string, due: string, fixing: boolea
 }
 export function reordered(state: SheetState, id: string, to: number): SheetState {
   const ids = tuitionIn(state.rows).map((row) => row.id);
-  return { ...state, rows: reorder(state.rows, ids, { id, to }) };
+  return { ...state, rows: reorder(state.rows, { ids, id, to }) };
 }
 export function removed(state: SheetState, id: string, fixing: boolean): SheetState {
   const row = state.rows.find((item) => item.id === id);
@@ -460,7 +460,7 @@ export function addedInstallment(state: SheetState): SheetState {
   const next = blank({
     enrollmentId: state.id,
     kind: "TUITION",
-    due: last ? addMonths(last.due, 1, usualDay(tuition)) : state.first,
+    due: last ? addMonths(last.due, { months: 1, day: usualDay(tuition) }) : state.first,
     cents: state.monthly ?? last?.cents ?? 0,
     today: state.today,
   });

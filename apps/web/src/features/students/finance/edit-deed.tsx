@@ -80,7 +80,10 @@ function done(
     return { next, kept };
   }
   const agreement = agreementOf(ledger, charge);
-  return { next: takeTimeBack<LedgerFacts>(ledger, charge, agreement ?? charge.due), kept: [] };
+  return {
+    next: takeTimeBack<LedgerFacts>(ledger, { charge, back: agreement ?? charge.due }),
+    kept: [],
+  };
 }
 
 /** A deed that cannot go by itself: the list shows its result while the reason is written. */

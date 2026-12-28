@@ -82,7 +82,7 @@ function useReturned(charge: Charge, refunds: ReturnType<typeof refundOf>) {
     refunds,
   });
   if (held) return preview;
-  const after: LedgerFacts = givenBack<LedgerFacts>(ledger, charge.id, { on: today });
+  const after: LedgerFacts = givenBack<LedgerFacts>(ledger, { chargeId: charge.id, on: today });
   return { after, refused: null, waiting: false };
 }
 
@@ -100,7 +100,7 @@ function useFate(charge: Charge, { value, set }: RefundKept) {
     setBookKept: (next: boolean): void => set({ bookKept: next }),
     setDue: (iso: string): void => set({ due: iso, ...(iso && { day: dayOf(iso) }) }),
     months: due ? monthsBetween(charge.due, due) : 0,
-    step: (months: number): void => set({ due: addMonths(charge.due, months, day) }),
+    step: (months: number): void => set({ due: addMonths(charge.due, { months, day }) }),
     forgives,
     setForgives: (next: boolean): void => set({ forgives: next }),
     ready: fate.do !== "due" || (due !== "" && due !== charge.due),

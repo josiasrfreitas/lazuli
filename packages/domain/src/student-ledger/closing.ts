@@ -44,8 +44,7 @@ export type Closing = {
 /** Unpaid charges on each side of the day the enrollment ends. */
 export function unpaidAround(
   charges: readonly Charge[],
-  enrollmentId: string,
-  on: string,
+  { enrollmentId, on }: { enrollmentId: string; on: string },
 ): { overdue: Charge[]; coming: Charge[] } {
   const unpaid = charges.filter(
     (row) => row.enrollmentId === enrollmentId && !isPaid(row) && !row.canceled,
@@ -169,7 +168,7 @@ const chosenIn = (
 /** The unpaid charges that the ending does away with, and the ones whose rest it forgives. */
 function chosenCharges(ledger: LedgerFacts, closing: Closing): Charge[] {
   const { enrollmentId, on, joined } = closing;
-  const unpaid = unpaidAround(ledger.charges, enrollmentId, on);
+  const unpaid = unpaidAround(ledger.charges, { enrollmentId, on });
   const owed = owedAround(ledger, { enrollmentId, on });
   const chosen = new Set([
     ...chosenIn(unpaid, { owed, closing, side: "overdue" }),
@@ -228,14 +227,14 @@ export function closeEnrollment<T extends LedgerFacts>(
     ),
   };
   const before = { ...ledger, charges: ledger.charges.map((row) => withoutTaken(row)) };
-  const settled = resettleCredits(before, after, enrollmentId);
+  const settled = resettleCredits({ before, after }, enrollmentId);
   return { ledger: settled.ledger, canceled: gone.length, credit: settled.use };
 }
 
 /** Out of the enrollment, a paid tuition only keeps the discount that did not depend on the day. */
 function onItsOwn(row: Charge, enrollment: LedgerEnrollment | undefined): Charge {
   if (row.kind !== "TUITION") return { ...row, enrollmentId: null };
-  const discount = termOf(row, enrollment, "discount");
+  const discount = termOf({ charge: row, enrollment }, "discount");
   return { ...row, enrollmentId: null, own: discount ? { discount } : {} };
 }
 

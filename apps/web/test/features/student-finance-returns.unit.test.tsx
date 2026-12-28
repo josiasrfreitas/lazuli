@@ -34,7 +34,8 @@ function received(ledger: StudentLedger, index: number, on: string, part?: numbe
   const cents = part ?? expected.total;
   const reading = readReceipt({ expected, received: cents, typedFee: null, withoutFees: false });
   const answer: ReceiptAnswer | null = part ? "open" : (reading.answers[0] ?? null);
-  return withReceipt(ledger, charge, {
+  return withReceipt(ledger, {
+    charge,
     id: chargeId(70 + index + charge.receipts.length * 10),
     on,
     cents,
@@ -63,7 +64,9 @@ void test("what the button would leave open is said beside it, with the fees in 
 });
 
 void test("a late charge given back counts its delay from the due date", async () => {
-  await openPage(() => givenBack(received(studentLedger(), 1, TODAY), chargeId(1), { on: TODAY }));
+  await openPage(() =>
+    givenBack(received(studentLedger(), 1, TODAY), { chargeId: chargeId(1), on: TODAY }),
+  );
   assert.match(said(rowOf("26/11/2026")), /Venceu há 30 dias/u);
   await openCharge("26/11/2026");
   assert.doesNotMatch(text(), /novo prazo/u);
@@ -72,7 +75,7 @@ void test("a late charge given back counts its delay from the due date", async (
 void test("after money was given back it is received today, or for what is really open", async () => {
   const partly = received(studentLedger(), 3, YESTERDAY, 10_000);
   rememberVisit(STUDENT, { on: YESTERDAY, method: "PIX" });
-  await openPage(() => givenBack(partly, chargeId(3), { on: TODAY }));
+  await openPage(() => givenBack(partly, { chargeId: chargeId(3), on: TODAY }));
   await openCharge("10/02/2027");
   assert.equal(fieldOf(DAY).value, "26/12/2026");
   await fill(DAY, "25/12/2026");
@@ -89,7 +92,9 @@ void test("after money was given back it is received today, or for what is reall
 
 void test("the statement keeps the amount of each Pix, with what went back beside it", async () => {
   const partly = received(studentLedger(), 3, YESTERDAY, 10_000);
-  await openPage(() => received(givenBack(partly, chargeId(3), { on: TODAY }), 3, TODAY, 12_500));
+  await openPage(() =>
+    received(givenBack(partly, { chargeId: chargeId(3), on: TODAY }), 3, TODAY, 12_500),
+  );
   await openCharge("10/02/2027");
   assert.match(
     text(),
@@ -184,7 +189,7 @@ for (const { name, open, type } of [
 
 void test("with the last receipt all given back, the panel takes back the one before it", async () => {
   const both = received(received(studentLedger(), 3, YESTERDAY, 10_000), 3, YESTERDAY, 5000);
-  const now = givenBack(both, chargeId(3), { on: TODAY });
+  const now = givenBack(both, { chargeId: chargeId(3), on: TODAY });
   const [first, last] = now.charges.find(({ id }) => id === chargeId(3))!.receipts;
   assert.deepEqual([first!.cents, last!.cents], [10_000, 0]);
   const asked: SaveStudentLedgerInput[] = [];
@@ -214,7 +219,8 @@ void test("money that also paid another charge says what that one owes again", a
   const { expected } = receivableOn(accountOf(ledger, charge), TODAY);
   // Only what is above the agreed amount goes to the next one.
   const cents = expected.base + 3000;
-  const paid = withReceipt(ledger, charge, {
+  const paid = withReceipt(ledger, {
+    charge,
     id: chargeId(72),
     on: TODAY,
     cents,
@@ -237,7 +243,8 @@ void test("a next one already paid with that credit owes again only what the cre
   const charge = ledger.charges.find(({ id }) => id === chargeId(2))!;
   const { expected } = receivableOn(accountOf(ledger, charge), TODAY);
   const cents = expected.base + 3000;
-  const over = withReceipt(ledger, charge, {
+  const over = withReceipt(ledger, {
+    charge,
     id: chargeId(72),
     on: TODAY,
     cents,
@@ -277,7 +284,7 @@ async function late(
 void test("what was already done on another screen is said, without offering the opposite", async () => {
   const open = studentLedger();
   const paid = received(open, 2, TODAY);
-  const back = givenBack(paid, chargeId(2), { on: TODAY });
+  const back = givenBack(paid, { chargeId: chargeId(2), on: TODAY });
   const send = (name: RegExp) => async (): Promise<void> => {
     const button = [...panel().querySelectorAll("button")].find((item) => name.test(said(item)));
     await settle(() => button!.click());

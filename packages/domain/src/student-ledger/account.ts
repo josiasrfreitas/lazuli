@@ -45,7 +45,7 @@ export function nextRecordedAt(history: SettlementHistory): string {
 }
 
 function netOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
-  return Math.max(0, charge.cents - (termOf(charge, enrollment, "discount") ?? 0));
+  return Math.max(0, charge.cents - (termOf({ charge, enrollment }, "discount") ?? 0));
 }
 
 /** The facts a charge tells by itself, for one that no timeline was read for. */
@@ -88,9 +88,8 @@ function toldBy({ charge, enrollment }: Source): SettlementHistory {
 
 /** Leaves out what came with a receipt or a credit that the charge no longer has. */
 function withoutGone(
-  charge: Charge,
   history: SettlementHistory,
-  receiptIds: ReadonlySet<string>,
+  { charge, receiptIds }: { charge: Charge; receiptIds: ReadonlySet<string> },
 ): SettlementHistory {
   const credits = new Map<string, number>();
   for (const { from, cents } of charge.credits)
@@ -129,9 +128,8 @@ function withoutGone(
 
 /** The credit counts from the day its money came in on the other charge. */
 function withCredits(
-  charge: Charge,
   history: SettlementHistory,
-  charges: readonly Charge[],
+  { charge, charges }: { charge: Charge; charges: readonly Charge[] },
 ): SettlementHistory {
   const known = new Set(history.payments.map(({ sourceId }) => sourceId));
   const fresh = charge.credits.filter(({ from }) => !known.has(creditSource(from)));
@@ -250,7 +248,7 @@ function withTermsNow(
   const base = netOf(charge, enrollment);
   const recorded = history.nominalCents + sumOf(history.principalAdjustments);
   const change = base - recorded - (settled?.punctual ?? 0) - (settled?.forgiven ?? 0);
-  const term = (name: TermName): number | null => termOf(charge, enrollment, name);
+  const term = (name: TermName): number | null => termOf({ charge, enrollment }, name);
   const { monthlyPct, discountPct } = history.terms;
   const bases =
     change === 0 ? ([base, history.nominalCents, charge.cents] as const) : ([base] as const);
@@ -276,8 +274,8 @@ function withTermsNow(
 function historyNow(source: Source, charges: readonly Charge[]): SettlementHistory {
   const { charge, timeline } = source;
   const receiptIds = new Set(charge.receipts.map(({ id }) => id));
-  const read = timeline ? withoutGone(charge, timeline, receiptIds) : toldBy(source);
-  const received = withCredits(charge, read, charges);
+  const read = timeline ? withoutGone(timeline, { charge, receiptIds }) : toldBy(source);
+  const received = withCredits(read, { charge, charges });
   return withTermsNow(source, withExtension(charge, received, receiptIds));
 }
 

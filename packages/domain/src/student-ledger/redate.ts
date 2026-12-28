@@ -5,6 +5,8 @@ import { giveMoreTime, isPaid, takesMoney } from "./charges.js";
 import { lastOnTime } from "./dates.js";
 import type { Charge, LedgerFacts } from "./types.js";
 
+type Sides<T> = { before: T; after: T };
+
 /**
  * An overdue charge that goes to a day ahead has two readings with different money: the school gave
  * more time, and the interest so far stays owed, or the date was wrong, and nothing was ever late.
@@ -12,32 +14,31 @@ import type { Charge, LedgerFacts } from "./types.js";
  */
 export function asksWhy(
   ledger: LedgerFacts,
-  charge: Charge,
-  { due, today }: { due: string; today: string },
+  { charge, due, today }: { charge: Charge; due: string; today: string },
 ): boolean {
   if (due <= today || lastOnTime(charge.due) >= today) return false;
   return takesMoney(accountOf(ledger, charge));
 }
 
 /** The charges that changed date and could mean either thing. */
-export function askedCharges(before: LedgerFacts, after: LedgerFacts, today: string): Charge[] {
+export function askedCharges({ before, after }: Sides<LedgerFacts>, today: string): Charge[] {
   const now = new Map(after.charges.map((row) => [row.id, row]));
   return before.charges.filter((row) => {
     const due = now.get(row.id)?.due ?? row.due;
-    return due !== row.due && asksWhy(before, row, { due, today });
+    return due !== row.due && asksWhy(before, { charge: row, due, today });
   });
 }
 
 /** Of what only changed date, turns into more time every charge that was overdue. */
-export function asMoreTime<T extends LedgerFacts>(before: T, after: T, today: string): T {
+export function asMoreTime<T extends LedgerFacts>({ before, after }: Sides<T>, today: string): T {
   let next: T = { ...after, timelines: after.timelines ?? before.timelines };
-  for (const { id, due, extended, settled } of askedCharges(before, after, today)) {
+  for (const { id, due, extended, settled } of askedCharges({ before, after }, today)) {
     const row = after.charges.find((item) => item.id === id);
     if (!row) continue;
     // What was agreed before stands, and so does what was already received.
     const timeline = before.timelines?.[id];
     if (timeline) next = { ...next, timelines: { ...next.timelines, [id]: timeline } };
-    next = giveMoreTime(next, { ...row, due, extended, settled }, { due: row.due, today });
+    next = giveMoreTime(next, { charge: { ...row, due, extended, settled }, due: row.due, today });
   }
   return next;
 }
@@ -87,8 +88,7 @@ function agreedBefore(
  */
 export function takeTimeBack<T extends LedgerFacts>(
   ledger: T,
-  charge: Charge,
-  back: string | { id: string; previousDue: string },
+  { charge, back }: { charge: Charge; back: string | { id: string; previousDue: string } },
 ): T {
   const { extended } = charge;
   if (!extended) return ledger;
@@ -126,8 +126,9 @@ export function takeTimeBack<T extends LedgerFacts>(
   };
 }
 
+type Redated = { charge: Charge; due: string };
 /** Without any of its agreements, as if the date had always been this one. */
-function neverAgreed(ledger: LedgerFacts, charge: Charge, due: string): Charge {
+function neverAgreed(ledger: LedgerFacts, { charge, due }: Redated): Charge {
   const { history } = accountOf(ledger, charge);
   const isTerm = isTermEntry(history);
   const kept = sumOf(
@@ -148,11 +149,11 @@ function neverAgreed(ledger: LedgerFacts, charge: Charge, due: string): Charge {
  * The date was typed wrong. More time already given now lasts until the new one; no agreement can
  * end before the day it was made, so with an older date there was none.
  */
-export function withDue(ledger: LedgerFacts, row: Charge, due: string): Charge {
+export function withDue(ledger: LedgerFacts, { charge: row, due }: Redated): Charge {
   const { ofDay: _held, ...charge } = row;
   const { extended } = charge;
   if (due === charge.due) return row;
   if (!extended) return { ...charge, due };
-  if (due <= extended.on) return neverAgreed(ledger, charge, due);
+  if (due <= extended.on) return neverAgreed(ledger, { charge, due });
   return { ...charge, due, extended: { ...extended, from: due } };
 }

@@ -145,7 +145,10 @@ export function readReceipt(input: ReadingInput): ReceiptReading {
 
 const UNUSUAL_MONTH = 0.2;
 /** A few days can turn into an absurd month; then only the late fee is offered as an agreement. */
-export function agreeableInterest(interest: number, days: number, base: number): number {
+export function agreeableInterest(
+  base: number,
+  { interest, days }: { interest: number; days: number },
+): number {
   // Without the days it counts, nobody can say how much it is by the month.
   if (days <= 0) return 0;
   const monthly = monthlyInterest(interest, days);
@@ -154,7 +157,7 @@ export function agreeableInterest(interest: number, days: number, base: number):
 
 /** By day, with a new one after those of the same day. */
 const inOrder = (known: readonly Receipt[], { id, on, cents, method }: Receipt): Receipt[] =>
-  [...known, { id, on, cents, method }].toSorted((a, b) => a.on.localeCompare(b.on));
+  [...known, { id, on, cents, method }].toSorted((left, right) => left.on.localeCompare(right.on));
 
 type Posted = { history: SettlementHistory; settled: Settled };
 
@@ -299,8 +302,7 @@ export type NewReceipt = Receipt & {
 /** The ledger after this money: the charge, and whatever the answer sends somewhere else. */
 export function withReceipt<T extends LedgerFacts>(
   ledger: T,
-  charge: Charge,
-  receipt: NewReceipt,
+  { charge, ...receipt }: NewReceipt & { charge: Charge },
 ): T {
   const { on, cents, reading, answer, expected, agreeFrom, apart } = receipt;
   const account = accountOf(ledger, charge);
@@ -318,10 +320,10 @@ export function withReceipt<T extends LedgerFacts>(
   charges = charges.map((row) => (row.id === charge.id ? paid : row));
   const enrollment = enrollmentOf(charge, enrollments);
   if (answer === "next" && enrollment) {
-    ({ charges, enrollments } = withCredit({ charges, enrollments }, charge, {
-      cents: reading.extra,
-      on,
-    }));
+    ({ charges, enrollments } = withCredit(
+      { charges, enrollments },
+      { charge, cents: reading.extra, on },
+    ));
   }
   if (answer === "later")
     charges = [
@@ -345,7 +347,10 @@ export function withReceipt<T extends LedgerFacts>(
     const from = agreeFrom;
     if (reading.lateFee > 0)
       agreed = withTermFrom(agreed, { name: "lateFee", cents: reading.lateFee, from });
-    const monthly = agreeableInterest(reading.interest, expected.days, charge.cents);
+    const monthly = agreeableInterest(charge.cents, {
+      interest: reading.interest,
+      days: expected.days,
+    });
     if (monthly > 0) agreed = withTermFrom(agreed, { name: "interest", cents: monthly, from });
     enrollments = enrollments.map((item) => (item.id === enrollment.id ? agreed : item));
   }
@@ -353,15 +358,14 @@ export function withReceipt<T extends LedgerFacts>(
 }
 
 /** Money above a charge, and the day it came in. */
-type Above = { cents: number; on: string };
+type Above = { charge: Charge; cents: number; on: string };
 /**
  * The tuitions that money above this charge reaches, each up to what it is worth: the ones after
  * it and, when it was paid ahead, the ones still to come before it.
  */
 export function creditShares(
   ledger: LedgerFacts,
-  charge: Charge,
-  { cents, on }: Above,
+  { charge, cents, on }: Above,
 ): { shares: { charge: Charge; cents: number }[]; left: number } {
   const enrollment = enrollmentOf(charge, ledger.enrollments);
   if (!enrollment) return { shares: [], left: cents };
@@ -376,10 +380,11 @@ export function creditShares(
 }
 
 /** What the next tuitions do not take waits in the enrollment to be given back. */
-export function withCredit<T extends LedgerFacts>(ledger: T, charge: Charge, above: Above): T {
+export function withCredit<T extends LedgerFacts>(ledger: T, above: Above): T {
+  const { charge } = above;
   const enrollment = enrollmentOf(charge, ledger.enrollments);
   if (!enrollment) return ledger;
-  const { shares, left } = creditShares(ledger, charge, above);
+  const { shares, left } = creditShares(ledger, above);
   const taken = new Map(shares.map((share) => [share.charge.id, share.cents]));
   const add = <R extends { credits: Credit[] }>(row: R, share: number): R => ({
     ...row,
@@ -400,8 +405,7 @@ export function withCredit<T extends LedgerFacts>(ledger: T, charge: Charge, abo
 /** Why this money cannot be written down as it is; null when it can. */
 export function receiptRefusal(
   ledger: LedgerFacts,
-  charge: Charge,
-  receipt: NewReceipt,
+  { charge, ...receipt }: NewReceipt & { charge: Charge },
 ): ReceiptRefusal | null {
   return posted(accountOf(ledger, charge), receipt).refusal;
 }
@@ -431,7 +435,7 @@ function withOlderCredit<T extends LedgerFacts>(
   const settled = ledger.charges.find(({ id }) => id === charge.id)?.settled;
   const given = creditsGiven(before).get(charge.id) ?? 0;
   const cents = Math.min(given, settled?.excess ?? 0);
-  return cents > 0 ? withCredit(ledger, charge, { cents, on }) : ledger;
+  return cents > 0 ? withCredit(ledger, { charge, cents, on }) : ledger;
 }
 
 /** What a receipt still has on its own charge; the rest of it went somewhere else. */
@@ -451,8 +455,12 @@ function heldBy(history: SettlementHistory, receiptId: string): number {
  */
 export function givenBack<T extends LedgerFacts>(
   ledger: T,
-  chargeId: string,
-  { on, cents, receiptId }: { on: string; cents?: number; receiptId?: string },
+  {
+    chargeId,
+    on,
+    cents,
+    receiptId,
+  }: { chargeId: string; on: string; cents?: number; receiptId?: string },
 ): T {
   const charge = ledger.charges.find(({ id }) => id === chargeId);
   const receipt =
@@ -516,7 +524,8 @@ export function withPaidAddition<T extends LedgerFacts>(
     withoutFees: false,
   });
   const answer = reading.answers[0] ?? null;
-  return withReceipt(ledger, charge, {
+  return withReceipt(ledger, {
+    charge,
     ...receipt,
     apart,
     expected,

@@ -50,9 +50,9 @@ async function writeDiscount(
 
 type LateTerms = Record<"lateFee" | "interest" | "punctuality", number | null>;
 const lateTermsOf = ({ charge, enrollment }: Priced): LateTerms => ({
-  lateFee: termOf(charge, enrollment, "lateFee"),
-  interest: termOf(charge, enrollment, "interest"),
-  punctuality: termOf(charge, enrollment, "punctuality"),
+  lateFee: termOf({ charge, enrollment }, "lateFee"),
+  interest: termOf({ charge, enrollment }, "interest"),
+  punctuality: termOf({ charge, enrollment }, "punctuality"),
 });
 
 type ContractTerms = {
@@ -94,10 +94,12 @@ export async function writeTerms(
 ): Promise<void> {
   const { database, actor } = context;
   const wanted = lateTermsOf({ charge, enrollment });
-  const discount = termOf(charge, enrollment, "discount") ?? 0;
+  const discount = termOf({ charge, enrollment }, "discount") ?? 0;
   if (discount > charge.cents)
     throw badRequest(`${chargeTitle(charge)}: o desconto é maior que o valor.`);
-  const before = discounted && termOf(discounted.charge, discounted.enrollment, "discount");
+  const before =
+    discounted &&
+    termOf({ charge: discounted.charge, enrollment: discounted.enrollment }, "discount");
   await writeDiscount(context, { charge, change: discount - (before ?? 0) });
   const contract = await contractTerms(context, { charge, enrollment });
   if (!contract) {

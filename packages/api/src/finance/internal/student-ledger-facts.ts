@@ -78,7 +78,7 @@ function plainOwn(
   for (const name of TERM_NAMES) {
     const value = charge.own[name];
     if (value === undefined) continue;
-    const follows = termOf(followed, enrollment, name);
+    const follows = termOf({ charge: followed, enrollment }, name);
     // No discount and a discount of zero ask for the same money.
     if (name === "discount" ? (value ?? 0) === (follows ?? 0) : value === follows) continue;
     own[name] = value;

@@ -26,9 +26,9 @@ export function surplusTargets(
     }),
   );
   return open.toSorted(
-    (a, b) =>
-      Number(b.owed === surplus) - Number(a.owed === surplus) ||
-      a.charge.due.localeCompare(b.charge.due),
+    (left, right) =>
+      Number(right.owed === surplus) - Number(left.owed === surplus) ||
+      left.charge.due.localeCompare(right.charge.due),
   );
 }
 
@@ -50,29 +50,35 @@ export function overdueReached(
 }
 
 /** What came in beyond this charge, with its late fee and interest unless none was charged. */
-export function surplusOf(expected: Expected, cents: number, withoutFees: boolean): number {
+export function surplusOf(
+  expected: Expected,
+  { cents, withoutFees }: { cents: number; withoutFees: boolean },
+): number {
   return Math.max(0, cents - (withoutFees ? expected.base : expected.total));
 }
 
-type Money = Pick<NewReceipt, "id" | "on" | "cents" | "method" | "expected" | "apart"> & {
-  withoutFees: boolean;
-  /** Charges that take the surplus, in this order, with the id of the receipt each one gets. */
-  targets: readonly { chargeId: string; receiptId: string }[];
-  /** Books of other students with the same payer, where some of the targets may be. */
-  outside?: readonly LedgerFacts[];
-};
+type Money = { charge: Charge } & Pick<
+  NewReceipt,
+  "id" | "on" | "cents" | "method" | "expected" | "apart"
+> & {
+    withoutFees: boolean;
+    /** Charges that take the surplus, in this order, with the id of the receipt each one gets. */
+    targets: readonly { chargeId: string; receiptId: string }[];
+    /** Books of other students with the same payer, where some of the targets may be. */
+    outside?: readonly LedgerFacts[];
+  };
 
 /** Registers one part of the money. Whatever it does not cover stays open. */
 function pay<T extends LedgerFacts>(
   ledger: T,
-  charge: Charge,
-  money: Omit<Money, "targets" | "outside">,
+  { charge, ...money }: Omit<Money, "targets" | "outside">,
 ): T {
   const { cents, expected, withoutFees, ...rest } = money;
   const reading = readReceipt({ expected, received: cents, typedFee: null, withoutFees });
   const short = cents < expected.total && !withoutFees;
   const answer = short ? "open" : (reading.answers[0] ?? null);
-  return withReceipt(ledger, charge, {
+  return withReceipt(ledger, {
+    charge,
     ...rest,
     cents,
     expected,
@@ -116,16 +122,12 @@ export type Spread<T extends LedgerFacts> = {
  * One payment for this charge and others. No charge gets more than it is owed, nor anything when it
  * is settled, canceled or named again; what is left becomes credit of the first.
  */
-export function withSpreadReceipt<T extends LedgerFacts>(
-  ledger: T,
-  charge: Charge,
-  money: Money,
-): Spread<T> {
-  const { targets, outside = [], ...first } = money;
+export function withSpreadReceipt<T extends LedgerFacts>(ledger: T, money: Money): Spread<T> {
+  const { charge, targets, outside = [], ...first } = money;
   if (first.cents <= 0 || !takesMoney(accountOf(ledger, charge)))
     return { ledger, others: [], shares: [], left: Math.max(0, first.cents) };
-  let left = surplusOf(first.expected, first.cents, first.withoutFees);
-  let next = pay(ledger, charge, { ...first, cents: first.cents - left });
+  let left = surplusOf(first.expected, first);
+  let next = pay(ledger, { ...first, charge, cents: first.cents - left });
   if (next === ledger) return { ledger, others: [], shares: [], left: first.cents };
   const shares: Share[] = [];
   const others: Charge[] = [];
@@ -142,9 +144,9 @@ export function withSpreadReceipt<T extends LedgerFacts>(
     const { expected, refusal } = receivableOn(account, first.on);
     const cents = Math.min(left, expected.total);
     if (refusal || cents === 0) continue;
-    const part = { ...first, id: receiptId, cents, expected, withoutFees: false };
+    const part = { ...first, charge: target, id: receiptId, cents, expected, withoutFees: false };
     const books = own || !elsewhere ? next : elsewhere;
-    const paid = pay(books, target, part);
+    const paid = pay(books, part);
     if (paid === books) continue;
     if (own) next = paid as T;
     else others.push(...paid.charges.filter(isIt));
@@ -153,7 +155,7 @@ export function withSpreadReceipt<T extends LedgerFacts>(
   }
   if (left > 0) {
     next = withExcess(next, { chargeId: charge.id, receiptId: first.id, cents: left });
-    next = withCredit(next, charge, { cents: left, on: first.on });
+    next = withCredit(next, { charge, cents: left, on: first.on });
   }
   return { ledger: next, others, shares, left };
 }

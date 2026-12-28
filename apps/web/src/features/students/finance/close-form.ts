@@ -97,7 +97,7 @@ type Sides = { overdue: Owed[]; coming: Owed[]; books: Owed[] };
 /** Everything unpaid on each side of the day, with what is really owed of each. */
 export function sidesOf(ledger: Ledger, input: { enrollmentId: string; on: string }): Sides {
   const { enrollmentId, on } = input;
-  const unpaid = unpaidAround(ledger.charges, enrollmentId, on);
+  const unpaid = unpaidAround(ledger.charges, { enrollmentId, on });
   const owed = owedAround(ledger, input);
   const side = (name: "overdue" | "coming"): Owed[] => {
     const known = new Set(owed[name].map(({ charge }) => charge.id));

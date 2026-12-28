@@ -15,7 +15,7 @@ export type PaidMany<T> = EditedMany<T> & {
 };
 
 /** The day of each one: its due date, or today when that is still to come. */
-function dayFor(ledger: LedgerFacts, charge: Charge, today: string): string {
+function dayFor(ledger: LedgerFacts, { charge, today }: { charge: Charge; today: string }): string {
   const due = charge.due < today ? charge.due : today;
   // Nothing comes in before what was already recorded about the charge.
   const last = lastFactDate(accountOf(ledger, charge).history);
@@ -49,7 +49,7 @@ export function withPaidOnDue<T extends LedgerFacts>(
   const rows = ledger.charges.filter(({ id }) => ids.includes(id));
   for (const [index, charge] of rows.entries()) {
     const owes = takesMoney(accountOf(ledger, charge));
-    const on = dayFor(ledger, charge, today);
+    const on = dayFor(ledger, { charge, today });
     const { base, lateFee, interest, total } = expectedOn(accountOf(ledger, charge), on);
     const whole = base + lateFee + interest;
     const cents = takesDiscount ? total : whole;

@@ -741,7 +741,7 @@ const bookOrders = async (input: World): Promise<boolean[]> => {
 /** All or part of the last receipt of a charge, handed back today. */
 async function giveBack({ page }: World, id: string, cents: number): Promise<void> {
   const receipt = lastHeld(page.charge(id))!;
-  const next = givenBack(page.ledger, id, { on: TODAY, cents });
+  const next = givenBack(page.ledger, { chargeId: id, on: TODAY, cents });
   assert.notEqual(next, page.ledger);
   await page.save(facts(next), {
     refunds: [{ receiptId: receipt.id, on: TODAY, method: "PIX", cents }],

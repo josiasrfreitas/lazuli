@@ -53,7 +53,8 @@ function received(from: Next, id: string, input: Money & { receiptId?: string })
   const reading = readReceipt({ expected, received: cents, typedFee: fee ?? null, withoutFees });
   const answer =
     input.answer ?? (reading.extra > 0 && typed ? "fee" : (reading.answers[0] ?? null));
-  const next = withReceipt(from, charge, {
+  const next = withReceipt(from, {
+    charge,
     id: input.receiptId ?? randomUUID(),
     on,
     cents,
@@ -109,7 +110,7 @@ async function assertDeed(
 function refunded(ledger: StudentLedger, id: string, cents: number): Deed {
   const last = ledger.charges.find((row) => row.id === id)!.receipts.at(-1)!;
   if (cents > last.cents) return null;
-  const next = givenBack<LedgerFacts>(ledger, id, { on: TODAY, cents });
+  const next = givenBack<LedgerFacts>(ledger, { chargeId: id, on: TODAY, cents });
   // A part that does not cover the credit already given has no button.
   if (next === ledger) return null;
   const refunds = [{ receiptId: last.id, on: TODAY, method: "PIX", cents }];

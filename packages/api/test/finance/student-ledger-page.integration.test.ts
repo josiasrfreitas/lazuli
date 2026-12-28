@@ -34,7 +34,8 @@ function received(page: LedgerPage, money: Money, from: LedgerFacts = page.ledge
   const amount = cents ?? expected.total;
   const input = { expected, received: amount, typedFee: null, withoutFees: answer === "next" };
   const reading = readReceipt(input);
-  const next = withReceipt(from, charge, {
+  const next = withReceipt(from, {
+    charge,
     id: randomUUID(),
     on,
     cents: amount,
@@ -127,7 +128,8 @@ void test("surplus on an older charge pays the next ones, each at its own price"
     const on = "2026-01-15";
     const charge = page.charge(first);
     const { expected } = receivableOn(accountOf(page.ledger, charge), on);
-    const spread = withSpreadReceipt<LedgerFacts>(page.ledger, charge, {
+    const spread = withSpreadReceipt<LedgerFacts>(page.ledger, {
+      charge,
       id: randomUUID(),
       on,
       cents: expected.total + 40_000,

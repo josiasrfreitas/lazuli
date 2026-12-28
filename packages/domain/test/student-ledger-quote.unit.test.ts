@@ -182,7 +182,8 @@ const accountIn = (ledger: LedgerFacts) => accountOf(ledger, ledger.charges[0]!)
 function receiveOnPage(ledger: LedgerFacts, on: string, cents: number, id: string): LedgerFacts {
   const expected = expectedOn(accountIn(ledger), on);
   const input = { expected, received: cents, typedFee: null, withoutFees: false };
-  return withReceipt(ledger, ledger.charges[0]!, {
+  return withReceipt(ledger, {
+    charge: ledger.charges[0]!,
     id,
     on,
     cents,
@@ -275,7 +276,7 @@ void test("the page and the server owe the same cent, whatever happened to the c
       const today = dayAfter(day + days);
       const due = dayAfter(day + more);
       if (today <= books.due) continue;
-      page = giveMoreTime(page, page.charges[0]!, { due, today });
+      page = giveMoreTime(page, { charge: page.charges[0]!, due, today });
       books.extend(today, due);
       const after = [days, more - 1, more, more + 1, 120, 200].map((count) => day + count);
       compared += compare(books, page, { days: after, name: `${name}, more time until ${due}` });

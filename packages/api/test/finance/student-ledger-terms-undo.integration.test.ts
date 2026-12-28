@@ -50,7 +50,10 @@ async function saved(page: LedgerPage, { enrollments, charges }: LedgerFacts): P
 }
 
 const withMoreTime = ({ page, id }: Input): Promise<string> =>
-  saved(page, giveMoreTime(page.ledger, page.charge(id), { due: "2026-03-15", today: TODAY }));
+  saved(
+    page,
+    giveMoreTime(page.ledger, { charge: page.charge(id), due: "2026-03-15", today: TODAY }),
+  );
 const received =
   (cents: number) =>
   async ({ page, id }: Input): Promise<string> => {
@@ -63,10 +66,13 @@ const deeds: Record<string, (input: Input) => Promise<string>> = {
   "an agreement taken back": async (row) => {
     const { due } = row.page.charge(row.id);
     await withMoreTime(row);
-    return saved(row.page, takeTimeBack(row.page.ledger, row.page.charge(row.id), due));
+    return saved(
+      row.page,
+      takeTimeBack(row.page.ledger, { charge: row.page.charge(row.id), back: due }),
+    );
   },
   "interest given up": ({ page, id }) =>
-    saved(page, forgiveCharges(page.ledger, page.charge(id), { today: TODAY })),
+    saved(page, forgiveCharges(page.ledger, { charge: page.charge(id), today: TODAY })),
   "another amount": ({ page, id }) =>
     saved(page, editCharge(page.ledger, { id, fields: { cents: 25_000 }, today: TODAY }).ledger),
   "a canceled charge": ({ page, id }) =>

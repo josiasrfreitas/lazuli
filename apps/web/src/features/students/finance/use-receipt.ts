@@ -229,7 +229,8 @@ export function useReceipt(saved: Charge, editing: boolean) {
     withoutFees,
   });
   const matched = follows || names.some((name) => name.cents === cents);
-  const surplus = !follows && reading.extra > 0 ? surplusOf(expected, cents ?? 0, withoutFees) : 0;
+  const surplus =
+    !follows && reading.extra > 0 ? surplusOf(expected, { cents: cents ?? 0, withoutFees }) : 0;
   const targets =
     surplus > 0
       ? surplusTargets(base, { except: charge.id, on, surplus, outside: payer.books })
@@ -281,7 +282,8 @@ export function useReceipt(saved: Charge, editing: boolean) {
   }));
   const spread =
     filled && answer === "elsewhere"
-      ? withSpreadReceipt(base, charge, {
+      ? withSpreadReceipt(base, {
+          charge,
           ...money,
           withoutFees,
           targets: parts,
@@ -308,8 +310,11 @@ export function useReceipt(saved: Charge, editing: boolean) {
   };
   const refusal =
     (touched ? null : dayRefusal) ??
-    (filled && !undecided && answer !== "elsewhere" ? receiptRefusal(base, charge, receipt) : null);
-  const direct = filled && answer !== "elsewhere" ? withReceipt(base, charge, receipt) : null;
+    (filled && !undecided && answer !== "elsewhere"
+      ? receiptRefusal(base, { charge, ...receipt })
+      : null);
+  const direct =
+    filled && answer !== "elsewhere" ? withReceipt(base, { charge, ...receipt }) : null;
   const next = refusal ? null : (spread?.ledger ?? direct ?? (onlyCredit ? base : null));
   // Only looking at a charge must not make it look paid.
   const looking =
@@ -325,7 +330,7 @@ export function useReceipt(saved: Charge, editing: boolean) {
   useProposal(looking || undecided ? null : next);
   const studentOf = (chargeId: string): string | null =>
     payer.rows.find((row) => row.charge.id === chargeId)?.studentName ?? null;
-  const nextReached = creditShares(base, charge, { cents: reading.extra, on }).shares.length;
+  const nextReached = creditShares(base, { charge, cents: reading.extra, on }).shares.length;
   return {
     resumed,
     changed,

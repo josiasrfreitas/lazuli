@@ -152,7 +152,10 @@ export const ChargeRow = memo(function ChargeRow({
     if (!idle) open({ kind: "charge", id: charge.id });
   };
   const cuts = [
-    [copyPt.ledgerLessDiscount, termOf(charge, account.enrollment, "discount") ?? 0] as const,
+    [
+      copyPt.ledgerLessDiscount,
+      termOf({ charge, enrollment: account.enrollment }, "discount") ?? 0,
+    ] as const,
     [copyPt.ledgerLessCredit, creditOf(charge)] as const,
   ].filter(([, cents]) => cents > 0);
   const left = baseOf(charge, account.enrollment);

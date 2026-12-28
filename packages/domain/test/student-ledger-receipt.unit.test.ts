@@ -74,7 +74,7 @@ function draft(ledger: LedgerFacts, { id, on, cents, answer }: Money): NewReceip
   };
 }
 const receive = (ledger: LedgerFacts, money: Money): LedgerFacts =>
-  withReceipt(ledger, chargeIn(ledger), draft(ledger, money));
+  withReceipt(ledger, { charge: chargeIn(ledger), ...draft(ledger, money) });
 
 void test("a receipt dated before another is offered only what the later one leaves open", () => {
   const later = receive(start, { id: "b", on: "2026-12-10", cents: 20_000 });
@@ -96,10 +96,10 @@ void test("more than the later facts leave open is refused with what fits", () =
   const { expected } = receivableOn(accountIn(later), "2026-11-20");
   const typed = { ...draft(later, { id: "a", on: "2026-11-20", cents: 25_000 }), answer: null };
   const reading = { ...typed.reading, extra: 0 };
-  const refusal = receiptRefusal(later, chargeIn(later), { ...typed, reading });
+  const refusal = receiptRefusal(later, { charge: chargeIn(later), ...typed, reading });
   assert.equal(refusal?.kind, "LEFT_OVER");
   assert.ok(refusal.fitsCents <= expected.total && refusal.fitsCents > 0);
-  assert.equal(withReceipt(later, chargeIn(later), { ...typed, reading }), later);
+  assert.equal(withReceipt(later, { charge: chargeIn(later), ...typed, reading }), later);
 });
 
 void test("taking the last receipt back leaves the older ones as they were", () => {
@@ -115,7 +115,7 @@ void test("an agreement after a receipt holds it in place", () => {
   const once = receive(start, { id: "a", on: "2026-11-20", cents: 10_000 });
   assert.equal(hasLaterFacts(accountIn(once)), false);
   const time = { due: "2027-01-10", today: "2026-12-10" };
-  const agreed = giveMoreTime(once, chargeIn(once), time);
+  const agreed = giveMoreTime(once, { charge: chargeIn(once), ...time });
   assert.equal(hasLaterFacts(accountIn(agreed)), true);
 });
 

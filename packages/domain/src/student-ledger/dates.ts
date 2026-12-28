@@ -21,8 +21,12 @@ export function monthKey(iso: string): string {
   return iso.slice(0, MONTH_END);
 }
 
-/** The same day in another month; 30 becomes 28 in February instead of spilling into March. */
-export function addMonths(iso: string, count: number, day = dayOf(iso)): string {
+/**
+ * The same day in another month, or the one it is told; 30 becomes 28 in February instead of
+ * spilling into March.
+ */
+export function addMonths(iso: string, by: number | { months: number; day: number }): string {
+  const { months: count, day } = typeof by === "number" ? { months: by, day: dayOf(iso) } : by;
   const index = yearOf(iso) * MONTHS + monthOf(iso) - 1 + count;
   const [year, month] = [Math.floor(index / MONTHS), index % MONTHS];
   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -31,7 +35,7 @@ export function addMonths(iso: string, count: number, day = dayOf(iso)): string 
 const LONGEST_MONTH = 31;
 /** Whether the date is where this day falls in its month: the 31st is on 28/02 and on 30/04. */
 export function fallsOn(iso: string, day: number): boolean {
-  return addMonths(iso, 0, day) === iso;
+  return addMonths(iso, { months: 0, day }) === iso;
 }
 /** The day an end follows: the one a short month held back, or the last of the month. */
 export function dayOfEnd({

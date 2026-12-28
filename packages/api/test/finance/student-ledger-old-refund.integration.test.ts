@@ -176,7 +176,7 @@ void test("the rest goes back on the page, and undoing it keeps the part of the 
     for (const cents of [10_000, 20_000]) {
       const before = page.ledger;
       const { id: receiptId } = page.charge(id).receipts[0]!;
-      await page.save(asFacts(givenBack<LedgerFacts>(before, id, { on: TODAY, cents })), {
+      await page.save(asFacts(givenBack<LedgerFacts>(before, { chargeId: id, on: TODAY, cents })), {
         refunds: [{ receiptId, on: TODAY, method: "PIX", cents }],
       });
       assert.equal(page.charge(id).receipts[0]!.cents, 20_000 - cents);
@@ -213,7 +213,7 @@ void test("a part of either of two receipts goes back, and only that one gets sm
       );
       assert.equal(owedToday(accountOf(before, page.charge(id)), TODAY), 10_000);
       const last = receipts[1]!;
-      await page.save(asFacts(givenBack<LedgerFacts>(before, id, { on: TODAY })), {
+      await page.save(asFacts(givenBack<LedgerFacts>(before, { chargeId: id, on: TODAY })), {
         refunds: [{ receiptId: last.id, on: TODAY, method: "PIX" }],
       });
       assert.equal((await standing(scene, id)).length, 2);
@@ -385,7 +385,9 @@ void test("without the refund, late fee and interest are as if it had never been
       if (isReturned) {
         const { id: receiptId } = page.charge(id).receipts[0]!;
         await page.save(
-          asFacts(givenBack<LedgerFacts>(page.ledger, id, { on: "2026-01-15", cents: 5000 })),
+          asFacts(
+            givenBack<LedgerFacts>(page.ledger, { chargeId: id, on: "2026-01-15", cents: 5000 }),
+          ),
           { refunds: [{ receiptId, on: "2026-01-15", method: "PIX", cents: 5000 }] },
         );
       }
@@ -414,7 +416,7 @@ void test("a refund that canceled the charge says what has to go first, and that
     await page.receive({ id, on: RECEIVED, cents: 30_000 });
     const received = page.ledger;
     const { id: receiptId } = page.charge(id).receipts[0]!;
-    const back = givenBack<LedgerFacts>(page.ledger, id, { on: TODAY });
+    const back = givenBack<LedgerFacts>(page.ledger, { chargeId: id, on: TODAY });
     await page.save(asFacts(withFate(back, { id, fate: { do: "cancel" }, today: TODAY })), {
       refunds: [{ receiptId, on: TODAY, method: "PIX", cents: 30_000 }],
     });
@@ -439,7 +441,7 @@ void test("a new date given after the refund stays when the refund goes", async 
     const id = scene.ids[0]!;
     await page.receive({ id, on: RECEIVED, cents: 30_000 });
     const { id: receiptId } = page.charge(id).receipts[0]!;
-    const back = givenBack<LedgerFacts>(page.ledger, id, { on: TODAY });
+    const back = givenBack<LedgerFacts>(page.ledger, { chargeId: id, on: TODAY });
     const fate = { do: "due", due: "2026-02-20", forgives: false } as const;
     await page.save(asFacts(withFate(back, { id, fate, today: TODAY })), {
       refunds: [{ receiptId, on: TODAY, method: "PIX", cents: 30_000 }],
@@ -460,9 +462,12 @@ void test("money above the charge that went back and was a credit of the next on
     await page.receive({ id, on: RECEIVED, cents: 35_000, answer: "next" });
     assert.equal(page.charge(next).credits.length, 1);
     const { id: receiptId } = page.charge(id).receipts[0]!;
-    await page.save(asFacts(givenBack<LedgerFacts>(page.ledger, id, { on: TODAY, cents: 8000 })), {
-      refunds: [{ receiptId, on: TODAY, method: "PIX", cents: 8000 }],
-    });
+    await page.save(
+      asFacts(givenBack<LedgerFacts>(page.ledger, { chargeId: id, on: TODAY, cents: 8000 })),
+      {
+        refunds: [{ receiptId, on: TODAY, method: "PIX", cents: 8000 }],
+      },
+    );
     assert.equal(page.charge(next).credits.length, 0);
     const open = page.ledger;
     await undoOne(page, id, 8000);
