@@ -136,8 +136,22 @@ void it("refuses a model outside the list, and any model asked by who is not the
     assert.match(answer, /\{"type":"done"\}/u);
     assert.deepEqual(
       sent.map(({ model }) => model),
-      [TERRA],
+      [LUNA],
     );
+    // Offering the better model in the settings is all it takes to answer everyone with it.
+    const offer = (offeredModelIds: string[]) =>
+      db.chatSettings.update({
+        where: settings,
+        data: { offeredModelIds, defaultModelId: offeredModelIds[0]! },
+      });
+    await offer([LUNA, TERRA]);
+    await answered({ turn: crypto.randomUUID() }, ADMIN);
+    assert.equal(sent.at(-1)?.model, TERRA);
+    await offer(["gpt-6.2-sol"]);
+    const count = sent.length;
+    const withdrawn = await answered({ turn: crypto.randomUUID() }, ADMIN);
+    assert.match(withdrawn, /"reason":"budget"/u);
+    assert.equal(sent.length, count);
   } finally {
     await db.user.update({ where, data: { role: "SYSTEM_ADMIN" } });
     await db.chatSettings.deleteMany({ where: settings });
@@ -146,7 +160,7 @@ void it("refuses a model outside the list, and any model asked by who is not the
 });
 
 for (const { asked, model, input, cached, output } of [
-  { asked: undefined, model: TERRA, input: 1, cached: 0.05, output: 5 },
+  { asked: undefined, model: LUNA, input: 0.1, cached: 0.01, output: 0.5 },
   { asked: LUNA, model: LUNA, input: 0.1, cached: 0.01, output: 0.5 },
   { asked: TERRA, model: TERRA, input: 1, cached: 0.05, output: 5 },
 ])
@@ -237,7 +251,7 @@ void it("reads a conversation saved without its model as Luna's", async (context
   const { model, ...payload } = saved.payload as { model?: string };
   assert.equal(model, LUNA);
   await db.assistantTurn.updateMany({ where: { sessionId: conversation }, data: { payload } });
-  await answered({ turn: crypto.randomUUID(), conversation });
+  await answered({ turn: crypto.randomUUID(), conversation, model: TERRA });
   const next = sent.at(-2);
   assert.equal(next?.model, TERRA);
   assert.doesNotMatch(next.body, /sealed-gpt-6-luna/u);
