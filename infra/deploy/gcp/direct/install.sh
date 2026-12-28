@@ -47,4 +47,4 @@ UNIT
 systemctl daemon-reload
 systemctl enable lazuli-direct.service
 systemctl restart lazuli-direct.service
-curl --retry 8 --retry-connrefused --retry-delay 1 -fsS -H "Host: $domain" http://127.0.0.1/healthz
+test "$(curl -o /dev/null -w '%{http_code}' --retry 8 --retry-connrefused --retry-delay 1 -fsS -H "Host: $domain" http://127.0.0.1/healthz)" = 200

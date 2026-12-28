@@ -10,8 +10,10 @@
 }
 
 http://{$DOMAIN} {
-	respond /healthz 200
-	redir https://{$DOMAIN}{uri} 308
+	route {
+		respond /healthz 200
+		redir https://{$DOMAIN}{uri} 308
+	}
 }
 
 https://{$DOMAIN} {
