@@ -53,10 +53,13 @@ const receiptWords = (row: Receipt, way: string | undefined): string =>
 export function RefundPartPanel({
   charge,
   tabs,
+  reason: given,
   onBack,
   onDone,
 }: {
   charge: Charge;
+  /** Already told where the money of a receipt is taken back. */
+  reason: string;
   tabs: ReactElement;
   onBack: () => void;
   onDone: () => void;
@@ -81,7 +84,7 @@ export function RefundPartPanel({
       on: today,
       method: last?.method ?? USUAL_METHOD,
       reference: "",
-      reason: "",
+      reason: given,
       file: null as File | null,
     },
   );

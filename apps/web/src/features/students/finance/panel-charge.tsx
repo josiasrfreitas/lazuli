@@ -103,7 +103,13 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
     );
   if (step === "part" && charge.receipts.some(({ cents }) => cents > 0))
     return (
-      <RefundPartPanel charge={charge} onBack={() => setStep("view")} onDone={done} tabs={tabs} />
+      <RefundPartPanel
+        charge={charge}
+        onBack={() => setStep("view")}
+        onDone={done}
+        reason={reason}
+        tabs={tabs}
+      />
     );
   if (paid && step === "view" && !resuming)
     return (
