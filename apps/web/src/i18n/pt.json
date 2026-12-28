@@ -9230,6 +9230,9 @@
   "ledgerNewMethod": "Criar forma de pagamento",
   "ledgerMethodCreated": "Forma de pagamento criada: {0}.",
   "ledgerMethodExisted": "A escola já tem a forma de pagamento {0}.",
+  "ledgerOwedOrReceived": "A pagar / recebido",
+  "ledgerFixedShort": "fixo",
+  "ledgerCreditShort": "crédito",
   "ledgerNewMethodNote": "Ela passa a aparecer em todos os recebimentos da escola.",
   "ledgerCreateMethod": "Criar"
 }

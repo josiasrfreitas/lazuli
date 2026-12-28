@@ -1,6 +1,6 @@
 "use client";
 import { Fragment, useEffect, useMemo, useState, type ReactElement } from "react";
-import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@lazuli/ui";
+import { Button, Table, TableBody, TableCell, TableHeader, TableRow } from "@lazuli/ui";
 import { Plus, Undo2 } from "lucide-react";
 import {
   accountOf,
@@ -15,9 +15,18 @@ import {
 } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
 import { Choice, Pick } from "./inputs";
-import { COLUMNS, ChargeRow, GroupRow, OthersRow, WaitingRows, settledOf } from "./statement-rows";
+import {
+  columnsOf,
+  ChargeRow,
+  GroupRow,
+  HeadRow,
+  OthersRow,
+  WaitingRows,
+  settledOf,
+} from "./statement-rows";
 import { UndoNegotiation, negotiationWords, negotiationsOf } from "./negotiations";
 import { contractEditWords, contractEditsOf } from "./contract-edits";
+import { useAtMost } from "~/lib/use-compact-columns";
 import { useLedger, useStore } from "./store";
 import type { Ledger } from "./use-ledger-saving";
 import styles from "./statement.module.css";
@@ -202,9 +211,18 @@ function NotLoaded({ retry }: { retry: () => void }): ReactElement {
   );
 }
 
+/** Below this, even with the panel closed, the discount and the interest stay beside the price. */
+const COMPACT = 1279;
+function useDetailed(): boolean {
+  const { target, picked } = useStore();
+  const compact = useAtMost(COMPACT);
+  return target.kind === "closed" && picked.length === 0 && !compact;
+}
+
 /** Everything that was charged and everything that came in. It is also the preview of any change. */
 export function Statement(): ReactElement {
   const { ledger, proposal, today, load } = useStore();
+  const detailed = useDetailed();
   const [chosen, setFilter] = useState<Filter>("all");
   const saved = ledger ?? EMPTY;
   const filters = filtersFor(saved);
@@ -218,20 +236,13 @@ export function Statement(): ReactElement {
   return (
     <section aria-label={copyPt.collectionsAndReceipts} className={styles.card}>
       <Toolbar filter={filter} filters={filters} onChange={setFilter} />
-      <div className={styles.scroll}>
+      <div className={styles.scroll} data-detailed={detailed}>
         <Table aria-busy={!ledger} aria-label={copyPt.charges} density="dense">
           <TableHeader sticky>
-            <TableRow interactive={false}>
-              <TableHead className="w-10" />
-              <TableHead>{copyPt.charge}</TableHead>
-              <TableHead className="w-28">{copyPt.dueDate}</TableHead>
-              <TableHead className="w-44 text-right">{copyPt.amount}</TableHead>
-              <TableHead className="w-48 pl-6">{copyPt.received}</TableHead>
-              <TableHead className="w-48">{copyPt.status}</TableHead>
-            </TableRow>
+            <HeadRow detailed={detailed} />
           </TableHeader>
           <TableBody>
-            {ledger ? <Groups {...list} filter={filter} saved={saved} /> : null}
+            {ledger ? <Groups {...list} detailed={detailed} filter={filter} saved={saved} /> : null}
             {ledger || load.failed ? null : <WaitingRows />}
           </TableBody>
         </Table>
@@ -243,13 +254,31 @@ export function Statement(): ReactElement {
   );
 }
 
+function NoneRow({ detailed, filter }: { detailed: boolean; filter: Filter }): ReactElement {
+  return (
+    <TableRow interactive={false}>
+      <TableCell />
+      <TableCell colSpan={columnsOf(detailed)}>
+        <span className={styles.none}>
+          {filter === "all" ? copyPt.ledgerNoCharge : copyPt.ledgerNoneOfKind}
+        </span>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 function Groups({
   groups,
   gone,
   before,
   filter,
   saved,
-}: ReturnType<typeof groupsOf> & { filter: Filter; saved: LedgerFacts }): ReactElement[] {
+  detailed,
+}: ReturnType<typeof groupsOf> & {
+  filter: Filter;
+  saved: LedgerFacts;
+  detailed: boolean;
+}): ReactElement[] {
   const { proposal, target, picked, today } = useStore();
   const { folded, leaving, fold } = useFolds(groups);
   const view = proposal ?? saved;
@@ -263,6 +292,7 @@ function Groups({
     return (
       <Fragment key={key}>
         <GroupRow
+          detailed={detailed}
           current={target.kind === "enrollment" && target.id === enrollment?.id}
           enrollment={enrollment}
           folded={closed || leaving === key}
@@ -281,10 +311,11 @@ function Groups({
               const parts = enrollment && previous && isTuition(previous) && !isTuition(row);
               return (
                 <Fragment key={row.id}>
-                  {parts ? <OthersRow /> : null}
+                  {parts ? <OthersRow detailed={detailed} /> : null}
                   <ChargeRow
                     charge={row}
                     chosen={picked.includes(row.id)}
+                    detailed={detailed}
                     current={
                       target.kind === "charge" && target.id === row.id && picked.length === 0
                     }
@@ -299,16 +330,7 @@ function Groups({
                 </Fragment>
               );
             })}
-        {!closed && rows.length === 0 ? (
-          <TableRow interactive={false}>
-            <TableCell />
-            <TableCell colSpan={COLUMNS - 1}>
-              <span className={styles.none}>
-                {filter === "all" ? copyPt.ledgerNoCharge : copyPt.ledgerNoneOfKind}
-              </span>
-            </TableCell>
-          </TableRow>
-        ) : null}
+        {!closed && rows.length === 0 ? <NoneRow {...{ detailed, filter }} /> : null}
       </Fragment>
     );
   });

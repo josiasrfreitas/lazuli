@@ -9230,6 +9230,9 @@
   "ledgerNewMethod": "Create payment method",
   "ledgerMethodCreated": "Payment method created: {0}.",
   "ledgerMethodExisted": "The school already has the payment method {0}.",
+  "ledgerOwedOrReceived": "Due / received",
+  "ledgerFixedShort": "fixed",
+  "ledgerCreditShort": "credit",
   "ledgerNewMethodNote": "It becomes available for every receipt of the school.",
   "ledgerCreateMethod": "Create"
 }

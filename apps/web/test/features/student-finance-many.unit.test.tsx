@@ -92,17 +92,23 @@ const line = async (discount: number | null, own: Charge["own"]): Promise<string
 };
 
 void test("the line takes off the discount in force, as the panel does, whoever agreed it", async () => {
-  assert.match(await line(1000, {}), /300,00Desconto, Crédito de pagamento a mais −30,00/u);
+  assert.match(
+    await line(1000, {}),
+    /300,00−30,00Desconto −10,00, Crédito de pagamento a mais −20,00/u,
+  );
   assert.match(
     await line(null, { discount: 1500 }),
-    /300,00Desconto, Crédito de pagamento a mais −35,00/u,
+    /300,00−35,00Desconto −15,00, Crédito de pagamento a mais −20,00/u,
   );
   // The one of the installment takes the place of the one in the contract.
   assert.match(
     await line(1000, { discount: 1500 }),
-    /300,00Desconto, Crédito de pagamento a mais −35,00/u,
+    /300,00−35,00Desconto −15,00, Crédito de pagamento a mais −20,00/u,
   );
-  assert.match(await line(1000, { discount: 0 }), /300,00Crédito de pagamento a mais −20,00/u);
+  assert.match(
+    await line(1000, { discount: 0 }),
+    /300,00−20,00Crédito de pagamento a mais −20,00/u,
+  );
 });
 
 void test("what was let go of a charge paid in part is said beside it and in the history", async () => {

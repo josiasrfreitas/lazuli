@@ -157,7 +157,7 @@
 
   /* With a width of its own, the name shares what is left with the other columns. */
   .halves[data-alone] thead th:nth-child(2) {
-    width: 19rem;
+    width: 14rem;
   }
 }
 
