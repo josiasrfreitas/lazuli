@@ -471,3 +471,72 @@ async function treatment(
     { actorName: "Financeiro", now: at },
   ];
 }
+
+void test("an installment keeps its number when it is given time, on every screen", async () => {
+  await run(async (page, scene) => {
+    const { service, contractId } = scene;
+    const [first, soon, last] = idsOf(scene);
+    const numbers = async (): Promise<Record<string, string>> => {
+      const list = await service.installments(
+        { contractId, view: "all", page: 1, pageSize: 25 },
+        now,
+      );
+      assert.ok("rows" in list);
+      const listed = Object.fromEntries(
+        list.rows.map((row) => [
+          row.installmentId,
+          `${row.sequenceNumber} de ${row.scheduleTotal}`,
+        ]),
+      );
+      const { places } = page.ledger.details;
+      assert.deepEqual(
+        Object.fromEntries(
+          Object.entries(places).map(([id, row]) => [id, `${row.at} de ${row.of}`]),
+        ),
+        listed,
+      );
+      return listed;
+    };
+    const before = { [first]: "1 de 3", [soon]: "2 de 3", [last]: "3 de 3" };
+    assert.deepEqual(await numbers(), before);
+    const due = "2026-03-20";
+    await page.change(first, { due, extended: { on: TODAY, owed: 0, from: due } });
+    assert.deepEqual(await numbers(), before);
+    // The order is numbered again by this one, and the time given still changes nothing.
+    await page.change(last, { due: "2026-03-05" });
+    assert.deepEqual(await numbers(), before);
+    await page.change(soon, { canceled: true });
+    assert.deepEqual(await numbers(), before);
+    const { enrollments, charges } = page.ledger;
+    const extra = newCharge({
+      kind: "TUITION",
+      description: "",
+      enrollmentId: enrollments[0]!.id,
+      due: "2026-04-10",
+      cents: 30_000,
+    });
+    await page.save({ enrollments, charges: [...charges, extra] });
+    assert.deepEqual(await numbers(), {
+      [first]: "1 de 4",
+      [soon]: "2 de 4",
+      [last]: "3 de 4",
+      [extra.id]: "4 de 4",
+    });
+    await page.save({
+      enrollments: page.ledger.enrollments,
+      charges: page.ledger.charges.filter(({ id }) => id !== extra.id),
+    });
+    assert.deepEqual(await numbers(), before);
+    const shifted = shiftTuition(page.ledger, {
+      enrollmentId: enrollments[0]!.id,
+      months: 1,
+      today: TODAY,
+    });
+    await page.save(shifted!.ledger as StudentLedger);
+    assert.deepEqual(await numbers(), before);
+    // An old order that lost a row without numbering the rest again.
+    await scene.tx.installment.update({ where: { id: soon }, data: { deletedAt: now } });
+    await page.reload();
+    assert.deepEqual(await numbers(), { [first]: "1 de 3", [last]: "3 de 3" });
+  });
+});
