@@ -101,7 +101,12 @@ void test("students, home and enrollments say the same as the student page, book
     assert.equal(grouped.rows[0]?.overdueTodayCents, page - 2_000);
     const semesters = ledger!.details.semesters[id];
     assert.deepEqual(grouped.rows[0]?.enrollment, {
-      ...{ id, start, end, endedOn, agreed, classes },
+      id,
+      start,
+      end,
+      endedOn,
+      agreed,
+      classes,
       semesters,
     });
   });
