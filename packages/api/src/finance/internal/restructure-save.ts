@@ -1,4 +1,6 @@
 import { lockRegistrations } from "@lazuli/db/registrations";
+import { Prisma } from "@lazuli/db/prisma";
+import type { InstallmentTerms } from "./installment-terms.js";
 import { lockInstallments } from "./payment-store.js";
 import { saveMove, type SaveContext } from "./restructure-move.js";
 import { saveSaleTotals } from "./restructure-sale.js";
@@ -26,6 +28,8 @@ type SaveInput = {
   context: SaveContext;
   /** A shift keeps the agreed day, or sets it, whatever the short months did to the dates. */
   keepsDueDay: { dueDay: number | null } | null;
+  /** The terms a new installment of this amount keeps; null follows the contract. */
+  termsFor: (amountCents: number) => InstallmentTerms | null;
 };
 
 export async function saveTuition(database: FinanceDatabase, input: SaveInput): Promise<void> {
@@ -45,6 +49,7 @@ export async function saveTuition(database: FinanceDatabase, input: SaveInput): 
     await database.installment.createMany({
       data: added.map((line) => ({
         ...line,
+        agreedTerms: input.termsFor(line.amountCents) ?? Prisma.DbNull,
         orderId,
         dueDate: toDateOnly(line.dueDate),
         createdById: staffUserId,

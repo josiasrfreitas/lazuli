@@ -77,6 +77,23 @@ function WordingChoices({ file }: { file: ContractFile }): ReactElement {
   );
 }
 
+type TotalClause = NonNullable<ReturnType<typeof previewStudentContract>["totalClause"]>;
+function TotalWording({ clause: { text, schedule, rest } }: { clause: TotalClause }): ReactElement {
+  return (
+    <>
+      <p>{text}</p>
+      {schedule && (
+        <ul>
+          {schedule.rows.map((cells) => (
+            <li key={cells[0]}>{cells.join(" · ")}</li>
+          ))}
+        </ul>
+      )}
+      {rest && <p>{rest}</p>}
+    </>
+  );
+}
+
 /** What the file will say from the record, to check before signing. */
 function WordingReview({ file }: { file: ContractFile }): ReactElement {
   const draft = previewStudentContract(file.input);
@@ -96,19 +113,7 @@ function WordingReview({ file }: { file: ContractFile }): ReactElement {
           .join(". ")}
       </p>
       {draft.monthlyClause && <p>{draft.monthlyClause}</p>}
-      {draft.totalClause && (
-        <>
-          <p>{draft.totalClause.text}</p>
-          {draft.totalClause.schedule && (
-            <ul>
-              {draft.totalClause.schedule.rows.map((cells) => (
-                <li key={cells[0]}>{cells.join(" · ")}</li>
-              ))}
-            </ul>
-          )}
-          {draft.totalClause.rest && <p>{draft.totalClause.rest}</p>}
-        </>
-      )}
+      {draft.totalClause && <TotalWording clause={draft.totalClause} />}
       {[...draft.priceConditions, ...draft.materialConditions].map((line) => (
         <p key={line}>{line}</p>
       ))}

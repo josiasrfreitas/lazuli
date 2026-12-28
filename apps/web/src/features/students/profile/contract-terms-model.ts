@@ -53,6 +53,19 @@ export const TERM_GROUPS: readonly {
   },
 ];
 
+/** The monthly amount and the scholarship over it, which a contract priced by its total has not. */
+const OF_MONTHLY: ReadonlySet<TermName> = new Set<TermName>([
+  "baseMonthlyAmountCents",
+  "scholarshipPct",
+]);
+export const termGroups = (byTotal: boolean): typeof TERM_GROUPS =>
+  byTotal
+    ? TERM_GROUPS.map((group) => ({
+        ...group,
+        fields: group.fields.filter(({ name }) => !OF_MONTHLY.has(name)),
+      }))
+    : TERM_GROUPS;
+
 const LABELS: Record<TermName, string> = {
   ...(Object.fromEntries(
     TERM_GROUPS.flatMap((group) => group.fields.map((field) => [field.name, field.label])),
@@ -154,6 +167,9 @@ export function withTerm(
   const charged = priceAfterDiscountCents(base, pct);
   return { ...next, monthlyAmountCents: fieldText("monthlyAmountCents", charged) };
 }
+
+/** A share of what each installment is worth, not of the ceiling of the school. */
+export const isOfInstallment = (name: TermName): boolean => SHARE_OF[name] === "monthlyAmountCents";
 
 /** The percentage read beside the amount typed. */
 export function shareText(form: TermForm, name: NumericTerm): string {
@@ -257,13 +273,39 @@ export function formatTerm(name: TermName, value: number | string | null): strin
   return `${value.toLocaleString("pt-BR", { maximumFractionDigits: PERCENT_DIGITS })}%`;
 }
 
+/** What is agreed for each installment reads in reais, never as a share of their average. */
+function inReais(
+  terms: ContractTerms,
+  { name, fixedDiscountCents }: { name: TermName; fixedDiscountCents: number },
+): string {
+  if (!isOfInstallment(name) || terms[name] === null) return formatTerm(name, terms[name]);
+  const cents = shareCents(termForm(terms), {
+    name: name as NumericTerm,
+    fixedDiscountCents,
+  });
+  return cents === null ? formatTerm(name, terms[name]) : money(cents);
+}
+
 /** Before and after for every term the preview says will change, in form order. */
-export function termChanges(before: ContractTerms, after: ContractTerms): TermChange[] {
+export function termChanges({
+  before,
+  after,
+  totalLess,
+}: {
+  before: ContractTerms;
+  after: ContractTerms;
+  /** The fixed discount of a contract priced by its total, whose shares read in reais. */
+  totalLess?: number | undefined;
+}): TermChange[] {
+  const read = (terms: ContractTerms, name: TermName): string =>
+    totalLess === undefined
+      ? formatTerm(name, terms[name])
+      : inReais(terms, { name, fixedDiscountCents: totalLess });
   return NAMES.filter((name) => before[name] !== after[name]).map((name) => ({
     name,
     label: LABELS[name],
-    before: formatTerm(name, before[name]),
-    after: formatTerm(name, after[name]),
+    before: read(before, name),
+    after: read(after, name),
   }));
 }
 

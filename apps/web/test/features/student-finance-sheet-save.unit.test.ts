@@ -368,7 +368,11 @@ void test("discounts never take the total below nothing, and are pointed out", (
   assert.equal(sheetTotals(more).total, 0);
   assert.equal(sheetTotals(more).onTime, 0);
   assert.equal(blockedBy(more), "discount");
-  assert.deepEqual(discountOver(more), { term: "discount", monthly: 30_000 });
+  assert.deepEqual(discountOver(more), {
+    term: "discount",
+    monthly: 30_000,
+    byTotal: false,
+  });
   const both = { ...state, terms: { ...state.terms, discount: 20_000, punctuality: 15_000 } };
   assert.equal(sheetTotals(both).total, 40_000);
   assert.equal(sheetTotals(both).onTime, 0);

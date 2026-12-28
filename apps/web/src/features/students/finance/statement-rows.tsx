@@ -199,12 +199,16 @@ function Amounts({ account, detailed, pencils, today }: AmountsProps): ReactElem
   );
 }
 
+const toldBy = (enrollment: LedgerEnrollment | null): { enrollments: LedgerEnrollment[] } => ({
+  enrollments: enrollment ? [enrollment] : [],
+});
+
 /** Redraws only when something of its own changes, whatever is being typed beside it. */
 export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactElement {
   const { charge, was, account, gone, proposing, place, today, current, chosen } = props;
   const { detailed, enrollment, pickable } = props;
   const { open, toggle } = useActions();
-  const names = { enrollments: enrollment ? [enrollment] : [] };
+  const names = toldBy(enrollment);
   const row = useInSight(current);
   const { text, detail } = situation(account, today);
   const fresh = !was && proposing;

@@ -16,8 +16,13 @@ import {
  */
 export const totalOf = (state: Pick<SheetState, "rows">): number =>
   tuitionIn(state.rows).reduce((sum, { cents }) => sum + cents, 0);
-export const isUneven = ({ rows }: Pick<SheetState, "rows">): boolean =>
-  new Set(tuitionIn(rows).map(({ cents }) => cents)).size > 1;
+/** Amounts written one by one: other than what dividing their total would give. */
+export function isUneven(state: Pick<SheetState, "rows">): boolean {
+  const rows = tuitionIn(state.rows);
+  if (rows.length === 0) return false;
+  const equal = splitPrincipal(totalOf(state), rows.length);
+  return rows.some(({ cents }, index) => cents !== equal[index]);
+}
 
 /** What names a charge of the sheet: a course agreed by its total has installments, not months. */
 export const namesIn = ({
@@ -37,9 +42,8 @@ export function followingRows(state: SheetState): SheetState {
   const every = (cents: number): boolean => rows.every((row) => row.cents === cents);
   const before = byTotal ? (state.wasMonthly ?? null) : monthly;
   if (rows.length === 0) return { ...state, byTotal: false, monthly: before ?? monthly };
-  if (before !== null || !byTotal) {
-    if (every(before ?? 0)) return { ...state, byTotal: false, monthly: before, wasMonthly: null };
-  }
+  if ((before !== null || !byTotal) && every(before ?? 0))
+    return { ...state, byTotal: false, monthly: before, wasMonthly: null };
   return {
     ...state,
     byTotal: true,

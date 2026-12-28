@@ -156,26 +156,32 @@
   }
 }
 
-/* Without its text it has no height, and takes back the gap that it would leave. */
-.evened {
+/* Its room opens and closes slowly, so what is below never jumps. */
+.unfolding {
   display: grid;
-  overflow: hidden;
   grid-template-rows: 0fr;
-  margin-top: -0.75rem;
   opacity: 0;
   transition:
     grid-template-rows var(--lz-duration-slow) var(--lz-ease-standard),
-    margin-top var(--lz-duration-slow) var(--lz-ease-standard),
     opacity var(--lz-duration-slow) var(--lz-ease-standard);
 }
 
-.evened > p {
+.unfolding > div {
+  overflow: hidden;
   min-height: 0;
 }
 
-.evened[data-on] {
+.unfolding .quiet:not(.evened) {
+  padding-bottom: 0.5rem;
+}
+
+.evened,
+.wrongCount {
+  padding-top: 0.5rem;
+}
+
+.unfolding[data-on] {
   grid-template-rows: 1fr;
-  margin-top: 0;
   opacity: 1;
 }
 
@@ -470,7 +476,7 @@
   }
 
   .price > button svg,
-  .evened {
+  .unfolding {
     transition: none;
   }
 }

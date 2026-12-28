@@ -10,6 +10,7 @@ import {
   withTerm,
   termChanges,
   termForm,
+  termGroups,
   termsPatch,
   type ContractTerms,
 } from "../../src/features/students/profile/contract-terms-model.js";
@@ -66,9 +67,15 @@ void it("empties interest or punctuality into no terms, shown apart from 0%", ()
     patch: { interestRatePctMonthly: null },
     errors: {},
   });
-  const [cleared] = termChanges(terms, { ...terms, interestRatePctMonthly: null });
+  const [cleared] = termChanges({
+    before: terms,
+    after: { ...terms, interestRatePctMonthly: null },
+  });
   assert.equal(cleared?.after, "Sem termos");
-  const [zero] = termChanges(terms, { ...terms, interestRatePctMonthly: 0 });
+  const [zero] = termChanges({
+    before: terms,
+    after: { ...terms, interestRatePctMonthly: 0 },
+  });
   assert.equal(zero?.after, "0%");
 });
 
@@ -94,7 +101,7 @@ void it("lists each changed term with its unit, before and after", () => {
     monthlyAmountCents: 12_500,
   };
   assert.deepEqual(
-    termChanges(terms, after).map(({ name, before, after: next }) => [
+    termChanges({ before: terms, after }).map(({ name, before, after: next }) => [
       name,
       before.replaceAll(/\s/gu, " "),
       next.replaceAll(/\s/gu, " "),
@@ -185,4 +192,21 @@ void it("a share in reais is taken from the tuition already without the fixed di
   const typed = withShare(form, { ...share, cents: 2400 });
   assert.equal(typed.punctualityDiscountPct, "10");
   assert.equal(shareCents(typed, share), 2400);
+});
+
+void it("reads the terms of a total in reais, without a monthly amount to change", () => {
+  const before = { ...terms, monthlyAmountCents: 30_000, punctualityDiscountPct: 8.3333 };
+  const [change] = termChanges({
+    before,
+    after: { ...before, punctualityDiscountPct: 10 },
+    totalLess: 0,
+  });
+  assert.deepEqual(
+    [change!.before, change!.after].map((text) => text.replaceAll(/\s/gu, " ")),
+    ["R$ 25,00", "R$ 30,00"],
+  );
+  const names = termGroups(true).flatMap(({ fields }) => fields.map(({ name }) => name));
+  assert.equal(names.includes("baseMonthlyAmountCents"), false);
+  assert.equal(names.includes("scholarshipPct"), false);
+  assert.equal(names.length, termGroups(false).flatMap(({ fields }) => fields).length - 2);
 });

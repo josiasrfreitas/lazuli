@@ -302,6 +302,7 @@ function Editor(props: EditorProps): ReactElement {
         {review ? (
           <Review
             {...{ lines, applied, agreed, change, reason, fixedDiscountCents }}
+            byTotal={source.byTotal ?? false}
             onApply={(next) => void apply(next)}
             onReason={setReason}
             review={review}
@@ -336,6 +337,7 @@ function Review({
   applied,
   reason,
   fixedDiscountCents,
+  byTotal,
   onApply,
   onReason,
 }: {
@@ -346,6 +348,7 @@ function Review({
   applied: boolean;
   reason: string;
   fixedDiscountCents: number;
+  byTotal: boolean;
   onApply: (applied: boolean) => void;
   onReason: (reason: string) => void;
 }): ReactElement {
@@ -353,8 +356,8 @@ function Review({
   return (
     <>
       <RestructureReview preview={preview} />
-      <OnTimeWarning fixedDiscountCents={fixedDiscountCents} terms={preview.terms} />
-      <TermsChanges {...preview.terms} />
+      {!byTotal && <OnTimeWarning fixedDiscountCents={fixedDiscountCents} terms={preview.terms} />}
+      <TermsChanges {...preview.terms} totalLess={byTotal ? fixedDiscountCents : undefined} />
       {reached && <p>{reached}</p>}
       {agreed && (
         <AgreedAmount
@@ -427,6 +430,7 @@ function Tabs({
           <TermsFields
             form={form}
             fixedDiscountCents={source.fixedDiscountCents}
+            byTotal={source.byTotal ?? false}
             errors={errors}
             disabled={change.pending}
             onChange={(next) => set({ nothing: false, form: next })}

@@ -8243,6 +8243,7 @@
   "formatContractTerm": "Contrato {0} → {1}",
   "formatDateRange": "{0} – {1}",
   "sellBookInContract": "Vender livro neste contrato",
+  "contractTermsEach": "em cada parcela",
   "contractTermsAmounts": "Valores cobrados",
   "contractTermsCharges": "Encargos por atraso",
   "contractTermsLimits": "Limites do contrato",
@@ -9269,5 +9270,10 @@
   "ledgerInstallmentsRemoved": "{0} parcelas excluídas, de {1} a {2}",
   "ledgerInstallmentsSpan": "{0} parcelas, de {1} a {2}",
   "ledgerInstallmentsCanceled": "{0} parcelas canceladas, de {1} a {2}",
-  "ledgerTotalIn": "{0} em {1}"
+  "ledgerTotalIn": "{0} em {1}",
+  "sheetEachInstallment": "Por parcela",
+  "sheetDiscountOver": "O desconto é maior que a parcela de {0}.",
+  "sheetDiscountsOver": "Os descontos somados passam da parcela de {0}.",
+  "sheetInterestOver": "Os juros por mês são altos demais para a parcela de {0}.",
+  "formatDiscountPerInstallment": "{0} de desconto em cada parcela paga até o vencimento"
 }

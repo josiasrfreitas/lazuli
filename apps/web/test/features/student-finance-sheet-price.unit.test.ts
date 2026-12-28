@@ -63,7 +63,7 @@ function sheet(count: number, monthly: number | null = 25_000): SheetState {
   };
 }
 const cents = (state: SheetState): number[] => tuitionIn(state.rows).map((row) => row.cents);
-const typed = (state: SheetState, at: number, amount: number): SheetState =>
+const typed = (state: SheetState, [at, amount]: [at: number, amount: number]): SheetState =>
   followingRows(patched(state, { id: tuitionIn(state.rows)[at]!.id, cents: amount }));
 const fresh = { fixing: false };
 
@@ -75,7 +75,7 @@ void test("the same amount every month stays monthly, and nothing marks it", () 
 });
 
 void test("one other amount at the right makes the left the total, and undoing it goes back", () => {
-  const uneven = typed(sheet(3, 30_000), 0, 40_000);
+  const uneven = typed(sheet(3, 30_000), [0, 40_000]);
   assert.equal(uneven.byTotal, true);
   assert.equal(totalOf(uneven), 100_000);
   assert.equal(uneven.monthly, 33_333);
@@ -85,7 +85,7 @@ void test("one other amount at the right makes the left the total, and undoing i
   const more = followingRows(addedInstallment(uneven));
   assert.deepEqual(cents(more), [40_000, 30_000, 30_000, 30_000]);
   assert.equal(totalOf(more), 130_000);
-  const back = typed(uneven, 0, 30_000);
+  const back = typed(uneven, [0, 30_000]);
   assert.equal(back.byTotal, false);
   assert.equal(back.monthly, 30_000);
   const without = followingRows(
@@ -98,6 +98,8 @@ void test("one other amount at the right makes the left the total, and undoing i
 void test("the total is divided in equal parts, with the cents left over in the last", () => {
   const state = withTotal(toTotal(sheet(3)), { total: 100_000, ...fresh })!;
   assert.deepEqual(cents(state), [33_333, 33_333, 33_334]);
+  assert.equal(isUneven(state), false);
+  assert.equal(isUneven(typed(state, [0, 33_334])), true);
   assert.equal(state.monthly, 33_333);
   const seven = recounted(state, { first: state.first, count: 7, ...fresh });
   assert.deepEqual(cents(seven), [...Array.from({ length: 6 }, () => 14_285), 14_290]);
@@ -120,14 +122,14 @@ void test("the total is divided in equal parts, with the cents left over in the 
 });
 
 void test("a single installment with another amount is also a total", () => {
-  const one = typed(sheet(1), 0, 90_000);
+  const one = typed(sheet(1), [0, 90_000]);
   assert.equal(one.byTotal, true);
   assert.equal(totalOf(one), 90_000);
   assert.equal(one.monthly, 90_000);
 });
 
 void test("back to the month every installment is the same, with the amount from before", () => {
-  const uneven = typed(sheet(3), 1, 40_000);
+  const uneven = typed(sheet(3), [1, 40_000]);
   assert.deepEqual(cents(toMonthly(uneven, fresh)), [25_000, 25_000, 25_000]);
   const total = withTotal(uneven, { total: 90_000, ...fresh })!;
   assert.equal(isUneven(total), false);
@@ -169,8 +171,8 @@ void test("books, fee and loose charges are never in the total", () => {
 void test("a total cannot be saved without an amount in every installment", () => {
   const empty = withTotal(toTotal(sheet(3)), { total: 0, ...fresh })!;
   assert.equal(blockedBy(empty), "total");
-  assert.equal(blockedBy(typed(sheet(3), 2, 0)), "amounts");
-  assert.equal(blockedBy(typed(sheet(3), 2, 2_000)), "discount");
+  assert.equal(blockedBy(typed(sheet(3), [2, 0])), "amounts");
+  assert.equal(blockedBy(typed(sheet(3), [2, 2_000])), "discount");
 });
 
 void test("without a contract or with a full scholarship there is no total", () => {
@@ -187,7 +189,7 @@ void test("the monthly field keeps working as it always did", () => {
 });
 
 void test("the renewal goes on by the total, with the same installments", () => {
-  const state = typed(sheet(3, 30_000), 0, 40_000);
+  const state = typed(sheet(3, 30_000), [0, 40_000]);
   const ledger = {
     enrollments: [enrollmentFrom(state)],
     charges: state.rows,
@@ -204,7 +206,7 @@ void test("the renewal goes on by the total, with the same installments", () => 
 });
 
 void test("the list and the history say installment and total, only for that enrollment", () => {
-  const state = typed(sheet(3, 30_000), 0, 40_000);
+  const state = typed(sheet(3, 30_000), [0, 40_000]);
   const [row] = tuitionIn(state.rows);
   assert.equal(nameOf(row!, namesIn(state)), "Parcela");
   assert.equal(nameOf(row!, namesIn(sheet(3))), "Mensalidade");

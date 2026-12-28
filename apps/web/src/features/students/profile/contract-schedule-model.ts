@@ -25,6 +25,8 @@ export type ScheduleSource = {
   endsOn: string | null;
   /** Taken off every installment on any day; the monthly amount of the contract is before it. */
   fixedDiscountCents: number;
+  /** Priced by its total: the amounts are in the installments, and the terms in reais of each. */
+  byTotal?: true | undefined;
 };
 type Agreed = Pick<ScheduleSource, "dueDay">;
 

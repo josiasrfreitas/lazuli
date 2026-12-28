@@ -35,7 +35,8 @@ void test("the printable draft keeps observations and amounts and omits only cla
   ]);
   assert.equal(fields.clauses.length, 6);
   assert.equal(fields.clauses.at(-1)?.heading, "CLÁUSULA SÉTIMA – DO FORO");
-  assert.match(fields.clauses[1]?.paragraphs.join(" ") ?? "", /R\$ 264,00.*R\$ 243,90/u);
+  const values = fields.clauses[1]!.paragraphs.filter((block) => typeof block === "string");
+  assert.match(values.join(" "), /R\$ 264,00.*R\$ 243,90/u);
 });
 
 void test("the complete EX1 PDF embeds the logo, both font weights and three pages", async () => {
@@ -136,11 +137,14 @@ void test("a course agreed by its total changes only that clause, with its table
   );
   assert.equal(changed.length, 3);
   const [text, table, rest] = changed;
-  assert.match(String(text), /^§3º - O valor total do curso é de R\$ 15\.150,00/u);
+  assert.ok(typeof text === "string" && typeof rest === "string");
+  assert.match(text, /^§3º - O valor total do curso é de R\$ 15\.150,00/u);
   assert.ok(typeof table === "object" && table.schedule.length === 61);
-  assert.match(String(rest), /^Será concedido desconto/u);
+  assert.match(rest, /^Será concedido desconto/u);
   const requestId = "37876528-62af-406c-84f9-8ff57f0c99bc";
-  const pdf = (await studentContractPdf(preview, requestId)).toString("latin1");
+  const bytes = await studentContractPdf(preview, requestId);
+  const pdf = bytes.toString("latin1");
   assert.equal(pdf.match(/\/Type \/Page\b/gu)?.length, 5);
-  assert.ok((await studentContractDocx(preview, requestId)).length > 0);
+  const docx = await studentContractDocx(preview, requestId);
+  assert.ok(docx.length > 0);
 });

@@ -99,14 +99,19 @@ export function enrollmentName(enrollment: Named, ledger: Naming): string {
 export function enrollmentTitle(enrollment: Named, ledger: Naming): string {
   return formatMessage(copyPt.formatEnrollment, enrollmentName(enrollment, ledger));
 }
+const TOO_MUCH_OF_ONE: Record<TooMuch["term"], string> = {
+  discount: copyPt.sheetDiscountOver,
+  punctuality: copyPt.sheetDiscountsOver,
+  interest: copyPt.sheetInterestOver,
+};
 const TOO_MUCH: Record<TooMuch["term"], string> = {
   discount: copyPt.ledgerDiscountOver,
   punctuality: copyPt.ledgerDiscountsOver,
   interest: copyPt.ledgerInterestOver,
 };
 /** Why the terms do not fit in the tuition. */
-export function tooMuchWords({ term, monthly }: TooMuch): string {
-  return formatMessage(TOO_MUCH[term], money(monthly));
+export function tooMuchWords({ term, monthly, byTotal }: TooMuch): string {
+  return formatMessage((byTotal ? TOO_MUCH_OF_ONE : TOO_MUCH)[term], money(monthly));
 }
 /** Why a term does not fit in one charge. */
 export function unfitWords({ term, cents, both, asked, agreed }: UnfitCharge): string {
@@ -296,6 +301,8 @@ const MANY = {
     canceled: copyPt.ledgerInstallmentsCanceled,
   },
 };
+const wordsOf = ({ before, after }: Pair, told: Told): (typeof MANY)["month"] =>
+  MANY[isByTotal((before ?? after)?.enrollmentId, told) ? "total" : "month"];
 function togetherLines(pairs: Pair[], told: Told): Line[] {
   const [first] = pairs;
   if (!first || pairs.length === 1) return pairs.flatMap((pair) => chargeLines(pair, told));
@@ -303,7 +310,7 @@ function togetherLines(pairs: Pair[], told: Told): Line[] {
   const [from, to] = [date(dues[0]), date(dues.at(-1))];
   const count = pairs.length;
   const { id, before, after } = first;
-  const words = MANY[isByTotal((before ?? after)?.enrollmentId, told) ? "total" : "month"];
+  const words = wordsOf(first, told);
   const whole = (text: string): Line[] => [{ id, label: "", before: "", after: "", text }];
   if (!before && after)
     return whole(formatMessage(words.added, count, money(after.cents), from, to));

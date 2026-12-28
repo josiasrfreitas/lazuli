@@ -263,6 +263,14 @@ function referencesOf(
   };
 }
 
+function plannedIn({
+  plannedBooks: planned = [],
+}: LedgerSheet): NonNullable<LedgerSheet["plannedBooks"]> {
+  if (new Set(planned.map(({ stageId }) => stageId)).size < planned.length)
+    throw badRequest("O mesmo livro aparece duas vezes no contrato.");
+  return planned;
+}
+
 async function createContract(
   context: LedgerContext,
   input: {
@@ -277,9 +285,7 @@ async function createContract(
   const { id, contractId, start, end, monthly, byTotal = false, rules } = enrollment;
   if (!payerId) throw badRequest("Escolha quem paga esta matrícula e salve de novo.");
   const school = await database.financeSettings.findUnique({ where: { id: "singleton" } });
-  const planned = sheet.plannedBooks ?? [];
-  if (new Set(planned.map(({ stageId }) => stageId)).size < planned.length)
-    throw badRequest("O mesmo livro aparece duas vezes no contrato.");
+  const planned = plannedIn(sheet);
   await database.contract.create({
     data: {
       id: contractId,

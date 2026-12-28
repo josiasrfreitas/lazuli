@@ -81,24 +81,22 @@ const fromNothing = (today: string): Beginning => ({
   scholarship: null,
   count: YEAR,
 });
+/** The total goes on too: the same installments, one after the other. */
+function sameTotal(tuition: Charge[]): Pick<Beginning, "monthly" | "byTotal" | "amounts"> {
+  const amounts = tuition.map(({ cents }) => cents);
+  const total = amounts.reduce((sum, cents) => sum + cents, 0);
+  return { monthly: averageInstallment(total, amounts.length), byTotal: true, amounts };
+}
 function fromBefore(
   renewed: LedgerEnrollment,
   { tuition, agreement }: { tuition: Charge[]; agreement: Contracts[string] | undefined },
 ): Beginning {
   const pct = agreement?.scholarshipPct;
-  // The total goes on too: the same installments, one after the other.
-  const amounts = renewed.byTotal && pct !== WHOLE ? tuition.map(({ cents }) => cents) : [];
-  const byTotal = amounts.length > 0;
   return {
     first: addMonths(tuition.at(-1)?.due ?? renewed.end, 1),
-    monthly: byTotal
-      ? averageInstallment(
-          amounts.reduce((sum, cents) => sum + cents, 0),
-          amounts.length,
-        )
-      : renewed.monthly,
-    byTotal,
-    ...(byTotal && { amounts }),
+    ...(renewed.byTotal && pct !== WHOLE && tuition.length > 0
+      ? sameTotal(tuition)
+      : { monthly: renewed.monthly, byTotal: false }),
     terms: currentTerms(renewed),
     scholarship: pct ? { pct, agreement: agreement.scholarshipAgreement ?? "" } : null,
     count: pct === WHOLE ? 0 : installmentsOf(renewed, tuition.length),

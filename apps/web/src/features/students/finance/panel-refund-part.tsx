@@ -116,6 +116,12 @@ function didWords(
   return withReason(formatMessage(copyPt.ledgerDidGiveBack, money(cents), label), reason);
 }
 
+const receiptsLess = (
+  { receipts }: Charge,
+  refund: { receiptId: string; cents: number } | null,
+): Charge["receipts"] =>
+  refund ? changed(receipts, { id: refund.receiptId, cents: -refund.cents }) : receipts;
+
 /** Only a part of a receipt went back: the rest stays paid, and the charge stays open for it. */
 export function RefundPartPanel({
   charge,
@@ -132,8 +138,8 @@ export function RefundPartPanel({
   onDone: () => void;
 }): ReactElement {
   const { save } = useStore();
-  const sendProof = useSendRefundProof(useLedger().studentId);
   const ledger = useLedger();
+  const sendProof = useSendRefundProof(ledger.studentId);
   const refundId = useNewIds()(1);
   const form = useRefundPart(charge, given);
   const { kept, refund } = form;
@@ -141,9 +147,7 @@ export function RefundPartPanel({
   // What was typed in words does not change the sum, so it never asks for it again.
   const shown = useHeldPreview({
     charge,
-    receipts: refund
-      ? changed(charge.receipts, { id: refund.receiptId, cents: -refund.cents })
-      : charge.receipts,
+    receipts: receiptsLess(charge, refund),
     text: copyPt.refundPart,
     refunds: refund ? [refund] : null,
   });

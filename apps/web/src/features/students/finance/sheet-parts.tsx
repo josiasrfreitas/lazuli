@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useId, useState, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { Input, Switch } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
@@ -28,7 +28,7 @@ import {
 } from "./sheet-state";
 import { chargesSomeone, endingToday, fullMonthly } from "./sheet-save";
 import { recounted } from "./sheet-price";
-import { EvenedNote, PriceField, useEvening } from "./sheet-price-fields";
+import { EvenedNote, PriceField, Unfolding, useEvening } from "./sheet-price-fields";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
 import { TERM_LABEL, chargeLabel, plural, tooMuchWords } from "./texts";
 import { countText, isWhole } from "./whole-number";
@@ -203,7 +203,7 @@ function MainFields({
   const count = tuitionIn(state.rows).length;
   const evening = useEvening(state, setState);
   return (
-    <>
+    <div>
       <div className={styles.three}>
         <PriceField {...{ fixing, free, setState, state }} write={evening.write} />
         <Field label={copyPt.installments}>
@@ -231,7 +231,7 @@ function MainFields({
         </Field>
       </div>
       {isWrongCount(typing) ? (
-        <p className={styles.quiet} data-wrong role="alert">
+        <p className={`${styles.quiet} ${styles.wrongCount}`} data-wrong role="alert">
           {formatMessage(
             isWhole(typing ?? "")
               ? copyPt.ledgerAtMostInstallments
@@ -241,7 +241,7 @@ function MainFields({
         </p>
       ) : null}
       <EvenedNote back={evening.back} />
-    </>
+    </div>
   );
 }
 
@@ -312,32 +312,36 @@ function TermFields({
   awaitingTerms,
   over,
 }: Part & Pick<School, "awaitingTerms"> & { over: TooMuch | null }): ReactElement {
+  const each = useId();
   return (
     <>
-      <div className={styles.terms}>
-        {TERM_NAMES.map((name) => (
-          <Field
-            key={name}
-            label={
-              state.byTotal
-                ? formatMessage(copyPt.sheetPerInstallment, TERM_LABEL[name])
-                : TERM_LABEL[name]
-            }
-          >
-            {(id) => (
-              <Money
-                id={id}
-                invalid={over?.term === name}
-                of={state.monthly}
-                onChange={(cents) =>
-                  setState((now) => withTerms(now, { ...now.terms, [name]: cents }))
-                }
-                placeholder={awaitingTerms ? "" : copyPt.ledgerNotAgreed}
-                value={state.terms[name]}
-              />
-            )}
-          </Field>
-        ))}
+      <div>
+        <Unfolding on={state.byTotal}>
+          <p className={styles.quiet} id={each}>
+            {copyPt.sheetEachInstallment}
+          </p>
+        </Unfolding>
+        <div
+          {...(state.byTotal && { role: "group", "aria-labelledby": each })}
+          className={styles.terms}
+        >
+          {TERM_NAMES.map((name) => (
+            <Field key={name} label={TERM_LABEL[name]}>
+              {(id) => (
+                <Money
+                  id={id}
+                  invalid={over?.term === name}
+                  of={state.byTotal ? null : state.monthly}
+                  onChange={(cents) =>
+                    setState((now) => withTerms(now, { ...now.terms, [name]: cents }))
+                  }
+                  placeholder={awaitingTerms ? "" : copyPt.ledgerNotAgreed}
+                  value={state.terms[name]}
+                />
+              )}
+            </Field>
+          ))}
+        </div>
       </div>
       {over ? (
         <p className={styles.quiet} data-wrong role="alert">

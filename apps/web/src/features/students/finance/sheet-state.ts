@@ -595,14 +595,14 @@ export function enrollmentFrom(state: SheetState, known?: LedgerEnrollment): Led
   };
 }
 
-export type TooMuch = { term: Unfit["term"]; monthly: number };
+export type TooMuch = { term: Unfit["term"]; monthly: number; byTotal: boolean };
 /** The term that is more than there is to pay, and the tuition it does not fit in. */
-export function discountOver({ monthly, terms, rows }: SheetState): TooMuch | null {
+export function discountOver({ monthly, byTotal, terms, rows }: SheetState): TooMuch | null {
   if (!monthly) return null;
   const amounts = [monthly, ...tuitionIn(rows).flatMap(({ cents }) => cents || [])];
   for (const cents of amounts.toSorted((left, right) => left - right)) {
     const unfit = unfitTerm(cents, terms);
-    if (unfit) return { term: unfit.term, monthly: cents };
+    if (unfit) return { term: unfit.term, monthly: cents, byTotal };
   }
   return null;
 }

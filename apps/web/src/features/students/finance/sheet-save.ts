@@ -289,12 +289,15 @@ function classProblem(state: SheetState, period: Period): Blocked | null {
     return state.classes.some((stay) => stayOutside(stay, period)) ? "class-outside" : null;
   return room?.same ? null : chosenProblem(state, period);
 }
+const unpriced = ({ byTotal }: SheetState): Blocked => (byTotal ? "total" : "monthly");
+const lacksAmount = ({ byTotal, rows }: SheetState): boolean =>
+  byTotal && tuitionIn(rows).some(({ cents }) => cents === 0);
 function agreementProblem(state: SheetState): Blocked | null {
   if (!state.agreed) return null;
   const free = isFree(state);
   if (!free && tuitionIn(state.rows).length === 0) return "no-installments";
-  if (!state.monthly) return free ? "free-monthly" : state.byTotal ? "total" : "monthly";
-  if (state.byTotal && tuitionIn(state.rows).some(({ cents }) => cents === 0)) return "amounts";
+  if (!state.monthly) return free ? "free-monthly" : unpriced(state);
+  if (lacksAmount(state)) return "amounts";
   return !free && discountOver(state) ? "discount" : null;
 }
 export function blockedBy(state: SheetState): Blocked | null {

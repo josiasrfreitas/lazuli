@@ -8243,6 +8243,7 @@
   "formatContractTerm": "Contract {0} → {1}",
   "formatDateRange": "{0} – {1}",
   "sellBookInContract": "Sell book in this contract",
+  "contractTermsEach": "on each installment",
   "contractTermsAmounts": "Charged amounts",
   "contractTermsCharges": "Late charges",
   "contractTermsLimits": "Contract limits",
@@ -9269,5 +9270,10 @@
   "ledgerInstallmentsRemoved": "{0} installments removed, from {1} to {2}",
   "ledgerInstallmentsSpan": "{0} installments, from {1} to {2}",
   "ledgerInstallmentsCanceled": "{0} installments canceled, from {1} to {2}",
-  "ledgerTotalIn": "{0} in {1}"
+  "ledgerTotalIn": "{0} in {1}",
+  "sheetEachInstallment": "For each installment",
+  "sheetDiscountOver": "The discount is higher than the installment of {0}.",
+  "sheetDiscountsOver": "The discounts add up to more than the installment of {0}.",
+  "sheetInterestOver": "The monthly interest is too high for the installment of {0}.",
+  "formatDiscountPerInstallment": "{0} off each installment paid by its due date"
 }

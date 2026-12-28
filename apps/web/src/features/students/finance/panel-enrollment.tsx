@@ -335,10 +335,9 @@ function Classes({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement
 
 function Terms({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
   const { monthly } = enrollment;
-  const total = tuitionOf(useLedger().charges, enrollment.id).reduce(
-    (sum, { cents, canceled }) => (canceled ? sum : sum + cents),
-    0,
-  );
+  let total = 0;
+  for (const { cents, canceled } of tuitionOf(useLedger().charges, enrollment.id))
+    if (!canceled) total += cents;
   const terms = currentTerms(enrollment);
   const none = TERM_NAMES.every((name) => !terms[name]);
   return (

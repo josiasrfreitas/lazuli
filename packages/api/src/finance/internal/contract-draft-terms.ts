@@ -247,6 +247,13 @@ const soldBooks = ({ material }: Order): { stageId: string; stageCode: string; n
       })
     : [];
 
+/** Every charged installment, only for a contract agreed by its total. */
+const scheduleOf = (
+  { pricedByTotal }: StudentContract,
+  tuition: NonNullable<DraftTerms["tuitionSchedule"]>,
+): Pick<DraftTerms, "tuitionSchedule"> | null =>
+  pricedByTotal && tuition.length > 0 ? { tuitionSchedule: tuition } : null;
+
 export function draftTerms(
   contract: StudentContract,
   { asOf, history }: { asOf: string; history: Awaited<ReturnType<typeof paidMaterialHistory>> },
@@ -282,7 +289,7 @@ export function draftTerms(
     ...absentMaterialTerms(contract, materials.length),
     ...(charged.length > 1 && { materialSales: charged }),
     tuitionInstallmentsCents: tuition.map(({ cents }) => cents),
-    ...(contract.pricedByTotal && tuition.length > 0 && { tuitionSchedule: tuition }),
+    ...scheduleOf(contract, tuition),
     firstTuitionDueDate: tuition[0]?.dueDate ?? null,
     enrollmentFeeCents: fees.length > 0 ? totalOf(fees) : null,
     ...monthlyTerms(contract, free),

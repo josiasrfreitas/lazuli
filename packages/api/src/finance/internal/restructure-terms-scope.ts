@@ -17,6 +17,12 @@ import type { previewTerms } from "./restructure-terms.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { listedBalanceCents, settlementTerms } from "./settlement-history.js";
 import { owedOn } from "./settlement-owed.js";
+import {
+  carriedTerms,
+  nominalCents,
+  sharedTerms,
+  type TotalReference,
+} from "./restructure-total.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Operation = ContractRestructurePreview["operations"][number];
@@ -58,6 +64,13 @@ function destinations(operations: Operation[]): Map<string, string | null> {
   return result;
 }
 
+const newAmounts = (operations: Operation[]): Map<string, number | undefined> =>
+  new Map(
+    operations.flatMap((row) =>
+      row.type === "MOVE" ? [[row.installmentId, row.amountCents]] : [],
+    ),
+  );
+
 /** Due today is not overdue. A negotiated installment already owed charges from its first date. */
 function isOverdue(
   item: SettlementItem,
@@ -67,7 +80,7 @@ function isOverdue(
   return toDateOnlyString(item.dueDate) < today || settlementTerms(item).dueDate < today;
 }
 
-type Terms = { before: InstallmentTerms; after: InstallmentTerms };
+type Terms = { before: InstallmentTerms; after: InstallmentTerms; total: TotalReference };
 type Kept = { settled: boolean; overdue: boolean; keeps: boolean };
 
 function whatKeeps(
@@ -80,14 +93,42 @@ function whatKeeps(
   return { settled, overdue, keeps: settled || (scope === "UPCOMING" && overdue) };
 }
 
+/** An installment that keeps what it had states it once the contract says something else. */
+function followed(
+  own: InstallmentTerms | null,
+  { keeps, terms: { before, after } }: { keeps: boolean; terms: Omit<Terms, "total"> },
+): InstallmentTerms | null {
+  if (!keeps) return null;
+  return own ?? (text(before) === text(after) ? null : before);
+}
+
+/** Agreed in reais for each installment, so an amount of its own takes other percentages. */
+function inReais(
+  item: SettlementItem,
+  input: {
+    keeps: boolean;
+    terms: Terms;
+    total: NonNullable<TotalReference>;
+    amountCents: number | undefined;
+  },
+): InstallmentTerms | null {
+  const { keeps, terms, total: reference, amountCents } = input;
+  const { after: contract } = terms;
+  const baseCents = amountCents ?? nominalCents(item);
+  if (!keeps) return sharedTerms(contract, { reference, baseCents });
+  if (amountCents === undefined) return followed(agreedTerms(item), { keeps, terms });
+  return carriedTerms(item, { contract, baseCents });
+}
+
 /** The column under the new terms, and the installment as it reads once they are saved. */
 function revise(
   item: SettlementItem,
-  { keeps, terms }: { keeps: boolean; terms: Terms },
+  { keeps, terms, amountCents }: { keeps: boolean; terms: Terms; amountCents: number | undefined },
 ): { revised: SettlementItem; stored: InstallmentTerms | null | undefined } {
   const own = agreedTerms(item);
-  const old = text(terms.before) === text(terms.after) ? null : terms.before;
-  const stored = keeps ? (own ?? old) : null;
+  const stored = terms.total
+    ? inReais(item, { keeps, terms, total: terms.total, amountCents })
+    : followed(own, { keeps, terms });
   return {
     // Stated in memory even when it follows the contract, whose new terms are not saved yet.
     revised: { ...item, agreedTerms: stored ?? terms.after },
@@ -145,15 +186,21 @@ function planScope(
     reach: { scope, keepingOldTerms: 0, overdue: { count: 0, beforeCents: 0, afterCents: 0 } },
   };
   // Without a change in what an installment keeps, "from now on" is what already happens.
-  if (scope === "UPCOMING" && text(terms.before) === text(terms.after)) return plan;
+  if (scope === "UPCOMING" && text(terms.before) === text(terms.after))
+    return { ...plan, ...planAmounts(items, { operations, terms }), reach: plan.reach };
   const moving = new Set(
     operations.flatMap((row) => (row.type === "MOVE" ? row.installmentId : [])),
   );
+  const amounts = newAmounts(operations);
   for (const item of items) {
     const moved = landing.get(item.id);
     if (item.order.kind !== "TUITION" || moved === null) continue;
     const kept = whatKeeps(item, { scope, moved, today: clock.today });
-    const { revised, stored } = revise(item, { keeps: kept.keeps, terms });
+    const { revised, stored } = revise(item, {
+      keeps: kept.keeps,
+      terms,
+      amountCents: amounts.get(item.id),
+    });
     plan.items.set(item.id, revised);
     // A moved installment is corrected with its new date and amount.
     const affected = !kept.keeps && !moving.has(item.id);
@@ -165,15 +212,41 @@ function planScope(
   return plan;
 }
 
+/** The installments with a new amount, when the terms are in reais and have to stay the same. */
+function planAmounts(
+  items: SettlementItem[],
+  { operations, terms }: { operations: Operation[]; terms: Terms },
+): TermsPlan {
+  const plan: TermsPlan = {
+    items: new Map(items.map((item) => [item.id, item])),
+    revisions: [],
+    reach: null,
+  };
+  const amounts = newAmounts(operations);
+  for (const item of items) {
+    const amountCents = amounts.get(item.id);
+    if (!terms.total || amountCents === undefined || item.order.kind !== "TUITION") continue;
+    const { revised, stored } = revise(item, { keeps: true, terms, amountCents });
+    plan.items.set(item.id, revised);
+    if (stored !== undefined)
+      plan.revisions.push({ installmentId: item.id, stored, correction: null });
+  }
+  return plan;
+}
+
 export function planTerms(
   items: SettlementItem[],
-  change: { operations: Operation[]; terms: ReturnType<typeof previewTerms>; clock: Clock },
+  change: {
+    operations: Operation[];
+    terms: ReturnType<typeof previewTerms>;
+    total: TotalReference;
+    clock: Clock;
+  },
 ): TermsPlan {
-  const { operations, terms, clock } = change;
+  const { operations, terms, total, clock } = change;
   const scope = operations.find((row) => row.type === "SET_TERMS")?.scope;
-  if (!scope)
-    return { items: new Map(items.map((item) => [item.id, item])), revisions: [], reach: null };
-  const kept = { before: keptTerms(terms.before), after: keptTerms(terms.after) };
+  const kept = { before: keptTerms(terms.before), after: keptTerms(terms.after), total };
+  if (!scope) return planAmounts(items, { operations, terms: kept });
   const plan = planScope(items, { scope, operations, terms: kept, clock });
   const same = JSON.stringify(terms.before) === JSON.stringify(terms.after);
   if (same && plan.revisions.length === 0)

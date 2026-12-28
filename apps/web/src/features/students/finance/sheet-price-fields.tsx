@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -39,20 +39,26 @@ export function useEvening(
   };
 }
 
-/** Always there, so what is below it goes down slowly when it has something to say. */
+/** Its room opens and closes slowly, so what is below never jumps. */
+export function Unfolding({ on, children }: { on: boolean; children: ReactNode }): ReactElement {
+  return (
+    <div className={styles.unfolding} data-on={on || undefined} inert={!on}>
+      <div>{children}</div>
+    </div>
+  );
+}
+
 export function EvenedNote({ back }: Pick<Evening, "back">): ReactElement {
   return (
-    <div className={styles.evened} data-on={back ? true : undefined} role="status">
-      <p className={styles.quiet}>
-        {back ? (
-          <>
-            {copyPt.sheetEvened}{" "}
-            <button className={styles.again} onClick={back} type="button">
-              {copyPt.sheetEvenedBack}
-            </button>
-          </>
-        ) : null}
-      </p>
+    <div role="status">
+      <Unfolding on={back !== null}>
+        <p className={`${styles.quiet} ${styles.evened}`}>
+          {copyPt.sheetEvened}{" "}
+          <button className={styles.again} onClick={back ?? undefined} type="button">
+            {copyPt.sheetEvenedBack}
+          </button>
+        </p>
+      </Unfolding>
     </div>
   );
 }
