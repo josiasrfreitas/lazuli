@@ -9093,11 +9093,9 @@
   "ledgerShiftNone": "Adiar ou adiantar parcelas",
   "ledgerShiftEach": "Para mudar a data de uma delas, abra a parcela.",
   "ledgerShiftSettled": "Não há mensalidade em aberto para mover.",
-  "contractOpenKeepsOne": "A parcela em aberto continua em {0}.",
-  "contractOpenKeepsSame": "As {0} em aberto continuam em {1}.",
-  "contractOpenKeepsMany": "As {0} em aberto continuam com o valor que têm: {1}.",
-  "contractOpenKeepsGroup": "{0} de {1}",
   "contractOpenHowToChange": "Para mudar ou tirar alguma, volte à aba Parcelas.",
-  "contractApplyAgreedOne": "Aplicar {0} à próxima que está em {2}",
-  "contractApplyAgreedMany": "Aplicar {0} às {1} próximas que estão em {2}"
+  "contractApplyAgreedOne": "Aplicar {0} à próxima de {2}",
+  "contractApplyAgreedMany": "Aplicar {0} às {1} próximas de {2}",
+  "contractOpenKeeps": "Parcelas em aberto que continuam como estão: {0}.",
+  "contractOpenKeepsGroup": "{0} de {1}"
 }

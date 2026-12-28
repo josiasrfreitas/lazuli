@@ -190,9 +190,9 @@ void it("says what the posted installments keep and offers the new tuition only 
   await waitFor("the terms", () => document.querySelector("#baseMonthlyAmountCents") !== null);
   await settle(() => type("#baseMonthlyAmountCents", "180,00"));
   await settle(() => press("Revisar mudanças"));
-  await waitFor("the review", () => page().includes("As 4 em aberto"));
-  assert.match(page(), /continuam com o valor que têm: 3 de R\$ 200,00 e 1 de R\$ 175,00\./);
-  assert.match(page(), /Aplicar R\$ 180,00 às 2 próximas que estão em R\$ 200,00/);
+  await waitFor("the review", () => page().includes("Parcelas em aberto"));
+  assert.match(page(), /que continuam como estão: 3 de R\$ 200,00 e 1 de R\$ 175,00\./);
+  assert.match(page(), /Aplicar R\$ 180,00 às 2 próximas de R\$ 200,00/);
   const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
   assert.equal(box().getAttribute("aria-checked"), "false");
   assert.deepEqual(
@@ -205,7 +205,7 @@ void it("says what the posted installments keep and offers the new tuition only 
     { type: "MOVE", installmentId: id(4), amountCents: 18_000 },
     { type: "MOVE", installmentId: id(5), amountCents: 18_000 },
   ]);
-  assert.match(page(), /As 2 em aberto continuam com o valor que têm: 1 de R\$ 200,00 e 1 de/);
+  assert.match(page(), /que continuam como estão: 1 de R\$ 200,00 e 1 de/);
   assert.match(page(), /R\$ 775,00 → R\$ 735,00/);
   await settle(() => press("Salvar mudanças"));
   await waitFor("the save", () => saved.length === 1);

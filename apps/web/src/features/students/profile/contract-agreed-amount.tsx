@@ -47,23 +47,19 @@ export function withAgreedAmount(
   return lines.map((line) => (keys.has(line.key) ? { ...line, cents: change.afterCents } : line));
 }
 
-/** "As 4 em aberto continuam com o valor que têm: 2 de R$ 300,00 e 2 de R$ 275,00." */
+/** "Parcelas em aberto que continuam como estão: 2 de R$ 300,00 e 2 de R$ 275,00." */
 export function keptAmounts(lines: readonly ScheduleLine[], change: AgreedChange): string | null {
   if (change.afterCents === null || change.afterCents === change.beforeCents) return null;
   const amounts = inOrder(lines)
     .filter((line) => keepsAmount(line))
     .map(({ cents }) => cents ?? 0);
   if (amounts.every((cents) => cents === change.afterCents)) return null;
-  const [first = 0] = amounts;
-  if (amounts.length === 1) return formatMessage(copyPt.contractOpenKeepsOne, money(first));
   const counts = new Map<number, number>();
   for (const cents of amounts) counts.set(cents, (counts.get(cents) ?? 0) + 1);
-  if (counts.size === 1)
-    return formatMessage(copyPt.contractOpenKeepsSame, amounts.length, money(first));
   const groups = [...counts].map(([cents, count]) =>
     formatMessage(copyPt.contractOpenKeepsGroup, count, money(cents)),
   );
-  return formatMessage(copyPt.contractOpenKeepsMany, amounts.length, listed.format(groups));
+  return formatMessage(copyPt.contractOpenKeeps, listed.format(groups));
 }
 
 /** A new agreed amount does not touch what was already posted: says so, and offers to. */
@@ -86,14 +82,14 @@ export function AgreedAmount({
   if (!kept && count === 0) return null;
   const offer = count === 1 ? copyPt.contractApplyAgreedOne : copyPt.contractApplyAgreedMany;
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2 text-control">
       {kept && (
         <p aria-live="polite">
           {kept} {count === 0 && copyPt.contractOpenHowToChange}
         </p>
       )}
       {count > 0 && (
-        <label className="flex items-start gap-2 justify-self-start">
+        <label className="flex items-center gap-2 justify-self-start">
           <Checkbox checked={applied} disabled={disabled} onCheckedChange={onApply} />
           <span>
             {formatMessage(

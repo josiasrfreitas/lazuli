@@ -9093,11 +9093,9 @@
   "ledgerShiftNone": "Move installments",
   "ledgerShiftEach": "To change the date of one of them, open the installment.",
   "ledgerShiftSettled": "There is no open tuition to move.",
-  "contractOpenKeepsOne": "The open installment stays at {0}.",
-  "contractOpenKeepsSame": "The {0} open ones stay at {1}.",
-  "contractOpenKeepsMany": "The {0} open ones keep their amounts: {1}.",
-  "contractOpenKeepsGroup": "{0} of {1}",
   "contractOpenHowToChange": "To change or remove one, go back to the Installments tab.",
-  "contractApplyAgreedOne": "Apply {0} to the upcoming one at {2}",
-  "contractApplyAgreedMany": "Apply {0} to the {1} upcoming ones at {2}"
+  "contractApplyAgreedOne": "Apply {0} to the upcoming one of {2}",
+  "contractApplyAgreedMany": "Apply {0} to the {1} upcoming ones of {2}",
+  "contractOpenKeeps": "Open installments that stay as they are: {0}.",
+  "contractOpenKeepsGroup": "{0} of {1}"
 }
