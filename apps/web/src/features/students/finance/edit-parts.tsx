@@ -208,7 +208,7 @@ export function Subtitle({ charge, fields }: { charge: Charge; fields: Fields })
 
 /**
  * The words of a charge. For a loose one or a book they are its name; for tuition and fee, which
- * already have one, a note. The server keeps both in the charge itself, so only this page reads them.
+ * already have one, a note. The one of a single fee is also the name of its order, which other lists read.
  */
 export function Words({
   charge,
@@ -229,7 +229,11 @@ export function Words({
   if (always || open)
     return (
       <Field
-        {...(isName ? {} : { hint: copyPt.ledgerNoteWhere })}
+        {...(isName
+          ? {}
+          : {
+              hint: kind === "ENROLLMENT_FEE" ? copyPt.ledgerFeeNoteWhere : copyPt.ledgerNoteWhere,
+            })}
         label={isName ? copyPt.name : copyPt.note}
       >
         {(id) => (

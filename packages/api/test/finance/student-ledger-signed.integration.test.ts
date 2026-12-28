@@ -151,3 +151,38 @@ void test("a loose charge comes back to its day, and its name is the one every l
     }
   });
 });
+
+void test("a loose charge that changes kind and name reads the same in every list, undone or not", async () => {
+  await run(async (page, { tx }) => {
+    const charge = { ...newCharge({ due: "2026-01-30" }), description: "Camiseta" };
+    const { id } = charge;
+    await page.save({ ...page.ledger, charges: [...page.ledger.charges, charge] });
+    const told = async (): Promise<(string | null)[]> => {
+      const { order } = await tx.installment.findUniqueOrThrow({
+        where: { id },
+        select: { order: { select: { description: true, kind: true } } },
+      });
+      const { kind, description } = page.charge(id);
+      assert.deepEqual([order.kind, order.description], [kind, description || null]);
+      return [kind, description];
+    };
+    const steps = [
+      { kind: "ENROLLMENT_FEE", description: "Taxa corrigida" },
+      { kind: "ENROLLMENT_FEE", description: "Taxa" },
+      { kind: "OTHER", description: "Camiseta nova" },
+      { kind: "ENROLLMENT_FEE", description: "" },
+    ] as const;
+    const seen = [await told()];
+    for (const fields of steps) {
+      await assertSaves(page, editCharge(page.ledger, { id, fields, today: TODAY }).ledger);
+      const after = await told();
+      seen.push(after);
+      const { id: changeId } = page.ledger.changes.at(-1)!;
+      await page.revert(changeId);
+      assert.deepEqual(await told(), seen.at(-2));
+      await page.revert(changeId);
+      assert.deepEqual(await told(), after);
+    }
+    assert.deepEqual(seen.at(-1), ["ENROLLMENT_FEE", ""]);
+  });
+});

@@ -105,9 +105,11 @@ export function SheetRows({ state, setState, fixing, children }: Props): ReactEl
             {state.agreed ? (
               <>
                 <strong>
-                  {plural(tuition.length, [copyPt.blocksInstallment, copyPt.formatInstallments])}.
+                  {tuition.length === 0
+                    ? copyPt.noMonthlyPayments
+                    : `${plural(tuition.length, [copyPt.blocksInstallment, copyPt.formatInstallments])}.`}
                 </strong>{" "}
-                {copyPt.ledgerStartedBefore}
+                {tuition.length === 0 ? null : copyPt.ledgerStartedBefore}
               </>
             ) : (
               copyPt.ledgerNoContractYet
@@ -117,7 +119,7 @@ export function SheetRows({ state, setState, fixing, children }: Props): ReactEl
       </div>
       <div className={styles.scroll} ref={list}>
         <table>
-          <LineHead first={copyPt.charge} />
+          {rows.length > 0 ? <LineHead first={copyPt.charge} /> : null}
           <tbody>
             {rows.map((row) => {
               const index = order.get(row.id);

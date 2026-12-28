@@ -7,10 +7,12 @@ import {
   classNow,
   creditOf,
   currentTerms,
+  movableTuition,
   openTuition,
   shiftTuition,
-  type Charge,
+  tuitionOf,
   type DateReading,
+  type Kept,
   type LedgerEnrollment,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
@@ -100,7 +102,13 @@ export function EnrollmentPanel({
       ) : null}
       <Classes enrollment={enrollment} />
       {ended ? null : (
-        <Shift draft={draft} reading={reading} set={set} shifted={shifted} tuition={tuition} />
+        <Shift
+          draft={draft}
+          enrollmentId={enrollment.id}
+          reading={reading}
+          set={set}
+          shifted={shifted}
+        />
       )}
       <Agreement
         charged={Boolean(enrollment.monthly) || tuition.length > 0}
@@ -114,15 +122,28 @@ export function EnrollmentPanel({
   );
 }
 
+/** None can go back or ahead with the others: says why, instead of leaving without a word. */
+function Unmovable({ kept }: { kept: readonly Kept[] }): ReactElement {
+  const why = staysWords(kept, "date");
+  return (
+    <section className={styles.part}>
+      <h3>{copyPt.ledgerShiftNone}</h3>
+      <p className={styles.quiet}>
+        {why ? `${why} ${copyPt.ledgerShiftEach}` : copyPt.ledgerShiftSettled}
+      </p>
+    </section>
+  );
+}
+
 /** Every open installment goes back or ahead together, and the end of the period with them. */
 function Shift({
-  tuition,
+  enrollmentId,
   draft,
   set,
   shifted,
   reading,
 }: {
-  tuition: readonly Charge[];
+  enrollmentId: string;
   draft: Draft;
   set: (patch: Partial<Draft>) => void;
   shifted: Shifted;
@@ -130,9 +151,10 @@ function Shift({
 }): ReactElement | null {
   const { today } = useStore();
   const ledger = useLedger();
-  const rows = tuition.filter(({ extended }) => !extended);
+  const { rows, kept } = movableTuition(ledger, enrollmentId);
+  const hasTuition = tuitionOf(ledger.charges, enrollmentId).length > 0;
   const [first] = rows;
-  if (!first) return null;
+  if (!first) return hasTuition ? <Unmovable kept={kept} /> : null;
   const asked = shifted?.asked ?? [];
   const readAs = (why: DateReading): LedgerFacts => reading(why)?.ledger ?? ledger;
   const stays = shifted && staysWords(shifted.kept, "date");

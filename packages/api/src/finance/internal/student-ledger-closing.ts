@@ -18,9 +18,9 @@ import {
 import { cancelScheduledEntries } from "../../enrollment/cancel-scheduled-entries.js";
 import { endEnrollment } from "../../enrollment/end.js";
 import { setStudentStatus } from "../../students/status.js";
-import { badRequest } from "../../trpc/errors.js";
+import { badRequest, conflict } from "../../trpc/errors.js";
 import type { LedgerContext } from "./student-ledger-context.js";
-import type { Facts } from "./student-ledger-facts.js";
+import { chargeTitle, type Facts } from "./student-ledger-facts.js";
 import { CLASS_WITHOUT_CONTRACT, recordEnrollment } from "./student-ledger-registration.js";
 import { takeBackClasses } from "./student-ledger-sheet-classes.js";
 import { dateBR, toDateOnly } from "./shared.js";
@@ -482,6 +482,39 @@ async function returnStatus(
   });
 }
 
+/**
+ * Without the wrong record, a class with presence got an enrollment of its own. The history of that
+ * change speaks of it, so linking keeps it; undone, it has to leave for the class to go back.
+ */
+async function dropBorn({ database, studentId }: LedgerContext, wanted: Facts): Promise<void> {
+  const back = new Set(wanted.enrollments.map((row) => row.id));
+  const charge = wanted.charges.find((row) => row.enrollmentId && !back.has(row.enrollmentId));
+  if (charge)
+    throw conflict(
+      `A matrícula que ficou no lugar da excluída já tem cobrança: ${chargeTitle(charge)}. Exclua ou mude de matrícula essa cobrança e desfaça de novo.`,
+    );
+  const born = await database.registration.findMany({
+    where: {
+      studentId,
+      deletedAt: null,
+      id: { notIn: [...back] },
+      backfillReason: CLASS_WITHOUT_CONTRACT,
+      // Whatever else rests on it by now was not made by the change being undone.
+      createdById: null,
+      updatedById: null,
+      risk: false,
+      contract: null,
+      orders: { none: {} },
+      renewals: { none: {} },
+      enrollments: { none: { backfillReason: null } },
+    },
+    select: { id: true },
+  });
+  const ids = born.map((row) => row.id);
+  await database.registrationEnrollment.deleteMany({ where: { registrationId: { in: ids } } });
+  await database.registration.deleteMany({ where: { id: { in: ids } } });
+}
+
 /** Brings back what each ending did around the charges, which then come back one by one. */
 export async function reopenEnrollments(context: LedgerContext, wanted: Facts): Promise<boolean> {
   const { database, studentId, actor, now, undoing } = context;
@@ -508,6 +541,8 @@ export async function reopenEnrollments(context: LedgerContext, wanted: Facts): 
     await returnStatus(context, status);
   }
   if (!undoing.some(({ closed, sheet }) => closed ?? sheet)) return false;
+  if (undoing.some(({ closed }) => closed && isMistake(closed.record.closing)))
+    await dropBorn(context, wanted);
   // Classes and contracts are back by themselves; their links follow.
   await settleRegistrations(database, [studentId]);
   return true;

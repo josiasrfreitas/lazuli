@@ -20,6 +20,7 @@ import type {
 import { readAcademicImage, type AcademicImage } from "../../src/enrollment/academic-image.js";
 import { endEnrollment } from "../../src/enrollment/end.js";
 import { finance } from "../../src/finance/index.js";
+import { contractMaterialFixture } from "../support/contract-material-fixture.js";
 import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
 import type { Scene } from "../support/restructure-scenario.js";
 import {
@@ -488,9 +489,13 @@ void test("an enrollment without a contract ends and comes back too, with or wit
     });
 });
 
-async function removeWrong(input: World, enrollment: LedgerEnrollment): Promise<void> {
+async function removeWrong(
+  input: World,
+  enrollment: LedgerEnrollment,
+  classes = enrollment.classes.map(({ id }) => id),
+): Promise<void> {
   const { page } = input;
-  const leaving = enrollment.classes.map(({ id }) => ({ stayId: id, on: null }));
+  const leaving = classes.map((id) => ({ stayId: id, on: null }));
   const next = removeEnrollment(page.ledger, { enrollmentId: enrollment.id, leaving });
   const closing = { enrollmentId: enrollment.id, reason: "MISTAKE" as const, on: TODAY, leaving };
   await page.save(facts(next), { closing });
@@ -532,6 +537,130 @@ void test("a wrong record cannot take away a class with presence", async () => {
       await markAttendance(tx, { classId, enrollmentId, date: "2026-01-20", status: "PRESENT" });
     },
   );
+});
+
+/** Present in one class and, in the second case, also in another one of the same period. */
+const attended =
+  (classes: number): Prepare =>
+  async ({ tx, school }) => {
+    const { classId, enrollmentId, studentId } = school;
+    await markAttendance(tx, { classId, enrollmentId, date: "2026-01-20", status: "PRESENT" });
+    if (classes === 1) return;
+    const {
+      id: _id,
+      createdAt: _made,
+      updatedAt: _saved,
+      ...room
+    } = await tx.class.findUniqueOrThrow({ where: { id: classId } });
+    // Two classes at once are of different tracks.
+    const book = await contractMaterialFixture(tx, "Outra trilha ");
+    const stageId = book.stageIds[0]!;
+    const tag = randomUUID().slice(0, 8);
+    const another = await tx.class.create({
+      data: { ...room, internalCode: `Outra ${tag}`, portalClassName: `Outra ${tag}` },
+    });
+    const startDate = new Date("2026-01-06");
+    const stay = await tx.enrollment.create({
+      data: {
+        studentId,
+        classId: another.id,
+        entryDate: startDate,
+        progressRecords: { create: { stageId, startDate } },
+      },
+    });
+    await markAttendance(tx, {
+      classId: another.id,
+      enrollmentId: stay.id,
+      date: "2026-01-21",
+      status: "PRESENT",
+    });
+  };
+
+void test("a wrong record that keeps its attended classes comes back whole, and can be redone", async () => {
+  for (const classes of [1, 2])
+    for (const linked of [false, true])
+      await world(async (input) => {
+        const { page, school } = input;
+        if (linked) {
+          await settleRegistrations(input.tx, [page.studentId]);
+          await page.reload();
+        }
+        await page.receive({ id: school.installmentIds[0]!, on: TODAY, cents: 30_000 });
+        const before = await snapshot(input);
+        const [wrong] = page.ledger.enrollments;
+        assert.equal(wrong!.classes.length, classes);
+        await removeWrong(input, wrong!, []);
+        // Each class is left with an enrollment of its own, without a contract.
+        assert.deepEqual(
+          page.ledger.enrollments.map((row) => [row.contractId, row.classes.map(({ id }) => id)]),
+          page.ledger.enrollments.map(({ id }) => [null, [id]]),
+        );
+        assert.equal(page.ledger.enrollments.length, classes);
+        await assertComesBack(input, before);
+      }, attended(classes));
+});
+
+void test("a wrong record whose class got something of its own says what to do first", async () => {
+  await world(async (input) => {
+    const { tx, page, school } = input;
+    const { payerId } = await tx.contract.findUniqueOrThrow({ where: { id: school.contractId } });
+    const before = await snapshot(input);
+    await removeWrong(input, page.ledger.enrollments[0]!, []);
+    const changeId = page.ledger.changes.at(-1)!.id;
+    const [own] = page.ledger.enrollments;
+    // Being there again belongs to the class, and goes back with it.
+    const { classId, enrollmentId } = school;
+    await markAttendance(tx, { classId, enrollmentId, date: "2026-01-22", status: "PRESENT" });
+    await page.reload();
+    await page.revert(changeId);
+    assert.deepEqual(seen(page.ledger).enrollments, seen(before.ledger).enrollments);
+    assert.equal(await tx.attendance.count({ where: { enrollmentId } }), 2);
+    await page.revert(changeId);
+
+    const charge = newCharge({ enrollmentId: own!.id });
+    const { enrollments, charges } = facts(page.ledger);
+    await page.save({ enrollments, charges: [...charges, charge] }, { payerId });
+    const charged = page.ledger.changes.at(-1)!.id;
+    await assert.rejects(page.revert(changeId), /já tem cobrança.*Exclua ou mude de matrícula/);
+    await page.revert(charged);
+
+    const contract = { studentId: page.studentId, payerId, registrationId: own!.id };
+    const { id } = await tx.contract.create({ data: { ...contract, startsOn: new Date(TODAY) } });
+    await page.reload();
+    await assert.rejects(page.revert(changeId), /ganhou contrato ou outros dados.*Tire/);
+    await tx.contract.delete({ where: { id } });
+    await page.reload();
+    await page.revert(changeId);
+    assert.deepEqual(seen(page.ledger), seen(before.ledger));
+  }, attended(1));
+});
+
+void test("what was ended after a wrong record is undone in order, one by one or all at once", async () => {
+  for (const reason of ["DROPPED", "SUSPENDED", "COMPLETED"] as const)
+    for (const reach of ["ONLY", "SINCE"] as const)
+      await world(async (input) => {
+        const { page } = input;
+        const before = await snapshot(input);
+        await removeWrong(input, page.ledger.enrollments[0]!, []);
+        const removed = await snapshot(input);
+        const removal = page.ledger.changes.at(-1)!.id;
+        await end(input, { reason });
+        const ending = page.ledger.changes.at(-1)!.id;
+        if (reach === "ONLY") {
+          await assert.rejects(page.revert(removal));
+          await page.revert(ending);
+          assert.deepEqual(seen(page.ledger), seen(removed.ledger));
+          assert.deepEqual(await booksOf(input), removed.books);
+        }
+        await page.revert(removal, reach);
+        assert.deepEqual(seen(page.ledger), seen(before.ledger));
+        assert.deepEqual(await booksOf(input), before.books);
+        // Both can be done again, in the order they were.
+        await page.revert(removal);
+        assert.deepEqual(seen(page.ledger), seen(removed.ledger));
+        await page.revert(ending);
+        assert.equal(page.ledger.enrollments[0]!.endedOn, TODAY);
+      }, attended(1));
 });
 
 /** A book of the contract, sold in two installments. */
