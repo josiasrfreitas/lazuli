@@ -6,13 +6,13 @@ import { follows, lastDay, overlap } from "@lazuli/domain/registration-dates";
 import { sameFacts, stayOutside } from "@lazuli/domain/student-ledger";
 import type { LedgerEnrollment, LedgerSheet, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
-import { termsOn } from "./student-ledger-charge.js";
+import { termsBase, termsOn } from "./student-ledger-charge.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
 import { recordEnrollment } from "./student-ledger-registration.js";
 import { writeRisk } from "./student-ledger-risk.js";
 import type { WrittenSheet } from "./student-ledger-sheet-record.js";
-import { percentOf } from "./student-ledger-terms.js";
+import { percentOf, termsProblem } from "./student-ledger-terms.js";
 import { toDateOnly } from "./shared.js";
 
 type Known = Facts & Pick<StudentLedger, "details">;
@@ -156,10 +156,13 @@ function rateOf(
   return known.find((pct) => pct !== null && inMoney(pct) === cents) ?? percentOf(cents, base);
 }
 
-function assertTerms({ discount, interest, punctuality }: Terms, monthly: number | null): void {
-  if ((discount ?? 0) > (monthly ?? 0)) throw badRequest("O desconto é maior que a mensalidade.");
-  if (monthly === null && (interest || punctuality))
+function assertTerms(terms: Terms, monthly: number | null): void {
+  const { discount, interest, punctuality } = terms;
+  if (!monthly && (interest || punctuality))
     throw badRequest("Informe a mensalidade para combinar juros ou desconto em dia.");
+  if (!monthly && discount) throw badRequest("Informe a mensalidade para combinar desconto.");
+  const problem = termsProblem({ cents: monthly ?? 0, terms });
+  if (problem) throw badRequest(`Mensalidade: ${problem}`);
 }
 
 /** Null while the school has not filled its settings in; what was typed is agreed all the same. */
@@ -170,7 +173,7 @@ function termsData(
 ): Partial<Prisma.ContractUncheckedCreateInput> {
   const { discount: discountCents, interest, punctuality, lateFee } = terms;
   assertTerms(terms, monthly);
-  const base = (monthly ?? 0) - (discountCents ?? 0);
+  const base = termsBase(monthly ?? 0, discountCents);
   const inMoney = (interestPct: number | null, punctualityPct: number | null): Terms =>
     termsOn(monthly, { lateFeeCents: null, discountCents, interestPct, punctualityPct });
   const known = (
@@ -211,6 +214,7 @@ function termsData(
   };
 }
 
+const WHOLE_PCT = 100;
 /** Without a scholarship the monthly amount is the full one; with it, the two have to agree. */
 function priceData(
   monthly: number | null,
@@ -226,6 +230,10 @@ function priceData(
   const charged = priceAfterDiscountCents(scholarship.monthly, scholarship.pct);
   if (charged !== (monthly ?? 0))
     throw badRequest("A mensalidade não bate com a bolsa. Confira os dois valores.");
+  if (charged === 0 && scholarship.pct < WHOLE_PCT)
+    throw badRequest(
+      "Com esta bolsa não sobra nada da mensalidade. Use 100% ou diminua a porcentagem.",
+    );
   return {
     monthlyAmountCents: charged,
     baseMonthlyAmountCents: scholarship.monthly,
@@ -238,7 +246,6 @@ type References = Pick<
   Prisma.ContractUncheckedCreateInput,
   "tuitionCeilingCents" | "maximumDiscountPct" | "cancellationFeePct"
 >;
-const ANY_DISCOUNT_PCT = 100;
 const cancellationFeeOf = (school: School, prior: Prior | null): Prior["cancellationFeePct"] =>
   (prior ? prior.cancellationFeePct : school?.cancellationFeePct) ?? null;
 /**
@@ -251,7 +258,7 @@ function referencesOf(
 ): References {
   return {
     tuitionCeilingCents: prior?.tuitionCeilingCents ?? school?.tuitionCeilingCents ?? fullMonthly,
-    maximumDiscountPct: prior?.maximumDiscountPct ?? school?.maximumDiscountPct ?? ANY_DISCOUNT_PCT,
+    maximumDiscountPct: prior?.maximumDiscountPct ?? school?.maximumDiscountPct ?? WHOLE_PCT,
     cancellationFeePct: cancellationFeeOf(school, prior),
   };
 }

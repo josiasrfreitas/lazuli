@@ -33,7 +33,6 @@ const KINDS: { id: LedgerKind; label: string }[] = [
   { id: "TUITION", label: copyPt.tuitionPayment },
   { id: "OTHER", label: copyPt.payOther },
 ];
-const COUNT_DIGITS = 2;
 
 /** Reads the prices again once the server says that they are others. */
 function useFreshPrices(retry: () => void): void {
@@ -107,8 +106,8 @@ export function AddPanel(props: AddProps): ReactElement {
   const due = typed.due ?? dueOf(ledger, { kind, today });
   const form: AddForm = { ...typed, due, book: bookIn(typed.book, books) };
   const work = workOf(ledger, { choices: choicesOf(ledger, { form, books }), newId, today });
-  const { added, fee, next, sold } = work;
-  const ready = added.ready && !fee;
+  const { added, fee, next, sold, over } = work;
+  const ready = added.ready && !fee && !over;
   useProposal(added.total > 0 && !fee ? next : null);
   const submit = (again: boolean): void =>
     save(next, {
@@ -151,6 +150,7 @@ export function AddPanel(props: AddProps): ReactElement {
       saves
       sentence={sentenceOf(work, ledger.details.payer)}
       title={copyPt.ledgerAddCharge}
+      whole
     >
       <Fields books={books} set={set} work={work} />
     </Panel>
@@ -199,7 +199,14 @@ function Fields({ work, books, set }: WorkProps): ReactElement {
           value={form.book}
         />
       ) : null}
-      <What cents={cents} form={form} set={set} times={times} />
+      <What
+        cents={cents}
+        form={form}
+        over={work.over}
+        set={set}
+        times={times}
+        wrongTimes={work.wrongTimes}
+      />
       {work.selling ? <BookCost books={books} set={set} work={work} /> : null}
       {enrollments.length > 0 ? (
         <Belongs enrollment={enrollment} form={form} outside={added.outside} set={set} />
@@ -329,16 +336,25 @@ function What({
   set,
   times,
   cents,
-}: PartProps & { times: number; cents: number | null }): ReactElement {
+  over,
+  wrongTimes,
+}: PartProps & {
+  times: number;
+  cents: number | null;
+  /** Why the amount cannot be charged. */
+  over: string | null;
+  wrongTimes: string | null;
+}): ReactElement {
   const book = form.kind === "MATERIAL";
   const each = times > 1 ? copyPt.ledgerAmountEach : copyPt.amount;
   return (
     <div className={styles.grid}>
-      <Field label={book ? copyPt.ledgerBookPrice : each}>
+      <Field hint={over} label={book ? copyPt.ledgerBookPrice : each} wrong>
         {(id) => (
           <Money
             autoFocus={!book}
             id={id}
+            invalid={over !== null}
             onChange={(value) => set({ cents: value })}
             value={cents}
           />
@@ -360,15 +376,14 @@ function What({
           )}
         </Field>
       )}
-      <Field label={copyPt.ledgerHowMany}>
+      <Field hint={wrongTimes} label={copyPt.ledgerHowMany} wrong>
         {(id) => (
           <Few>
             <Input
               id={id}
               inputMode="numeric"
-              onChange={(event) =>
-                set({ count: event.target.value.replaceAll(/\D/gu, "").slice(0, COUNT_DIGITS) })
-              }
+              invalid={wrongTimes !== null}
+              onChange={(event) => set({ count: event.target.value.replaceAll(/\D/gu, "") })}
               onFocus={(event) => event.currentTarget.select()}
               size="sm"
               value={form.count}

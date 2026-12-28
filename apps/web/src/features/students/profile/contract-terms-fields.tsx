@@ -1,6 +1,7 @@
 "use client";
 import type { ReactElement } from "react";
 import {
+  Alert,
   Field,
   FieldError,
   Input,
@@ -17,6 +18,7 @@ import {
   CLEARABLE,
   TERM_GROUPS,
   isMoneyTerm,
+  onTimeChange,
   shareBase,
   shareCents,
   shareText,
@@ -175,6 +177,23 @@ export function TermsChanges({
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** A scholarship takes the discount for paying on time away, which can cost more than it gives. */
+export function OnTimeWarning({
+  terms,
+  fixedDiscountCents,
+}: {
+  terms: { before: ContractTerms; after: ContractTerms };
+  fixedDiscountCents: number;
+}): ReactElement | null {
+  const prices = onTimeChange(terms, fixedDiscountCents);
+  if (!prices) return null;
+  return (
+    <Alert role="note" variant="warning">
+      {formatMessage(copyPt.contractTermsOnTimeChange, brl(prices.before), brl(prices.after))}
+    </Alert>
   );
 }
 

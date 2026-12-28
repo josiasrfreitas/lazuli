@@ -37,6 +37,10 @@
   color: var(--warning);
 }
 
+.hint[data-tone="wrong"] {
+  color: var(--destructive);
+}
+
 .money,
 .date {
   position: relative;

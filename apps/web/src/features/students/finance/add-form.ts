@@ -68,8 +68,13 @@ type Scope = {
   known: Payer | null;
 };
 
-export function timesOf({ kind, count }: Pick<AddForm, "kind" | "count">): number {
-  return Math.min(kind === "MATERIAL" ? MAX_BOOK : MAX, Math.max(1, Number(count) || 1));
+type Count = Pick<AddForm, "kind" | "count">;
+export const mostTimes = (kind: LedgerKind): number => (kind === "MATERIAL" ? MAX_BOOK : MAX);
+/** Whether it can be charged in as many times as it is written. */
+export const isCounted = ({ kind, count }: Count): boolean =>
+  Number(count) >= 1 && Number(count) <= mostTimes(kind);
+export function timesOf({ kind, count }: Count): number {
+  return Math.min(mostTimes(kind), Math.max(1, Number(count) || 1));
 }
 
 /** A book goes along with the next tuition; without one, and for anything else, it is today. */
@@ -168,6 +173,16 @@ function extrasOf(
   return extras;
 }
 
+function isReady(form: AddForm, { scope, price }: { scope: Scope; price: Price }): boolean {
+  return (
+    form.due !== "" &&
+    (price.free || isCounted(form)) &&
+    isNamed(form) &&
+    isPriced(form, price) &&
+    (!scope.asksPayer || payerLacks(payerOf(form, scope)) === null)
+  );
+}
+
 export function additionOf(form: AddForm, scope: Scope): Addition {
   const { kind, due } = form;
   const { enrollment } = scope;
@@ -178,7 +193,9 @@ export function additionOf(form: AddForm, scope: Scope): Addition {
       ? splitPrincipal(price.left, times)
       : Array.from({ length: times }, () => price.left);
   const rows =
-    price.free || !due ? [] : amounts.map((part, index) => chargeOf(form, { scope, part, index }));
+    price.free || !due || !isCounted(form)
+      ? []
+      : amounts.map((part, index) => chargeOf(form, { scope, part, index }));
   return {
     rows,
     paid: paidOf(form, { scope, first: rows[0] }),
@@ -189,11 +206,7 @@ export function additionOf(form: AddForm, scope: Scope): Addition {
       kind !== "TUITION" &&
       rows.some((row) => row.due < enrollment.start || row.due > enrollment.end),
     extras: extrasOf(form, { scope, rows, price }),
-    ready:
-      due !== "" &&
-      isNamed(form) &&
-      isPriced(form, price) &&
-      (!scope.asksPayer || payerLacks(payerOf(form, scope)) === null),
+    ready: isReady(form, { scope, price }),
   };
 }
 

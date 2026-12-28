@@ -439,6 +439,12 @@
   line-height: 1.45;
 }
 
+.wrong {
+  color: var(--destructive);
+  font-size: var(--lz-text-caption);
+  line-height: 1.45;
+}
+
 .route {
   display: grid;
   gap: 0.125rem;

@@ -18,6 +18,7 @@ import { ContractHistory } from "./contract-history";
 import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
 import { ScheduleFields } from "./contract-schedule-fields";
 import {
+  lacksAmount,
   rebaseSchedule,
   resultingEnd,
   scheduleInput,
@@ -28,7 +29,7 @@ import {
   type ScheduleLine,
   type ScheduleSource,
 } from "./contract-schedule-model";
-import { TermsChanges, TermsFields, TermsScopeField } from "./contract-terms-fields";
+import { OnTimeWarning, TermsChanges, TermsFields, TermsScopeField } from "./contract-terms-fields";
 import {
   reachText,
   rebaseTerms,
@@ -167,7 +168,7 @@ function askedBy(
 ): { stopped: Partial<Draft> } | { input: RestructureInput; free: boolean; empty: boolean } {
   const { base, lines, form } = draft;
   const { source, terms } = base;
-  if (lines.some((line) => !line.cents)) return { stopped: { tab: "installments" } };
+  if (lines.some((line) => lacksAmount(line))) return { stopped: { tab: "installments" } };
   const { patch, errors } = termsPatch(terms, form);
   if (Object.keys(errors).length > 0) return { stopped: { tab: "terms", errors } };
   // Nobody keeps paying after a full scholarship, unless staff say so in the review.
@@ -300,7 +301,7 @@ function Editor(props: EditorProps): ReactElement {
         <Notices change={change} lost={lost} onRefresh={refresh} />
         {review ? (
           <Review
-            {...{ lines, applied, agreed, change, reason }}
+            {...{ lines, applied, agreed, change, reason, fixedDiscountCents }}
             onApply={(next) => void apply(next)}
             onReason={setReason}
             review={review}
@@ -334,6 +335,7 @@ function Review({
   lines,
   applied,
   reason,
+  fixedDiscountCents,
   onApply,
   onReason,
 }: {
@@ -343,6 +345,7 @@ function Review({
   lines: ScheduleLine[];
   applied: boolean;
   reason: string;
+  fixedDiscountCents: number;
   onApply: (applied: boolean) => void;
   onReason: (reason: string) => void;
 }): ReactElement {
@@ -350,6 +353,7 @@ function Review({
   return (
     <>
       <RestructureReview preview={preview} />
+      <OnTimeWarning fixedDiscountCents={fixedDiscountCents} terms={preview.terms} />
       <TermsChanges {...preview.terms} />
       {reached && <p>{reached}</p>}
       {agreed && (

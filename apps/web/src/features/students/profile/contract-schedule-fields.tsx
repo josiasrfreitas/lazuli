@@ -9,6 +9,7 @@ import {
   addLine,
   inOrder,
   isDateOnly,
+  lacksAmount,
   moveDue,
   postponeOpen,
   resultingEnd,
@@ -192,6 +193,7 @@ function Line({
 }): ReactElement {
   const { before, dueDate, cents, key } = line;
   const locked = Boolean(before && isDateOnly(before));
+  const lacking = tried && lacksAmount(line);
   return (
     <li className={styles.line} data-changed={isChanged(line) || undefined}>
       <span className={styles.place}>{formatMessage(copyPt.formatOf3, place, total)}</span>
@@ -210,11 +212,17 @@ function Line({
           name={`amount-${key}`}
           aria-label={formatMessage(copyPt.formatScheduleAmount, place)}
           value={cents}
-          invalid={tried && !cents}
+          invalid={lacking}
           onValueChange={onCents}
         />
       )}
-      <span className={styles.note}>{before ? rowNote(before) : copyPt.scheduleNew}</span>
+      {lacking ? (
+        <span className={styles.missing} role="alert">
+          {copyPt.scheduleAmountMissing}
+        </span>
+      ) : (
+        <span className={styles.note}>{before ? rowNote(before) : copyPt.scheduleNew}</span>
+      )}
       {!locked && (
         <IconAction
           type="button"

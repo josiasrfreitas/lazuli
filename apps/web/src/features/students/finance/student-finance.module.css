@@ -105,6 +105,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /*
+   * The panel sticks inside whatever holds it. Held by the page instead of the halves, it can rise
+   * over the header too, so its button is never below the fold.
+   */
+  .halves:has(> .side[data-chosen]) {
+    display: contents;
+  }
+
   /* The list comes first. What is chosen opens over its end, so its result shows above. */
   .side {
     display: none;

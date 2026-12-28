@@ -154,6 +154,17 @@ tr[data-status="open"] .due {
   white-space: nowrap;
 }
 
+/* A long description takes two lines at most; all of it is in the title. */
+.name > span {
+  display: -webkit-box;
+  overflow: hidden;
+  min-width: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
 .name:focus-visible,
 .fold:focus-visible,
 .contract:focus-visible {

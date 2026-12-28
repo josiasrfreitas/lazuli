@@ -173,6 +173,63 @@ for (const moment of ["review", "save"] as const)
     assert.match(page(), /Confira o que você digitou antes de salvar/);
   });
 
+for (const { name, fixed, after, expected } of [
+  { name: "takes the on-time discount", fixed: 0, after: 21_000, expected: ["207,00", "210,00"] },
+  {
+    name: "comes over a fixed discount",
+    fixed: 1_000,
+    after: 21_000,
+    expected: ["198,00", "200,00"],
+  },
+  { name: "leaves the same price", fixed: 0, after: 20_700, expected: null },
+  { name: "leaves nothing to pay", fixed: 0, after: 0, expected: null },
+])
+  void it(`a scholarship that ${name} says what paying on time becomes`, async () => {
+    const before = { ...terms, baseMonthlyAmountCents: 23_000, monthlyAmountCents: 23_000 };
+    const agreed = { ...before, punctualityDiscountPct: 10 };
+    unmount = await mount(<CachedEditor />, (path) => {
+      if (path === "finance.contractTerms") return { data: agreed };
+      if (path === "finance.contractRestructureSchedule")
+        return { data: { ...EMPTY_SCHEDULE, fixedDiscountCents: fixed } };
+      if (path !== "finance.previewContractRestructure") return { refused: `Unexpected ${path}` };
+      return {
+        data: {
+          contractId: CONTRACT,
+          version: "v1",
+          startsOn: null,
+          endsOn: null,
+          resultingEndsOn: null,
+          resultingDurationMonths: 12,
+          shift: null,
+          orders: [],
+          terms: {
+            before: agreed,
+            after: { ...agreed, monthlyAmountCents: after, punctualityDiscountPct: 0 },
+          },
+          warnings: [],
+        },
+      };
+    });
+    await waitFor("the contract loads", () => page().includes("Condições"));
+    await settle(() => press("Condições"));
+    await waitFor("the terms", () => document.querySelector("#scholarshipPct") !== null);
+    await settle(() => type("#scholarshipPct", "20,00"));
+    await settle(() => press("Revisar mudanças"));
+    await waitFor("the review", () => page().includes("Salvar mudanças"));
+    if (expected)
+      assert.ok(
+        page().includes(
+          `Pagando em dia, a mensalidade vai de R$ ${expected[0]} para R$ ${expected[1]}.`,
+        ),
+        page(),
+      );
+    else assert.doesNotMatch(page(), /Pagando em dia/);
+    const save = [...document.querySelectorAll("button")].find((button) =>
+      button.textContent.includes("Salvar mudanças"),
+    );
+    assert.equal(save?.disabled, false);
+  });
+
 const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
 
 void it("says what the posted installments keep and offers the new tuition only to those that followed it", async () => {
@@ -515,4 +572,34 @@ void it("says what a new last day does and which book a notice is about", async 
   assert.match(page(), /continuam sendo cobradas: 2\./);
   assert.match(page(), /renovação começa em 01\/07\/2026\. Até 31\/08\/2026/);
   assert.match(page(), /Livro 1\. Parcela 2: 10\/01\/2027 fica fora/);
+});
+
+void it("reviews a contract whose fixed discount takes the whole tuition, and names a missing amount", async () => {
+  const free = { openPrincipalCents: 0, nominalCents: 0 };
+  const schedule = {
+    ...EMPTY_SCHEDULE,
+    orderId: id(9),
+    dueDay: 10,
+    fixedDiscountCents: 20_000,
+    rows: [installment(4, free), installment(5, free)],
+  };
+  const asked: Wire[] = [];
+  unmount = await mount(<CachedEditor />, (path, input) => {
+    if (path === "finance.contractTerms") return { data: terms };
+    if (path === "finance.contractRestructureSchedule") return { data: schedule };
+    if (path === "finance.previewContractRestructure") asked.push(input);
+    return { refused: "Prévia pedida." };
+  });
+  await waitFor("the contract loads", () => page().includes("Condições"));
+  await settle(() => press("Condições"));
+  await waitFor("the terms", () => document.querySelector("#fixedLateFeeCents") !== null);
+  await settle(() => type("#fixedLateFeeCents", "10,00"));
+  await settle(() => press("Revisar mudanças"));
+  await waitFor("the preview", () => asked.length === 1);
+  await settle(() => press("Parcelas"));
+  assert.doesNotMatch(page(), /Informe o valor da parcela/u);
+  await settle(() => press("Adicionar parcela"));
+  await settle(() => press("Revisar mudanças"));
+  assert.match(page(), /Informe o valor da parcela/u);
+  assert.equal(asked.length, 1);
 });

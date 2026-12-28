@@ -24,6 +24,7 @@ export { Choice } from "./choice";
 export function Field({
   label,
   hint,
+  wrong = false,
   children,
   wide = false,
   id: known,
@@ -32,6 +33,8 @@ export function Field({
   /** When something else looks for the field. */
   id?: string;
   hint?: ReactNode;
+  /** The hint says why what is written cannot be saved. */
+  wrong?: boolean;
   children: (id: string) => ReactNode;
   wide?: boolean;
 }): ReactElement {
@@ -43,7 +46,15 @@ export function Field({
         {label}
       </label>
       {children(id)}
-      {hint ? <small className={styles.hint}>{hint}</small> : null}
+      {hint ? (
+        <small
+          className={styles.hint}
+          data-tone={wrong ? "wrong" : undefined}
+          role={wrong ? "alert" : undefined}
+        >
+          {hint}
+        </small>
+      ) : null}
     </div>
   );
 }
@@ -60,15 +71,44 @@ type MoneyProps = {
   disabled?: boolean;
   invalid?: boolean;
 };
-/** Entering selects the amount, so typing replaces it. */
+/** Longer than this, the amount and its share would run over each other. */
+const ROOM = 15;
+function shareBeside(value: number | null, of: number | null | undefined): string | null {
+  const share = of === undefined ? null : shareText(value, of);
+  return share && formatBRLFromCents(value ?? 0).length + share.length <= ROOM ? share : null;
+}
+const NEGATIVE = /^\s*(?:R\$)?\s*[-\u2212\u2013]/iu;
+/**
+ * Entering selects the amount, so typing replaces it. A negative amount is never read as if it had
+ * no sign: the field is left empty and says why.
+ */
 export function Money({ value, onChange, of, label, ...props }: MoneyProps): ReactElement {
   const entering = useRef(false);
   const [doubt, setDoubt] = useState<number | null>(null);
-  const share = of === undefined || props.invalid ? null : shareText(value, of);
+  const [negative, setNegative] = useState(false);
+  const share = props.invalid ? null : shareBeside(value, of);
+  const refuses = (text: string): boolean => {
+    const isNegative = NEGATIVE.test(text);
+    setNegative(isNegative);
+    if (isNegative) onChange(null);
+    return isNegative;
+  };
   return (
-    <span className={styles.money}>
+    <span
+      className={styles.money}
+      onChangeCapture={(event) => {
+        if (event.target instanceof HTMLInputElement && refuses(event.target.value))
+          event.stopPropagation();
+      }}
+      onPasteCapture={(event) => {
+        if (props.disabled || !refuses(event.clipboardData.getData("text"))) return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
       <CurrencyInput
         {...props}
+        invalid={props.invalid || (negative && value === null)}
         aria-label={label}
         autoComplete="off"
         onClick={(event) => {
@@ -79,6 +119,7 @@ export function Money({ value, onChange, of, label, ...props }: MoneyProps): Rea
         }}
         onFocus={(event) => {
           entering.current = true;
+          setNegative(false);
           event.preventDefault();
           event.currentTarget.select();
         }}
@@ -88,6 +129,11 @@ export function Money({ value, onChange, of, label, ...props }: MoneyProps): Rea
         value={value}
       />
       {share ? <span className={styles.share}>{share}</span> : null}
+      {negative ? (
+        <small className={styles.hint} data-tone="warning" role="alert">
+          {copyPt.ledgerNoNegative}
+        </small>
+      ) : null}
       {doubt !== null && doubt === value ? (
         <small className={styles.hint} data-tone="warning" role="status">
           {formatMessage(copyPt.ledgerReadAs, formatBRLFromCents(doubt))}

@@ -24,6 +24,7 @@ import type { ContinuityMoveInput } from "@lazuli/validators";
 import type { BookChoice } from "./books";
 import type { Payer } from "./payer";
 import type { SheetTarget } from "./store";
+import { unfitTerm, type Unfit } from "./terms-fit";
 
 /** How a renewed student goes on. Null while nobody, not even the suggestion, answered. */
 export type Going = {
@@ -73,6 +74,8 @@ export type SheetState = {
   prices: Record<string, number | null>;
   /** Why a catalog book goes out for nothing, by its line. Being here is what makes it free. */
   gifts: Record<string, string>;
+  /** Books the student already has, confirmed as one more, by line; another book asks again. */
+  again: Record<string, string>;
   /** Asked only when the record has nobody. */
   payer: Payer | null;
   /** Part of the tuition nobody charges; without any installment it is all of it. */
@@ -99,6 +102,7 @@ export const NOT_ASKED = {
   books: {},
   prices: {},
   gifts: {},
+  again: {},
   payer: null,
   scholarship: null,
   stages: {},
@@ -570,14 +574,16 @@ export function enrollmentFrom(state: SheetState, known?: LedgerEnrollment): Led
   };
 }
 
-export type TooMuch = { term: "discount" | "punctuality"; monthly: number };
-/** The discount that takes more than there is to pay, and the tuition it does not fit in. */
+export type TooMuch = { term: Unfit["term"]; monthly: number };
+/** The term that is more than there is to pay, and the tuition it does not fit in. */
 export function discountOver({ monthly, terms, rows }: SheetState): TooMuch | null {
   if (!monthly) return null;
-  const discount = terms.discount ?? 0;
-  const least = Math.min(monthly, ...tuitionIn(rows).flatMap(({ cents }) => cents || []));
-  if (discount > least) return { term: "discount", monthly: least };
-  return discount + (terms.punctuality ?? 0) > monthly ? { term: "punctuality", monthly } : null;
+  const amounts = [monthly, ...tuitionIn(rows).flatMap(({ cents }) => cents || [])];
+  for (const cents of amounts.toSorted((left, right) => left - right)) {
+    const unfit = unfitTerm(cents, terms);
+    if (unfit) return { term: unfit.term, monthly: cents };
+  }
+  return null;
 }
 
 export type SheetTotals = {

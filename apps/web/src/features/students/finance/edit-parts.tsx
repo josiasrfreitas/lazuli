@@ -22,7 +22,8 @@ import copyPt from "../../../i18n/pt";
 import { agreementOf } from "./edit-deed";
 import { Choice, Field, Money, Pick } from "./inputs";
 import { useLedger } from "./store";
-import { KIND_LABEL, TERM_LABEL, enrollmentName, enrollmentTitle } from "./texts";
+import type { Unfit } from "./terms-fit";
+import { KIND_LABEL, TERM_LABEL, enrollmentName, enrollmentTitle, unfitWords } from "./texts";
 import styles from "./panel.module.css";
 
 export type Fields = {
@@ -296,11 +297,14 @@ export function OwnTerms({
   charge,
   enrollment,
   base,
+  unfit,
   onChange,
 }: {
   charge: Charge;
   enrollment: LedgerEnrollment | undefined;
   base: number | null;
+  /** The one that does not fit in the amount, always in sight. */
+  unfit: Unfit | null;
   onChange: (own: Charge["own"]) => void;
 }): ReactElement {
   const has = Object.values(charge.own).some((value) => value !== undefined);
@@ -311,7 +315,7 @@ export function OwnTerms({
     const rest = Object.entries(charge.own).filter(([key]) => key !== name);
     onChange(Object.fromEntries(cents === null ? rest : [...rest, [name, cents]]));
   };
-  if (!open)
+  if (!open && !unfit)
     return (
       <Summary
         action={copyPt.ledgerChangeTermsHere}
@@ -332,6 +336,7 @@ export function OwnTerms({
             {(id) => (
               <Money
                 id={id}
+                invalid={unfit?.term === name}
                 of={base}
                 onChange={(cents) => set(name, cents)}
                 placeholder={copyPt.ledgerNotAgreed}
@@ -341,6 +346,11 @@ export function OwnTerms({
           </Field>
         ))}
       </div>
+      {unfit ? (
+        <p className={styles.wrong} role="alert">
+          {unfitWords(unfit)}
+        </p>
+      ) : null}
       {active ? (
         <button
           className={styles.link}

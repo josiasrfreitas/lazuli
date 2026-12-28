@@ -4,11 +4,13 @@ import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   TERM_NAMES,
+  accountOf,
   classNow,
   creditOf,
   currentTerms,
   movableTuition,
   shiftTuition,
+  takesMoney,
   tuitionOf,
   type DateReading,
   type Kept,
@@ -342,9 +344,7 @@ function Agreement({
       <Signed enrollment={enrollment} />
       {agreed || endedOn ? null : <AgreeTuition enrollmentId={enrollment.id} />}
       {agreed && charged ? <Terms enrollment={enrollment} /> : null}
-      {agreed && !charged ? (
-        <p className={styles.quiet}>{copyPt.ledgerFullScholarshipPanel}</p>
-      ) : null}
+      {agreed && !charged ? <FullScholarship enrollmentId={enrollment.id} /> : null}
       {current ? (
         <>
           <EditContract enrollment={enrollment} label={copyPt.editContract} tab="terms" />
@@ -352,6 +352,26 @@ function Agreement({
         </>
       ) : null}
     </section>
+  );
+}
+
+/** A tuition agreed apart from the scholarship is still owed. */
+function FullScholarship({ enrollmentId }: { enrollmentId: string }): ReactElement {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const rows = tuitionOf(ledger.charges, enrollmentId).filter((row) =>
+    takesMoney(accountOf(ledger, row)),
+  );
+  return (
+    <p className={styles.quiet}>
+      {rows.length === 0
+        ? copyPt.ledgerFullScholarshipPanel
+        : plural(rows.length, [
+            copyPt.ledgerFullScholarshipOwesOne,
+            copyPt.ledgerFullScholarshipOwesMany,
+            money(owedOf(ledger, { rows, today })),
+          ])}
+    </p>
   );
 }
 

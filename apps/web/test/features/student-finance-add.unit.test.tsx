@@ -25,7 +25,15 @@ import {
   said,
   submit,
 } from "../support/student-finance-page.js";
-import { ENROLLMENT, OPEN, STUDENT, chargeId, studentLedger } from "../support/student-ledger.js";
+import {
+  ENROLLMENT,
+  OPEN,
+  STUDENT,
+  chargeId,
+  paid,
+  studentLedger,
+  tuition,
+} from "../support/student-ledger.js";
 
 const { ADD_KEY } = await import("../../src/features/students/finance/kept.js");
 const { keepTyped } = await import("../../src/lib/typed-drafts.js");
@@ -286,13 +294,35 @@ const sponsored = (charges: Charge[] = []): StudentLedger => {
     details: { ...ledger.details, contracts: { [ENROLLMENT]: agreement } },
   };
 };
-for (const [name, charges] of [
-  ["the first tuition", []],
-  ["another tuition, with one already charged,", [OPEN[2]!]],
-] as [string, Charge[]][])
+const NO_TUITION = /Bolsa integral, sem mensalidade/u;
+void test("a full scholarship says how much tuition agreed apart is still owed", async () => {
+  await openPage(() =>
+    sponsored([
+      paid(1, { due: "2026-10-26" }),
+      OPEN[1]!,
+      OPEN[2]!,
+      { ...tuition(4, { due: "2027-03-10" }), canceled: true },
+      tuition(5, { due: "2027-03-10", kind: "MATERIAL", description: "Livro 2" }),
+    ]),
+  );
+  assert.match(
+    said(panel()),
+    /Bolsa integral\. Continuam a pagar 2 mensalidades combinadas à parte, R\$ 450,00\./u,
+  );
+  assert.doesNotMatch(said(panel()), NO_TUITION);
+});
+
+for (const [name, charges, says] of [
+  ["the first tuition", [], NO_TUITION],
+  [
+    "another tuition, with one already charged,",
+    [OPEN[2]!],
+    /Continua a pagar 1 mensalidade combinada à parte, R\$ 225,00\./u,
+  ],
+] as [string, Charge[], RegExp][])
   void test(`${name} over a full scholarship is warned about, not blocked`, async () => {
     await openPage(() => sponsored(charges), { answers });
-    assert.match(said(panel()), /Bolsa integral, sem mensalidade/u);
+    assert.match(said(panel()), says);
     await settle(() => press("Lançar cobrança"));
     assert.doesNotMatch(said(panel()), /bolsa integral/u);
     await kind("Mensalidade");

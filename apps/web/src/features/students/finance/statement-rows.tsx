@@ -114,6 +114,8 @@ export type ChargeRowProps = {
   today: string;
   current: boolean;
   chosen: boolean;
+  /** False for one only in sight because the open panel changes it. */
+  pickable: boolean;
   /** With all of the room: what makes the price more or less has columns of its own. */
   detailed: boolean;
 };
@@ -198,7 +200,7 @@ function Amounts({ account, detailed, pencils, today }: AmountsProps): ReactElem
 /** Redraws only when something of its own changes, whatever is being typed beside it. */
 export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactElement {
   const { charge, was, account, gone, proposing, place, today, current, chosen } = props;
-  const { detailed } = props;
+  const { detailed, pickable } = props;
   const { open, toggle } = useActions();
   const row = useInSight(current);
   const { text, detail } = situation(account, today);
@@ -225,13 +227,13 @@ export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactEl
         <Checkbox
           aria-label={formatMessage(copyPt.formatSelect, chargeLabel(charge))}
           checked={chosen}
-          disabled={idle}
+          disabled={idle || !pickable}
           onCheckedChange={() => toggle([charge.id], !chosen)}
         />
       </TableCell>
       <TableCell>
         <button className={styles.name} disabled={idle} onClick={show} type="button">
-          {nameOf(charge)}
+          <span title={nameOf(charge)}>{nameOf(charge)}</span>
           <PlaceOf place={place} />
         </button>
       </TableCell>
@@ -268,6 +270,8 @@ export type GroupRowProps = {
   folded: boolean;
   current: boolean;
   picked: readonly string[];
+  /** The ones of the group that its box picks: what the filter shows, also while folded. */
+  pickable: readonly string[];
   today: string;
   onFold: () => void;
   detailed: boolean;
@@ -280,6 +284,7 @@ export function GroupRow({
   folded,
   current,
   picked,
+  pickable: ids,
   today,
   onFold,
   detailed,
@@ -287,7 +292,6 @@ export function GroupRow({
   const { open, toggle } = useActions();
   const ledger = useLedger();
   const row = useInSight(current);
-  const ids = rows.map(({ id }) => id);
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
   const name = enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.ledgerNoEnrollment;
   return (

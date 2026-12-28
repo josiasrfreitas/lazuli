@@ -6,6 +6,7 @@ import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { keptClassWords } from "./attended-class";
 import {
   endingOf,
   feeOf,
@@ -504,7 +505,7 @@ function WrongRecord({
   const { next, closing, attended, blocked, receipts, unpaid } = wrong;
   useProposal(blocked ? null : next);
   const title = enrollmentTitle(enrollment, ledger);
-  const names = attended.join(", ");
+  const names = attended.map(({ name }) => name).join(", ");
   return (
     <Panel
       action={copyPt.ledgerRemoveEnrollment}
@@ -528,7 +529,7 @@ function WrongRecord({
               ...(receipts > 0
                 ? [plural(receipts, [copyPt.ledgerReceiptStaysOne, copyPt.ledgerReceiptStaysMany])]
                 : []),
-              ...(names ? [formatMessage(copyPt.ledgerAttendedStays, names)] : []),
+              ...attended.map((stay) => keptClassWords(ledger, { enrollment, stay, today })),
               copyPt.ledgerEndCanUndo,
             ].join(" ")
       }

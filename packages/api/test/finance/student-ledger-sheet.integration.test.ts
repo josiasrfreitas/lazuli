@@ -3,7 +3,12 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, type TransactionClient } from "@lazuli/db";
 import { settleRegistrations } from "@lazuli/db/registrations";
-import { closeEnrollment, leavingOn, stretched } from "@lazuli/domain/student-ledger";
+import {
+  closeEnrollment,
+  leavingOn,
+  removeEnrollment,
+  stretched,
+} from "@lazuli/domain/student-ledger";
 import {
   saveStudentLedgerInputSchema,
   studentLedgerSchema,
@@ -597,6 +602,71 @@ void test("two enrollments at the same time keep each class where the page shows
     const row = enrollment({ start: "2026-02-01" });
     await saved(input, { row, charges: monthsOf(row, ["2026-02-15"]) });
     assert.deepEqual(page.ledger.enrollments, [before.ledger.enrollments[0], row]);
+    await assertOneChange(input, before);
+  });
+});
+
+void test("a wrong record between two leaves, and its attended class comes back to it when undone", async () => {
+  await world(async (input) => {
+    const { tx, page, school } = input;
+    const { classId, enrollmentId } = school;
+    await markAttendance(tx, { classId, enrollmentId, date: "2026-01-20", status: "PRESENT" });
+    await page.reload();
+    const row = enrollment({ start: "2026-02-01" });
+    await saved(input, { row, charges: monthsOf(row, ["2026-02-15"]) });
+    const [wrong] = page.ledger.enrollments;
+    const before = await snapshot(input);
+    const { enrollments, charges } = removeEnrollment(page.ledger, { enrollmentId: wrong!.id });
+    await page.save(
+      { enrollments, charges },
+      {
+        closing: { enrollmentId: wrong!.id, reason: "MISTAKE", on: TODAY, leaving: [] },
+      },
+    );
+    const kept = await tx.enrollment.findUniqueOrThrow({ where: { id: enrollmentId } });
+    assert.deepEqual([kept.deletedAt, kept.exitDate], [null, null]);
+    await assertOneChange(input, before);
+  });
+});
+
+for (const { why, terms, monthly = 30_000, scholarship } of [
+  {
+    why: /desconto de R\$\s300,01 é maior que o valor de R\$\s300,00/u,
+    terms: { discount: 30_001 },
+  },
+  {
+    why: /desconto fixo de R\$\s10,00 com o desconto em dia de R\$\s295,00 passa/u,
+    terms: { punctuality: 29_500 },
+  },
+  {
+    why: /juros de R\$\s9\.999\.999,99 por mês .* Diminua os juros/u,
+    terms: { interest: 999_999_999 },
+  },
+  {
+    why: /não sobra nada da mensalidade/u,
+    terms: { lateFee: 0, interest: null, punctuality: null, discount: null },
+    monthly: null,
+    scholarship: { pct: 99.9, monthly: 100 },
+  },
+])
+  void test(`a contract the books cannot hold is refused in words: ${why.source}`, async () => {
+    await world(async (input) => {
+      const row = enrollment({ monthly, rules: [{ from: null, terms: { ...TERMS, ...terms } }] });
+      await assert.rejects(saved(input, { row, sheet: { ...(scholarship && { scholarship }) } }), {
+        code: "BAD_REQUEST",
+        message: why,
+      });
+    });
+  });
+
+void test("a fixed discount of the whole tuition is saved with the other terms", async () => {
+  await world(async (input) => {
+    const before = await snapshot(input);
+    const rules = [{ from: null, terms: { ...TERMS, discount: 30_000 } }];
+    const row = enrollment({ rules });
+    await saved(input, { row, charges: monthsOf(row, ["2026-02-10"]) });
+    const charge = input.page.ledger.charges.find((one) => one.enrollmentId === row.id);
+    assert.equal(input.page.ledger.balances[charge!.id], 0);
     await assertOneChange(input, before);
   });
 });

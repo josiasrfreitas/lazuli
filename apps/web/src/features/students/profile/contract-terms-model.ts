@@ -266,3 +266,20 @@ export function termChanges(before: ContractTerms, after: ContractTerms): TermCh
     after: formatTerm(name, after[name]),
   }));
 }
+
+/** The tuition paid on time, when the change takes from the discount it has for that. */
+export function onTimeChange(
+  { before, after }: { before: ContractTerms; after: ContractTerms },
+  fixedDiscountCents: number,
+): { before: number; after: number } | null {
+  const pctOf = (terms: ContractTerms): number => terms.punctualityDiscountPct ?? 0;
+  if (pctOf(after) >= pctOf(before)) return null;
+  const priceOf = (terms: ContractTerms): number =>
+    priceAfterDiscountCents(
+      Math.max(0, (terms.monthlyAmountCents ?? 0) - fixedDiscountCents),
+      pctOf(terms),
+    );
+  const prices = { before: priceOf(before), after: priceOf(after) };
+  const says = prices.before > 0 && prices.after > 0 && prices.before !== prices.after;
+  return says ? prices : null;
+}

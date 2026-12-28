@@ -88,9 +88,10 @@ export function FinanceHeader(): ReactElement {
   );
 }
 
-function headingOfNext({ next, nextCents, allAhead }: LedgerSummary): string {
+function headingOfNext({ next, nextCents, allAhead, late }: LedgerSummary): string {
   if (next) return money(nextCents);
-  return allAhead ? copyPt.ledgerAllAhead : copyPt.none2;
+  // Nothing to come with something overdue is not everything paid.
+  return allAhead && late === 0 ? copyPt.ledgerAllAhead : copyPt.none2;
 }
 
 function Figure({

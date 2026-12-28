@@ -8,6 +8,7 @@ import { BookPick } from "./book-pick";
 import { useBooks, type BookChoice, type Books } from "./books";
 import { useGoing } from "./going";
 import { useDrag, type Drag } from "./sheet-drag";
+import { ConfirmResale } from "./sheet-resale";
 import { LineCells, LineHead, Overdue, type Change } from "./sheet-line";
 import {
   addedExtra,
@@ -241,6 +242,7 @@ function ExtraRow({
           state={state}
         />
       </tr>
+      {known.has(row.id) ? null : <ConfirmResale id={row.id} setState={setState} state={state} />}
       {free ? <WhyFree id={row.id} setState={setState} state={state} /> : null}
     </>
   );

@@ -40,6 +40,10 @@ export function isDateOnly(row: ScheduleRow): boolean {
   return row.waived || row.paidCents > 0 || row.openPrincipalCents === 0;
 }
 
+/** Without an amount, except where it is a fact: a discount of all of it leaves zero to pay. */
+export const lacksAmount = ({ before, cents }: ScheduleLine): boolean =>
+  !cents && !(before && isDateOnly(before));
+
 function isOpen({ before }: ScheduleLine): boolean {
   return !before || (!before.waived && before.openPrincipalCents > 0);
 }

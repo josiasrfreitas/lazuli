@@ -27,7 +27,7 @@ import {
 import { UndoNegotiation, negotiationWords, negotiationsOf } from "./negotiations";
 import { contractEditWords, contractEditsOf } from "./contract-edits";
 import { useAtMost } from "~/lib/use-compact-columns";
-import { useLedger, useStore } from "./store";
+import { useActions, useLedger, useStore } from "./store";
 import type { Ledger } from "./use-ledger-saving";
 import styles from "./statement.module.css";
 
@@ -160,6 +160,30 @@ function useFolds(groups: readonly Group[]): {
   };
 }
 
+/** The saved charges the filter lets through: only these can be picked, and stay picked. */
+function usePickable(
+  saved: LedgerFacts,
+  { filter, today }: { filter: Filter; today: string },
+): ReadonlySet<string> {
+  const { picked, saving } = useStore();
+  const { unpick } = useActions();
+  const pickable = useMemo(
+    () =>
+      new Set(
+        saved.charges
+          .filter((row) => isShown(row, { filter, view: saved, today }))
+          .map(({ id }) => id),
+      ),
+    [saved, filter, today],
+  );
+  useEffect(() => {
+    const hidden = picked.filter((id) => !pickable.has(id));
+    // While a save travels, the picked ones may already look as it leaves them.
+    if (hidden.length > 0 && !saving) unpick(hidden);
+  }, [picked, pickable, saving, unpick]);
+  return pickable;
+}
+
 /** What the list shows, and the way to one charge more. */
 function Toolbar({
   filter,
@@ -232,6 +256,7 @@ export function Statement(): ReactElement {
     () => groupsOf({ saved, proposal, filter, today }),
     [saved, proposal, filter, today],
   );
+  const pickable = usePickable(saved, { filter, today });
   const blank = ledger?.charges.length === 0 && list.groups.length === 0;
   return (
     <section aria-label={copyPt.collectionsAndReceipts} className={styles.card}>
@@ -242,7 +267,7 @@ export function Statement(): ReactElement {
             <HeadRow detailed={detailed} />
           </TableHeader>
           <TableBody>
-            {ledger ? <Groups {...list} detailed={detailed} filter={filter} saved={saved} /> : null}
+            {ledger ? <Groups {...list} {...{ detailed, filter, pickable, saved }} /> : null}
             {ledger || load.failed ? null : <WaitingRows />}
           </TableBody>
         </Table>
@@ -274,8 +299,10 @@ function Groups({
   filter,
   saved,
   detailed,
+  pickable,
 }: ReturnType<typeof groupsOf> & {
   filter: Filter;
+  pickable: ReadonlySet<string>;
   saved: LedgerFacts;
   detailed: boolean;
 }): ReactElement[] {
@@ -297,6 +324,7 @@ function Groups({
           enrollment={enrollment}
           folded={closed || leaving === key}
           onFold={() => fold(group)}
+          pickable={own.flatMap(({ id }) => (pickable.has(id) ? [id] : []))}
           picked={picked}
           rows={own}
           settled={settledOf(saved, { rows: own, today })}
@@ -315,6 +343,7 @@ function Groups({
                   <ChargeRow
                     charge={row}
                     chosen={picked.includes(row.id)}
+                    pickable={pickable.has(row.id)}
                     detailed={detailed}
                     current={
                       target.kind === "charge" && target.id === row.id && picked.length === 0

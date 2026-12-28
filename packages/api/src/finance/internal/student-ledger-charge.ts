@@ -10,10 +10,17 @@ type Rates = Pick<ContractRow, "interestPct" | "punctualityPct" | "lateFeeCents"
 const TERM_NAMES = ["lateFee", "interest", "punctuality", "discount"] as const;
 const storedJsonSchema = z.string().transform((text) => storedTermsSchema.parse(JSON.parse(text)));
 
+/**
+ * What the percentages of the terms are over: the amount less the fixed discount. When the discount
+ * takes all of it nothing is charged, and the terms stay as they are over the whole amount.
+ */
+export const termsBase = (amountCents: number, discountCents: number | null): number =>
+  amountCents - (discountCents ?? 0) > 0 ? amountCents - (discountCents ?? 0) : amountCents;
+
 /** The stored percentages in money, for a charge of this amount; the fixed discount comes first. */
 export function termsOn(amountCents: number | null, rates: Rates): Terms {
   const { interestPct, punctualityPct, lateFeeCents, discountCents } = rates;
-  const baseCents = amountCents === null ? null : Math.max(0, amountCents - (discountCents ?? 0));
+  const baseCents = amountCents === null ? null : termsBase(amountCents, discountCents);
   const onBase = (
     pct: number | null,
     amount: (base: number, pct: number) => number,

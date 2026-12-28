@@ -35,6 +35,7 @@ import { initialSheet } from "./sheet-initial";
 import { payerLacks } from "./payer";
 import { forgetSheet, keepSheet, sheetDraft } from "./sheet-draft";
 import { useSchoolTerms } from "./school-terms";
+import { resaleLacks } from "./sheet-resale";
 import { blockedBy, chargesSomeone, savingOf, type Blocked } from "./sheet-save";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
 import { enrollmentName, plural, tooMuchWords, type Naming } from "./texts";
@@ -200,6 +201,7 @@ export default function EnrollmentSheet({
   const lacks = lacksOf(state, {
     initial,
     fixing,
+    sold: ledger.details.soldBooks,
     paid: Boolean(ledger.details.payer ?? contractId),
   });
   const blocked = lacks.missing !== null || outsideRoom(state) !== null;
@@ -342,6 +344,7 @@ function Foot({
   );
 }
 
+type SoldBooks = Parameters<typeof resaleLacks>[1];
 type Lacks = {
   /** Why it cannot be saved yet. */
   missing: string | null;
@@ -353,10 +356,17 @@ type Lacks = {
 const UNCONTRACTED = new Set<Blocked | null>(["monthly", "free-monthly", "no-installments"]);
 function lacksOf(
   state: SheetState,
-  { initial, fixing, paid }: { initial: SheetState; fixing: boolean; paid: boolean },
+  {
+    initial,
+    fixing,
+    sold,
+    paid,
+  }: { initial: SheetState; fixing: boolean; sold: SoldBooks; paid: boolean },
 ): Lacks {
   const half = unfinished(state, initial);
   if (half) return { missing: missingWords(half), line: half.id, uncontracted: false };
+  const resale = fixing ? null : resaleLacks(state, sold);
+  if (resale) return { ...resale, uncontracted: false };
   const problem = fixing ? null : blockedBy(state);
   const uncontracted = !state.known && UNCONTRACTED.has(problem);
   if (problem) return { missing: problemWords(state, problem), line: null, uncontracted };

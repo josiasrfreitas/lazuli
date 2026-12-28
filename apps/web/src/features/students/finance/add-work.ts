@@ -14,6 +14,8 @@ import copyPt from "../../../i18n/pt";
 import {
   additionOf,
   feeOf,
+  isCounted,
+  mostTimes,
   payerOf,
   pctOf,
   timesOf,
@@ -23,7 +25,8 @@ import {
 import type { BookChoice, useBooks } from "./books";
 import { payerLacks, type Payer } from "./payer";
 import { hasFullScholarship } from "./scholarship";
-import { nameOf } from "./texts";
+import { unfitCharge } from "./terms-fit";
+import { nameOf, unfitWords } from "./texts";
 import type { Ledger } from "./use-ledger-saving";
 
 /** Above any installment, for the charge that takes what was paid beyond the amount. */
@@ -97,6 +100,10 @@ export type Work = Choices & {
   fee: Charge | null;
   times: number;
   next: LedgerFacts;
+  /** Why the amount cannot be charged with what was agreed for the enrollment. */
+  over: string | null;
+  /** Why it cannot be charged in that many times. */
+  wrongTimes: string | null;
 };
 export function workOf(
   ledger: Ledger,
@@ -119,12 +126,19 @@ export function workOf(
     enrollmentId: kind === "TUITION" ? (enrollment?.id ?? null) : null,
     apart: newId(APART),
   });
+  const fee = feeOf(ledger, { kind, enrollment });
+  const unfit = fee ? null : unfitCharge(ledger, next);
   return {
     ...choices,
     added,
-    fee: feeOf(ledger, { kind, enrollment }),
+    fee,
     times: timesOf(form),
     next,
+    over: unfit && unfitWords(unfit),
+    wrongTimes:
+      added.free || isCounted(form)
+        ? null
+        : formatMessage(copyPt.ledgerTimesRange, mostTimes(kind)),
   };
 }
 
@@ -166,6 +180,7 @@ export function sentenceOf(work: Work, known: Payer | null): string | null {
       ? null
       : missingIn(form, { cents, asksPayer, payer: payerOf(form, { known }) });
   if (missing !== null) return missing;
+  if (work.over) return work.over;
   const left = leftOf(work);
   if (left > 0) return formatMessage(copyPt.ledgerAddLeft, money(left));
   // The amount is of each installment: the whole is said beside the button, before it counts.

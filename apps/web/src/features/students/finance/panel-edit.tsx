@@ -47,7 +47,8 @@ import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
 import { Resumed } from "./resumed";
 import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
-import { chargeLabel, movedWords, plural } from "./texts";
+import { unfitCharge, type UnfitCharge } from "./terms-fit";
+import { chargeLabel, movedWords, plural, unfitWords } from "./texts";
 import styles from "./panel.module.css";
 
 /** The ones after this one that still owe, but keep their date, or their amount. */
@@ -137,6 +138,8 @@ type Form = Omit<Work, "more" | "wrong"> &
     step: (months: number) => void;
     stays: string | null;
     next: LedgerFacts;
+    /** A term that does not fit in the amount, of this one or of one that changes with it. */
+    unfit: UnfitCharge | null;
     changed: boolean;
     facts: ReturnType<typeof whyFacts>;
     /** How long the reason has to be; nothing when none is asked. */
@@ -175,6 +178,7 @@ function useEdit(charge: Charge): Form {
   const { fields, why, reason } = typed;
   const { more, wrong, ...work } = workOf(ledger, { charge, typed, today });
   const { ledger: next, asked, surplus, moved, count } = why === "more" ? more : wrong;
+  const unfit = unfitCharge(ledger, next);
   const what = work.dateChanged ? "date" : "cents";
   const length = work.amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0;
   return {
@@ -196,6 +200,7 @@ function useEdit(charge: Charge): Form {
       })),
     stays: work.wide ? staysWords(staysOf(ledger, { charge, what }), what) : null,
     next,
+    unfit,
     asked,
     surplus,
     moved,
@@ -208,7 +213,7 @@ function useEdit(charge: Charge): Form {
     ),
     reason,
     length,
-    ready: hasAmount(fields) && reasonGiven(reason, length),
+    ready: hasAmount(fields) && !unfit && reasonGiven(reason, length),
   };
 }
 const hasMoved = (next: LedgerFacts, ledger: LedgerFacts): boolean =>
@@ -255,6 +260,20 @@ function MoneyIn({ charge, form }: { charge: Charge; form: Form }): ReactElement
   );
 }
 
+/** Beside the button: why it is off, or that the result is in the list. */
+function sentenceOf(
+  { unfit, changed }: Form,
+  { id, reached }: { id: string; reached: string },
+): string {
+  // One of the next ones is told by its name.
+  if (unfit)
+    return unfit.charge.id === id
+      ? unfitWords(unfit)
+      : `${chargeLabel(unfit.charge)}: ${unfitWords(unfit)}`;
+  // Whom it reaches is said beside the choice, and one sentence is enough.
+  return changed && !reached ? copyPt.ledgerInPencil : "";
+}
+
 export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement }): ReactElement {
   const { open, save } = useStore();
   const ledger = useLedger();
@@ -268,8 +287,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
   return (
     <Panel
       {...(changed ? { action: copyPt.saveTransferToReview } : {})}
-      // Whom it reaches is said beside the choice, and one sentence is enough.
-      sentence={changed && !reached ? copyPt.ledgerInPencil : ""}
+      sentence={sentenceOf(form, { id: charge.id, reached })}
       note={
         <>
           <Subtitle charge={charge} fields={fields} />
@@ -308,6 +326,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           charge={{ ...charge, own: fields.own }}
           enrollment={enrollmentOf(charge, enrollments)}
           onChange={(own) => set({ own })}
+          unfit={form.unfit?.charge.id === charge.id ? form.unfit : null}
         />
       )}
       <Deeds charge={charge} onDeed={setDeed} />

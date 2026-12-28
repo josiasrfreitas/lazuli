@@ -21,6 +21,7 @@ import {
   type SheetState,
 } from "./sheet-state";
 import { payerExtras } from "./payer";
+import { confirmedSales } from "./sheet-resale";
 import type { SheetTarget } from "./store";
 import type { Ledger, LedgerExtras } from "./use-ledger-saving";
 
@@ -109,18 +110,23 @@ function withMoney(ledger: LedgerFacts, rows: readonly Charge[]): LedgerFacts {
   return next;
 }
 
-function booksOf(state: SheetState): NonNullable<LedgerExtras["books"]> {
+function booksOf(state: SheetState, { details }: Ledger): NonNullable<LedgerExtras["books"]> {
   return state.rows.flatMap(({ id }) => {
     const stageId = state.books[id];
     if (!stageId) return [];
     const seenPriceCents = state.prices[id] ?? null;
     const why = state.gifts[id];
+    const soldBeforeIds = confirmedSales(state, { id, sold: details.soldBooks });
+    const book = {
+      stageIds: [stageId],
+      seenPriceCents,
+      ...(soldBeforeIds.length > 0 && { soldBeforeIds }),
+    };
     return why === undefined
-      ? [{ stageIds: [stageId], seenPriceCents, chargeIds: [id] }]
+      ? [{ ...book, chargeIds: [id] }]
       : [
           {
-            stageIds: [stageId],
-            seenPriceCents,
+            ...book,
             chargeIds: [],
             enrollmentId: state.id,
             scholarshipAgreement: why.trim(),
@@ -236,7 +242,7 @@ export function savingOf(
     receipts: [],
     settled: null,
   }));
-  const books = booksOf(state);
+  const books = booksOf(state, ledger);
   return {
     next: withMoney(
       { ...before, enrollments, charges: [...before.charges, ...bare] },

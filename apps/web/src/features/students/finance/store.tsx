@@ -41,6 +41,8 @@ export type SheetTarget = {
 type Actions = {
   open: (target: Target) => void;
   toggle: (ids: readonly string[], on: boolean) => void;
+  /** What left the list is no longer picked; the panel stays as it is for the others. */
+  unpick: (ids: readonly string[]) => void;
 };
 /** The first read of the page. */
 export type Load = { failed: boolean; retry: () => void };
@@ -123,6 +125,7 @@ function usePlace(start: Target, move: () => void): { actions: Actions; place: P
           return on ? [...rest, ...ids] : rest;
         });
       },
+      unpick: (ids) => setPicked((now) => now.filter((id) => !ids.includes(id))),
     }),
     [move],
   );

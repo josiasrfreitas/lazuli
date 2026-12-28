@@ -17,6 +17,8 @@ const MAX_BOOKS = 20;
 const MIN_REASON = 3;
 const MAX_AGREEMENT = 5000;
 const FULL_PCT = 100;
+/** Percentages are stored with four decimal places; less than this would be stored as none. */
+const SMALLEST_PCT = 0.0001;
 const id = z.string().uuid();
 const WHOLE_CENTS = "Informe o valor em reais e centavos.";
 const cents = z
@@ -599,7 +601,7 @@ const bookSaleSchema = z
     /** Part of the price that is not charged; the charges are what is left. */
     scholarshipPct: z
       .number()
-      .gt(0, "A bolsa é maior que 0%.")
+      .min(SMALLEST_PCT, "A bolsa é maior que 0%.")
       .lt(FULL_PCT, "Para bolsa de 100%, lance o livro sem cobrança.")
       .optional(),
     scholarshipAgreement: z
@@ -648,7 +650,7 @@ export const ledgerSheetSchema = z
     agreedOn: civilDateSchema,
     scholarship: z
       .object({
-        pct: z.number().positive().max(FULL_PCT),
+        pct: z.number().min(SMALLEST_PCT, "A bolsa é maior que 0%.").max(FULL_PCT),
         /** The monthly amount before the scholarship. */
         monthly: cents.positive(),
         agreement: z.string().trim().max(MAX_AGREEMENT).optional(),
@@ -662,7 +664,7 @@ export const ledgerSheetSchema = z
           .object({
             stageId: id,
             semester: z.number().int().min(1).max(MAX_BOOKS),
-            cents: cents.nullable(),
+            cents: cents.positive("Informe um preço maior que zero para o livro.").nullable(),
           })
           .strict(),
       )
