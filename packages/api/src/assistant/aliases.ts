@@ -369,10 +369,8 @@ export class Aliases implements References {
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
     const requested = roleAtEnd(before, kinds);
     if (requested && !kinds.has(requested)) {
-      const missing = this.marker("PESSOA_NAO_LOCALIZADA", literal);
-      if (requested === "PROFESSOR") return missing + noTeacher;
       return (
-        missing +
+        this.marker("PESSOA_NAO_LOCALIZADA", literal) +
         " [sem correspondência como " +
         requested +
         ", consta como " +
@@ -407,7 +405,11 @@ export class Aliases implements References {
       " [Confirme com quem perguntou entre " +
       choices.join("; ") +
       (narrowed.length > maxChoices ? " e outras opções" : "") +
-      "] [Não deduza a identidade pela ocorrência relatada.]"
+      "] [Não deduza a identidade pela ocorrência relatada.]" +
+      // "A turma do Marcos" usually names who teaches it, but may also name a student.
+      (/\bturmas? d[oa]$/u.test(before) && !kinds.has("PROFESSOR")
+        ? " [Nenhum docente com esse nome entre os professores disponíveis.]"
+        : "")
     );
   }
   private narrow(groups: string[][], { literal, offered, settled }: Mention): string[][] {
@@ -507,7 +509,6 @@ function roleAtEnd(
 ): PersonKind | undefined {
   if (/\bnegociadora?$/u.test(before)) return kinds.has("PROFESSOR") ? "PROFESSOR" : "COLABORADOR";
   if (/\b(?:professora?|profa?\.?|docente)$/u.test(before)) return "PROFESSOR";
-  if (!kinds.has("TURMA") && /\bturmas? d[oa]$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
   if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
   if (/\bpagadora?$/u.test(before)) return "PAGADOR";

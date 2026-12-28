@@ -8,7 +8,7 @@ import { scriptedChatModel, textStep } from "../support/chat-test-support.js";
 import { createAssistant } from "../../src/assistant/engine.js";
 import type { AnswerEvent } from "../../src/assistant/answer.js";
 import type { Conversation } from "../../src/assistant/session.js";
-import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import { createOfflineAssistantModel } from "@lazuli/integrations/chat-model";
 import { catalogStream, serializedBody } from "../support/catalog-provider.js";
 import { compact, type History } from "../../src/assistant/history.js";
 
@@ -53,12 +53,7 @@ const invalid = {
   title: "Turmas",
 };
 function replay(send: typeof fetch, failures: object[] = []): ReturnType<typeof createAssistant> {
-  const model = createChatLanguageModel("gpt-6.1-terra", {
-    source: { OPENAI_API_KEY: "fake" },
-    shareTraffic: false,
-    fetch: send,
-  });
-  assert.ok(model);
+  const model = createOfflineAssistantModel("gpt-6.1-terra", { shareTraffic: false, fetch: send });
   return createAssistant(model, {
     failure: (issue) => {
       failures.push(issue);

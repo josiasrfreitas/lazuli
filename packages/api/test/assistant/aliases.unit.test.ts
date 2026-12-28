@@ -242,14 +242,20 @@ void it("distinguishes a teacher implied by class ownership from students with t
     ["two", { name: "Daniel Abreu", kind: "ALUNO" }],
   ]);
   const people = new Aliases(createAliasBook(), entries);
-  for (const phrase of ["turma do Daniel", "o professor Daniel", "as turmas do Daniel"]) {
+  const teacher = people.mask("o professor Daniel");
+  assert.match(teacher, /Nenhum docente com esse nome|sem correspondência como PROFESSOR/u);
+  assert.doesNotMatch(teacher, /ALUNO_\d|Daniel|PESSOA_AMBIGUA/u);
+  for (const phrase of ["turma do Daniel", "as turmas do Daniel"]) {
     const question = people.mask(phrase);
-    assert.match(question, /Nenhum docente com esse nome/u);
-    assert.doesNotMatch(question, /ALUNO_|Daniel|PESSOA_AMBIGUA/u);
+    assert.match(question, /PESSOA_AMBIGUA_.*ALUNO_.*Nenhum docente com esse nome/u);
+    assert.doesNotMatch(question, /Daniel/u);
   }
   assert.match(people.mask("o professor Inexistente"), /Nenhum docente com esse nome/u);
   assert.match(people.mask("a mensalidade do Daniel"), /PESSOA_AMBIGUA_/u);
   entries.set("teacher", { name: "Daniel Carvalho", kind: "PROFESSOR" });
-  assert.equal(people.mask("a turma do Daniel"), "a turma do " + people.token("teacher"));
+  // With a teacher of that name the class may still be a student's, so every option stays.
+  const both = people.mask("a turma do Daniel");
+  assert.ok(both.includes(people.token("teacher")));
+  assert.doesNotMatch(both, /Nenhum docente/u);
   assert.match(people.mask("a turma do aluno Daniel"), /PESSOA_AMBIGUA_/u);
 });
