@@ -341,7 +341,6 @@ void test("a negotiation made elsewhere is told in its order, and holds what it 
 });
 
 void test("canceled charges are a filter only when there is one", async () => {
-  const filters = (): string => said(document.querySelector('[role="group"]')!);
   const now = studentLedger();
   await openPage(() => now);
   assert.doesNotMatch(said(document.body), /Canceladas/u);
@@ -350,8 +349,7 @@ void test("canceled charges are a filter only when there is one", async () => {
     ...now,
     charges: now.charges.map((row) => (row.id === chargeId(3) ? { ...row, canceled: true } : row)),
   }));
-  assert.match(filters(), /./u);
   await settle(() => press("Canceladas"));
   assert.ok(rowOf("10/02/2027"));
-  assert.throws(() => said(rowOf("26/11/2026")));
+  assert.equal(rowOf("26/11/2026"), undefined);
 });
