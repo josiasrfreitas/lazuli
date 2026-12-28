@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { TRPCError } from "@trpc/server";
 import type { Prisma } from "@lazuli/db";
 import { flipChange, rewindTo, sameFacts } from "@lazuli/domain/student-ledger";
 import {
@@ -366,6 +367,34 @@ function changedElsewhere(
   return `${done} Não há o que ${change.undone ? "refazer" : "desfazer"}.`;
 }
 
+type Edit = NonNullable<StudentLedger["details"]["contractEdits"]>[number];
+const editsSince = ({ details }: StudentLedger, change: LedgerChange): Edit[] =>
+  (details.contractEdits ?? []).filter(({ at }) => at > change.at);
+
+/** Why a charge that no change of the list moved cannot be taken back, and what to do instead. */
+function chargeChanged(
+  ledger: StudentLedger,
+  { change, id }: { change: LedgerChange; id: string },
+): string {
+  const { before, after } = change.charges.find((pair) => pair.id === id)!;
+  const left = change.undone ? before : after;
+  const now = ledger.charges.find((row) => row.id === id);
+  const edit = editsSince(ledger, change).findLast(
+    ({ enrollmentId }) => enrollmentId === left?.enrollmentId,
+  );
+  const isEdited =
+    left &&
+    (!now || now.due !== left.due || now.cents !== left.cents || now.canceled !== left.canceled);
+  if (!edit || !isEdited)
+    return `Uma parte desta alteração mudou depois, em outra tela. Nada foi ${change.undone ? "refeito" : "desfeito"}: ajuste direto na cobrança.`;
+  const deed = now && !now.canceled ? "alterada" : "retirada";
+  const way =
+    deed === "alterada"
+      ? "mude direto na cobrança"
+      : "se ela ainda for devida, lance uma cobrança nova";
+  return `${chargeTitle(left)} foi ${deed} em Editar contrato em ${dateBR(edit.on)}, depois desta alteração. Nada foi ${change.undone ? "refeito" : "desfeito"}: ${way}.`;
+}
+
 /** What stands in the way of undoing one change alone, with the way out. */
 function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger {
   const flipped = flipChange(ledger, change.id);
@@ -388,7 +417,7 @@ function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger
   if (!later)
     throw conflict(
       charge
-        ? "Uma parte desta alteração mudou depois, em outra tela. Ajuste a cobrança à mão."
+        ? chargeChanged(ledger, { change, id: missing.id })
         : changedElsewhere(ledger, { change, id: missing.id }),
     );
   throw conflict(
@@ -548,6 +577,21 @@ async function keepAround(context: LedgerContext, changeId: string): Promise<voi
     });
 }
 
+/** The preview is still held to the books; after an edition the refusal also says the way out. */
+async function reachedAgain(
+  context: LedgerContext,
+  { goals, edit }: { goals: LedgerGoal[]; edit: Edit | undefined },
+): Promise<Map<string, Facts>> {
+  try {
+    return await reachLedger(context, goals);
+  } catch (error) {
+    if (!edit || !(error instanceof TRPCError) || error.code !== "CONFLICT") throw error;
+    throw conflict(
+      `As condições do contrato mudaram em ${dateBR(edit.on)}, depois desta alteração, e a conta não volta sozinha. Ajuste direto na cobrança. ${error.message}`,
+    );
+  }
+}
+
 /** Undoes a change or everything since it, or redoes one, with its part in other students. */
 export async function revertStudentLedger(
   request: Request<RevertStudentLedgerInput>,
@@ -584,10 +628,13 @@ export async function revertStudentLedger(
     await assertUnused(context, { wanted, soldOrderIds: await soldBy(database, changes) });
   // Before the charges come back, or the book would find itself already sold.
   if (redone) await flipBooks(context, first);
-  const reached = await reachLedger(context, [
-    { studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } },
-    ...goals,
-  ]);
+  const reached = await reachedAgain(context, {
+    goals: [
+      { studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } },
+      ...goals,
+    ],
+    edit: editsSince(ledger, first).findLast(({ terms }) => terms),
+  });
   await keepAround(context, first.id);
   for (const change of redone ? [] : changes) await flipBooks(context, change);
   for (const { id, undone } of changes)

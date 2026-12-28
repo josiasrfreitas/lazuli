@@ -1,4 +1,8 @@
+import { onlyTermsMoved, rebased } from "./rebase.js";
+import { sameFacts } from "./same-facts.js";
 import type { Charge, LedgerEnrollment, LedgerFacts } from "./types.js";
+
+export { sameFacts } from "./same-facts.js";
 
 export type Pair<T> = { id: string; before: T | null; after: T | null };
 /** One saved change with both sides, so it can be read, undone and redone at any time. */
@@ -10,19 +14,18 @@ export type LedgerChange = {
   enrollments: Pair<LedgerEnrollment>[];
   charges: Pair<Charge>[];
 };
-export type RecordedLedger = LedgerFacts & { changes: LedgerChange[] };
-
-/** Equal in content; the order of the keys and an absent value never make a difference. */
-export function sameFacts(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const left = new Map<string, unknown>(Object.entries(a));
-  const right = new Map<string, unknown>(Object.entries(b));
-  return [...new Set([...left.keys(), ...right.keys()])].every((key) =>
-    sameFacts(left.get(key), right.get(key)),
-  );
-}
+/** A contract edited outside the list of changes, which nothing here undoes. */
+export type ContractEdit = {
+  enrollmentId: string;
+  at: string;
+  on: string;
+  /** The unpaid installments that took the new terms; null when the terms stayed. */
+  terms: "ALL" | "UPCOMING" | null;
+};
+export type RecordedLedger = LedgerFacts & {
+  changes: LedgerChange[];
+  details?: { contractEdits?: ContractEdit[] | undefined };
+};
 
 function pairs<T extends { id: string }>(before: readonly T[], after: readonly T[]): Pair<T>[] {
   const [was, is] = [before, after].map((rows) => new Map(rows.map((row) => [row.id, row])));
@@ -63,12 +66,70 @@ function flipRows<T extends { id: string }>(
   return { rows: next, done };
 }
 
+/** Whether the terms of an enrollment became others after a change was saved. */
+function termsMovedSince(
+  ledger: RecordedLedger,
+  change: LedgerChange,
+  enrollmentId: string,
+): boolean {
+  const later = ledger.changes.slice(ledger.changes.indexOf(change) + 1);
+  return (
+    (ledger.details?.contractEdits ?? []).some(
+      (edit) => edit.terms && edit.enrollmentId === enrollmentId && edit.at > change.at,
+    ) ||
+    later.some(({ enrollments }) =>
+      enrollments.some(
+        ({ id, before, after }) => id === enrollmentId && !sameFacts(before?.rules, after?.rules),
+      ),
+    )
+  );
+}
+
+/** Whether an edition since then gave new terms to the unpaid installments of this date. */
+const reachedByEdit = (ledger: RecordedLedger, change: LedgerChange, to: Charge): boolean =>
+  (ledger.details?.contractEdits ?? []).some(
+    ({ enrollmentId, at, on, terms }) =>
+      enrollmentId === to.enrollmentId &&
+      at > change.at &&
+      (terms === "ALL" || (terms === "UPCOMING" && to.due >= on)),
+  );
+
+type Charges<T> = { ledger: T; done: Pair<Charge>[] };
+/** The charges go back one by one; under other terms by now, with these worked out again. */
+function flipCharges<T extends RecordedLedger>(ledger: T, change: LedgerChange): Charges<T> {
+  let next = ledger;
+  const done: Pair<Charge>[] = [];
+  for (const pair of change.charges) {
+    const [left, to] = change.undone ? [pair.before, pair.after] : [pair.after, pair.before];
+    const now = next.charges.find(({ id }) => id === pair.id) ?? null;
+    const isSame = sameFacts(now, left);
+    const isRebased =
+      now !== null &&
+      left !== null &&
+      to !== null &&
+      (isSame
+        ? termsMovedSince(ledger, change, now.enrollmentId ?? "")
+        : onlyTermsMoved(now, left));
+    // What was changed again later stays as it is now.
+    if (!isSame && !isRebased) continue;
+    next = isRebased
+      ? rebased(next, { left, to, isReached: reachedByEdit(ledger, change, to) })
+      : { ...next, charges: put(next.charges, pair.id, to) };
+    const reached = next.charges.find(({ id }) => id === pair.id) ?? null;
+    done.push({
+      id: pair.id,
+      ...(change.undone ? { before: now, after: reached } : { before: reached, after: now }),
+    });
+  }
+  return { ledger: next, done };
+}
+
 /** Undoes a change, or redoes one that was undone. */
 export function flipChange<T extends RecordedLedger>(ledger: T, changeId: string): T {
   const change = ledger.changes.find(({ id }) => id === changeId);
   if (!change) return ledger;
-  const charges = flipRows(ledger.charges, change.charges, change.undone);
   const enrollments = flipRows(ledger.enrollments, change.enrollments, change.undone);
+  const charges = flipCharges({ ...ledger, enrollments: enrollments.rows }, change);
   // A partial undo keeps only what it reversed, so redoing brings back exactly that.
   const flipped: LedgerChange = {
     ...change,
@@ -77,9 +138,8 @@ export function flipChange<T extends RecordedLedger>(ledger: T, changeId: string
     enrollments: enrollments.done,
   };
   return {
-    ...ledger,
-    charges: charges.rows,
-    enrollments: enrollments.rows.toSorted((a, b) => a.start.localeCompare(b.start)),
+    ...charges.ledger,
+    enrollments: charges.ledger.enrollments.toSorted((a, b) => a.start.localeCompare(b.start)),
     changes: ledger.changes.map((item) => (item.id === changeId ? flipped : item)),
   };
 }

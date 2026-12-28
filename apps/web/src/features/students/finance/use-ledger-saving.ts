@@ -7,6 +7,8 @@ import type {
   StudentLedger,
 } from "@lazuli/validators";
 
+import { alreadyDone } from "./already";
+
 export type Ledger = StudentLedger;
 /** What a save does besides the money itself. */
 export type LedgerExtras = Pick<
@@ -53,7 +55,12 @@ export type LedgerTransport = {
   begin: (write: { commandId: string; text: string }) => void;
   end: () => void;
 };
-type Refusal = { conflict: boolean; text: string };
+type Refusal = {
+  conflict: boolean;
+  text: string;
+  /** Somebody already did the same on another screen, so there is nothing left to save. */
+  done?: true;
+};
 /** "failed" is only said after looking: nothing was recorded. */
 export type SaveFailure = Refusal | "failed" | "signed-out";
 export type LedgerSaving = {
@@ -85,6 +92,24 @@ function sides<T extends { id: string }>(
     put: pairs.flatMap(({ after }) => (after ? [after] : [])),
     remove: pairs.flatMap(({ id, after }) => (after ? [] : [id])),
   };
+}
+/** A refusal for what changed meanwhile, told over how the ledger is now. */
+async function lookAgain(
+  { look, keep }: LedgerTransport,
+  { before, write, refusal }: { before: Ledger; write: LedgerWrite; refusal: Refusal },
+): Promise<{ fresh: Ledger | null; refusal: Refusal }> {
+  try {
+    const fresh = await look();
+    await keep(fresh);
+    const text =
+      write.kind === "save"
+        ? alreadyDone({ before, next: write.next, refunds: write.extras?.refunds ?? [] }, fresh)
+        : null;
+    return { fresh, refusal: text ? { conflict: true, text, done: true } : refusal };
+  } catch {
+    // Without an answer the page reads it by itself, as soon as it can.
+    return { fresh: null, refusal };
+  }
 }
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
@@ -183,7 +208,12 @@ export function useLedgerSaving(input: {
         setLanded(answer);
         if (!own.left) done();
       } catch (error) {
-        const refusal = transport.refusal(error);
+        const refused = transport.refusal(error);
+        // Read before it is said, so nobody answers over what is not there anymore.
+        const again = refused?.conflict
+          ? await lookAgain(transport, { before, write, refusal: refused })
+          : null;
+        const refusal = again?.refusal ?? refused;
         if (!refusal) unanswered.current = { signature, commandId };
         if (own.left || !mounted.current || write.kind === "revert")
           latest.current.onLostFailure(
@@ -191,7 +221,7 @@ export function useLedgerSaving(input: {
           );
         else setFailure(refusal ?? (transport.signedOut(error) ? "signed-out" : "failed"));
         if (refusal?.conflict) {
-          setLanded(null);
+          setLanded(again?.fresh ?? null);
           latest.current.refetch();
         }
       } finally {

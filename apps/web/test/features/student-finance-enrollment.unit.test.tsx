@@ -161,6 +161,7 @@ void test("a catalog book brings its price, and splits it in installments", asyn
 
 void test("a free book asks why and adds no charge", async () => {
   await openPage(() => withPayer([]), { answers: BOOKS, search: "?material=1" });
+  await waitFor("the form", () => said(panel()).includes("Preço do livro"));
   await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
   await fill("Preço do livro", "0");
   assert.match(said(panel()), /Por que o livro sai sem cobrança/u);

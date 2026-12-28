@@ -25,7 +25,7 @@ import { refundKey, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
 import { useHeldPreview } from "./panel-held";
 import { ReasonField, withReason } from "./reason";
-import { fateWords, owedAfter, owedOn, owedOnWords, refundOf } from "./refund";
+import { fateWords, owedAfter, owedOn, owedOnWords, refundOf, reopenedWords } from "./refund";
 import { Resumed } from "./resumed";
 import { useLedger, useProposal, useStore } from "./store";
 import { chargeLabel, feesWords, nameOf } from "./texts";
@@ -127,6 +127,7 @@ export function RefundPanel({
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
+  const ledger = useLedger();
   const { reason } = kept.value;
   const form = useFate(charge, kept);
   const { fate, ready } = form;
@@ -136,6 +137,7 @@ export function RefundPanel({
   const back = after?.charges.find(({ id }) => id === charge.id);
   const next = after && ready ? withFate<LedgerFacts>(after, { id: charge.id, fate, today }) : null;
   useProposal(next);
+  const others = next && reopenedWords(charge, { before: ledger, after: next, today });
   const stands = Boolean(back && isPaid(back));
   const { action, did } = fateWords(charge, { fate, stands });
   return (
@@ -165,13 +167,16 @@ export function RefundPanel({
         refused ? (
           <span className={styles.failed}>{refused}</span>
         ) : (
-          <Result
-            after={after}
-            before={charge}
-            fate={ready ? fate : null}
-            next={next}
-            waiting={waiting}
-          />
+          <>
+            <Result
+              after={after}
+              before={charge}
+              fate={ready ? fate : null}
+              next={next}
+              waiting={waiting}
+            />
+            {others ? <span className="block">{others}</span> : null}
+          </>
         )
       }
       title={copyPt.reversal}

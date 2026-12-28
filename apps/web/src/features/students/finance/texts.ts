@@ -135,6 +135,7 @@ function chargeFields(charge: Charge): Fields {
     [copyPt.amount]: money(charge.cents),
     [copyPt.dueDate]: date(charge.due),
     [copyPt.received]: receivedWords(charge),
+    [copyPt.waived]: money(charge.settled?.forgiven ?? 0),
     ...Object.fromEntries(
       TERM_NAMES.map((name) => [TERM_LABEL[name], termWords(charge.own[name])]),
     ),
