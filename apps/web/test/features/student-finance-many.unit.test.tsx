@@ -105,7 +105,7 @@ void test("what was let go of a charge paid in part is said beside it and in the
     charges: [{ id: partly.id, before: partly, after: closed }],
   } as unknown as Parameters<typeof changeLines>[0]);
   assert.deepEqual(
-    lines.map(({ label, before, after }) => [label.includes("Dispensado"), before, after]),
+    lines.map(({ label, before, after }) => [/dispensado$/iu.test(label), before, after]),
     [[true, "R$\u00A00,00", "R$\u00A0150,00"]],
   );
 });

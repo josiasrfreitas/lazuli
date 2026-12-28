@@ -254,7 +254,6 @@ function TakeBack({
         <ReasonField
           autoFocus={asked}
           label={copyPt.undoTerminationReason}
-          optional
           onChange={onReason}
           optional
           value={reason}
