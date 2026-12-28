@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
+import { holdsBack } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
 import { notFound } from "../../trpc/errors.js";
 import { readMaterialCardFeeRates } from "./settings.js";
@@ -57,13 +58,21 @@ function ledgerClass({ id, classId, name, from, to }: StayRow, start?: string): 
   return { id, classId, name, from: start && start > from ? start : from, to };
 }
 
-function periodOf(frame: Frame, dues: string[]): { start: string; end: string } {
+function periodOf(
+  frame: Frame,
+  dues: string[],
+): Pick<LedgerEnrollment, "start" | "end" | "endOfDay"> {
   const known = [frame.contract, frame.registration].filter((row) => row !== undefined);
   const agreed = (name: "startsOn" | "endsOn"): string | undefined =>
     known.map((row) => row[name]).find((day) => day !== null);
   const start = agreed("startsOn") ?? dues[0] ?? known[0]?.createdOn ?? "";
   const end = agreed("endsOn") ?? dues.at(-1) ?? start;
-  return { start, end: end < start ? start : end };
+  const day = known.find((row) => row.endsOn === end)?.endsOfDay ?? null;
+  return {
+    start,
+    end: end < start ? start : end,
+    ...(day !== null && holdsBack(end, day) && { endOfDay: day }),
+  };
 }
 
 function agreementOf(
@@ -269,5 +278,8 @@ export async function readStudentLedgers(
     database,
     rows.map(({ ledger }) => ledger),
   );
-  return rows.map(({ studentId, ledger }) => buildLedger(ledger, { studentId, today, timelines }));
+  return rows.map(({ studentId, ledger }) => {
+    const own = ledger.charges.map(({ id }) => [id, timelines[id]!] as const);
+    return buildLedger(ledger, { studentId, today, timelines: Object.fromEntries(own) });
+  });
 }

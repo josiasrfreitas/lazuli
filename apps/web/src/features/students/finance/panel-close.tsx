@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactElement } from "react";
-import { Button, Checkbox } from "@lazuli/ui";
+import { Checkbox } from "@lazuli/ui";
 import type { ClosingReason, LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
@@ -17,6 +17,7 @@ import {
   type Owed,
   type Place,
 } from "./close-form";
+import { EditContract } from "./enrollment-ways";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { Line, Notice, Panel } from "./panel";
 import { payerExtras, payerLacks } from "./payer";
@@ -423,7 +424,7 @@ function WrongRecord({
   enrollment: LedgerEnrollment;
   children: ReactElement;
 }): ReactElement {
-  const { save, open, openSheet, today } = useStore();
+  const { save, open, today } = useStore();
   const ledger = useLedger();
   const wrong = mistakeOf(ledger, { enrollment, today });
   const { next, closing, attended, blocked, receipts, unpaid } = wrong;
@@ -463,17 +464,17 @@ function WrongRecord({
       whole
     >
       {children}
-      <div className={styles.enter}>
-        <p className={styles.quiet}>{copyPt.ledgerWrongNote}</p>
-        <Button
-          onClick={() => openSheet({ mode: "fix", enrollmentId: enrollment.id })}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          {copyPt.ledgerFixInstead}
-        </Button>
-      </div>
+      {enrollment.contractId ? (
+        <div className={styles.enter}>
+          <p className={styles.quiet}>{copyPt.ledgerWrongNote}</p>
+          <EditContract
+            contractId={enrollment.contractId}
+            enrollment={enrollment}
+            label={copyPt.ledgerFixInstead}
+            tab="installments"
+          />
+        </div>
+      ) : null}
     </Panel>
   );
 }

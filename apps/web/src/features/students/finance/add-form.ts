@@ -51,6 +51,8 @@ type Scope = {
   today: string;
   /** What is charged once the price of the book is counted in. */
   cents: number | null;
+  /** What the chosen book costs, before anyone types another amount. */
+  price: number | null;
   needsPayer: boolean;
 };
 
@@ -87,6 +89,7 @@ export function additionOf(form: AddForm, scope: Scope): Addition {
           books: [
             {
               stageIds: [book.stageId],
+              seenPriceCents: scope.price,
               chargeIds: rows.map(({ id }) => id),
               ...(free && { scholarshipAgreement: reason }),
             },

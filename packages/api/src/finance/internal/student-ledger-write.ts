@@ -2,10 +2,16 @@ import { TRPCError } from "@trpc/server";
 import { settleRegistrations } from "@lazuli/db/registrations";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { badRequest, conflict } from "../../trpc/errors.js";
-import { settleCancellation } from "./payment-cancellation.js";
+import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { loadSettlementItems } from "./settlement-data.js";
 import { listedBalanceCents } from "./settlement-history.js";
-import { takeBackReceipts } from "./student-ledger-cancel.js";
+import { receiptKey, takeBackReceipts } from "./student-ledger-cancel.js";
+import {
+  isAgreedAgain,
+  isRecharged,
+  replayReceipts,
+  writeUncounted,
+} from "./student-ledger-recharge.js";
 import { sellBooks } from "./student-ledger-books.js";
 import { restoreCharges, writeCharges } from "./student-ledger-charges.js";
 import { chosenReceipt } from "./student-ledger-choice.js";
@@ -98,12 +104,16 @@ const targetText = (rows: Target[]): string =>
 const sameTargets = ({ sent, targets }: ChargePlan): boolean =>
   targetText(sent) === targetText(targets);
 
+/** The receipts stay, and what they were charged is worked out again once the charge is written. */
+const chargedAgain = (context: LedgerContext, plan: ChargePlan): boolean =>
+  isRecharged(plan) || isAgreedAgain(context, plan);
+
 /** Whether the receipts still on the charge already are, or can grow into, what is wanted. */
 function fits(plan: ChargePlan, context: LedgerContext): boolean {
   const { now, wanted, sent, targets } = plan;
   if (!now) return true;
   if (!wanted) return now.receipts.length === 0;
-  if (now.receipts.length === 0) return true;
+  if (now.receipts.length === 0 || chargedAgain(context, plan)) return true;
   // The receipt has to be entered again for its late fee to be another.
   if (movesSplit(now, wanted)) return false;
   if (keptReceipts(now.receipts, wanted.receipts) < now.receipts.length) return false;
@@ -147,29 +157,45 @@ export async function settleRest(
   }
 }
 
+/**
+ * A receipt taken back still shows for what was given back of it. To be entered again it counts as
+ * gone, since nothing of it stands on the charge.
+ */
+function withoutEmptied(charges: LedgerCharge[], taken: ReadonlySet<string>): LedgerCharge[] {
+  return charges.map((row) => ({
+    ...row,
+    receipts: row.receipts.filter(
+      ({ id, cents }) => cents > 0 || !taken.has(receiptKey({ chargeId: row.id, receiptId: id })),
+    ),
+  }));
+}
+
 /** Only what changed leaves; when the rest does not fit it, what came later leaves too, or all. */
 async function takeBackMoney(
   context: LedgerContext,
   students: Student[],
 ): Promise<TRPCError | null> {
   let misfit: TRPCError | null = null;
+  const taken = new Set<string>();
   for (const reach of REACHES) {
     const plans = students.flatMap((student) => plansOf(student));
     const rows = plans
       .map((plan) => ({ id: plan.id, receiptIds: leaving(plan, { reach, context }) }))
       .filter(({ receiptIds }) => receiptIds.length > 0);
     if (rows.length === 0) continue;
-    const paymentAllocationIds = await takeBackReceipts(
-      context,
-      rows.flatMap(({ id, receiptIds }) =>
-        receiptIds.map((receiptId) => ({ chargeId: id, receiptId })),
-      ),
+    const receipts = rows.flatMap(({ id, receiptIds }) =>
+      receiptIds.map((receiptId) => ({ chargeId: id, receiptId })),
     );
+    const paymentAllocationIds = await takeBackReceipts(context, receipts);
+    for (const receipt of receipts) taken.add(receiptKey(receipt));
     misfit = await settleRest(context, {
       installmentIds: rows.map(({ id }) => id),
       paymentAllocationIds,
     });
-    for (const student of students) student.now = await readFacts(context, student.studentId);
+    for (const student of students) {
+      const now = await readFacts(context, student.studentId);
+      student.now = { ...now, charges: withoutEmptied(now.charges, taken) };
+    }
   }
   return misfit;
 }
@@ -234,8 +260,14 @@ export async function reachLedger(
     students.push({ ...goal, now: await readFacts(context, goal.studentId) });
   await prepareEnding(context, students);
   for (const student of students) await restoreRemoved(context, student);
-  if (await writeRefunds(context, students))
+  const readAgain = async (isChanged: boolean): Promise<void> => {
+    if (!isChanged) return;
     for (const student of students) student.now = await readFacts(context, student.studentId);
+  };
+  await readAgain(await writeUncounted(context, { sides: students, way: "BACK" }));
+  const unsettled = await writeRefunds(context, students);
+  await readAgain(unsettled !== null);
+  await readAgain(await writeUncounted(context, { sides: students, way: "OUT" }));
   const misfit = await takeBackMoney(context, students);
   const payerId = context.payerId ?? (await payerOf(context));
   const touched: string[] = [];
@@ -256,6 +288,7 @@ export async function reachLedger(
       ...student.now,
       charges: carried(student),
     };
+    await chargeAgain(context, { student, plans, unsettled: unsettled ?? [] });
   }
   await enterReceipts(
     context,
@@ -282,6 +315,46 @@ async function settleEnrollments(context: LedgerContext, students: Student[]): P
         before: student.now.enrollments,
         wanted: student.wanted.enrollments,
       });
+}
+
+/**
+ * Works out again what the receipts of a charge were charged, now that its date, amount or terms
+ * are others. One that still ends differently from the preview is entered again as it was seen.
+ */
+async function chargeAgain(
+  context: LedgerContext,
+  { student, plans, unsettled }: { student: Student; plans: ChargePlan[]; unsettled: string[] },
+): Promise<void> {
+  const again = plans.filter((plan) => isRecharged(plan));
+  const recharged = again.map(({ id }) => id);
+  const agreed = plans.filter((plan) => isAgreedAgain(context, plan)).map(({ id }) => id);
+  const ids = [...recharged, ...agreed, ...unsettled];
+  if (ids.length === 0) return;
+  for (const isRedated of [true, false]) {
+    const rows = again.filter(({ now, wanted }) => (now?.due !== wanted?.due) === isRedated);
+    if (rows.length > 0)
+      await replayReceipts(context, { ids: rows.map(({ id }) => id), isRedated });
+  }
+  if (unsettled.length > 0)
+    await settleRefund(context.database, {
+      installmentIds: unsettled,
+      staffUserId: context.actor.id,
+    });
+  const takeOver = async (taken = new Set<string>()): Promise<void> => {
+    const now = await readFacts(context, student.studentId);
+    const charges = withoutEmptied(now.charges, taken);
+    const found = byId(charges.filter(({ id }) => ids.includes(id)));
+    student.now.charges = student.now.charges.map((row) => found.get(row.id) ?? row);
+  };
+  await takeOver();
+  const off = plansOf(student).filter(({ id }) => ids.includes(id));
+  const receipts = off.flatMap(({ id, now }) =>
+    (now?.receipts ?? []).map((receipt) => ({ chargeId: id, receiptId: receipt.id })),
+  );
+  if (receipts.length === 0) return;
+  const paymentAllocationIds = await takeBackReceipts(context, receipts);
+  await settleRest(context, { installmentIds: off.map(({ id }) => id), paymentAllocationIds });
+  await takeOver(new Set(receipts.map((receipt) => receiptKey(receipt))));
 }
 
 async function confirm(

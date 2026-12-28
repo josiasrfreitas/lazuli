@@ -19,8 +19,8 @@ import {
 import { now, type Scene } from "./restructure-scenario.js";
 
 type Extra = Partial<
-  Omit<SaveStudentLedgerInput, "studentId" | "version" | "enrollments" | "charges">
->;
+  Omit<SaveStudentLedgerInput, "studentId" | "version" | "enrollments" | "charges" | "books">
+> & { books?: AskedBook[] };
 /** The finance page without a screen: previews with the page's own rules and saves the result. */
 export type LedgerPage = {
   studentId: string;
@@ -35,6 +35,9 @@ export type LedgerPage = {
   receive: (input: Received, extra?: Extra) => Promise<string>;
   paid: (input: Received) => { wanted: Facts; receiptId: string };
 };
+type SeenBook = NonNullable<SaveStudentLedgerInput["books"]>[number];
+/** The books of a save; one whose price nobody told was seen without any. */
+type AskedBook = Omit<SeenBook, "seenPriceCents"> & Partial<Pick<SeenBook, "seenPriceCents">>;
 type Facts = { enrollments: LedgerEnrollment[]; charges: LedgerCharge[] };
 export type Correction = { id: string; change: Partial<LedgerCharge>; extra?: Extra };
 type Received = {
@@ -63,6 +66,7 @@ function request(
     commandId: randomUUID(),
     text: "Alteração de teste",
     ...extra,
+    ...(extra.books && { books: extra.books.map((book) => ({ seenPriceCents: null, ...book })) }),
     studentId,
     version: ledger.version,
     enrollments: part(ledger.enrollments, wanted.enrollments),

@@ -45,9 +45,25 @@ export async function confirmTreatment(input: ConfirmInput): Promise<{ count: nu
   return { count: changed.length };
 }
 
-async function persistTreatmentLine(
-  input: ConfirmInput,
-  context: { line: TreatmentLine; today: string; fingerprint: string },
+type PersistInput = Omit<ConfirmInput, "values"> & {
+  values: Pick<FinancialTreatmentConfirm, "commandId" | "reason">;
+};
+type PersistedLine = Pick<
+  TreatmentLine,
+  | "installmentId"
+  | "previousDueDate"
+  | "newDueDate"
+  | "chargesCents"
+  | "lateFeeCents"
+  | "reductionCents"
+  | "balanceCents"
+  | "newInterestCents"
+>;
+
+/** Writes one negotiation: its record, its entries and the new date. */
+export async function persistTreatmentLine(
+  input: PersistInput,
+  context: { line: PersistedLine; today: string; fingerprint: string },
 ): Promise<void> {
   const { database, values, actor } = input;
   const { line, today, fingerprint } = context;
@@ -82,8 +98,8 @@ async function persistTreatmentLine(
 }
 
 async function treatmentAdjustments(
-  input: ConfirmInput,
-  context: { line: TreatmentLine; today: string; agreementId: string },
+  input: PersistInput,
+  context: { line: PersistedLine; today: string; agreementId: string },
 ): Promise<void> {
   const { database, values, actor } = input;
   const { line, today, agreementId } = context;

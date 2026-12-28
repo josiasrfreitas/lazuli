@@ -1,7 +1,7 @@
 import type { LedgerCharge } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { settleRefund } from "./payment-cancellation.js";
-import { ofReceipts, refundReceipt } from "./student-ledger-cancel.js";
+import { followReceipt, ofReceipts, refundReceipt } from "./student-ledger-cancel.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 
 type Receipt = LedgerCharge["receipts"][number];
@@ -47,7 +47,12 @@ async function giveBack(
 type Found = {
   id: string;
   deletedAt: Date | null;
-  allocations: { amountCents: number; allocation: { installmentId: string } }[];
+  allocations: {
+    id: string;
+    amountCents: number;
+    paymentAllocationId: string;
+    allocation: { installmentId: string };
+  }[];
 };
 
 /** The refunds that explain the difference, the newest first; none when they do not add up. */
@@ -64,9 +69,10 @@ function explaining(rows: Found[], cents: number): Found[] {
 
 /** Undoing a refund takes it off the books as if it never was; redoing it brings the same back. */
 async function flipRefunds(
-  { database, now: clock }: LedgerContext,
+  context: LedgerContext,
   { chargeId, before, after }: Pair,
 ): Promise<string[]> {
+  const { database, now: clock } = context;
   const returned = after.cents - before.cents;
   const rows = await database.paymentReversal.findMany({
     where: {
@@ -83,12 +89,28 @@ async function flipRefunds(
       id: true,
       deletedAt: true,
       allocations: {
-        select: { amountCents: true, allocation: { select: { installmentId: true } } },
+        select: {
+          id: true,
+          amountCents: true,
+          paymentAllocationId: true,
+          allocation: { select: { installmentId: true } },
+        },
       },
     },
   });
   const chosen = explaining(rows, Math.abs(returned));
   if (chosen.length === 0) return [];
+  if (returned < 0)
+    await followReceipt(context, {
+      receipt: { chargeId, receiptId: after.id },
+      lines: chosen.flatMap(({ id: paymentReversalId, allocations }) =>
+        allocations.map(({ paymentAllocationId: allocationId, ...line }) => ({
+          ...line,
+          paymentReversalId,
+          allocationId,
+        })),
+      ),
+    });
   await database.paymentReversal.updateMany({
     where: { id: { in: chosen.map(({ id }) => id) }, deletedAt: {} },
     data: { deletedAt: returned > 0 ? clock : null },
@@ -118,20 +140,27 @@ async function restoreHoldings(
   });
 }
 
-/** Money given back keeps the receipt, its late fee and its interest: it did happen. */
+/**
+ * Money given back keeps the receipt, its late fee and its interest: it did happen. Null when it
+ * did not change; otherwise the charges it still has to be settled on, once they are written.
+ */
 export async function writeRefunds(
   context: LedgerContext,
   sides: { now: Side; wanted: Side }[],
-): Promise<boolean> {
+): Promise<string[] | null> {
   const now = { charges: sides.flatMap((side) => side.now.charges) };
   const wanted = { charges: sides.flatMap((side) => side.wanted.charges) };
-  const given = await giveBack(context, { now, wanted });
-  const flipped: string[] = [];
+  const settled = await giveBack(context, { now, wanted });
+  const returned: string[] = [];
   if (context.refunds.length === 0)
-    for (const pair of resized(now, wanted)) flipped.push(...(await flipRefunds(context, pair)));
-  await restoreHoldings(context, flipped);
-  const installmentIds = [...new Set([...given, ...flipped])];
-  if (installmentIds.length === 0) return false;
+    for (const pair of resized(now, wanted)) {
+      const isBack = pair.after.cents > pair.before.cents;
+      (isBack ? returned : settled).push(...(await flipRefunds(context, pair)));
+    }
+  if (context.refunds.length === 0) await restoreHoldings(context, [...settled, ...returned]);
+  if (settled.length + returned.length === 0) return null;
+  const installmentIds = [...new Set(settled)];
   await settleRefund(context.database, { installmentIds, staffUserId: context.actor.id });
-  return true;
+  // Money that comes back was of the charge as it was, and that comes back only after it.
+  return [...new Set(returned)];
 }

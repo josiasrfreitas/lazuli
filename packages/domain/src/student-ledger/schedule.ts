@@ -1,19 +1,109 @@
 import { isPaid, byDate, tuitionOf } from "./charges.js";
-import { addMonths, dayOf, daysBetween, monthKey, monthsBetween } from "./dates.js";
+import {
+  addMonths,
+  dayOf,
+  daysBetween,
+  dayOfEnd,
+  fallsOn,
+  holdsBack,
+  monthKey,
+  monthsBetween,
+} from "./dates.js";
+import { withDue } from "./redate.js";
 import type { Charge, LedgerFacts } from "./types.js";
 
-/** Every due date when the first one goes to `first`: same distance in months, same new day. */
-export function duesFrom(tuition: readonly Charge[], first: string): Map<string, string> {
-  const start = tuition[0]?.due;
+/**
+ * The day of the month a sequence falls on. A date alone does not tell: 28/02 may be of the 31st,
+ * and the others say so. The day most of them agree on; between two, the later.
+ */
+function usualDay(rows: readonly Charge[]): number {
+  const days = [...new Set(rows.map(({ due }) => dayOf(due)))].toSorted(
+    (left, right) => right - left,
+  );
+  const agreeing = (day: number): number => rows.filter(({ due }) => fallsOn(due, day)).length;
+  return days.toSorted((left, right) => agreeing(right) - agreeing(left))[0] ?? 0;
+}
+/** In another month, on the day of its sequence; one that is out of it keeps its own. */
+export function monthsAway(due: string, { months, day }: { months: number; day: number }): string {
+  return addMonths(due, months, fallsOn(due, day) ? day : dayOf(due));
+}
+
+/** What an installment follows: the tuitions of its enrollment, or the others of the same thing. */
+function sequenceOf(charges: readonly Charge[], row: Charge): Charge[] {
+  return charges.filter(
+    ({ kind, enrollmentId, description, canceled }) =>
+      kind === row.kind &&
+      enrollmentId === row.enrollmentId &&
+      !canceled &&
+      (kind === "TUITION" || description === row.description),
+  );
+}
+export const dayOfSequence = (charges: readonly Charge[], row: Charge): number =>
+  usualDay(sequenceOf(charges, row));
+
+/**
+ * Every due date when the first one goes to `first`: same distance in months, same new day. Without
+ * a new day each one goes back to the day of the sequence, so 28/02 becomes 31/03.
+ */
+export function duesFrom(
+  tuition: readonly Charge[],
+  first: string,
+  day = usualDay(tuition),
+): Map<string, string> {
+  const [start] = tuition;
   if (!start) return new Map();
-  const months = monthsBetween(start, first);
-  const sameDay = dayOf(start) === dayOf(first);
+  const months = monthsBetween(start.due, first);
+  const sameDay =
+    dayOf(start.due) === dayOf(first) || (fallsOn(start.due, day) && fallsOn(first, day));
   return new Map(
     tuition.map((row) => [
       row.id,
-      addMonths(row.due, months, sameDay ? dayOf(row.due) : dayOf(first)),
+      sameDay ? monthsAway(row.due, { months, day }) : addMonths(row.due, months, dayOf(first)),
     ]),
-  );
+  ).set(start.id, first);
+}
+
+/** The day an installment goes back to: the one it was held back from, or its sequence's. */
+export function dayOfDue(charges: readonly Charge[], row: Charge): number {
+  if (row.ofDay !== undefined && fallsOn(row.due, row.ofDay)) return row.ofDay;
+  const day = dayOfSequence(charges, row);
+  return fallsOn(row.due, day) ? day : dayOf(row.due);
+}
+/** Moved charges remember the day a short month held them back from, when no other one tells it. */
+export function withDays<T extends LedgerFacts>(ledger: T, days: ReadonlyMap<string, number>): T {
+  const charges = ledger.charges.map((row) => {
+    const day = days.get(row.id);
+    if (day === undefined || !holdsBack(row.due, day)) return row;
+    return dayOfDue(ledger.charges, row) === day ? row : { ...row, ofDay: day };
+  });
+  return { ...ledger, charges };
+}
+
+type Period = LedgerFacts["enrollments"][number];
+function endMovedBy({ endOfDay: _held, ...row }: Period, [months, day]: [number, number]): Period {
+  const end = addMonths(row.end, months, day);
+  return { ...row, end, ...(holdsBack(end, day) && { endOfDay: day }) };
+}
+
+/** The period goes along with the last installment, forward or back. */
+export function withEndMoved<T extends LedgerFacts>(
+  { before, after }: { before: LedgerFacts; after: T },
+  enrollmentId: string | null,
+): T {
+  const lastOf = ({ charges }: LedgerFacts): string | undefined =>
+    enrollmentId === null ? undefined : tuitionOf(charges, enrollmentId).at(-1)?.due;
+  const [was, last] = [lastOf(before), lastOf(after)];
+  if (was === undefined || last === undefined || was === last) return after;
+  return {
+    ...after,
+    enrollments: after.enrollments.map((row) => {
+      if (row.id !== enrollmentId || row.endedOn) return row;
+      if (row.end === was && row.endOfDay === undefined) return { ...row, end: last };
+      const moved = endMovedBy(row, [monthsBetween(was, last), dayOfEnd(row)]);
+      // One left before the last installment on purpose stays as far from it.
+      return was <= row.end && moved.end < last ? { ...row, end: last } : moved;
+    }),
+  };
 }
 
 /** The period always reaches the last installment; nobody has to remember to stretch it. */
@@ -40,7 +130,7 @@ export type Postponed<T> = {
 };
 /**
  * A due date changes and the unpaid installments after it keep their distance. The period goes
- * along with the last one. Paid installments never move, nor one whose date was agreed on its own.
+ * along with the last one, unless only this one moves. Paid installments never move, nor one whose date was agreed on its own.
  */
 export function postpone<T extends LedgerFacts>(
   ledger: T,
@@ -55,23 +145,16 @@ export function postpone<T extends LedgerFacts>(
     : tuition.filter(
         (item) => item.id !== row.id && !isPaid(item) && !item.extended && item.due >= row.due,
       );
-  const dues = duesFrom([row, ...after], move.due);
-  const charges = ledger.charges.map((item) => ({ ...item, due: dues.get(item.id) ?? item.due }));
-  const lastBefore = tuition.at(-1)?.due ?? row.due;
-  const last = tuitionOf(charges, enrollment.id).at(-1)?.due ?? enrollment.end;
-  const shifted =
-    enrollment.end === lastBefore
-      ? last
-      : addMonths(enrollment.end, monthsBetween(lastBefore, last), dayOf(enrollment.end));
-  const end = shifted < last ? last : shifted;
+  const dues = duesFrom([row, ...after], move.due, usualDay(tuition));
+  const charges = ledger.charges.map((item) =>
+    withDue(ledger, item, dues.get(item.id) ?? item.due),
+  );
+  const next = move.onlyThis
+    ? { ...ledger, charges }
+    : withEndMoved({ before: ledger, after: { ...ledger, charges } }, enrollment.id);
+  const end = next.enrollments.find(({ id }) => id === enrollment.id)?.end ?? enrollment.end;
   return {
-    ledger: {
-      ...ledger,
-      charges,
-      enrollments: ledger.enrollments.map((item) =>
-        item.id === enrollment.id ? { ...item, end } : item,
-      ),
-    },
+    ledger: next,
     count: dues.size,
     from: row.due,
     to: move.due,

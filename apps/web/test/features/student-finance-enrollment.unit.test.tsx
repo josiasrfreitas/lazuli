@@ -378,9 +378,10 @@ void test("a free book is written without a charge, and the order by hand is kep
     [paidBook.id],
   );
   assert.deepEqual(savingOf(studentLedger(), { state, target }).extras.books, [
-    { stageIds: [SECOND], chargeIds: [paidBook.id] },
+    { stageIds: [SECOND], seenPriceCents: 30_000, chargeIds: [paidBook.id] },
     {
       stageIds: [FIRST],
+      seenPriceCents: 30_000,
       chargeIds: [],
       enrollmentId: state.id,
       scholarshipAgreement: "Bolsa integral",

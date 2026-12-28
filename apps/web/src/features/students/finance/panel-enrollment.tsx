@@ -4,101 +4,39 @@ import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   TERM_NAMES,
-  addMonths,
   classNow,
   creditOf,
   currentTerms,
   openTuition,
-  postpone,
-  withMonthly,
-  withTerms,
+  shiftTuition,
   type Charge,
+  type DateReading,
   type LedgerEnrollment,
   type LedgerFacts,
-  type LedgerTerms,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { ClassPick, useRooms } from "./class-pick";
-import { Choice, DateBox, Field, Money, MonthStep } from "./inputs";
-import { Line, Panel } from "./panel";
+import { WHY_LABEL, WhyChanged, owedOf, whyFacts } from "./edit-parts";
+import { AgreeTuition, ChangeClass, EditContract } from "./enrollment-ways";
+import { MonthStep } from "./inputs";
+import { Line, Notice, Panel } from "./panel";
+import { withReason } from "./reason";
 import { RiskSignal, SignalRisk } from "./panel-risk";
-import { useLedger, useNewIds, useProposal, useStore } from "./store";
+import { staysWords } from "./stays";
+import { useLedger, useProposal, useStore } from "./store";
+import { signedPlanWords } from "../../shared/signed-plan";
 import { TERM_LABEL, enrollmentTitle, movedWords, plural } from "./texts";
 import { useWarmRenewal } from "./warm-renewal";
 import styles from "./panel.module.css";
 
-type Swap = { classId: string; from: string };
 type Draft = {
-  monthly: number | null;
-  terms: LedgerTerms;
-  reach: "now" | "all";
   months: number;
-  swap: Swap | null;
+  /** Why overdue ones go to a day ahead. */
+  why: DateReading;
 };
-type Changes = { terms: boolean; monthly: boolean; moved: boolean; swap: boolean };
+type Shifted = ReturnType<typeof shiftTuition<LedgerFacts>>;
 
-function withDraft(
-  ledger: LedgerFacts,
-  enrollment: LedgerEnrollment,
-  { draft, today, stay }: { draft: Draft; today: string; stay: { id: string; name: string } },
-): { next: LedgerFacts; moved: ReturnType<typeof postpone<LedgerFacts>>; changes: Changes } {
-  const { monthly, terms, months, swap } = draft;
-  const agreed = currentTerms(enrollment);
-  const from = draft.reach === "all" ? null : today;
-  const first = openTuition(ledger.charges, enrollment.id)[0];
-  const moved =
-    months !== 0 && first
-      ? postpone(ledger, { id: first.id, due: addMonths(first.due, months) })
-      : null;
-  const changes: Changes = {
-    terms: TERM_NAMES.some((name) => terms[name] !== agreed[name]),
-    monthly: monthly !== null && monthly !== enrollment.monthly,
-    moved: moved !== null,
-    swap: swap !== null,
-  };
-  const base = moved?.ledger ?? ledger;
-  const charges =
-    changes.monthly && monthly !== null
-      ? withMonthly(base.charges, { enrollment, monthly, from })
-      : base.charges;
-  const change = (item: LedgerEnrollment): LedgerEnrollment => {
-    let next = changes.terms ? withTerms(item, terms, from) : item;
-    if (changes.monthly)
-      next = {
-        ...next,
-        monthly,
-        former: item.monthly ? [...item.former, item.monthly] : item.former,
-      };
-    if (swap) next = { ...next, classes: withClass(next, { ...swap, ...stay }) };
-    return next;
-  };
-  return {
-    next: {
-      charges,
-      enrollments: base.enrollments.map((item) =>
-        item.id === enrollment.id ? change(item) : item,
-      ),
-    },
-    moved,
-    changes,
-  };
-}
-/** The class before ends where the new one begins. */
-function withClass(
-  { classes }: LedgerEnrollment,
-  added: Swap & { id: string; name: string },
-): LedgerEnrollment["classes"] {
-  const { id, classId, name, from } = added;
-  return [
-    ...classes.map((stay) =>
-      stay.from < from && (stay.to === null || stay.to > from) ? { ...stay, to: from } : stay,
-    ),
-    { id, classId, name, from, to: null },
-  ];
-}
-
-/** What was agreed, always at hand: change a value here and the installments answer in the list. */
+/** What was agreed, always at hand; the due dates go back or ahead right here. */
 export function EnrollmentPanel({
   enrollment,
   closable,
@@ -108,42 +46,33 @@ export function EnrollmentPanel({
 }): ReactElement {
   const { save, today } = useStore();
   const ledger = useLedger();
-  const newId = useNewIds();
-  const [draft, setDraft] = useState<Draft>({
-    monthly: enrollment.monthly,
-    terms: currentTerms(enrollment),
-    reach: "now",
-    months: 0,
-    swap: null,
-  });
+  const [draft, setDraft] = useState<Draft>({ months: 0, why: "more" });
   const set = (patch: Partial<Draft>): void => setDraft((now) => ({ ...now, ...patch }));
-  const { swap } = draft;
-  const swapName = ledger.classes.find(({ id }) => id === swap?.classId)?.name ?? "";
-  const { next, moved, changes } = withDraft(ledger, enrollment, {
-    draft,
-    today,
-    stay: { id: newId(0), name: swapName },
-  });
-  const agreementChanged = changes.terms || changes.monthly;
-  const changed = agreementChanged || changes.moved || changes.swap;
-  useProposal(changed ? next : null);
   const tuition = openTuition(ledger.charges, enrollment.id);
+  const reading = (why: DateReading): Shifted =>
+    shiftTuition(ledger, {
+      enrollmentId: enrollment.id,
+      months: draft.months,
+      today,
+      reading: why,
+    });
+  const shifted = reading(draft.why);
+  const moved = shifted?.moved;
+  useProposal(moved ? shifted.ledger : null);
   const title = enrollmentTitle(enrollment);
-  const onlySwap = changes.swap && !agreementChanged;
-  let text = formatMessage(copyPt.ledgerDidChangeTerms, title);
-  let sentence: string = copyPt.ledgerPaidStay;
-  if (moved) {
-    sentence = movedWords(moved);
-    text = `${title}: ${sentence}`;
-  } else if (onlySwap && swap) {
-    sentence = copyPt.ledgerSameEnrollment;
-    text = formatMessage(copyPt.ledgerDidSwap, title, swapName, date(swap.from));
-  }
+  const submit = (): void => {
+    if (!moved) return;
+    const why = shifted.asked.length > 0 ? WHY_LABEL[draft.why] : "";
+    const did = `${title}: ${movedWords(moved).replace(/\.$/u, "")}`;
+    save(shifted.ledger, withReason(did, why));
+  };
   const ended = enrollment.endedOn;
   const credit = creditOf(enrollment);
+  const own = ledger.charges.filter(({ enrollmentId }) => enrollmentId === enrollment.id);
+  const stillOwed = owedOf(ledger, own, today);
   return (
     <Panel
-      aside={changed ? undefined : <Ways enrollment={enrollment} />}
+      aside={moved ? undefined : <Ways enrollment={enrollment} />}
       closable={closable}
       note={
         ended
@@ -155,56 +84,115 @@ export function EnrollmentPanel({
             )
           : formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))
       }
-      onSubmit={() => save(next, text)}
-      sentence={changed ? sentence : ""}
+      onSubmit={submit}
+      ready={Boolean(moved)}
+      saves
+      sentence={moved ? copyPt.ledgerInPencil : ""}
       title={title}
-      {...(changed ? { action: copyPt.saveTransferToReview } : {})}
+      {...(moved ? { action: copyPt.saveTransferToReview } : {})}
     >
-      <RiskSignal enrollment={enrollment} quiet={changed} />
+      <RiskSignal enrollment={enrollment} quiet={Boolean(moved)} />
       {credit > 0 ? (
         <Line label={copyPt.ledgerCreditToReturn} strong>
           {money(credit)}
         </Line>
       ) : null}
-      <Classes enrollment={enrollment} onSwap={(value) => set({ swap: value })} swap={swap} />
-      <Agreement draft={draft} enrollment={enrollment} set={set} tuition={tuition} />
-      {agreementChanged ? (
-        <div className={styles.enter}>
-          <Choice
-            label={copyPt.ledgerAppliesToOpen}
-            onChange={(reach) => set({ reach })}
-            options={[
-              { id: "now", label: copyPt.ledgerFromToday },
-              { id: "all", label: copyPt.ledgerAllOverdueToo },
-            ]}
-            value={draft.reach}
-          />
-        </div>
-      ) : null}
-      {tuition.length > 0 && !ended ? (
-        <div className={styles.shift}>
-          <div>
-            <p>{plural(tuition.length, [copyPt.ledgerShiftOne, copyPt.ledgerShiftMany])}</p>
-            <p className={styles.quiet}>
-              {money(tuition.reduce((sum, { cents }) => sum + cents, 0))}
-            </p>
-          </div>
-          <MonthStep
-            label={copyPt.ledgerShiftLabel}
-            onChange={(months) => set({ months })}
-            value={draft.months}
-          />
-        </div>
-      ) : null}
-      {tuition.length > 0 && ended ? (
-        <p className={styles.quiet}>
-          {formatMessage(
-            copyPt.ledgerOpenHere,
-            money(tuition.reduce((sum, { cents }) => sum + cents, 0)),
-          )}
-        </p>
+      <Classes enrollment={enrollment} />
+      {ended ? null : (
+        <Shift draft={draft} reading={reading} set={set} shifted={shifted} tuition={tuition} />
+      )}
+      <Agreement
+        charged={Boolean(enrollment.monthly) || tuition.length > 0}
+        enrollment={enrollment}
+      />
+      {ended && stillOwed > 0 ? (
+        <p className={styles.quiet}>{formatMessage(copyPt.ledgerOpenHere, money(stillOwed))}</p>
       ) : null}
     </Panel>
+  );
+}
+
+/** Every open installment goes back or ahead together, and the end of the period with them. */
+function Shift({
+  tuition,
+  draft,
+  set,
+  shifted,
+  reading,
+}: {
+  tuition: readonly Charge[];
+  draft: Draft;
+  set: (patch: Partial<Draft>) => void;
+  shifted: Shifted;
+  reading: (why: DateReading) => Shifted;
+}): ReactElement | null {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const rows = tuition.filter(({ extended }) => !extended);
+  const [first] = rows;
+  if (!first) return null;
+  const asked = shifted?.asked ?? [];
+  const readAs = (why: DateReading): LedgerFacts => reading(why)?.ledger ?? ledger;
+  const stays = shifted && staysWords(shifted.kept, "date");
+  const moved = shifted?.moved;
+  return (
+    <section className={styles.part}>
+      <h3>{plural(rows.length, [copyPt.ledgerShiftOne, copyPt.ledgerShiftMany])}</h3>
+      <MonthStep
+        idle={formatMessage(copyPt.ledgerFirstDue, date(first.due))}
+        label={copyPt.ledgerShiftLabel}
+        onChange={(months) => set({ months })}
+        value={draft.months}
+      />
+      {moved ? (
+        <p aria-live="polite" className={styles.ask}>
+          {formatMessage(copyPt.ledgerFirstGoes, date(moved.from), date(moved.to))}{" "}
+          {formatMessage(
+            moved.endMoved ? copyPt.ledgerEndFollows : copyPt.ledgerEndStays,
+            date(moved.end),
+          )}{" "}
+          {stays}
+        </p>
+      ) : (
+        <p className={styles.quiet}>
+          {stays || formatMessage(copyPt.ledgerNominalSum, money(owedOf(ledger, rows, today)))}
+        </p>
+      )}
+      {asked.length > 0 ? (
+        <WhyChanged
+          {...whyFacts(
+            { before: ledger, more: readAs("more"), wrong: readAs("wrong") },
+            asked,
+            today,
+          )}
+          onChange={(why) => set({ why })}
+          value={draft.why}
+        />
+      ) : null}
+      {shifted && shifted.surplus > 0 ? (
+        <Notice>{formatMessage(copyPt.ledgerRecalcSurplus, money(shifted.surplus))}</Notice>
+      ) : null}
+    </section>
+  );
+}
+
+/** The day it was signed, and what was signed once the plan is another. */
+function Signed({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement | null {
+  const contract = useLedger().details.contracts[enrollment.id];
+  if (!contract?.signedOn) return null;
+  const { signedOn, signedPlan } = contract;
+  return (
+    <>
+      <p className={styles.ask}>
+        {formatMessage(
+          signedPlan && signedPlan !== "unknown"
+            ? copyPt.ledgerSignedChanged
+            : copyPt.ledgerSignedOn,
+          date(signedOn),
+        )}
+      </p>
+      {signedPlan ? <p className={styles.quiet}>{signedPlanWords(signedPlan)}</p> : null}
+    </>
   );
 }
 
@@ -214,14 +202,6 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
   const { id } = enrollment;
   return (
     <>
-      <Button
-        onClick={() => openSheet({ mode: "fix", enrollmentId: id })}
-        size="sm"
-        type="button"
-        variant="secondary"
-      >
-        {copyPt.ledgerOpenWhole}
-      </Button>
       <div className={styles.pair}>
         <Button
           onClick={() => openSheet({ mode: "renew", enrollmentId: id })}
@@ -249,21 +229,11 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
   );
 }
 
-function Classes({
-  enrollment,
-  swap,
-  onSwap,
-}: {
-  enrollment: LedgerEnrollment;
-  swap: Swap | null;
-  onSwap: (swap: Swap | null) => void;
-}): ReactElement {
+function Classes({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
   const { today } = useStore();
-  const { classes: options } = useLedger();
-  const { classes } = enrollment;
-  const rooms = useRooms(enrollment, swap !== null);
+  const { classes, endedOn, end } = enrollment;
   const now = classNow(enrollment, today);
-  const some = classes.length > 0;
+  const over = endedOn !== null || end < today;
   return (
     <section className={styles.part}>
       <h3>{copyPt.class}</h3>
@@ -272,104 +242,51 @@ function Classes({
           {formatMessage(copyPt.formatSince3, date(stay.from))}
         </Line>
       ))}
-      {swap ? (
-        <div className={`${styles.grid} ${styles.enter}`}>
-          <Field label={some ? copyPt.newClass : copyPt.ledgerWhichClass} wide>
-            {(id) => (
-              <ClassPick
-                id={id}
-                onChange={(classId) => onSwap({ ...swap, classId })}
-                options={rooms}
-                value={swap.classId}
-              />
-            )}
-          </Field>
-          <Field label={copyPt.from}>
-            {(id) => (
-              <DateBox
-                id={id}
-                onCommit={(from) => onSwap({ ...swap, from: from || today })}
-                value={swap.from}
-              />
-            )}
-          </Field>
-          <button className={styles.link} onClick={() => onSwap(null)} type="button">
-            {copyPt.ledgerLeaveAsIs}
-          </button>
-        </div>
-      ) : (
-        <button
-          className={styles.link}
-          disabled={options.length === 0}
-          onClick={() =>
-            onSwap({
-              classId: options.find(({ id }) => id !== now?.classId)?.id ?? "",
-              from: some ? today : enrollment.start,
-            })
-          }
-          type="button"
-        >
-          {some ? copyPt.renewalChangeRoom : copyPt.ledgerChooseClass}
-        </button>
-      )}
+      {over ? null : <ChangeClass some={classes.length > 0} />}
+      {over && classes.length === 0 ? <p className={styles.quiet}>{copyPt.noClass}</p> : null}
     </section>
   );
 }
 
+/** What is asked for each installment; the whole contract changes where it is reviewed first. */
 function Agreement({
   enrollment,
-  draft,
-  set,
-  tuition,
+  charged,
 }: {
   enrollment: LedgerEnrollment;
-  draft: Draft;
-  set: (patch: Partial<Draft>) => void;
-  tuition: readonly Charge[];
+  charged: boolean;
 }): ReactElement {
-  const { openSheet } = useStore();
-  const { monthly, terms } = draft;
-  const charged = Boolean(enrollment.monthly) || tuition.length > 0;
+  const { agreed, monthly, contractId, endedOn } = enrollment;
+  const terms = currentTerms(enrollment);
   const none = TERM_NAMES.every((name) => !terms[name]);
   return (
     <section className={styles.part}>
       <h3>{copyPt.contract}</h3>
-      {enrollment.agreed ? null : (
-        <button
-          className={styles.link}
-          onClick={() => openSheet({ mode: "fix", enrollmentId: enrollment.id, combine: true })}
-          type="button"
-        >
-          {copyPt.ledgerAgreeTuition}
-        </button>
-      )}
-      {enrollment.agreed && charged ? (
-        <div className={styles.grid}>
-          <Field label={copyPt.tuitionPayment}>
-            {(id) => (
-              <Money id={id} onChange={(value) => set({ monthly: value })} value={monthly} />
-            )}
-          </Field>
-          {TERM_NAMES.map((name) => (
-            <Field key={name} label={TERM_LABEL[name]}>
-              {(id) => (
-                <Money
-                  id={id}
-                  of={monthly}
-                  onChange={(cents) => set({ terms: { ...terms, [name]: cents } })}
-                  placeholder={copyPt.ledgerNotAgreed}
-                  value={terms[name]}
-                />
-              )}
-            </Field>
+      <Signed enrollment={enrollment} />
+      {agreed || endedOn ? null : <AgreeTuition />}
+      {agreed && charged ? (
+        <>
+          <Line label={copyPt.tuitionPayment}>
+            {monthly ? money(monthly) : copyPt.ledgerNotAgreed}
+          </Line>
+          {TERM_NAMES.filter((name) => terms[name]).map((name) => (
+            <Line key={name} label={TERM_LABEL[name]}>
+              {money(terms[name] ?? 0)}
+            </Line>
           ))}
-        </div>
+          {none && monthly ? <p className={styles.quiet}>{copyPt.ledgerNothingAdded}</p> : null}
+        </>
       ) : null}
-      {enrollment.agreed && !charged ? (
+      {agreed && !charged ? (
         <p className={styles.quiet}>{copyPt.ledgerFullScholarshipPanel}</p>
       ) : null}
-      {enrollment.agreed && none && enrollment.monthly ? (
-        <p className={styles.quiet}>{copyPt.ledgerNothingAdded}</p>
+      {contractId && !endedOn ? (
+        <EditContract
+          contractId={contractId}
+          enrollment={enrollment}
+          label={copyPt.editContract}
+          tab="terms"
+        />
       ) : null}
     </section>
   );

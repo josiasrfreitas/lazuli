@@ -558,6 +558,7 @@ export async function revertStudentLedger(
     actor,
     now,
     text,
+    reverting: true,
     risks: null,
     ...(redone
       ? {

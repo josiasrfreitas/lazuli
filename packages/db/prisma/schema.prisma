@@ -1008,6 +1008,10 @@ model Contract {
   startsOn DateTime? @map("starts_on") @db.Date
   durationMonths Int? @map("duration_months")
   endsOn DateTime? @map("ends_on") @db.Date
+  /// The day of the month the end really falls on, while a short month holds it back.
+  endsOfDay Int? @map("ends_of_day")
+  /// The plan as it was when it was signed, by `contract_plan`; what changed later differs from it.
+  signedPlan Json? @map("signed_plan")
   monthlyAmountCents Int? @map("monthly_amount_cents")
   baseMonthlyAmountCents Int? @map("base_monthly_amount_cents")
   standardPunctualityDiscountPct Decimal? @map("standard_punctuality_discount_pct") @db.Decimal(7, 4)
@@ -1085,6 +1089,8 @@ model Registration {
   /// Only while there is no contract, which otherwise says the period and the end.
   startsOn    DateTime? @map("starts_on") @db.Date
   endsOn      DateTime? @map("ends_on") @db.Date
+  /// The day of the month the end really falls on, while a short month holds it back.
+  endsOfDay   Int?      @map("ends_of_day")
   endedOn     DateTime? @map("ended_on") @db.Date
   risk        Boolean   @default(false)
   renewedFromId String? @map("renewed_from_id") @db.Uuid
@@ -1262,6 +1268,8 @@ model Installment {
   plannedCardFeeCents Int? @map("planned_card_fee_cents")
   agreements     InstallmentAgreement[]
   suspendedUntil DateTime? @map("suspended_until") @db.Date
+  /// The day of the month it really falls on, while a short month holds it back.
+  ofDay                 Int?      @map("of_day")
   sequenceNumber        Int       @map("sequence_number")
   id                    String    @id @default(uuid()) @db.Uuid
   createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -1487,6 +1495,8 @@ model PaymentReversalAllocation {
   paymentReversalId   String    @map("payment_reversal_id") @db.Uuid
   paymentAllocationId String    @map("payment_allocation_id") @db.Uuid
   amountCents         Int       @map("amount_cents")
+  /// Given back before the due date was corrected: the charge is worked out as if it never came in.
+  leftOut             Boolean   @default(false) @map("left_out")
 
   reversal   PaymentReversal  @relation(fields: [paymentReversalId], references: [id], onDelete: Restrict)
   allocation PaymentAllocation @relation(fields: [paymentAllocationId], references: [id], onDelete: Restrict)

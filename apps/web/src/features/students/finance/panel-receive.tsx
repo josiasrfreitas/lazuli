@@ -133,7 +133,6 @@ export function ReceivePanel({
               ? formatMessage(copyPt.ledgerRegisterOn, amount, date(on))
               : formatMessage(copyPt.formatRecord, amount)
       }
-      extra={form.newTerms && form.needs === null ? <Agree form={form} /> : null}
       note={
         <>
           {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
@@ -161,8 +160,7 @@ export function ReceivePanel({
         save(next, did, onDone, { ...form.extras, saved });
       }}
       ready={next !== null && !form.undecided && !form.noFee}
-      // Keeping these terms in the enrollment is not saved yet.
-      saves={!form.agree}
+      saves
       sentence={next || form.undecided ? <Outcome form={form} /> : null}
       title={editing ? copyPt.ledgerCorrectReceipt : copyPt.ledgerWhatCameIn}
     >
@@ -255,29 +253,6 @@ function Resumed({ form }: { form: ReceiptForm }): ReactElement | null {
         {copyPt.discard}
       </button>
     </span>
-  );
-}
-
-function agreeWords(lateFee: number, monthly: number): string {
-  if (lateFee === 0) return formatMessage(copyPt.ledgerAgreeInterest, money(monthly));
-  return monthly > 0
-    ? formatMessage(copyPt.ledgerAgreeBoth, money(lateFee), money(monthly))
-    : formatMessage(copyPt.ledgerAgreeFee, money(lateFee));
-}
-
-function Agree({ form }: { form: ReceiptForm }): ReactElement {
-  const { reading, monthly } = form;
-  return (
-    <>
-      <Check checked={form.agree} onChange={form.setAgree}>
-        {agreeWords(reading.lateFee, monthly)}
-      </Check>
-      {form.canIncludeLate ? (
-        <Check checked={form.withLate} onChange={form.setWithLate}>
-          {copyPt.ledgerAgreeLateToo}
-        </Check>
-      ) : null}
-    </>
   );
 }
 

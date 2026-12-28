@@ -1,25 +1,33 @@
 "use client";
 import { useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
-import { formatBRLFromCents as money } from "~/lib/format";
+import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
-  addMonths,
-  asMoreTime,
-  askedCharges,
+  accountOf,
+  baseOf,
+  editMany,
+  enrollmentOf,
   isPaid,
-  resettleCredits,
+  receivedOf,
   sameFacts,
-  stretched,
-  withoutCreditsFrom,
+  takesMoney,
+  withPaidAddition,
   type Charge,
+  type DateReading,
+  type EditedMany,
+  type Kept,
+  type KeptWhy,
   type LedgerFacts,
+  type ManyDeed,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { WHY_LABEL, WhyChanged, whyFacts, type Why } from "./edit-parts";
+import { effectOf } from "./edit-deed";
+import { WHY_LABEL, WhyChanged, owedOf, whyFacts } from "./edit-parts";
 import { Choice, Field, Money, MonthStep } from "./inputs";
 import { Notice, Panel } from "./panel";
 import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
+import { staysWords } from "./stays";
 import { useActions, useLedger, useNewIds, useProposal, useStore } from "./store";
 import { plural } from "./texts";
 import styles from "./panel.module.css";
@@ -40,43 +48,61 @@ const DONE: Record<Deed, readonly [string, string]> = {
   remove: [copyPt.ledgerDidRemoveOne, copyPt.ledgerDidRemoveMany],
 };
 
-function applied(
+const STAYS = {
+  paid: "same",
+  cents: "cents",
+  dates: "date",
+  cancel: "same",
+  remove: "same",
+} as const;
+
+/** Each one received its own amount on its due date, or today when that is still to come. */
+function paidOnDue(
   ledger: LedgerFacts,
-  input: {
-    ids: readonly string[];
-    deed: Deed;
-    cents: number | null;
-    months: number;
-    newId: (index: number) => string;
-  },
-): LedgerFacts {
-  const { ids, deed, cents, months, newId } = input;
-  const change = (row: Charge): Charge[] => {
-    const index = ids.indexOf(row.id);
-    if (index === -1) return [row];
-    if (deed === "remove") return [];
-    if (deed === "cancel") return [{ ...row, canceled: true }];
-    if (deed === "cents") return [{ ...row, cents: cents ?? row.cents }];
-    if (deed === "dates" && row.extended) return [row];
-    if (deed === "dates") return [{ ...row, due: addMonths(row.due, months) }];
-    if (isPaid(row)) return [row];
-    return [
-      { ...row, receipts: [{ id: newId(index), on: row.due, cents: row.cents, method: null }] },
-    ];
-  };
-  let next: LedgerFacts = {
-    ...ledger,
-    charges: ledger.charges.flatMap((row) => change(row)),
-  };
-  if (deed === "remove") for (const id of ids) next = withoutCreditsFrom(next, id);
-  const chosen = ledger.charges.filter(({ id }) => ids.includes(id));
-  for (const id of new Set(chosen.map(({ enrollmentId }) => enrollmentId))) {
-    if (!id) continue;
-    if (deed === "remove" || deed === "cancel")
-      next = resettleCredits<LedgerFacts>(ledger, next, id).ledger;
-    next = stretched(next, id);
+  { rows, today, newId }: { rows: Charge[]; today: string; newId: (index: number) => string },
+): EditedMany<LedgerFacts> {
+  let next = ledger;
+  const kept: Kept[] = [];
+  for (const [index, charge] of rows.entries()) {
+    const cents = baseOf(charge, enrollmentOf(charge, ledger.enrollments));
+    const owes = takesMoney(accountOf(ledger, charge));
+    if (isPaid(charge) || !owes || cents === 0) {
+      let why: KeptWhy = owes && isPaid(charge) ? "partial" : "paid";
+      if (charge.canceled) why = "canceled";
+      kept.push({ charge, why });
+      continue;
+    }
+    next = withPaidAddition(next, {
+      chargeId: charge.id,
+      id: newId(index * 2),
+      on: charge.due < today ? charge.due : today,
+      cents,
+      method: null,
+      apart: { id: newId(index * 2 + 1), description: "" },
+    });
   }
-  return next;
+  return { ledger: next, asked: [], surplus: 0, kept };
+}
+
+type Typed = { deed: Deed; cents: number | null; months: number };
+function manyDeed({ deed, cents, months }: Typed): ManyDeed | null {
+  if (deed === "cents") return cents ? { do: "cents", cents } : null;
+  if (deed === "dates") return months === 0 ? null : { do: "months", months };
+  return deed === "paid" ? null : { do: deed };
+}
+
+/** What moving the chosen ones does to the end of their enrollments. */
+function endWords(before: LedgerFacts, after: LedgerFacts, rows: readonly Charge[]): string {
+  return before.enrollments
+    .filter(({ id }) => rows.some((row) => row.kind === "TUITION" && row.enrollmentId === id))
+    .map((was) => {
+      const end = after.enrollments.find(({ id }) => id === was.id)?.end ?? was.end;
+      return formatMessage(
+        end === was.end ? copyPt.ledgerEndStays : copyPt.ledgerEndFollows,
+        date(end),
+      );
+    })
+    .join(" ");
 }
 
 /** The same deed for every picked line. */
@@ -90,21 +116,27 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
   const [deed, setDeed] = useState<Deed>(paid.length === rows.length ? "cents" : "paid");
   const [cents, setCents] = useState<number | null>(null);
   const [months, setMonths] = useState(0);
-  const [why, setWhy] = useState<Why>("more");
+  const [why, setWhy] = useState<DateReading>("more");
   const [reason, setReason] = useState("");
-  const plain = applied(ledger, { ids, deed, cents, months, newId });
-  const asked = deed === "dates" ? askedCharges(ledger, plain, today) : [];
-  const timed = asked.length > 0 ? asMoreTime<LedgerFacts>(ledger, plain, today) : plain;
-  const next = why === "more" ? timed : plain;
-  const agreed = deed === "dates" ? rows.filter(({ extended }) => extended).length : 0;
+  const asked = manyDeed({ deed, cents, months });
+  const none: EditedMany<LedgerFacts> = { ledger, asked: [], surplus: 0, kept: [] };
+  const work = (reading: DateReading): EditedMany<LedgerFacts> => {
+    if (deed === "paid") return paidOnDue(ledger, { rows, today, newId });
+    return asked ? editMany<LedgerFacts>(ledger, { ids, deed: asked, today, reading }) : none;
+  };
+  const more = work("more");
+  const wrong = more.asked.length > 0 ? work("wrong") : more;
+  const { ledger: next, kept, surplus } = why === "more" ? more : wrong;
+  const reached = rows.filter((row) => !kept.some(({ charge }) => charge.id === row.id));
   const length =
-    deed === "cents" || deed === "cancel" || deed === "remove"
-      ? reasonLength(deed, { ledger, rows })
+    (deed === "cents" || deed === "cancel" || deed === "remove") && reached.length > 0
+      ? reasonLength(deed, { ledger, rows: reached })
       : 0;
   const changed =
     !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments);
   useProposal(changed ? next : null);
   const clear = (): void => toggle(ids, false);
+  const stays = staysWords(kept, STAYS[deed]);
   return (
     <Panel
       action={copyPt.ledgerApply}
@@ -114,16 +146,14 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
         </Button>
       }
       closable={false}
-      note={formatMessage(
-        copyPt.inicioPendingTotalShort,
-        money(rows.reduce((sum, row) => sum + row.cents, 0)),
-      )}
+      note={formatMessage(copyPt.formatOutstanding, money(owedOf(ledger, rows, today)))}
       onSubmit={() => {
-        const said = [asked.length > 0 ? WHY_LABEL[why] : "", reason.trim()];
-        const text = plural(rows.length, DONE[deed], money(cents ?? 0));
+        const said = [more.asked.length > 0 ? WHY_LABEL[why] : "", reason.trim()];
+        const text = plural(reached.length, DONE[deed], money(cents ?? 0));
         save(next, withReason(text, said.filter(Boolean).join("; ")), clear);
       }}
       ready={changed && reasonGiven(reason, length)}
+      saves
       sentence={changed ? copyPt.ledgerInPencil : ""}
       title={plural(rows.length, [copyPt.ledgerChargeOne, copyPt.formatPayCharges])}
       tone={deed === "remove" ? "destructive" : "primary"}
@@ -143,25 +173,45 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
       {deed === "dates" ? (
         <MonthStep label={copyPt.ledgerShiftPicked} onChange={setMonths} value={months} />
       ) : null}
-      {asked.length > 0 ? (
+      {deed === "dates" && changed ? (
+        <p aria-live="polite" className={styles.quiet}>
+          {plural(reached.length, [copyPt.ledgerOneMoved, copyPt.ledgerManyMoved])}{" "}
+          {endWords(ledger, next, reached)}
+        </p>
+      ) : null}
+      {(deed === "cancel" || deed === "remove") && reached.length > 0 ? (
+        <p className={styles.ask}>{effectOf(deed, reached.length)}</p>
+      ) : null}
+      {deed === "paid" ? (
+        <p className={styles.quiet}>
+          {copyPt.ledgerPaidOnDueNote}
+          {reached.some(({ due }) => due > today) ? ` ${copyPt.ledgerPaidTodayNote}` : null}
+        </p>
+      ) : null}
+      {more.asked.length > 0 ? (
         <WhyChanged
-          {...whyFacts({ before: ledger, more: timed, wrong: plain }, asked, today)}
+          {...whyFacts(
+            { before: ledger, more: more.ledger, wrong: wrong.ledger },
+            more.asked,
+            today,
+          )}
           onChange={setWhy}
           value={why}
         />
       ) : null}
-      {agreed > 0 ? (
+      {stays ? <Notice>{stays}</Notice> : null}
+      {surplus > 0 ? (
+        <Notice>{formatMessage(copyPt.ledgerRecalcSurplus, money(surplus))}</Notice>
+      ) : null}
+      {deed === "remove" && paid.length > 0 ? (
         <Notice>
-          {plural(agreed, [copyPt.ledgerAgreementStaysOne, copyPt.ledgerAgreementStaysMany])}
+          {formatMessage(
+            copyPt.ledgerRemovesReceiptToo,
+            money(paid.reduce((sum, row) => sum + receivedOf(row), 0)),
+          )}
         </Notice>
       ) : null}
       {length > 0 ? <ReasonField onChange={setReason} value={reason} /> : null}
-      {deed === "paid" ? <p className={styles.quiet}>{copyPt.ledgerPaidOnDueNote}</p> : null}
-      {deed === "remove" && paid.length > 0 ? (
-        <Notice>
-          {plural(paid.length, [copyPt.ledgerHasReceiptOne, copyPt.ledgerHasReceiptMany])}
-        </Notice>
-      ) : null}
     </Panel>
   );
 }
