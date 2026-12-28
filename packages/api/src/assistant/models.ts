@@ -2,9 +2,11 @@ import type { StaffUser } from "../trpc/context.js";
 import { chatModelOptions, type ChatModelOption } from "../chat/models.js";
 
 /** The models Lápis answers with; the first one answers whenever nobody chose. */
-export const lapisModelIds = ["gpt-6-luna", "gpt-6.1-terra"] as const;
+export const lapisModelIds = ["gpt-6.1-terra", "gpt-6-luna"] as const;
 export type LapisModelId = (typeof lapisModelIds)[number];
 export const defaultLapisModel: LapisModelId = lapisModelIds[0];
+/** Conversations saved before the model was recorded were all answered by this one. */
+export const unrecordedLapisModel: LapisModelId = "gpt-6-luna";
 
 /** Choosing the model is for the developer only, whatever the model. */
 export function mayChooseModel({ role }: Pick<StaffUser, "role">): boolean {

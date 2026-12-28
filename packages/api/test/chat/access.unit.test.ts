@@ -321,7 +321,7 @@ for (const role of ["ADMIN", "COORDINATOR", "SECRETARY", "SYSTEM_ADMIN", "TEACHE
     assert.equal("lapisModelId" in status, role === "SYSTEM_ADMIN");
     assert.deepEqual(
       status.lapisModels?.map(({ id }) => id),
-      role === "SYSTEM_ADMIN" ? ["gpt-6-luna", "gpt-6.1-terra"] : undefined,
+      role === "SYSTEM_ADMIN" ? ["gpt-6.1-terra", "gpt-6-luna"] : undefined,
     );
     assert.equal(disabled.status, 403);
     store.settings.allowedUserIds = [];

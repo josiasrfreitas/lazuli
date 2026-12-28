@@ -136,7 +136,7 @@ void it("refuses a model outside the list, and any model asked by who is not the
     assert.match(answer, /\{"type":"done"\}/u);
     assert.deepEqual(
       sent.map(({ model }) => model),
-      [LUNA],
+      [TERRA],
     );
   } finally {
     await db.user.update({ where, data: { role: "SYSTEM_ADMIN" } });
@@ -146,7 +146,7 @@ void it("refuses a model outside the list, and any model asked by who is not the
 });
 
 for (const { asked, model, input, cached, output } of [
-  { asked: undefined, model: LUNA, input: 0.1, cached: 0.01, output: 0.5 },
+  { asked: undefined, model: TERRA, input: 1, cached: 0.05, output: 5 },
   { asked: LUNA, model: LUNA, input: 0.1, cached: 0.01, output: 0.5 },
   { asked: TERRA, model: TERRA, input: 1, cached: 0.05, output: 5 },
 ])
@@ -191,10 +191,10 @@ for (const { asked, model, input, cached, output } of [
 void it("keeps the conversation and leaves the other model's own items behind when the model changes", async (context) => {
   const sent = provider(context, { calls: true });
   const conversation = crypto.randomUUID();
-  await answered({ turn: conversation });
+  await answered({ turn: conversation, model: LUNA });
   const second = crypto.randomUUID();
   await answered({ turn: second, conversation, model: TERRA });
-  await answered({ turn: crypto.randomUUID(), conversation });
+  await answered({ turn: crypto.randomUUID(), conversation, model: LUNA });
   assert.deepEqual(
     sent.map(({ model }) => model),
     [LUNA, LUNA, TERRA, TERRA, LUNA],
@@ -227,4 +227,18 @@ void it("keeps the conversation and leaves the other model's own items behind wh
   const replayed = await answered({ turn: second, conversation, model: LUNA });
   assert.match(replayed, /"type":"done","model":"gpt-6\.1-terra"/u);
   assert.equal(sent.length, 5);
+});
+
+void it("reads a conversation saved without its model as Luna's", async (context) => {
+  const sent = provider(context, { calls: true });
+  const conversation = crypto.randomUUID();
+  await answered({ turn: conversation, model: LUNA });
+  const saved = await db.assistantTurn.findFirstOrThrow({ where: { sessionId: conversation } });
+  const { model, ...payload } = saved.payload as { model?: string };
+  assert.equal(model, LUNA);
+  await db.assistantTurn.updateMany({ where: { sessionId: conversation }, data: { payload } });
+  await answered({ turn: crypto.randomUUID(), conversation });
+  const next = sent.at(-2);
+  assert.equal(next?.model, TERRA);
+  assert.doesNotMatch(next.body, /sealed-gpt-6-luna/u);
 });
