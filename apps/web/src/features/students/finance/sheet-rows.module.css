@@ -486,7 +486,22 @@
   }
 
   .past > div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
     margin-left: 0;
+  }
+
+  /* The warning has a line of its own, under the fields. */
+  .rows tr:has(td:not(.named) > .late) {
+    position: relative;
+    padding-bottom: 1.375rem;
+  }
+
+  .rows td:not(.named) > .late {
+    position: absolute;
+    bottom: 0.25rem;
+    left: 1.875rem;
   }
 
   .scroll,

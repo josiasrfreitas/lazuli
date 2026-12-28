@@ -106,6 +106,14 @@
   gap: 0.5rem;
 }
 
+.stay > .outside {
+  grid-column: 1 / -1;
+}
+
+.outside .again {
+  margin-right: 0.75rem;
+}
+
 .whole {
   display: flex;
   flex-wrap: wrap;
@@ -242,10 +250,26 @@
 
 .stage > footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   border-top: 1px solid var(--border);
   padding: 0.625rem 1.25rem;
+}
+
+/* Its line is always there, so nothing moves when there is something to keep. */
+.kept {
+  order: 1;
+  flex: 1 1 100%;
+  visibility: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: 1.2;
+  text-align: right;
+}
+
+.kept[data-on] {
+  visibility: visible;
 }
 
 .stage > footer p {
@@ -266,11 +290,10 @@
     z-index: -1;
     overflow-y: auto;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto;
+    grid-template-rows: auto 1fr auto;
   }
 
-  .rail,
-  .stage {
+  .rail {
     min-height: auto;
   }
 
@@ -288,8 +311,9 @@
     overflow-y: visible;
   }
 
+  /* The buttons stay at the foot of the screen from the first line on, not only over the list. */
   .stage {
-    grid-template-rows: auto auto;
+    display: contents;
   }
 
   .stage > footer {

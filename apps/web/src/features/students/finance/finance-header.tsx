@@ -7,12 +7,13 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useWarmTerms } from "./school-terms";
 import { preloadSheet } from "./sheet-frame";
+import { forgetSheet } from "./sheet-draft";
 import { useStore } from "./store";
 import styles from "./student-finance.module.css";
 
 /** What is owed, what comes next and what came in; it follows the change being typed. */
 export function FinanceHeader(): ReactElement {
-  const { ledger, proposal, open, openSheet, draft, today } = useStore();
+  const { ledger, proposal, open, openSheet, draft, readDraft, today } = useStore();
   const warmTerms = useWarmTerms();
   const facts = ledger ? ledgerSummary(proposal ?? ledger, today) : null;
   const oldest = ledger ? ledgerSummary(ledger, today).oldest : null;
@@ -42,9 +43,21 @@ export function FinanceHeader(): ReactElement {
       </dl>
       <div className={styles.actions}>
         {draft ? (
-          <Button onClick={() => openSheet(draft.target)} size="sm" variant="ghost">
-            {copyPt.ledgerResumeDraft}
-          </Button>
+          <>
+            <Button
+              onClick={() => {
+                if (ledger) forgetSheet(ledger.studentId, draft.target);
+                readDraft();
+              }}
+              size="sm"
+              variant="ghost"
+            >
+              {copyPt.ledgerDropDraft}
+            </Button>
+            <Button onClick={() => openSheet(draft.target)} size="sm" variant="ghost">
+              {copyPt.ledgerResumeDraft}
+            </Button>
+          </>
         ) : null}
         <Button
           disabled={!ledger}

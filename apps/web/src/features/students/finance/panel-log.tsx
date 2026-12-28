@@ -71,7 +71,13 @@ export function LogPanel(): ReactElement {
               </ul>
               <WayBack
                 disabled={saving}
-                effects={words(effects?.reachesOthers ? effects.words : null, only)}
+                effects={words(
+                  effects?.reachesOthers ? effects.words : null,
+                  only,
+                  change.newPayer && !change.undone
+                    ? formatMessage(copyPt.ledgerPayerStays, change.newPayer)
+                    : null,
+                )}
                 onPress={() => revert(change)}
               >
                 {change.undone ? copyPt.scheduleRemakeApply : copyPt.undo}
