@@ -29,6 +29,7 @@ export type SheetMode = "new" | "fix" | "renew";
 export type SheetTarget = {
   mode: SheetMode;
   enrollmentId: string | null;
+  /** A new contract for this enrollment, which is on record without one. */
   combine?: boolean;
   /** The list it was opened from, where closing it goes back to. */
   back?: string;
