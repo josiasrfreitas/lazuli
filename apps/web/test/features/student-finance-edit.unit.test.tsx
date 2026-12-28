@@ -257,3 +257,44 @@ void test("charges picked one by one stay picked together, with what is owed of 
   assert.match(said(panel()), /2 cobranças/u);
   assert.match(said(panel()), /R\$ 550,00 em aberto/u);
 });
+
+void test("a change left half typed waits in the page, is said when it is back, and can be dropped", async () => {
+  const { sent, read, answer } = saving(studentLedger());
+  await openPage(read, { onWrite: answer });
+  await openCharge("10/02/2027", "Mudar a cobrança");
+  await fill("Valor", "R$ 275,00");
+  await settle(() => press("Fechar"));
+  assert.doesNotMatch(JSON.stringify({ ...globalThis.sessionStorage }), /edit:/u);
+  await openCharge("10/02/2027", "Mudar a cobrança");
+  assert.match(said(panel()), /Ficou guardado/u);
+  await settle(() => press("Descartar"));
+  await settle(() => press("Fechar"));
+  await openCharge("10/02/2027", "Mudar a cobrança");
+  assert.doesNotMatch(said(panel()), /Ficou guardado/u);
+  await fill("Valor", "R$ 275,00");
+  await settle(() => press("Fechar"));
+  await openCharge("10/02/2027", "Mudar a cobrança");
+  await fill("Motivo", "Combinado com a família");
+  await saved(sent);
+  assert.equal(sent[0]!.charges.put[0]!.cents, 27_500);
+  await waitFor("the draft to go", () => !said(panel()).includes("Ficou guardado"));
+});
+
+void test("a new charge left half typed waits in the page until it is launched or dropped", async () => {
+  await openPage(() => studentLedger());
+  const add = async (): Promise<void> => {
+    await settle(() => press("Lançar cobrança"));
+    await waitFor("the panel", () => said(panel()).includes("Em quantas vezes"));
+  };
+  await add();
+  await settle(() => press("Outra"));
+  await fill("Descrição", "Passeio");
+  await settle(() => press("Fechar"));
+  await add();
+  assert.match(said(panel()), /Ficou guardado/u);
+  assert.match(said(panel()), /Descrição/u);
+  await settle(() => press("Descartar"));
+  await settle(() => press("Fechar"));
+  await add();
+  assert.doesNotMatch(said(panel()), /Ficou guardado/u);
+});

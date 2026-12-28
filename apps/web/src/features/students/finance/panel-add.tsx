@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { Button, Checkbox, Input } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
@@ -15,9 +15,11 @@ import { Few, dateWaits, Choice, DateBox, Field, MethodPick, Money, Pick } from 
 import { additionOf, feeOf, timesOf, type AddForm } from "./add-form";
 import { BookPick } from "./book-pick";
 import { useBooks } from "./books";
+import { useKept } from "./kept";
 import { Notice, Panel } from "./panel";
 import { payerLacks } from "./payer";
 import { PayerPick } from "./payer-pick";
+import { Resumed } from "./resumed";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { enrollmentName, nameOf } from "./texts";
 import styles from "./panel.module.css";
@@ -35,22 +37,26 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
   const ledger = useLedger();
   const newId = useNewIds();
   const { enrollments } = ledger;
-  const [form, setForm] = useState<AddForm>({
-    kind: stageId || enrollments.length > 0 ? "MATERIAL" : "ENROLLMENT_FEE",
-    description: "",
-    book: { stageId, name: "" },
-    cents: undefined,
-    due: today,
-    count: "1",
-    choice: null,
-    payer: null,
-    reason: "",
-    paid: false,
-    on: "",
-    received: null,
-    method: "PIX",
-  });
-  const set = (patch: Partial<AddForm>): void => setForm((now) => ({ ...now, ...patch }));
+  // Closed by the X, by Esc or by opening something else, what was typed waits here.
+  const kept = useKept<AddForm>(
+    { owner: ledger.studentId, key: `add:${stageId ?? ""}`, seen: null, inMemory: true },
+    {
+      kind: stageId || enrollments.length > 0 ? "MATERIAL" : "ENROLLMENT_FEE",
+      description: "",
+      book: { stageId, name: "" },
+      cents: undefined,
+      due: today,
+      count: "1",
+      choice: null,
+      payer: null,
+      reason: "",
+      paid: false,
+      on: "",
+      received: null,
+      method: "PIX",
+    },
+  );
+  const { value: form, set } = kept;
   const { kind, due, choice } = form;
   const books = useBooks(kind === "MATERIAL");
   // A book chosen by a link has no name until the catalog arrives.
@@ -94,7 +100,7 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
       next,
       text,
       () => {
-        if (again)
+        if (again) {
           set({
             cents: undefined,
             received: null,
@@ -102,9 +108,11 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
             book: { stageId: null, name: "" },
             reason: "",
           });
-        else open({ kind: "home" });
+          // What stays is of the one already launched: nothing new was typed yet.
+          kept.forget();
+        } else open({ kind: "home" });
       },
-      added.extras,
+      { ...added.extras, saved: kept.forget },
     );
   };
   return (
@@ -123,7 +131,12 @@ export function AddPanel({ stageId = null }: { stageId?: string | null }): React
           {copyPt.ledgerAddAnother}
         </Button>
       }
-      note={copyPt.ledgerAddNote}
+      note={
+        <>
+          {copyPt.ledgerAddNote}
+          <Resumed kept={kept} />
+        </>
+      }
       onSubmit={() => submit(false)}
       ready={ready}
       saves
