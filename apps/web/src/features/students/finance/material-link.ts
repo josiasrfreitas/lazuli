@@ -68,24 +68,42 @@ function newSheet(ledger: LedgerFacts, asked: string, back: string | null): Shee
   return back?.startsWith("/") && !back.startsWith("//") ? { ...sheet, back } : sheet;
 }
 
+/** The enrollment that waits for a class: the one asked for, or else the one in course or to come. */
+function classlessIn(
+  { enrollments }: LedgerFacts,
+  { asked, today }: { asked: string | null; today: string },
+): string | undefined {
+  const waits = enrollments.filter(({ endedOn, end }) => !endedOn && end >= today);
+  const known = enrollments.find(({ id, contractId }) => id === asked || contractId === asked);
+  return (known ?? waits.find(({ classes }) => classes.length === 0) ?? waits.at(-1))?.id;
+}
+
 /**
+ * `?escolherTurma=1` asks for a class even over what is open, since a deed of the page leads to it.
  * `?cobranca=`, `?matricula=`, `?renovarContrato=` and `?novaMatricula=`, from the lists, the home
  * and the formation: answered once, as if it had been clicked here.
  */
 export function usePlaceLink(): void {
-  const { ledger, open, openSheet, target, picked } = useStore();
+  const { ledger, open, openSheet, target, picked, today } = useStore();
   const [asked, setAsked] = useQueryStates({
     cobranca: parseAsString,
+    escolherTurma: parseAsString,
     matricula: parseAsString,
     novaMatricula: parseAsString,
     renovarContrato: parseAsString,
   });
   const [back] = useQueryState("voltar");
   const { cobranca: charge, matricula: enrollment, renovarContrato: renewed } = asked;
-  const { novaMatricula: added } = asked;
+  const { novaMatricula: added, escolherTurma: classless } = asked;
   const answer = useRef(() => {});
   answer.current = () => {
     void setAsked(null);
+    if (ledger && classless) {
+      const id = classlessIn(ledger, { asked: enrollment, today });
+      if (id) open({ kind: "class", id });
+      else openSheet({ mode: "new", enrollmentId: null });
+      return;
+    }
     if (!ledger || target.kind !== "home" || picked.length > 0) return;
     if (added) {
       const sheet = newSheet(ledger, added, back);
@@ -102,7 +120,8 @@ export function usePlaceLink(): void {
         type: "info",
       });
   };
-  const settled = Boolean(charge ?? enrollment ?? renewed ?? added) && ledger !== undefined;
+  const settled =
+    Boolean(charge ?? enrollment ?? renewed ?? added ?? classless) && ledger !== undefined;
   useEffect(() => {
     if (settled) answer.current();
   }, [settled]);

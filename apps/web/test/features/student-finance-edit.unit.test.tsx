@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { NOTHING_SETTLED, type Charge } from "@lazuli/domain/student-ledger";
 import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
-import { control, press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
+import { press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
 import {
   calls,
   closePage,
@@ -212,11 +212,54 @@ void test("a contract changed after it was signed says so, with what was signed"
   assert.match(said(panel()), /12 parcelas, R\$ 3\.000,00 no total, até 10\/08\/2027/u);
 });
 
-void test("the first class is chosen in the studies, and another one in the move that saves", async () => {
-  await openPage(() => studentLedger());
-  const first = control("Sem turma: escolher agora");
-  assert.match(first.getAttribute("href") ?? "", /secao=pedagogico&definirTurma=1$/u);
+const ROOM = { id: chargeId(51), name: "Turma A" };
+const chooseRoom = async (): Promise<void> => {
+  await settle(() => panel().querySelector<HTMLInputElement>("input[name=ledger-class]")!.focus());
+  await waitFor("the classes", () => document.querySelector("[role=option]") !== null);
+  await settle(() => document.querySelector<HTMLElement>("[role=option]")!.click());
+};
+
+void test("the first class is saved to the enrollment it was asked for", async () => {
+  const { sent, read, answer } = saving(studentLedger(undefined, { classes: [ROOM] }));
+  await openPage(read, {
+    onWrite: answer,
+    answers: { "semesterOrganization.studentIntent": [] },
+  });
+  await settle(() => press("Sem turma: escolher agora"));
+  await waitFor("the class", () => said(panel()).includes("Escolher turma"));
+  assert.equal(submit().disabled, true);
+  await chooseRoom();
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length === 1);
+  const [put] = sent[0]!.enrollments.put;
+  assert.equal(put!.id, ENROLLMENT);
+  assert.deepEqual(
+    put!.classes.map(({ classId, from, to }) => [classId, from, to]),
+    [[ROOM.id, TODAY, null]],
+  );
+  assert.equal(sent[0]!.sheet?.enrollmentId, ENROLLMENT);
+  assert.deepEqual(sent[0]!.charges, { put: [], remove: [] });
+  await waitFor("the enrollment", () => said(panel()).includes("Trocar de turma"));
+});
+
+void test("a link that asks for a class opens it for the enrollment, or a new one", async () => {
+  const answers = { "semesterOrganization.studentIntent": [] };
+  await openPage(() => studentLedger(undefined, { classes: [ROOM] }), {
+    search: "?escolherTurma=1",
+    answers,
+  });
+  assert.match(said(panel()), /Escolher turma/u);
   await closePage();
+  await openPage(() => studentLedger([], { enrollments: [] }), {
+    search: "?escolherTurma=1",
+    answers,
+  });
+  await waitFor("the sheet", () =>
+    said(document.querySelector("[role=dialog]")).includes("Nova matrícula"),
+  );
+});
+
+void test("another class is chosen in the move that saves", async () => {
   const read = studentLedger();
   const classes = [
     { id: chargeId(50), classId: chargeId(51), name: "Turma A", from: "2026-09-01", to: null },

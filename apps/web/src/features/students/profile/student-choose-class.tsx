@@ -7,6 +7,7 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
+import { chooseClassHref } from "../../continuity/class-links";
 import { usePlannedClass } from "../../continuity/planned-class";
 import { NewStudentDialog } from "../new-student/new-student-dialog";
 import { visibleActions } from "./student-pending-actions";
@@ -71,7 +72,7 @@ export function StudentChooseClass({
   );
 }
 
-/** Who has no first step here still gets to the class: the one already planned, or the list. */
+/** Who has no first step here still gets to the class: the one already planned, or the enrollment. */
 function OtherWay({
   studentId,
   waiting,
@@ -80,11 +81,12 @@ function OtherWay({
   waiting: boolean;
 }): ReactElement | null {
   const planned = usePlannedClass(studentId);
+  const choose = useIntakeAvailable() ? chooseClassHref(studentId) : "/turmas";
   if (planned === undefined || (waiting && !planned)) return null;
   return (
     <>
       {planned && <p>{formatMessage(copyPt.ledgerPlannedClass, planned.name)}</p>}
-      <Button nativeButton={false} render={<Link href={planned?.href ?? "/turmas"} />}>
+      <Button nativeButton={false} render={<Link href={planned?.href ?? choose} />}>
         {planned ? copyPt.viewProposal : copyPt.chooseStudentClass}{" "}
         <ArrowRight aria-hidden="true" />
       </Button>

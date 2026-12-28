@@ -9190,5 +9190,6 @@
   "ledgerPaidAll": "{0} comes in altogether.",
   "ledgerPaidWithDiscount": "With a discount of {0}",
   "ledgerPaidWithout": "Without the discount",
-  "ledgerForgivenRest": "{0} let go"
+  "ledgerForgivenRest": "{0} let go",
+  "ledgerDidChooseClass": "{0} in class {1}, since {2}"
 }

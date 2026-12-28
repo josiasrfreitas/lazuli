@@ -9190,5 +9190,6 @@
   "ledgerPaidAll": "Entram {0} ao todo.",
   "ledgerPaidWithDiscount": "Com desconto de {0}",
   "ledgerPaidWithout": "Sem desconto",
-  "ledgerForgivenRest": "{0} dispensados"
+  "ledgerForgivenRest": "{0} dispensados",
+  "ledgerDidChooseClass": "{0} na turma {1}, desde {2}"
 }
