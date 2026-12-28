@@ -42,6 +42,7 @@ const source = {
   orderId: ORDER,
   dueDay: 5,
   endsOn: "2026-04-30",
+  fixedDiscountCents: 0,
 };
 const dues = (lines: ReturnType<typeof startSchedule>): string[] =>
   inOrder(lines).map((line) => line.dueDate);

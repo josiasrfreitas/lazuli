@@ -9179,6 +9179,7 @@
   "ledgerShiftNone": "Move installments",
   "ledgerShiftEach": "To change the date of one of them, open the installment.",
   "ledgerShiftSettled": "There is no open tuition to move.",
+  "contractLessFixedDiscount": "With the fixed discount of {0}, the monthly tuition of {1} comes to {2}.",
   "contractCancelAgreedOne": "Cancel the upcoming one of {2}",
   "contractCancelAgreedMany": "Cancel the {1} upcoming ones of {2}",
   "contractStaysOne": "{0}, {1} ({2})",

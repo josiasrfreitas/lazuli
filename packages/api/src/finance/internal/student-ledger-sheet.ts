@@ -380,6 +380,8 @@ async function writeAgreement(
     throw badRequest("Combine as mensalidades primeiro e depois renove ou encerre.");
   await recordEnrollment(context, known);
   const pins = await holdClasses(context, known.id);
+  // The corrected period goes only on the contract, which every reader asks first. The registration
+  // keeps its own on purpose: undoing the contract gives back exactly the period it had.
   const payerId = context.payerId ?? now.details.payer?.id ?? null;
   const undone = await database.contract.findFirst({ where: { id: contractId, deletedAt: {} } });
   if (!undone)

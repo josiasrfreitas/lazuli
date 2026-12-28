@@ -9,6 +9,10 @@ Object.assign(globalThis, { CSS: { escape: (name: string) => name } });
 
 const { ContractEditorDialog } =
   await import("../../src/features/students/profile/contract-editor-dialog.js");
+const { agreedChange, withAgreedAmount } =
+  await import("../../src/features/students/profile/contract-agreed-amount.js");
+const { startSchedule } =
+  await import("../../src/features/students/profile/contract-schedule-model.js");
 const { RestructureReview, RestructureWarnings } =
   await import("../../src/features/students/profile/contract-restructure-review.js");
 
@@ -33,7 +37,13 @@ const terms = {
   standardPunctualityDiscountPct: 0,
   scholarshipAgreement: null,
 };
-const EMPTY_SCHEDULE = { orderId: null, dueDay: null, endsOn: "2026-12-31", rows: [] };
+const EMPTY_SCHEDULE = {
+  orderId: null,
+  dueDay: null,
+  endsOn: "2026-12-31",
+  fixedDiscountCents: 0,
+  rows: [],
+};
 const page = (): string => document.body.textContent.replaceAll("\u00A0", " ");
 
 /** The app keeps answers for 30 seconds; the test client does not unless told to. */
@@ -271,6 +281,116 @@ void it("a full scholarship cancels the upcoming installments, unless staff keep
   );
   assert.doesNotMatch(page(), /→ R\$ 695,00/);
 });
+
+/** What the server lists for installments of R$ 200,00, less a discount of each. */
+const less = (value: number, cents: number, patch: object = {}): object =>
+  installment(value, {
+    amountCents: 20_000 - cents,
+    nominalCents: 20_000 - cents,
+    openPrincipalCents: 20_000 - cents,
+    ...patch,
+  });
+
+for (const fixed of [0, 1_000])
+  for (const [name, after] of [
+    ["full", 0],
+    ["partial", 10_000],
+  ] as const)
+    void it(`a ${name} scholarship reaches the installments that follow a fixed discount of ${fixed}`, () => {
+      const rows = [
+        less(1, fixed),
+        less(2, fixed, { openPrincipalCents: 12_000 - fixed, paidCents: 8_000, kept: "PAID" }),
+        less(3, fixed),
+        less(4, fixed + 500),
+        less(5, fixed, { kept: "NEGOTIATED" }),
+        less(6, fixed),
+        less(7, fixed, { openPrincipalCents: 0, paidCents: 20_000 - fixed, kept: "PAID" }),
+      ];
+      const lines = startSchedule(rows as Parameters<typeof startSchedule>[0]);
+      const change = agreedChange(
+        { before: 20_000, after },
+        { fixedDiscountCents: fixed, today: "2026-02-01" },
+      );
+      const result = new Map(withAgreedAmount(lines, change).map(({ key, cents }) => [key, cents]));
+      const changed = lines.filter(({ key, cents }) => result.get(key) !== cents);
+      assert.deepEqual(
+        changed.map(({ key }) => key),
+        [id(3), id(6)],
+      );
+      // Less the fixed discount once; a full scholarship leaves nothing to charge.
+      const expected = after === 0 ? undefined : after - fixed;
+      assert.deepEqual(
+        changed.map(({ key }) => result.get(key)),
+        [expected, expected],
+      );
+    });
+
+void it("a fixed discount as large as what is left of the tuition leaves nothing to charge", () => {
+  const lines = startSchedule([less(3, 1_000)] as Parameters<typeof startSchedule>[0]);
+  const today = "2026-02-01";
+  const change = agreedChange({ before: 20_000, after: 800 }, { fixedDiscountCents: 1_000, today });
+  assert.deepEqual(withAgreedAmount(lines, change), []);
+});
+
+for (const [scholarship, after, offer, operation] of [
+  ["200,00", 0, "Cancelar as 2 próximas de R$ 190,00", { type: "REMOVE" }],
+  ["100,00", 10_000, "Aplicar R$ 90,00 às 2 próximas de R$ 190,00", { type: "MOVE" }],
+] as const)
+  void it(`with a fixed discount the review offers: ${offer}`, async () => {
+    const rows = [less(1, 1_000), less(4, 1_000), less(5, 1_000), less(6, 3_000)];
+    const schedule = {
+      ...EMPTY_SCHEDULE,
+      ...{ orderId: id(9), dueDay: 10, fixedDiscountCents: 1_000, rows },
+    };
+    const asked: { operations: { type: string; amountCents?: number }[] }[] = [];
+    unmount = await mount(<CachedEditor />, (path, input) => {
+      if (path === "finance.contractTerms") return { data: terms };
+      if (path === "finance.contractRestructureSchedule") return { data: schedule };
+      if (path !== "finance.previewContractRestructure") return { refused: `Unexpected ${path}` };
+      asked.push(input as (typeof asked)[number]);
+      return {
+        data: {
+          contractId: CONTRACT,
+          version: `v${asked.length}`,
+          startsOn: null,
+          endsOn: "2026-12-31",
+          resultingEndsOn: "2026-12-31",
+          resultingDurationMonths: 12,
+          shift: null,
+          orders: [],
+          terms: { before: terms, after: { ...terms, monthlyAmountCents: after } },
+          warnings: [],
+        },
+      };
+    });
+    await waitFor("the contract loads", () => page().includes("Condições"));
+    await settle(() => press("Condições"));
+    await waitFor("the terms", () => document.querySelector("#scholarshipPct") !== null);
+    await settle(() => type("#scholarshipPct", scholarship));
+    await settle(() => press("Revisar mudanças"));
+    await waitFor("the offer", () => page().includes(offer));
+    const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
+    const free = after === 0;
+    assert.equal(box().getAttribute("aria-checked"), String(free));
+    assert.equal(
+      page().includes(
+        "Com o desconto fixo de R$ 10,00, a mensalidade de R$ 100,00 fica em R$ 90,00.",
+      ),
+      !free,
+    );
+    if (free) assert.match(page(), /10\/06\/2026, R\$ 170,00 \(valor próprio\)/);
+    await settle(() => box().click());
+    await waitFor("the other preview", () => asked.length === 2);
+    const applied = asked[free ? 0 : 1]!.operations.slice(0, -1);
+    assert.deepEqual(applied, [
+      { ...operation, installmentId: id(4), ...(!free && { amountCents: 9_000 }) },
+      { ...operation, installmentId: id(5), ...(!free && { amountCents: 9_000 }) },
+    ]);
+    assert.deepEqual(
+      asked[free ? 1 : 0]!.operations.map((row) => row.type),
+      ["SET_TERMS"],
+    );
+  });
 
 void it("names every installment whose number follows a move", async () => {
   unmount = await mount(

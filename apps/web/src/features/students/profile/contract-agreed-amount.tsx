@@ -5,12 +5,31 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { inOrder, isDateOnly, type ScheduleLine } from "./contract-schedule-model";
 
-/** What was agreed for each month, before and after the change. Null when nothing was. */
+/**
+ * What each month is worth, before and after the change, less the fixed discount: the same base as
+ * the open installments. Null when nothing was agreed.
+ */
 export type AgreedChange = {
   beforeCents: number | null;
   afterCents: number | null;
+  fixedDiscountCents: number;
   today: string;
 };
+
+/** From the monthly amounts of the contract, which are before the fixed discount. */
+export function agreedChange(
+  monthly: { before: number | null; after: number | null },
+  { fixedDiscountCents, today }: Pick<AgreedChange, "fixedDiscountCents" | "today">,
+): AgreedChange {
+  const net = (cents: number | null): number | null =>
+    cents === null ? null : Math.max(0, cents - fixedDiscountCents);
+  return {
+    beforeCents: net(monthly.before),
+    afterCents: net(monthly.after),
+    fixedDiscountCents,
+    today,
+  };
+}
 
 const listed = new Intl.ListFormat("pt-BR");
 
@@ -117,6 +136,7 @@ export function AgreedAmount({
     : keptAmounts(applied ? withAgreedAmount(lines, change) : lines, change);
   const { length: count } = followers(lines, change);
   if (!kept && count === 0) return null;
+  const { afterCents, fixedDiscountCents: fixed } = change;
   const [one, many] = free
     ? [copyPt.contractCancelAgreedOne, copyPt.contractCancelAgreedMany]
     : [copyPt.contractApplyAgreedOne, copyPt.contractApplyAgreedMany];
@@ -127,13 +147,23 @@ export function AgreedAmount({
           {kept} {count === 0 && copyPt.contractOpenHowToChange}
         </p>
       )}
+      {count > 0 && fixed > 0 && afterCents ? (
+        <p>
+          {formatMessage(
+            copyPt.contractLessFixedDiscount,
+            money(fixed),
+            money(afterCents + fixed),
+            money(afterCents),
+          )}
+        </p>
+      ) : null}
       {count > 0 && (
         <label className="flex items-center gap-2 justify-self-start">
           <Checkbox checked={applied} disabled={disabled} onCheckedChange={onApply} />
           <span>
             {formatMessage(
               count === 1 ? one : many,
-              money(change.afterCents ?? 0),
+              money(afterCents ?? 0),
               count,
               money(change.beforeCents ?? 0),
             )}

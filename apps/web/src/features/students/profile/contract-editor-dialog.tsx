@@ -8,6 +8,7 @@ import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
 import {
   AgreedAmount,
+  agreedChange,
   isFree,
   withAgreedAmount,
   type AgreedChange,
@@ -126,11 +127,16 @@ function Editor({
     onSaved: onClose,
   });
   const endsOn = typedEnd ?? resultingEnd(lines, source);
-  const agreed: AgreedChange | null = change.review && {
-    beforeCents: change.review.preview.terms.before.monthlyAmountCents,
-    afterCents: change.review.preview.terms.after.monthlyAmountCents,
-    today,
-  };
+  const { fixedDiscountCents } = source;
+  const agreed: AgreedChange | null =
+    change.review &&
+    agreedChange(
+      {
+        before: change.review.preview.terms.before.monthlyAmountCents,
+        after: change.review.preview.terms.after.monthlyAmountCents,
+      },
+      { fixedDiscountCents, today },
+    );
   const reviewed = agreed && applied ? withAgreedAmount(lines, agreed) : lines;
   const reach = change.review?.preview.termsReach;
   const reached = reach && reachText(reach);
@@ -173,11 +179,11 @@ function Editor({
     }
     const { patch } = next;
     // Nobody keeps paying after a full scholarship, unless staff say so in the review.
-    const granted: AgreedChange = {
-      beforeCents: terms.monthlyAmountCents,
-      afterCents: patch.scholarshipPct === FULL_SCHOLARSHIP ? 0 : terms.monthlyAmountCents,
-      today,
-    };
+    const before = terms.monthlyAmountCents;
+    const granted = agreedChange(
+      { before, after: patch.scholarshipPct === FULL_SCHOLARSHIP ? 0 : before },
+      { fixedDiscountCents, today },
+    );
     const free = isFree(granted);
     const input = inputFor(free ? withAgreedAmount(lines, granted) : lines);
     const empty = input.operations.length === 0 && !input.extendEndsOn;

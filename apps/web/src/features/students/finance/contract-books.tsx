@@ -43,7 +43,7 @@ export function ContractBooks({
   const planned = data.planned.filter((row) => row.contractId === contractId);
   if (groups.length + planned.length === 0) return null;
   return (
-    <section className={styles.part}>
+    <section className={`${styles.part} ${styles.books}`}>
       <h3>{copyPt.books}</h3>
       {groups.map((row) => (
         <Line key={row.orderId} label={row.name ?? copyPt.educationalMaterial}>
@@ -57,7 +57,7 @@ export function ContractBooks({
             {copyPt.ledgerBookNotCharged}{" "}
             <button
               aria-label={formatMessage(copyPt.formatRemovePlannedBookNamed, name)}
-              className={styles.link}
+              className={`${styles.link} ${styles.whole}`}
               onClick={() => setRemoving(book)}
               type="button"
             >

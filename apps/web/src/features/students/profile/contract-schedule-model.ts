@@ -23,6 +23,8 @@ export type ScheduleSource = {
   /** The agreed day of the month, which a short month hides but never replaces. */
   dueDay: number | null;
   endsOn: string | null;
+  /** Taken off every installment on any day; the monthly amount of the contract is before it. */
+  fixedDiscountCents: number;
 };
 type Agreed = Pick<ScheduleSource, "dueDay">;
 
