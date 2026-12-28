@@ -20,16 +20,17 @@ const pick = (due: string): Promise<void> =>
   settle(() => rowOf(due)!.querySelector<HTMLElement>("[role=checkbox]")!.click());
 
 /** One late, two ahead and one that already has part of its money. */
-const partly = tuition(4, "2026-12-10", {
+const partly = tuition(4, {
+  due: "2026-12-10",
   receipts: [{ id: chargeId(74), on: "2026-12-10", cents: 10_000, method: "PIX" }],
   settled: { ...NOTHING_SETTLED },
 });
 const mixed = (): StudentLedger =>
   studentLedger([
-    tuition(1, "2026-11-26"),
+    tuition(1, { due: "2026-11-26" }),
     partly,
-    tuition(2, "2027-01-11"),
-    tuition(3, "2027-02-10"),
+    tuition(2, { due: "2027-01-11" }),
+    tuition(3, { due: "2027-02-10" }),
   ]);
 
 void test("already paid: the panel, the pencil and what is sent are the same money", async () => {
@@ -72,23 +73,25 @@ void test("already paid: the panel, the pencil and what is sent are the same mon
   );
 });
 
+const line = async (discount: number | null, own: Charge["own"]): Promise<string> => {
+  const base = studentLedger([
+    tuition(2, {
+      due: "2027-01-11",
+      cents: 30_000,
+      own,
+      credits: [{ from: chargeId(9), cents: 2000 }],
+    }),
+  ]);
+  const [enrollment] = base.enrollments;
+  const [rule] = enrollment!.rules;
+  const rules = [{ ...rule!, terms: { ...rule!.terms, punctuality: null, discount } }];
+  await openPage(() => ({ ...base, enrollments: [{ ...enrollment!, rules }] }));
+  const said_ = said(rowOf("11/01/2027"));
+  await closePage();
+  return said_;
+};
+
 void test("the line takes off the discount in force, as the panel does, whoever agreed it", async () => {
-  const line = async (discount: number | null, own: Charge["own"]): Promise<string> => {
-    const base = studentLedger([
-      tuition(2, "2027-01-11", {
-        cents: 30_000,
-        own,
-        credits: [{ from: chargeId(9), cents: 2000 }],
-      }),
-    ]);
-    const [enrollment] = base.enrollments;
-    const [rule] = enrollment!.rules;
-    const rules = [{ ...rule!, terms: { ...rule!.terms, punctuality: null, discount } }];
-    await openPage(() => ({ ...base, enrollments: [{ ...enrollment!, rules }] }));
-    const said_ = said(rowOf("11/01/2027"));
-    await closePage();
-    return said_;
-  };
   assert.match(
     await line(1000, {}),
     /desconto de R\$ 10,00.*crédito de R\$ 20,00.*fica R\$ 270,00/u,
@@ -108,7 +111,7 @@ void test("what was let go of a charge paid in part is said beside it and in the
   const lines = changeLines({
     enrollments: [],
     charges: [{ id: partly.id, before: partly, after: closed }],
-  } as unknown as Parameters<typeof changeLines>[0]);
+  } as object as Parameters<typeof changeLines>[0]);
   assert.deepEqual(
     lines.map(({ label, before, after }) => [/dispensado$/iu.test(label), before, after]),
     [[true, "R$\u00A00,00", "R$\u00A0150,00"]],

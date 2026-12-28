@@ -23,7 +23,7 @@ import copyPt from "../../../i18n/pt";
 import { Choice, DateBox, Field, MonthStep } from "./inputs";
 import { refundKey, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
-import { useHeldPreview } from "./panel-held";
+import { useHeldPreview, type HeldPreview } from "./panel-held";
 import { ReasonField, withReason } from "./reason";
 import { fateWords, owedAfter, owedOn, owedOnWords, refundOf, reopenedWords } from "./refund";
 import { Resumed } from "./resumed";
@@ -46,9 +46,9 @@ type Typed = {
   day: number;
   forgives: boolean;
 };
-export type RefundKept = ReturnType<typeof useRefundKept>;
+export type RefundKept = ReturnType<typeof useKept<Typed>>;
 /** Kept by charge while the page is open, from the reason typed beside the button on. */
-export function useRefundKept(charge: Charge) {
+export function useRefundKept(charge: Charge): RefundKept {
   return useKept<Typed>(
     {
       owner: useLedger().studentId,
@@ -68,7 +68,10 @@ export function useRefundKept(charge: Charge) {
 }
 
 /** The ledger with the money given back; the server works it out when something came later. */
-function useReturned(charge: Charge, refunds: ReturnType<typeof refundOf>) {
+function useReturned(
+  charge: Charge,
+  refunds: ReturnType<typeof refundOf>,
+): Omit<HeldPreview, "after"> & { after: LedgerFacts | null } {
   const { today } = useStore();
   const ledger = useLedger();
   const held = hasLaterFacts(accountOf(ledger, charge));
@@ -82,11 +85,23 @@ function useReturned(charge: Charge, refunds: ReturnType<typeof refundOf>) {
     refunds,
   });
   if (held) return preview;
-  const after: LedgerFacts = givenBack<LedgerFacts>(ledger, charge.id, { on: today });
+  const after: LedgerFacts = givenBack<LedgerFacts>(ledger, { chargeId: charge.id, on: today });
   return { after, refused: null, waiting: false };
 }
 
-function useFate(charge: Charge, { value, set }: RefundKept) {
+type FateForm = {
+  fate: Fate;
+  setChosen: (chosen: Fate["do"]) => void;
+  bookKept: boolean;
+  setBookKept: (kept: boolean) => void;
+  setDue: (iso: string) => void;
+  months: number;
+  step: (months: number) => void;
+  forgives: boolean;
+  setForgives: (forgives: boolean) => void;
+  ready: boolean;
+};
+function useFate(charge: Charge, { value, set }: RefundKept): FateForm {
   const { today } = useStore();
   const { chosen, bookKept, due, day, forgives } = value;
   let fate: Fate = { do: "open" };
@@ -100,7 +115,7 @@ function useFate(charge: Charge, { value, set }: RefundKept) {
     setBookKept: (next: boolean): void => set({ bookKept: next }),
     setDue: (iso: string): void => set({ due: iso, ...(iso && { day: dayOf(iso) }) }),
     months: due ? monthsBetween(charge.due, due) : 0,
-    step: (months: number): void => set({ due: addMonths(charge.due, months, day) }),
+    step: (months: number): void => set({ due: addMonths(charge.due, { months, day }) }),
     forgives,
     setForgives: (next: boolean): void => set({ forgives: next }),
     ready: fate.do !== "due" || (due !== "" && due !== charge.due),
@@ -127,18 +142,15 @@ export function RefundPanel({
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
-  const ledger = useLedger();
   const { reason } = kept.value;
   const form = useFate(charge, kept);
   const { fate, ready } = form;
   const said = reason.trim() || copyPt.exitReasonsNotGiven;
   // The preview does not depend on the reason, so typing never asks for it again.
   const { after, refused, waiting } = useReturned(charge, refundOf(charge, { today }));
-  const back = after?.charges.find(({ id }) => id === charge.id);
   const next = after && ready ? withFate<LedgerFacts>(after, { id: charge.id, fate, today }) : null;
   useProposal(next);
-  const others = next && reopenedWords(charge, { before: ledger, after: next, today });
-  const stands = Boolean(back && isPaid(back));
+  const stands = Boolean(after?.charges.some((row) => row.id === charge.id && isPaid(row)));
   const { action, did } = fateWords(charge, { fate, stands });
   return (
     <Panel
@@ -156,9 +168,13 @@ export function RefundPanel({
       }
       onSubmit={() => {
         if (next)
-          save(next, withReason(did, said), onDone, {
-            refunds: refundOf(charge, { today, reason: said }),
-            saved: kept.forget,
+          save(next, {
+            text: withReason(did, said),
+            after: onDone,
+            extras: {
+              refunds: refundOf(charge, { today, reason: said }),
+              saved: kept.forget,
+            },
           });
       }}
       ready={next !== null}
@@ -175,7 +191,7 @@ export function RefundPanel({
               next={next}
               waiting={waiting}
             />
-            {others ? <span className="block">{others}</span> : null}
+            <Reopened after={next} charge={charge} />
           </>
         )
       }
@@ -183,6 +199,30 @@ export function RefundPanel({
       tone="destructive"
     >
       {tabs}
+      <Questions after={after} charge={charge} form={form} kept={kept} stands={stands} />
+    </Panel>
+  );
+}
+
+function Reopened({
+  charge,
+  after,
+}: {
+  charge: Charge;
+  after: LedgerFacts | null;
+}): ReactElement | null {
+  const { today } = useStore();
+  const before = useLedger();
+  const others = after && reopenedWords(charge, { before, after, today });
+  return others ? <span className="block">{others}</span> : null;
+}
+
+type Asking = { charge: Charge; after: LedgerFacts | null; form: FateForm; stands: boolean };
+function Questions({ kept, ...asking }: Asking & { kept: RefundKept }): ReactElement {
+  const { charge, form } = asking;
+  const { reason } = kept.value;
+  return (
+    <>
       <Shared charge={charge} />
       <ReasonField
         autoFocus
@@ -195,25 +235,40 @@ export function RefundPanel({
         label={charge.kind === "TUITION" ? copyPt.ledgerAskFate : copyPt.ledgerAskFateCharge}
         onChange={form.setChosen}
         options={FATES}
-        value={fate.do}
+        value={form.fate.do}
       />
-      {fate.do === "cancel" && charge.kind === "MATERIAL" && !stands ? (
-        <div className={styles.enter} ref={intoView}>
-          <Choice
-            label={copyPt.ledgerAskBookKept}
-            onChange={(answer) => form.setBookKept(answer === "yes")}
-            options={[
-              { id: "no", label: copyPt.no },
-              { id: "yes", label: copyPt.yes },
-            ]}
-            value={form.bookKept ? "yes" : "no"}
-          />
-        </div>
-      ) : null}
-      {fate.do === "due" ? (
-        <NewDue after={after} due={fate.due} form={form} id={charge.id} />
-      ) : null}
-    </Panel>
+      <Asked {...asking} />
+    </>
+  );
+}
+
+/** What each choice asks next. */
+function Asked({
+  charge,
+  after,
+  form,
+  stands,
+}: {
+  charge: Charge;
+  after: LedgerFacts | null;
+  form: FateForm;
+  stands: boolean;
+}): ReactElement | null {
+  const { fate, bookKept, setBookKept } = form;
+  if (fate.do === "due") return <NewDue after={after} due={fate.due} form={form} id={charge.id} />;
+  if (fate.do !== "cancel" || charge.kind !== "MATERIAL" || stands) return null;
+  return (
+    <div className={styles.enter} ref={intoView}>
+      <Choice
+        label={copyPt.ledgerAskBookKept}
+        onChange={(answer) => setBookKept(answer === "yes")}
+        options={[
+          { id: "no", label: copyPt.no },
+          { id: "yes", label: copyPt.yes },
+        ]}
+        value={bookKept ? "yes" : "no"}
+      />
+    </div>
   );
 }
 
@@ -238,7 +293,7 @@ function NewDue({
   id: string;
   after: LedgerFacts | null;
   due: string;
-  form: ReturnType<typeof useFate>;
+  form: FateForm;
 }): ReactElement {
   const { today } = useStore();
   const owed = after && owedOn(after, { id: chargeId, on: today });
@@ -295,11 +350,14 @@ function Result({
     const owed = owedOn(next, { id, on: fate.due });
     return owed ? <>{owedOnWords(owed, fate.due)}</> : null;
   }
+  return <>{canceledWords(after, { id, today })}</>;
+}
+function canceledWords(after: LedgerFacts, { id, today }: { id: string; today: string }): string {
   const back = after.charges.find((row) => row.id === id);
-  if (!back || !isPaid(back)) return <>{copyPt.ledgerFateNothingOwed}</>;
+  if (!back || !isPaid(back)) return copyPt.ledgerFateNothingOwed;
   const rest = Math.max(
     owedOn(after, { id, on: today })?.total ?? 0,
     balanceOf(accountOf(after, back)),
   );
-  return <>{formatMessage(copyPt.ledgerFateRest, money(receivedOf(back)), money(rest))}</>;
+  return formatMessage(copyPt.ledgerFateRest, money(receivedOf(back)), money(rest));
 }

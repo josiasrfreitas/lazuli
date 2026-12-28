@@ -41,6 +41,34 @@ export function sheetAsStored(
   );
 }
 
+type Period = Pick<LedgerEnrollment, "start" | "end">;
+function assertInside(
+  { name, from }: LedgerEnrollment["classes"][number],
+  { start, end }: Period,
+): void {
+  const outside = stayOutside({ name, from }, { start, end });
+  if (outside) throw badRequest(outside.message);
+}
+
+function assertClasses(enrollment: LedgerEnrollment, today: string): void {
+  for (const stay of enrollment.classes) {
+    assertInside(stay, enrollment);
+    const { name, from, to } = stay;
+    if (to !== null && (to < from || to > today))
+      throw badRequest(`Confira a saída da turma ${name}: ela é depois da entrada e até hoje.`);
+  }
+}
+
+function assertOrder({ enrollmentId, order = [] }: LedgerSheet, charges: Facts["charges"]): void {
+  const own = new Set(
+    charges
+      .filter((row) => row.kind !== "TUITION" && row.enrollmentId === enrollmentId)
+      .map(({ id }) => id),
+  );
+  if (new Set(order).size < order.length || order.some((id) => !own.has(id)))
+    throw badRequest("A ordem dos livros e da taxa mudou. Atualize a página e tente de novo.");
+}
+
 function assertSheet(
   { sheet, closing, today }: LedgerContext & { sheet: LedgerSheet },
   { now, wanted }: { now: Known; wanted: Facts },
@@ -48,7 +76,7 @@ function assertSheet(
   const enrollment = wanted.enrollments.find(({ id }) => id === sheet.enrollmentId);
   if (!enrollment || now.enrollments.some(({ id }) => id === sheet.enrollmentId))
     throw badRequest("A matrícula nova não veio completa. Atualize a página e tente de novo.");
-  const { agreed, contractId, start, end, endedOn, classes, rules } = enrollment;
+  const { agreed, contractId, start, end, endedOn, rules } = enrollment;
   if (agreed !== (contractId !== null) || (agreed && rules.length !== 1))
     throw badRequest("O contrato da matrícula nova não veio completo. Atualize a página.");
   if (end < start) throw badRequest("O fim da matrícula é antes do início. Confira as datas.");
@@ -58,20 +86,8 @@ function assertSheet(
     throw badRequest(
       "Para encerrar a matrícula atual hoje, coloque a turma nova como entrada, e não como mudança de turma.",
     );
-  for (const { name, from, to } of classes) {
-    const outside = stayOutside({ name, from }, { start, end });
-    if (outside) throw badRequest(outside.message);
-    if (to !== null && (to < from || to > today))
-      throw badRequest(`Confira a saída da turma ${name}: ela é depois da entrada e até hoje.`);
-  }
-  const own = new Set(
-    wanted.charges
-      .filter(({ kind, enrollmentId }) => kind !== "TUITION" && enrollmentId === enrollment.id)
-      .map(({ id }) => id),
-  );
-  const order = sheet.order ?? [];
-  if (new Set(order).size < order.length || order.some((id) => !own.has(id)))
-    throw badRequest("A ordem dos livros e da taxa mudou. Atualize a página e tente de novo.");
+  assertClasses(enrollment, today);
+  assertOrder(sheet, wanted.charges);
   return enrollment;
 }
 
@@ -94,6 +110,21 @@ async function wasUndone(
   return true;
 }
 
+async function assertNotRenewed(
+  { database, studentId }: LedgerContext,
+  { contractId, renewedFromId }: { contractId: string | null; renewedFromId: string | null },
+): Promise<void> {
+  const renewals =
+    (renewedFromId
+      ? await database.registration.count({ where: { studentId, renewedFromId } })
+      : 0) +
+    (contractId
+      ? await database.contract.count({ where: { renewedFromId: contractId, terminatedAt: null } })
+      : 0);
+  if (renewals > 0)
+    throw conflict("Esta matrícula já foi renovada. Atualize a página e confira a renovação.");
+}
+
 /** The enrollment being renewed, with its contract; two renewals of it would be a mistake. */
 async function priorOf(
   context: LedgerContext,
@@ -111,15 +142,7 @@ async function priorOf(
     ? await database.contract.findUnique({ where: { id: contractId } })
     : null;
   const renewedFromId = contractId ? (prior?.registrationId ?? null) : renews;
-  const renewals =
-    (renewedFromId
-      ? await database.registration.count({ where: { studentId, renewedFromId } })
-      : 0) +
-    (contractId
-      ? await database.contract.count({ where: { renewedFromId: contractId, terminatedAt: null } })
-      : 0);
-  if (renewals > 0)
-    throw conflict("Esta matrícula já foi renovada. Atualize a página e confira a renovação.");
+  await assertNotRenewed(context, { contractId, renewedFromId });
   return { prior, renewedFromId };
 }
 
@@ -133,6 +156,12 @@ function rateOf(
   return known.find((pct) => pct !== null && inMoney(pct) === cents) ?? percentOf(cents, base);
 }
 
+function assertTerms({ discount, interest, punctuality }: Terms, monthly: number | null): void {
+  if ((discount ?? 0) > (monthly ?? 0)) throw badRequest("O desconto é maior que a mensalidade.");
+  if (monthly === null && (interest || punctuality))
+    throw badRequest("Informe a mensalidade para combinar juros ou desconto em dia.");
+}
+
 /** Null while the school has not filled its settings in; what was typed is agreed all the same. */
 type School = FinanceSettings | null;
 function termsData(
@@ -140,10 +169,7 @@ function termsData(
   { school, prior }: { school: School; prior: Prior | null },
 ): Partial<Prisma.ContractUncheckedCreateInput> {
   const { discount: discountCents, interest, punctuality, lateFee } = terms;
-  if ((discountCents ?? 0) > (monthly ?? 0))
-    throw badRequest("O desconto é maior que a mensalidade.");
-  if (monthly === null && (interest || punctuality))
-    throw badRequest("Informe a mensalidade para combinar juros ou desconto em dia.");
+  assertTerms(terms, monthly);
   const base = (monthly ?? 0) - (discountCents ?? 0);
   const inMoney = (interestPct: number | null, punctualityPct: number | null): Terms =>
     termsOn(monthly, { lateFeeCents: null, discountCents, interestPct, punctualityPct });
@@ -213,6 +239,8 @@ type References = Pick<
   "tuitionCeilingCents" | "maximumDiscountPct" | "cancellationFeePct"
 >;
 const ANY_DISCOUNT_PCT = 100;
+const cancellationFeeOf = (school: School, prior: Prior | null): Prior["cancellationFeePct"] =>
+  (prior ? prior.cancellationFeePct : school?.cancellationFeePct) ?? null;
 /**
  * Reference prices only warn, so a renewal keeps the ones it was agreed by. The database wants the
  * first two; with nobody to say them, they are the ones that never warn about this contract.
@@ -224,14 +252,14 @@ function referencesOf(
   return {
     tuitionCeilingCents: prior?.tuitionCeilingCents ?? school?.tuitionCeilingCents ?? fullMonthly,
     maximumDiscountPct: prior?.maximumDiscountPct ?? school?.maximumDiscountPct ?? ANY_DISCOUNT_PCT,
-    cancellationFeePct: (prior ? prior.cancellationFeePct : school?.cancellationFeePct) ?? null,
+    cancellationFeePct: cancellationFeeOf(school, prior),
   };
 }
 
 async function createContract(
   context: LedgerContext,
   input: {
-    enrollment: LedgerEnrollment & { contractId: string };
+    enrollment: Agreed;
     sheet: LedgerSheet;
     prior: Prior | null;
     payerId: string | null;
@@ -339,6 +367,58 @@ async function holdClasses(
   }));
 }
 
+type Agreed = LedgerEnrollment & { contractId: string };
+function agreedEnrollment(wanted: Facts, known: LedgerEnrollment): Agreed {
+  const enrollment = wanted.enrollments.find(({ id }) => id === known.id);
+  if (known.contractId || known.agreed)
+    throw conflict("Esta matrícula já tem contrato. Atualize a página para ver como ficou.");
+  const contractId = enrollment?.contractId;
+  if (!enrollment || !contractId || !enrollment.agreed || enrollment.rules.length !== 1)
+    throw badRequest("O contrato desta matrícula não veio completo. Atualize a página.");
+  if (known.endedOn)
+    throw badRequest("Esta matrícula já foi encerrada. Desfaça o encerramento para combinar.");
+  return { ...enrollment, contractId };
+}
+
+/** Only the period and what is agreed may be other than on record. */
+function assertOnlyAgreed(enrollment: Agreed, known: LedgerEnrollment): void {
+  if (enrollment.end < enrollment.start)
+    throw badRequest("O fim da matrícula é antes do início. Confira as datas.");
+  if (
+    !sameFacts(enrollment.classes, known.classes) ||
+    !sameFacts(enrollment.credits, known.credits) ||
+    enrollment.risk !== known.risk ||
+    enrollment.endedOn
+  )
+    throw conflict("Esta matrícula mudou. Atualize a página e combine de novo.");
+  for (const stay of enrollment.classes) assertInside(stay, enrollment);
+}
+
+/** A new contract, or the one undone before brought back. */
+async function putContract(
+  context: LedgerContext,
+  {
+    enrollment,
+    sheet,
+    payerId,
+  }: { enrollment: Agreed; sheet: LedgerSheet; payerId: string | null },
+): Promise<void> {
+  const { database, studentId } = context;
+  const { contractId } = enrollment;
+  const undone = await database.contract.findFirst({ where: { id: contractId, deletedAt: {} } });
+  if (!undone) await createContract(context, { enrollment, sheet, prior: null, payerId });
+  else if (
+    undone.studentId === studentId &&
+    undone.deletedAt !== null &&
+    undone.registrationId === enrollment.id
+  )
+    await database.contract.update({
+      where: { id: contractId, deletedAt: {} },
+      data: { deletedAt: null },
+    });
+  else throw conflict("Este contrato já foi salvo. Atualize a página para ver como ficou.");
+}
+
 /**
  * The first contract of an enrollment that has none. The contract says the period from then on, and
  * what is on record of the enrollment, its classes and its books stays as it is: undoing takes away
@@ -354,28 +434,8 @@ async function writeAgreement(
   }: { now: Known; wanted: Facts; known: LedgerEnrollment; sheet: LedgerSheet },
 ): Promise<void> {
   const { database, studentId } = context;
-  const enrollment = wanted.enrollments.find(({ id }) => id === known.id);
-  if (known.contractId || known.agreed)
-    throw conflict("Esta matrícula já tem contrato. Atualize a página para ver como ficou.");
-  const contractId = enrollment?.contractId;
-  if (!enrollment || !contractId || !enrollment.agreed || enrollment.rules.length !== 1)
-    throw badRequest("O contrato desta matrícula não veio completo. Atualize a página.");
-  if (known.endedOn)
-    throw badRequest("Esta matrícula já foi encerrada. Desfaça o encerramento para combinar.");
-  const { start, end } = enrollment;
-  if (end < start) throw badRequest("O fim da matrícula é antes do início. Confira as datas.");
-  // Only the period and what is agreed may be other than on record.
-  if (
-    !sameFacts(enrollment.classes, known.classes) ||
-    !sameFacts(enrollment.credits, known.credits) ||
-    enrollment.risk !== known.risk ||
-    enrollment.endedOn
-  )
-    throw conflict("Esta matrícula mudou. Atualize a página e combine de novo.");
-  for (const { name, from } of enrollment.classes) {
-    const outside = stayOutside({ name, from }, { start, end });
-    if (outside) throw badRequest(outside.message);
-  }
+  const enrollment = agreedEnrollment(wanted, known);
+  assertOnlyAgreed(enrollment, known);
   if (sheet.renews ?? sheet.move ?? context.closing)
     throw badRequest("Combine as mensalidades primeiro e depois renove ou encerre.");
   await recordEnrollment(context, known);
@@ -383,27 +443,10 @@ async function writeAgreement(
   // The corrected period goes only on the contract, which every reader asks first. The registration
   // keeps its own on purpose: undoing the contract gives back exactly the period it had.
   const payerId = context.payerId ?? now.details.payer?.id ?? null;
-  const undone = await database.contract.findFirst({ where: { id: contractId, deletedAt: {} } });
-  if (!undone)
-    await createContract(context, {
-      enrollment: { ...enrollment, contractId },
-      sheet,
-      prior: null,
-      payerId,
-    });
-  else if (
-    undone.studentId === studentId &&
-    undone.deletedAt !== null &&
-    undone.registrationId === known.id
-  )
-    await database.contract.update({
-      where: { id: contractId, deletedAt: {} },
-      data: { deletedAt: null },
-    });
-  else throw conflict("Este contrato já foi salvo. Atualize a página para ver como ficou.");
+  await putContract(context, { enrollment, sheet, payerId });
   context.written = {
     input: sheet,
-    contractId,
+    contractId: enrollment.contractId,
     onlyContract: true,
     onlyClass: false,
     payerId,
@@ -430,17 +473,13 @@ async function writeFirstClass(
   }: { wanted: Facts; known: LedgerEnrollment; enrollment: LedgerEnrollment },
 ): Promise<void> {
   const { database, studentId, sheet, closing } = context;
-  const { start, end, classes } = enrollment;
   if (!sheet || (sheet.renews ?? sheet.move ?? closing))
     throw badRequest("Escolha a turma primeiro e depois faça as outras mudanças.");
   if (known.endedOn)
     throw badRequest("Esta matrícula já foi encerrada. Desfaça o encerramento para pôr a turma.");
   if (known.classes.length > 0 || !sameFacts({ ...enrollment, classes: [] }, known))
     throw conflict("Esta matrícula mudou. Atualize a página e escolha a turma de novo.");
-  for (const { name, from } of classes) {
-    const outside = stayOutside({ name, from }, { start, end });
-    if (outside) throw badRequest(outside.message);
-  }
+  for (const stay of enrollment.classes) assertInside(stay, enrollment);
   // A contract from before enrollments existed has none on record for the class to belong to.
   await settleRegistrations(database, [studentId]);
   context.written = {
@@ -458,12 +497,58 @@ async function writeFirstClass(
   };
 }
 
+/** The enrollment and its contract as rows: new ones, or the ones undone before brought back. */
+async function putEnrollment(
+  context: LedgerContext,
+  input: {
+    enrollment: LedgerEnrollment;
+    sheet: LedgerSheet;
+    prior: Prior | null;
+    renewedFromId: string | null;
+    payerId: string | null;
+  },
+): Promise<void> {
+  const { database, studentId, actor } = context;
+  const { enrollment, sheet, prior, renewedFromId, payerId } = input;
+  const { id, contractId, start, end } = enrollment;
+  if (await wasUndone(context, enrollment)) {
+    await database.registration.update({
+      where: { id, deletedAt: {} },
+      data: { deletedAt: null, updatedById: actor.id },
+    });
+    if (contractId)
+      await database.contract.update({
+        where: { id: contractId, deletedAt: {} },
+        data: { deletedAt: null },
+      });
+    return;
+  }
+  await database.registration.create({
+    data: {
+      id,
+      studentId,
+      startsOn: toDateOnly(start),
+      endsOn: toDateOnly(end),
+      renewedFromId,
+      createdById: actor.id,
+      updatedById: actor.id,
+    },
+  });
+  if (contractId)
+    await createContract(context, {
+      enrollment: { ...enrollment, contractId },
+      sheet,
+      prior,
+      payerId,
+    });
+}
+
 /** The new enrollment and its contract, before the charges and the money that belong to them. */
 export async function writeSheet(
   context: LedgerContext,
   { now, wanted }: { now: Known; wanted: Facts },
 ): Promise<boolean> {
-  const { database, studentId, actor, sheet } = context;
+  const { database, studentId, sheet } = context;
   if (!sheet) return false;
   const known = now.enrollments.find(({ id }) => id === sheet.enrollmentId);
   const same = wanted.enrollments.find(({ id }) => id === known?.id);
@@ -480,42 +565,12 @@ export async function writeSheet(
     return true;
   }
   const enrollment = assertSheet({ ...context, sheet }, { now, wanted });
-  const { id, contractId, start, end } = enrollment;
   const { prior, renewedFromId } = await priorOf(context, { now, renews: sheet.renews });
   const payerId = context.payerId ?? now.details.payer?.id ?? null;
-  if (await wasUndone(context, enrollment)) {
-    await database.registration.update({
-      where: { id, deletedAt: {} },
-      data: { deletedAt: null, updatedById: actor.id },
-    });
-    if (contractId)
-      await database.contract.update({
-        where: { id: contractId, deletedAt: {} },
-        data: { deletedAt: null },
-      });
-  } else {
-    await database.registration.create({
-      data: {
-        id,
-        studentId,
-        startsOn: toDateOnly(start),
-        endsOn: toDateOnly(end),
-        renewedFromId,
-        createdById: actor.id,
-        updatedById: actor.id,
-      },
-    });
-    if (contractId)
-      await createContract(context, {
-        enrollment: { ...enrollment, contractId },
-        sheet,
-        prior,
-        payerId,
-      });
-  }
+  await putEnrollment(context, { enrollment, sheet, prior, renewedFromId, payerId });
   context.written = {
     input: sheet,
-    contractId,
+    contractId: enrollment.contractId,
     onlyContract: false,
     onlyClass: false,
     payerId,
@@ -535,52 +590,57 @@ export async function assertUnused(
   context: LedgerContext,
   { wanted, soldOrderIds }: { wanted: Facts; soldOrderIds: string[] },
 ): Promise<void> {
-  const { database, studentId, undoing } = context;
-  for (const { sheet } of undoing) {
+  for (const { sheet } of context.undoing)
     // The class itself says what stands in its way, when it leaves.
-    if (!sheet || sheet.onlyClass) continue;
-    const { contractId, input, onlyContract } = sheet;
-    const id = input.enrollmentId;
-    const undone = undoing.map((row) => row.sheet?.input.enrollmentId);
-    const later = await database.registration.findFirst({
-      where: {
-        studentId,
-        renewedFromId: id,
-        id: { notIn: undone.filter((row) => row !== undefined) },
-      },
-      select: { id: true },
-    });
-    if (later)
-      throw conflict("Esta matrícula já foi renovada. Desfaça a renovação antes de desfazer esta.");
-    // A free book has no charge to tell of it.
-    const freeBooks = await database.order.count({
-      where: {
-        OR: [
-          ...(onlyContract ? [] : [{ registrationId: id }]),
-          ...(contractId ? [{ contractId }] : []),
-        ],
-        kind: "MATERIAL",
-        cancelledAt: null,
-        id: { notIn: soldOrderIds },
-        installments: { none: { deletedAt: null } },
-      },
-    });
-    const left = wanted.charges.flatMap((row) => (row.enrollmentId === id ? [row.id] : []));
-    // What the enrollment had before its contract is still there without it.
-    const charged = onlyContract
-      ? await database.installment.count({ where: { id: { in: left }, order: { contractId } } })
-      : left.length;
-    if (freeBooks > 0 || charged > 0)
-      throw conflict(
-        "Esta matrícula recebeu cobranças ou livros depois. Desfaça essas alterações primeiro ou volte para antes desta.",
-      );
-    if (!contractId) continue;
-    const ended = await database.contract.count({
-      where: { id: contractId, terminatedAt: { not: null } },
-    });
-    if (ended > 0 && !undoing.some(({ closed }) => closed?.record.contractId === contractId))
-      throw conflict("Esta matrícula foi encerrada depois. Desfaça o encerramento primeiro.");
-  }
+    if (sheet && !sheet.onlyClass)
+      await assertSheetUnused(context, { sheet, wanted, soldOrderIds });
+}
+
+async function assertSheetUnused(
+  { database, studentId, undoing }: LedgerContext,
+  { sheet, wanted, soldOrderIds }: { sheet: WrittenSheet; wanted: Facts; soldOrderIds: string[] },
+): Promise<void> {
+  const { contractId, input, onlyContract } = sheet;
+  const id = input.enrollmentId;
+  const undone = undoing.map((row) => row.sheet?.input.enrollmentId);
+  const later = await database.registration.findFirst({
+    where: {
+      studentId,
+      renewedFromId: id,
+      id: { notIn: undone.filter((row) => row !== undefined) },
+    },
+    select: { id: true },
+  });
+  if (later)
+    throw conflict("Esta matrícula já foi renovada. Desfaça a renovação antes de desfazer esta.");
+  // A free book has no charge to tell of it.
+  const freeBooks = await database.order.count({
+    where: {
+      OR: [
+        ...(onlyContract ? [] : [{ registrationId: id }]),
+        ...(contractId ? [{ contractId }] : []),
+      ],
+      kind: "MATERIAL",
+      cancelledAt: null,
+      id: { notIn: soldOrderIds },
+      installments: { none: { deletedAt: null } },
+    },
+  });
+  const left = wanted.charges.flatMap((row) => (row.enrollmentId === id ? [row.id] : []));
+  // What the enrollment had before its contract is still there without it.
+  const charged = onlyContract
+    ? await database.installment.count({ where: { id: { in: left }, order: { contractId } } })
+    : left.length;
+  if (freeBooks > 0 || charged > 0)
+    throw conflict(
+      "Esta matrícula recebeu cobranças ou livros depois. Desfaça essas alterações primeiro ou volte para antes desta.",
+    );
+  if (!contractId) return;
+  const ended = await database.contract.count({
+    where: { id: contractId, terminatedAt: { not: null } },
+  });
+  if (ended > 0 && !undoing.some(({ closed }) => closed?.record.contractId === contractId))
+    throw conflict("Esta matrícula foi encerrada depois. Desfaça o encerramento primeiro.");
 }
 
 async function returnPins({ database }: LedgerContext, pins: WrittenSheet["pins"]): Promise<void> {
@@ -591,39 +651,51 @@ async function returnPins({ database }: LedgerContext, pins: WrittenSheet["pins"
     });
 }
 
+/** Only the first class leaves; the enrollment was already there. */
+async function dropClass(context: LedgerContext, sheet: WrittenSheet): Promise<void> {
+  const enrollmentId = { in: sheet.stays.map(({ stayId }) => stayId) };
+  await context.database.registrationEnrollment.deleteMany({
+    where: { registrationId: sheet.input.enrollmentId, enrollmentId },
+  });
+  await returnPins(context, sheet.pins);
+}
+
+async function dropContract(
+  { database, now }: LedgerContext,
+  { contractId }: WrittenSheet,
+): Promise<void> {
+  if (contractId)
+    await database.contract.update({ where: { id: contractId }, data: { deletedAt: now } });
+}
+
+async function dropEnrollment(context: LedgerContext, sheet: WrittenSheet): Promise<void> {
+  const { database, studentId, actor, now } = context;
+  const id = sheet.input.enrollmentId;
+  const risky = await database.registration.count({ where: { id, studentId, risk: true } });
+  if (risky > 0) await writeRisk(context, { id, active: false, why: undefined });
+  await database.registrationEnrollment.deleteMany({ where: { registrationId: id } });
+  await dropContract(context, sheet);
+  await database.registration.updateMany({
+    where: { id, studentId },
+    data: { deletedAt: now, updatedById: actor.id },
+  });
+  await returnPins(context, sheet.pins);
+}
+
 /** The last thing to leave when an enrollment is undone: nothing points to it any more. */
 export async function dropAgreements(context: LedgerContext): Promise<void> {
-  const { database, studentId, actor, now, undoing } = context;
+  const { database, studentId, undoing } = context;
   for (const { sheet } of undoing) {
     if (!sheet) continue;
-    const { contractId, pins, input, onlyContract, onlyClass, stays } = sheet;
-    const id = input.enrollmentId;
-    if (onlyClass) {
-      const enrollmentId = { in: stays.map(({ stayId }) => stayId) };
-      await database.registrationEnrollment.deleteMany({
-        where: { registrationId: id, enrollmentId },
-      });
-      await returnPins(context, pins);
-      continue;
-    }
-    if (onlyContract) {
-      if (contractId)
-        await database.contract.update({ where: { id: contractId }, data: { deletedAt: now } });
+    if (sheet.onlyClass) await dropClass(context, sheet);
+    else if (sheet.onlyContract) {
+      await dropContract(context, sheet);
       // Once it had a contract, an enrollment made from its class no longer finds the class alone.
-      const byHand = await database.registration.count({ where: { id, backfillReason: null } });
-      if (byHand > 0) await returnPins(context, pins);
-      continue;
-    }
-    const risky = await database.registration.count({ where: { id, studentId, risk: true } });
-    if (risky > 0) await writeRisk(context, { id, active: false, why: undefined });
-    await database.registrationEnrollment.deleteMany({ where: { registrationId: id } });
-    if (contractId)
-      await database.contract.update({ where: { id: contractId }, data: { deletedAt: now } });
-    await database.registration.updateMany({
-      where: { id, studentId },
-      data: { deletedAt: now, updatedById: actor.id },
-    });
-    await returnPins(context, pins);
+      const byHand = await database.registration.count({
+        where: { id: sheet.input.enrollmentId, backfillReason: null },
+      });
+      if (byHand > 0) await returnPins(context, sheet.pins);
+    } else await dropEnrollment(context, sheet);
   }
   if (undoing.some(({ sheet }) => sheet)) await settleRegistrations(database, [studentId]);
 }

@@ -88,11 +88,13 @@ void test("one alone never changes the end of the enrollment, and says so", asyn
 });
 
 void test("the enrollment puts all its open installments off, with the end and the ones that stay", async () => {
-  const partial: Charge = tuition(4, "2027-03-10", {
+  const partial: Charge = tuition(4, {
+    due: "2027-03-10",
     receipts: [{ id: chargeId(80), on: TODAY, cents: 10_000, method: "PIX" }],
     settled: NOTHING_SETTLED,
   });
-  const agreed: Charge = tuition(5, "2027-04-12", {
+  const agreed: Charge = tuition(5, {
+    due: "2027-04-12",
     extended: { on: TODAY, owed: 0, from: "2027-04-12" },
   });
   const { sent, read, answer } = saving(studentLedger([...OPEN.slice(1), partial, agreed]));
@@ -113,8 +115,9 @@ void test("the enrollment puts all its open installments off, with the end and t
 
 void test("with none to put off the enrollment says why, instead of leaving the section out", async () => {
   const receipts = [{ id: chargeId(80), on: TODAY, cents: 10_000, method: "PIX" as const }];
-  const partial = tuition(4, "2027-03-10", { receipts, settled: NOTHING_SETTLED });
-  const agreed = tuition(5, "2027-04-12", {
+  const partial = tuition(4, { due: "2027-03-10", receipts, settled: NOTHING_SETTLED });
+  const agreed = tuition(5, {
+    due: "2027-04-12",
     extended: { on: TODAY, owed: 0, from: "2027-04-12" },
   });
   await openPage(() => studentLedger([partial, agreed]));
@@ -161,7 +164,8 @@ void test("not charging and deleting say what each leaves, before anything is wr
 });
 
 void test("a charge with money in stays active, and deleting it takes the money along", async () => {
-  const partial = tuition(2, "2027-01-11", {
+  const partial = tuition(2, {
+    due: "2027-01-11",
     receipts: [{ id: chargeId(80), on: TODAY, cents: 10_000, method: "PIX" }],
     settled: NOTHING_SETTLED,
   });
@@ -175,9 +179,10 @@ void test("a charge with money in stays active, and deleting it takes the money 
   assert.match(said(panel()), /O recebimento de R\$ 100,00 sai junto\. Ao desfazer/u);
 });
 
+const part = (index: number, due: string): Charge =>
+  tuition(index, { due, kind: "MATERIAL", description: "Livro 1", enrollmentId: null });
+
 void test("the installments of one sale leave together, and the book is asked about", async () => {
-  const part = (index: number, due: string): Charge =>
-    tuition(index, due, { kind: "MATERIAL", description: "Livro 1", enrollmentId: null });
   const books = studentLedger([part(2, "2027-01-11"), part(3, "2027-02-10")]);
   books.details.sales = { [chargeId(2)]: chargeId(70), [chargeId(3)]: chargeId(70) };
   const { sent, read, answer } = saving(books);
@@ -274,16 +279,17 @@ void test("another class is chosen in the move that saves", async () => {
 /** Four of R$ 300 with R$ 350 received in the first: R$ 50 of the second are already paid. */
 function creditAhead(): Charge[] {
   const receipt = { id: chargeId(80), on: TODAY, cents: 35_000, method: "PIX" };
-  const each = (index: number, due: string, patch: Partial<Charge> = {}): Charge =>
-    tuition(index, due, { cents: 30_000, own: { punctuality: 0 }, ...patch });
+  const each = (index: number, { due, ...patch }: Partial<Charge> & Pick<Charge, "due">): Charge =>
+    tuition(index, { due, cents: 30_000, own: { punctuality: 0 }, ...patch });
   return [
-    each(1, "2027-01-11", {
+    each(1, {
+      due: "2027-01-11",
       receipts: [receipt],
       settled: { ...NOTHING_SETTLED, excess: 5000 },
     }),
-    each(2, "2027-02-10", { credits: [{ from: chargeId(1), cents: 5000 }] }),
-    each(3, "2027-03-10"),
-    each(4, "2027-04-12"),
+    each(2, { due: "2027-02-10", credits: [{ from: chargeId(1), cents: 5000 }] }),
+    each(3, { due: "2027-03-10" }),
+    each(4, { due: "2027-04-12" }),
   ];
 }
 
@@ -294,7 +300,8 @@ void test("what the enrollment says is open is what is still owed, with the cred
 });
 
 void test("an ended enrollment counts what is missing of the one paid in part", async () => {
-  const partial = tuition(4, "2027-03-10", {
+  const partial = tuition(4, {
+    due: "2027-03-10",
     receipts: [{ id: chargeId(80), on: TODAY, cents: 10_000, method: "PIX" }],
     settled: NOTHING_SETTLED,
     own: { punctuality: 0 },
@@ -305,11 +312,12 @@ void test("an ended enrollment counts what is missing of the one paid in part", 
   assert.match(said(panel()), /Em aberto nesta matrícula: R\$ 1\.000,00/u);
 });
 
+const boxes = (): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>("tbody [role=checkbox]"),
+];
+
 void test("charges picked one by one stay picked together, with what is owed of them", async () => {
   await openPage(() => studentLedger(creditAhead()));
-  const boxes = (): HTMLElement[] => [
-    ...document.querySelectorAll<HTMLElement>("tbody [role=checkbox]"),
-  ];
   await settle(() => boxes()[2]!.click());
   await settle(() => boxes()[3]!.click());
   assert.match(said(panel()), /2 cobranças/u);

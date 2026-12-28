@@ -39,11 +39,18 @@ const inner = (): HTMLFormElement => document.querySelector<HTMLFormElement>("#i
 function enter(form: HTMLFormElement): void {
   const key = { key: "Enter", bubbles: true, cancelable: true };
   const field = form.querySelector("input")!;
-  if (field.dispatchEvent(new window.KeyboardEvent("keydown", key))) form.requestSubmit();
+  if (field.dispatchEvent(new globalThis.window.KeyboardEvent("keydown", key)))
+    form.requestSubmit();
 }
 
 /** A form with something open over it that has a form of its own. */
-function Nested({ saved, over }: { saved: string[]; over: (form: ReactNode) => ReactNode }) {
+function Nested({
+  saved,
+  over,
+}: {
+  saved: string[];
+  over: (form: ReactNode) => ReactNode;
+}): ReactElement {
   const form = (name: string, children: ReactNode): ReactElement => (
     <form
       id={name}
@@ -156,7 +163,7 @@ async function submitEditor(): Promise<void> {
 }
 
 void test("correcting instead of removing leaves the ending behind, and removes nothing", async () => {
-  const now = studentLedger([tuition(1, "2027-01-11")]);
+  const now = studentLedger([tuition(1, { due: "2027-01-11" })]);
   const sent = await page(() => now);
   await settle(() => press("Encerrar"));
   await settle(() => press("Cadastro errado"));
@@ -170,7 +177,7 @@ void test("correcting instead of removing leaves the ending behind, and removes 
 });
 
 void test("a month put off waits while the contract is open, and follows what changed in it", async () => {
-  let now = studentLedger([tuition(1, "2027-01-11"), tuition(2, "2027-02-10")]);
+  let now = studentLedger([tuition(1, { due: "2027-01-11" }), tuition(2, { due: "2027-02-10" })]);
   const sent = await page(() => now);
   await settle(() => press("Um mês depois"));
   const waiting = said(panel());
@@ -187,7 +194,10 @@ void test("a month put off waits while the contract is open, and follows what ch
 
   // The contract was saved meanwhile, with another amount in the last one.
   now = {
-    ...studentLedger([tuition(1, "2027-01-11"), tuition(2, "2027-02-10", { cents: 24_000 })]),
+    ...studentLedger([
+      tuition(1, { due: "2027-01-11" }),
+      tuition(2, { due: "2027-02-10", cents: 24_000 }),
+    ]),
   };
   now.version = "two";
   await settle(() => refetch());

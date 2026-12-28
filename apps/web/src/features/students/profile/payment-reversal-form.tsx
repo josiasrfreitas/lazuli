@@ -223,7 +223,6 @@ const useReversalFields = (props: FormProps): ReversalFields => {
   const [uploading, setUploading] = useState(false);
   const { allocations, total, tooMuch } = reversalTotals(options, amounts);
   const busy = reverse.isPending || uploading;
-  const locked = busy || Boolean(attempt) || Boolean(committedId);
   return {
     today,
     kind,
@@ -254,7 +253,7 @@ const useReversalFields = (props: FormProps): ReversalFields => {
     total,
     tooMuch,
     busy,
-    locked,
+    locked: busy || Boolean(attempt) || Boolean(committedId),
   };
 };
 

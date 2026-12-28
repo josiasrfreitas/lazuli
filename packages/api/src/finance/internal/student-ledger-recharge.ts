@@ -23,16 +23,17 @@ const keepsReceipts = ({ now, wanted, sent, targets }: ChargePlan): boolean =>
 
 const withoutSplit = (charge: LedgerCharge | null): object => ({ ...charge, settled: null });
 
+const sameDivision = (now: LedgerCharge | null, wanted: LedgerCharge | null): boolean =>
+  sameFacts(now?.settled, wanted?.settled) &&
+  sameFacts(uncountedIn(now?.receipts), uncountedIn(wanted?.receipts));
+
 /** The same receipts, divided in another way because the charge itself is another. */
 export function isRecharged(plan: ChargePlan): boolean {
   const { now, wanted } = plan;
   if (wanted?.extended || !keepsReceipts(plan)) return false;
   // Only told apart in another way by hand: the receipt is entered again as it was typed.
   if (movesSplit(now, wanted) && sameFacts(withoutSplit(now), withoutSplit(wanted))) return false;
-  return (
-    !sameFacts(now?.settled, wanted?.settled) ||
-    !sameFacts(uncountedIn(now?.receipts), uncountedIn(wanted?.receipts))
-  );
+  return !sameDivision(now, wanted);
 }
 
 /** Going back to an agreement made over receipts that stay; it charges them again by itself. */

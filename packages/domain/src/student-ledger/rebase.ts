@@ -74,8 +74,14 @@ const put = <T extends LedgerFacts>(ledger: T, charge: Charge): T => ({
 });
 
 type Extended = Charge["extended"];
-const sameAgreement = (a: Extended, b: Extended): boolean =>
-  (a?.on ?? null) === (b?.on ?? null) && (a?.forgiven ?? 0) === (b?.forgiven ?? 0);
+const sameAgreement = (left: Extended, right: Extended): boolean =>
+  (left?.on ?? null) === (right?.on ?? null) && (left?.forgiven ?? 0) === (right?.forgiven ?? 0);
+
+/** What an agreement gave up beyond what it already had on the other side, when it is the same. */
+function forgivenBeyond(before: Extended, agreement: NonNullable<Extended>): number {
+  const known = before?.on === agreement.on ? (before.forgiven ?? 0) : 0;
+  return (agreement.forgiven ?? 0) - known;
+}
 
 /** The agreement goes or comes back, with what the delay costs under the terms of today. */
 function agreed<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
@@ -83,15 +89,25 @@ function agreed<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
   const { extended } = to;
   if (left.due === to.due && sameAgreement(left.extended, extended)) return ledger;
   if (!extended || (left.extended && left.extended.on > extended.on))
-    return takeTimeBack(ledger, row, to.due);
+    return takeTimeBack(ledger, { charge: row, back: to.due });
   const next =
-    left.due === to.due ? ledger : giveMoreTime(ledger, row, { due: to.due, today: extended.on });
-  const before = left.extended?.on === extended.on ? (left.extended.forgiven ?? 0) : 0;
-  const cents = (extended.forgiven ?? 0) - before;
-  if (cents < 0) return takeTimeBack(ledger, row, to.due);
+    left.due === to.due
+      ? ledger
+      : giveMoreTime(ledger, { charge: row, due: to.due, today: extended.on });
+  const cents = forgivenBeyond(left.extended, extended);
+  if (cents < 0) return takeTimeBack(ledger, { charge: row, back: to.due });
   return cents === 0
     ? next
-    : forgiveCharges(next, rowOf(next, to.id), { cents, today: extended.on });
+    : forgiveCharges(next, { charge: rowOf(next, to.id), cents, today: extended.on });
+}
+
+/** What came in for it is less than all it was worth, and nothing was given up nor left over. */
+function isOwed({ cents: worth, own, receipts, settled }: Charge): boolean {
+  if (!settled || settled.excess + settled.forgiven + settled.punctual !== 0) return false;
+  return (
+    receipts.reduce((sum, { cents }) => sum + cents, 0) <
+    worth - (own.discount ?? 0) + settled.lateFee + settled.interest + settled.pending
+  );
 }
 
 /** The receipts of the side it goes back to, divided under the terms of today while it is owed. */
@@ -103,24 +119,14 @@ function received<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
   }
   const { receipts, settled, credits } = to;
   const known = new Set(row.receipts.map(({ id }) => id));
-  const fresh = receipts.filter(({ id }) => !known.has(id));
+  const receipt = receipts.find(({ id }) => !known.has(id));
   const back = put(ledger, { ...row, receipts, settled, credits });
   const isGivenBack = receipts.some(
     ({ id, cents }) => cents < (row.receipts.find((held) => held.id === id)?.cents ?? 0),
   );
   // Money given back charges nobody again: its receipts keep how they were divided.
-  if (fresh.length === 0 && isGivenBack) return back;
-  if (receipts.length === 0 || fresh.length === 0)
-    return recharged(back, { id: to.id, isRedated: false }).ledger;
-  const [receipt] = fresh;
-  const isShort =
-    receipt &&
-    receipts.length === row.receipts.length + 1 &&
-    receipt.cents > 0 &&
-    settled &&
-    settled.excess + settled.forgiven + settled.punctual === 0 &&
-    receipts.reduce((sum, { cents }) => sum + cents, 0) <
-      to.cents - (to.own.discount ?? 0) + settled.lateFee + settled.interest + settled.pending;
+  if (!receipt) return isGivenBack ? back : recharged(back, { id: to.id, isRedated: false }).ledger;
+  const isShort = receipts.length === row.receipts.length + 1 && receipt.cents > 0 && isOwed(to);
   // What was settled keeps how its money was divided.
   if (!isShort) return back;
   const expected = expectedOn(accountOf(ledger, row), receipt.on);
@@ -131,7 +137,8 @@ function received<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
     withoutFees: false,
   });
   if (!reading.answers.includes("open")) return back;
-  return withReceipt(ledger, row, {
+  return withReceipt(ledger, {
+    charge: row,
     ...receipt,
     reading,
     expected,

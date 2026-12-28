@@ -4,8 +4,8 @@ import { after, test } from "node:test";
 import { db } from "@lazuli/db";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { editCharge, editMany, shiftTuition } from "@lazuli/domain/student-ledger";
-import { renewalFinance } from "../../src/finance/index.js";
-import { saveSignature } from "../../src/finance/internal/signature.js";
+import type { SignedPlanNow } from "@lazuli/validators";
+import { renewalFinance, saveSignature } from "../../src/finance/index.js";
 import { assertSaves } from "../support/ledger-saves.js";
 import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, scenario, type Scene } from "../support/restructure-scenario.js";
@@ -26,8 +26,11 @@ const run = (work: (page: LedgerPage, scene: Scene) => Promise<void>): Promise<v
     },
     async (scene) => work(await ledgerPage(scene), scene),
   );
-const signedOf = (page: LedgerPage): unknown =>
+const signedOf = (page: LedgerPage): SignedPlanNow | undefined =>
   Object.values(page.ledger.details.contracts)[0]!.signedPlan;
+
+const priced = (page: LedgerPage, { id, cents }: { id: string; cents: number }): Promise<void> =>
+  assertSaves(page, editCharge(page.ledger, { id, fields: { cents }, today: TODAY }).ledger);
 
 void test("a signed contract keeps what was signed and says when the plan is another", async () => {
   await run(async (page, { tx, contractId, ids, service }) => {
@@ -102,7 +105,7 @@ void test("the same signature undone and recorded again has the plan it had", as
   await run(async (page, { tx, contractId, ids }) => {
     const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
     let version = 0;
-    const sign = async (signedOn: string | null): Promise<unknown> => {
+    const sign = async (signedOn: string | null): Promise<SignedPlanNow> => {
       const saved = await saveSignature(tx, {
         today: TODAY,
         contractId,
@@ -114,11 +117,7 @@ void test("the same signature undone and recorded again has the plan it had", as
       await page.reload();
       return saved.signedPlan;
     };
-    const cheaper = (cents: number): Promise<void> =>
-      assertSaves(
-        page,
-        editCharge(page.ledger, { id: ids[2]!, fields: { cents }, today: TODAY }).ledger,
-      );
+    const cheaper = (cents: number): Promise<void> => priced(page, { id: ids[2]!, cents });
     await sign("2025-12-01");
     await cheaper(25_000);
     const signed = { count: 3, totalCents: 90_000, endsOn: "2026-12-30" };
@@ -164,17 +163,13 @@ void test("a signature of today is of the plan as it is now, also when it change
     // Changes are stamped by the database, with the real day.
     const today = saoPauloDateOnly(new Date());
     let version = 0;
-    const sign = async (signedOn: string | null): Promise<unknown> => {
+    const sign = async (signedOn: string | null): Promise<SignedPlanNow> => {
       const saved = await saveSignature(tx, { today, contractId, signedOn, version, actorId });
       ({ version } = saved);
       await page.reload();
       return saved.signedPlan;
     };
-    const change = (cents: number): Promise<void> =>
-      assertSaves(
-        page,
-        editCharge(page.ledger, { id: ids[2]!, fields: { cents }, today: TODAY }).ledger,
-      );
+    const change = (cents: number): Promise<void> => priced(page, { id: ids[2]!, cents });
     await change(25_000);
     assert.equal(await sign("2025-12-01"), "unknown");
     await sign(null);
@@ -205,7 +200,7 @@ void test("the signature beside the enrollment of a semester is of its own contr
     });
     const { studentId } = page;
     const { payerId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
-    const read = async (): Promise<unknown[]> => {
+    const read = async (): Promise<(string | null)[]> => {
       const all = await renewalFinance(tx, {
         ids: [studentId],
         today: TODAY,
@@ -244,8 +239,8 @@ void test("a plan that changed on the day it was signed or later is not taken fo
     assert.equal(await changedSince("2099-01-01"), false);
     await undo(made);
     assert.equal(await changedSince("2025-12-01"), false);
-    const agree = (newDueDate: string | null): Promise<unknown> =>
-      tx.installmentAgreement.create({
+    const agree = async (newDueDate: string | null): Promise<void> => {
+      await tx.installmentAgreement.create({
         data: {
           commandId: randomUUID(),
           commandFingerprint: "test",
@@ -261,6 +256,7 @@ void test("a plan that changed on the day it was signed or later is not taken fo
           actorName: "Teste",
         },
       });
+    };
     await agree(null);
     assert.equal(await changedSince("2025-12-01"), false);
     await agree("2026-02-20");

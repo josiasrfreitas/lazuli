@@ -2,40 +2,29 @@
 import { useEffect, useRef, type ReactElement } from "react";
 import { Button, Checkbox, Input } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
-import {
-  accountOf,
-  balanceOf,
-  stretched,
-  suggestEnrollment,
-  withPaidAddition,
-  type LedgerEnrollment,
-  type LedgerFacts,
-  type LedgerKind,
-} from "@lazuli/domain/student-ledger";
+import { type Charge, type LedgerEnrollment, type LedgerKind } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Few, dateWaits, Choice, DateBox, Field, MethodPick, Money, Pick } from "./inputs";
+import { dueOf, paidOn, payerOf, pctOf, type AddForm } from "./add-form";
 import {
-  additionOf,
-  dueOf,
-  feeOf,
-  paidOn,
-  payerOf,
-  pctOf,
-  timesOf,
-  type AddForm,
-  type Addition,
-} from "./add-form";
+  bookIn,
+  choicesOf,
+  didWords,
+  sentenceOf,
+  warningsOf,
+  workOf,
+  type Books,
+  type Work,
+} from "./add-work";
 import { BookPick } from "./book-pick";
 import { useBooks } from "./books";
 import { ADD_KEY, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
-import { payerLacks, type Payer } from "./payer";
 import { PayerPick } from "./payer-pick";
 import { Resumed } from "./resumed";
-import { hasFullScholarship } from "./scholarship";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
-import { enrollmentName, nameOf } from "./texts";
+import { enrollmentName } from "./texts";
 import styles from "./panel.module.css";
 
 const KINDS: { id: LedgerKind; label: string }[] = [
@@ -45,26 +34,6 @@ const KINDS: { id: LedgerKind; label: string }[] = [
   { id: "OTHER", label: copyPt.payOther },
 ];
 const COUNT_DIGITS = 2;
-/** Above any installment, for the charge that takes what was paid beyond the amount. */
-const APART = 99;
-
-/** The ledger with the new charges, the period they stretch and the money that already came. */
-function withAddition(
-  ledger: LedgerFacts,
-  { rows, paid }: Addition,
-  { enrollmentId, apart }: { enrollmentId: string | null; apart: string },
-): LedgerFacts {
-  const next = stretched<LedgerFacts>(
-    { ...ledger, charges: [...ledger.charges, ...rows] },
-    enrollmentId,
-  );
-  return paid
-    ? withPaidAddition(next, {
-        ...paid,
-        apart: { id: apart, description: formatMessage(copyPt.ledgerFeesOf, date(paid.on)) },
-      })
-    : next;
-}
 
 /** Reads the prices again once the server says that they are others. */
 function useFreshPrices(retry: () => void): void {
@@ -85,24 +54,21 @@ type AddProps = {
   /** The one it was asked from, already chosen. */
   enrollmentId?: string | undefined;
 };
-export function AddPanel({ stageId = null, book: sells, enrollmentId }: AddProps): ReactElement {
-  const { save, open, today, saving } = useStore();
-  const ledger = useLedger();
-  const newId = useNewIds();
-  const { enrollments } = ledger;
+function useTyped({ stageId, book, enrollmentId }: AddProps): ReturnType<typeof useKept<Typed>> {
+  const { studentId, enrollments } = useLedger();
   // Closed by the X, by Esc or by opening something else, what was typed waits here: one draft for
   // every way in, so a link to a book finds it too instead of leaving it behind.
-  const kept = useKept<Typed>(
+  return useKept<Typed>(
     {
-      owner: ledger.studentId,
+      owner: studentId,
       key: ADD_KEY,
       seen: null,
       inMemory: true,
     },
     {
-      kind: sells || stageId || enrollments.length > 0 ? "MATERIAL" : "ENROLLMENT_FEE",
+      kind: book || stageId || enrollments.length > 0 ? "MATERIAL" : "ENROLLMENT_FEE",
       description: "",
-      book: { stageId, name: "" },
+      book: { stageId: stageId ?? null, name: "" },
       cents: undefined,
       due: null,
       count: "1",
@@ -116,106 +82,46 @@ export function AddPanel({ stageId = null, book: sells, enrollmentId }: AddProps
       method: "PIX",
     },
   );
+}
+
+const EMPTIED = {
+  cents: undefined,
+  received: null,
+  description: "",
+  book: { stageId: null, name: "" },
+  pct: null,
+  reason: "",
+  paid: false,
+  on: "",
+} satisfies Partial<Typed>;
+
+export function AddPanel(props: AddProps): ReactElement {
+  const { save, open, today, saving } = useStore();
+  const ledger = useLedger();
+  const newId = useNewIds();
+  const kept = useTyped(props);
   const { value: typed, set } = kept;
-  const { kind, choice } = typed;
-  const due = typed.due ?? dueOf(ledger, kind, today);
-  const form: AddForm = { ...typed, due };
+  const { kind } = typed;
   const books = useBooks(kind === "MATERIAL");
   useFreshPrices(books.retry);
-  // A book chosen by a link has no name until the catalog arrives.
-  const chosen = form.book.stageId;
-  const book = chosen
-    ? { stageId: chosen, name: books.nameOf(chosen) ?? form.book.name }
-    : form.book;
-  const enrollment =
-    choice === null
-      ? suggestEnrollment(enrollments, due)
-      : (enrollments.find(({ id }) => id === choice) ?? null);
-  const price =
-    kind === "MATERIAL" && chosen ? books.priceOf(chosen, enrollment?.contractId ?? null) : null;
-  const cents = form.cents === undefined ? price : form.cents;
-  const { payer: known } = ledger.details;
-  // A contract already says who pays; anything else may be of another person.
-  const asksPayer = !enrollment?.contractId;
-  const payer = payerOf(form, { known });
-  const sold =
-    kind === "MATERIAL" && chosen
-      ? ledger.details.soldBooks.filter((sale) => sale.stageId === chosen)
-      : [];
-  const added = additionOf(
-    { ...form, book },
-    {
-      newId,
-      enrollment,
-      today,
-      cents,
-      seenPrice: price,
-      soldBefore: sold.map(({ orderId }) => orderId),
-      asksPayer,
-      known,
-    },
-  );
-  const { rows, total, free } = added;
-  const fee = feeOf(ledger, { kind, enrollment });
+  const due = typed.due ?? dueOf(ledger, { kind, today });
+  const form: AddForm = { ...typed, due, book: bookIn(typed.book, books) };
+  const work = workOf(ledger, { choices: choicesOf(ledger, { form, books }), newId, today });
+  const { added, fee, next, sold } = work;
   const ready = added.ready && !fee;
-  const times = timesOf(form);
-  const next = withAddition(ledger, added, {
-    enrollmentId: kind === "TUITION" ? (enrollment?.id ?? null) : null,
-    apart: newId(APART),
-  });
-  // Only a tuition takes the period along, which nobody would look for here.
-  const end = next.enrollments.find(({ id }) => id === enrollment?.id)?.end;
-  useProposal(rows.length > 0 && total > 0 && !fee ? next : null);
-  const each = money(rows[0]?.cents ?? cents ?? 0);
-  // The cents that do not divide fall on the last one.
-  const last = rows.at(-1)?.cents ?? 0;
-  const parts =
-    times > 1 && last !== rows[0]?.cents
-      ? formatMessage(copyPt.ledgerPartsUneven, times - 1, each, money(last))
-      : formatMessage(copyPt.ledgerParts, times, each);
-  const warnings = [
-    sold[0] && formatMessage(copyPt.ledgerBookAnother, date(sold[0].on)),
-    kind === "TUITION" && hasFullScholarship(ledger, enrollment) && copyPt.ledgerSponsoredTuition,
-    enrollment &&
-      end &&
-      end !== enrollment.end &&
-      formatMessage(copyPt.ledgerStretches, date(enrollment.end), date(end)),
-  ].filter((text) => typeof text === "string");
-  // Said only once there is an amount, when the button would otherwise be off without a word.
-  const missing =
-    cents === null || cents === undefined || fee
-      ? null
-      : missingIn({ ...form, book }, { cents, asksPayer, payer });
-  const first = added.paid && next.charges.find(({ id }) => id === added.paid?.chargeId);
-  const left = first ? balanceOf(accountOf(next, first)) : 0;
-  const submit = (again: boolean): void => {
-    const what = nameOf({ kind, description: rows[0]?.description ?? book.name });
-    let text = formatMessage(copyPt.ledgerDidAdd, what, each, date(due));
-    if (free) text = formatMessage(copyPt.ledgerDidGiveBook, book.name);
-    else if (times > 1)
-      text = formatMessage(copyPt.ledgerDidAddMany, what, parts, money(total), date(due));
-    save(
-      next,
-      text,
-      () => {
+  useProposal(added.total > 0 && !fee ? next : null);
+  const submit = (again: boolean): void =>
+    save(next, {
+      text: didWords(work),
+      after: () => {
         if (again) {
-          set({
-            cents: undefined,
-            received: null,
-            description: "",
-            book: { stageId: null, name: "" },
-            pct: null,
-            reason: "",
-            paid: false,
-            on: "",
-          });
+          set(EMPTIED);
           // What stays is of the one already launched: nothing new was typed yet.
           kept.forget();
         } else open({ kind: "home" });
       },
-      { ...added.extras, saved: kept.forget },
-    );
-  };
+      extras: { ...added.extras, saved: kept.forget },
+    });
   return (
     <Panel
       action={sold.length > 0 ? copyPt.ledgerSellAgain : copyPt.renewalGoFill}
@@ -233,17 +139,7 @@ export function AddPanel({ stageId = null, book: sells, enrollmentId }: AddProps
         </Button>
       }
       // Beside the button, since the fields above may scroll: what may change the decision.
-      extra={
-        warnings.length > 0 ? (
-          <Notice>
-            {warnings.map((text) => (
-              <span className={styles.warning} key={text}>
-                {text}
-              </span>
-            ))}
-          </Notice>
-        ) : null
-      }
+      extra={<Warnings warnings={warningsOf(ledger, work)} />}
       note={
         <>
           {copyPt.ledgerAddNote}
@@ -253,81 +149,113 @@ export function AddPanel({ stageId = null, book: sells, enrollmentId }: AddProps
       onSubmit={() => submit(false)}
       ready={ready}
       saves
-      // The amount is of each installment: the whole is said beside the button, before it counts.
-      sentence={
-        missing ??
-        (left > 0 ? formatMessage(copyPt.ledgerAddLeft, money(left)) : null) ??
-        (times > 1 && total > 0
-          ? formatMessage(copyPt.ledgerAddTotal, parts, money(total), date(rows.at(-1)?.due))
-          : null)
-      }
+      sentence={sentenceOf(work, ledger.details.payer)}
       title={copyPt.ledgerAddCharge}
     >
+      <Fields books={books} set={set} work={work} />
+    </Panel>
+  );
+}
+
+function Warnings({ warnings }: { warnings: string[] }): ReactElement | null {
+  if (warnings.length === 0) return null;
+  return (
+    <Notice>
+      {warnings.map((text) => (
+        <span className={styles.warning} key={text}>
+          {text}
+        </span>
+      ))}
+    </Notice>
+  );
+}
+
+type WorkProps = { work: Work; books: Books; set: PartProps["set"] };
+function Fields({ work, books, set }: WorkProps): ReactElement {
+  const { today } = useStore();
+  const { enrollments, details } = useLedger();
+  const { form, added, times, cents, enrollment, fee, sold } = work;
+  return (
+    <>
       <Choice
         hidden
         label={copyPt.type}
         onChange={(value) => set({ kind: value, cents: form.cents ?? undefined })}
         options={KINDS}
-        value={kind}
+        value={form.kind}
       />
-      {kind === "MATERIAL" ? (
+      {form.kind === "MATERIAL" ? (
         <BookPick
           books={books}
           onChange={(next) =>
             // Another book has another price; typing a name does not touch the amount.
-            set(next.stageId === chosen ? { book: next } : { book: next, cents: undefined })
+            set(
+              next.stageId === form.book.stageId
+                ? { book: next }
+                : { book: next, cents: undefined },
+            )
           }
           told={sold.length > 0}
-          value={book}
+          value={form.book}
         />
       ) : null}
       <What cents={cents} form={form} set={set} times={times} />
-      {kind === "MATERIAL" && chosen && cents === null && !books.loading ? (
-        <p className={styles.quiet}>{copyPt.ledgerBookNoPrice}</p>
-      ) : null}
-      {kind === "MATERIAL" && chosen ? (
-        <BookScholarship charged={total} form={form} free={free} full={cents === 0} set={set} />
-      ) : null}
+      {work.selling ? <BookCost books={books} set={set} work={work} /> : null}
       {enrollments.length > 0 ? (
         <Belongs enrollment={enrollment} form={form} outside={added.outside} set={set} />
       ) : null}
-      {fee ? (
-        <Notice>
-          {formatMessage(copyPt.ledgerFeeExists, money(fee.cents), date(fee.due))}{" "}
-          <button
-            className={styles.link}
-            onClick={() => open({ kind: "charge", id: fee.id })}
-            type="button"
-          >
-            {copyPt.ledgerOpenFee}
-          </button>
-        </Notice>
+      {fee ? <FeeExists fee={fee} /> : null}
+      {work.asksPayer ? (
+        <PayerPick
+          onChange={(payer) => set({ payer })}
+          value={payerOf(form, { known: details.payer })}
+        />
       ) : null}
-      {asksPayer ? <PayerPick onChange={(payer) => set({ payer })} value={payer} /> : null}
-      {free ? null : (
+      {added.free ? null : (
         <AlreadyPaid
-          each={rows[0]?.cents ?? null}
+          each={added.rows[0]?.cents ?? null}
           form={form}
-          on={paidOn(due, today)}
+          on={paidOn(form.due, today)}
           set={set}
           times={times}
         />
       )}
-    </Panel>
+    </>
   );
 }
 
-type Lacks = { cents: number; asksPayer: boolean; payer: Payer | null };
-/** The first thing still to be answered, said beside a button that is off. */
-function missingIn(form: AddForm, { cents, asksPayer, payer }: Lacks): string | null {
-  const { kind, book, pct } = form;
-  if (kind === "MATERIAL" && !book.stageId && !book.name.trim()) return copyPt.chooseTheBook;
-  if (kind === "OTHER" && !form.description.trim()) return copyPt.chargeWhatMissing;
-  if (book.stageId && kind === "MATERIAL" && (cents === 0 || pct !== null)) {
-    if (cents > 0 && pctOf(form) === null) return copyPt.ledgerPctMissing;
-    if (!form.reason.trim()) return copyPt.enterTheReasonForTheScholarship;
-  }
-  return asksPayer ? payerLacks(payer) : null;
+/** A book of the catalog without a price yet, or with a scholarship on it. */
+function BookCost({ work: { form, cents, added }, books, set }: WorkProps): ReactElement {
+  return (
+    <>
+      {cents === null && !books.loading ? (
+        <p className={styles.quiet}>{copyPt.ledgerBookNoPrice}</p>
+      ) : null}
+      <BookScholarship
+        charged={added.total}
+        form={form}
+        free={added.free}
+        full={cents === 0}
+        set={set}
+      />
+    </>
+  );
+}
+
+function FeeExists({ fee }: { fee: Charge }): ReactElement {
+  const { open } = useStore();
+  return (
+    <Notice>
+      {formatMessage(copyPt.ledgerFeeExists, money(fee.cents), date(fee.due))}{" "}
+      <button
+        className={styles.link}
+        onClick={() => open({ kind: "charge", id: fee.id })}
+        type="button"
+      >
+        {copyPt.ledgerOpenFee}
+      </button>
+    </Notice>
+  );
 }
 
 /** A scholarship on the price of the book; with all of it, nothing is received. */

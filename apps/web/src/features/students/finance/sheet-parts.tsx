@@ -25,6 +25,7 @@ import {
   withAmount,
   withTerms,
   type SheetState,
+  type TooMuch,
 } from "./sheet-state";
 import { chargesSomeone, endingToday, fullMonthly } from "./sheet-save";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
@@ -54,79 +55,39 @@ function Group({
   );
 }
 
+type School = {
+  /** The school's terms are on their way, so an empty field does not say "none" yet. */
+  awaitingTerms: boolean;
+  /** The school has no terms of its own to offer. */
+  unset: boolean;
+};
+
 export function Conditions({
   state,
   setState,
   mode,
   contractId,
-  awaitingTerms,
-  unset,
-}: Part & {
-  mode: SheetMode;
-  contractId: string | null;
-  /** The school's terms are on their way, so an empty field does not say "none" yet. */
-  awaitingTerms: boolean;
-  /** The school has no terms of its own to offer. */
-  unset: boolean;
-}): ReactElement {
+  ...school
+}: Part & School & { mode: SheetMode; contractId: string | null }): ReactElement {
   const fixing = mode === "fix";
   const { payer } = useLedger().details;
-  const count = tuitionIn(state.rows).length;
+  // Kept here, so taking the contract out and back does not lose what is being typed.
   const [typing, setTyping] = useState<string | null>(null);
-  const tooMany = Number(typing) > MAX_COUNT;
   const [writing, setWriting] = useState(false);
-  const over = fixing || writing ? null : discountOver(state);
-  const first = firstOf(state);
-  const free = !fixing && isFree(state);
-  const enrollment = enrollmentFrom(state, undefined);
-  const none = TERM_NAMES.every((name) => !state.terms[name]);
-  const recount = (text: string): void => {
-    const digits = text.replaceAll(/\D/gu, "");
-    setTyping(digits);
-    if (digits !== "" && Number(digits) <= MAX_COUNT)
-      setState((now) => replan(now, { first: firstOf(now), count: Number(digits) }, fixing));
-  };
   return (
     <>
-      <Group layout="plain" title={copyPt.period}>
-        <div className={styles.four}>
-          <Field label={copyPt.home}>
-            {(id) => (
-              <DateBox
-                id={id}
-                near={first}
-                onCommit={(iso) => setState((now) => ({ ...now, start: iso }))}
-                value={enrollment.start}
-              />
-            )}
-          </Field>
-          <Field label={copyPt.end}>
-            {(id) => (
-              <DateBox
-                id={id}
-                near={enrollment.end}
-                onCommit={(iso) => setState((now) => ({ ...now, end: iso }))}
-                value={enrollment.end}
-              />
-            )}
-          </Field>
-        </div>
-      </Group>
+      <PeriodFields setState={setState} state={state} />
       <Refusal at="period" />
-      {state.known ? (
-        <OnRecord state={state} />
-      ) : mode === "renew" ? (
-        <NextClass period={enrollment} setState={setState} state={state} />
-      ) : (
-        <Classes period={enrollment} setState={setState} state={state} />
-      )}
+      <ClassPart mode={mode} setState={setState} state={state} />
       <Refusal at="class" />
       <section className={styles.extra}>
         {state.known ? null : (
           <label>
             <Switch
               checked={state.agreed}
-              onCheckedChange={(next) => setState((now) => withAgreement(now, next, fixing))}
+              onCheckedChange={(next) =>
+                setState((now) => withAgreement(now, { agreed: next, fixing }))
+              }
             />
             <span>{copyPt.contract}</span>
             {state.agreed ? null : (
@@ -141,105 +102,7 @@ export function Conditions({
             onBlur={() => setWriting(false)}
             onInput={() => setWriting(true)}
           >
-            <div className={styles.three}>
-              <Field
-                id="mensalidade"
-                label={free ? copyPt.ledgerWholeMonthly : copyPt.tuitionPayment}
-              >
-                {(id) => (
-                  <Money
-                    id={id}
-                    onChange={(cents) => setState((now) => withAmount(now, cents, fixing))}
-                    placeholder={money(0)}
-                    value={state.monthly || null}
-                  />
-                )}
-              </Field>
-              <Field label={copyPt.installments}>
-                {(id) => (
-                  <Few>
-                    <Input
-                      id={id}
-                      inputMode="numeric"
-                      // Too many stays written, with the reason beside it, and is not saved.
-                      data-unsettled={tooMany || undefined}
-                      invalid={tooMany}
-                      onBlur={() => setTyping((now) => (tooMany ? now : null))}
-                      onChange={(event) => recount(event.target.value)}
-                      onFocus={(event) => event.currentTarget.select()}
-                      size="sm"
-                      value={typing ?? String(count)}
-                    />
-                  </Few>
-                )}
-              </Field>
-              <Field label={copyPt.value1StDueDate}>
-                {(id) => (
-                  <DateBox
-                    id={id}
-                    onCommit={(iso) => {
-                      if (iso) setState((now) => replan(now, { first: iso, count }, fixing));
-                    }}
-                    value={first}
-                  />
-                )}
-              </Field>
-            </div>
-            {tooMany ? (
-              <p className={styles.quiet} data-wrong role="alert">
-                {formatMessage(copyPt.ledgerAtMostInstallments, MAX_COUNT)}
-              </p>
-            ) : null}
-            {count === 0 ? (
-              <>
-                <p className={styles.quiet}>
-                  {free ? copyPt.ledgerFullScholarshipSheet : copyPt.ledgerNoInstallments}{" "}
-                  <button
-                    className={styles.again}
-                    onClick={() =>
-                      setState((now) =>
-                        free
-                          ? replan(now, { first: firstOf(now), count: YEAR }, false)
-                          : asFree(now),
-                      )
-                    }
-                    type="button"
-                  >
-                    {free ? copyPt.ledgerChargeTuition : copyPt.ledgerIsFullScholarship}
-                  </button>
-                </p>
-                {free ? <WhyFree setState={setState} state={state} /> : null}
-              </>
-            ) : (
-              <div className={styles.terms}>
-                {TERM_NAMES.map((name) => (
-                  <Field key={name} label={TERM_LABEL[name]}>
-                    {(id) => (
-                      <Money
-                        id={id}
-                        invalid={over?.term === name}
-                        of={state.monthly}
-                        onChange={(cents) =>
-                          setState((now) => withTerms(now, { ...now.terms, [name]: cents }))
-                        }
-                        placeholder={awaitingTerms ? "" : copyPt.ledgerNotAgreed}
-                        value={state.terms[name]}
-                      />
-                    )}
-                  </Field>
-                ))}
-              </div>
-            )}
-            {over && count > 0 ? (
-              <p className={styles.quiet} data-wrong role="alert">
-                {tooMuchWords(over)}
-              </p>
-            ) : null}
-            {unset ? <NoSchoolTerms /> : null}
-            {none && count > 0 && !awaitingTerms ? (
-              <p className={styles.quiet}>{copyPt.ledgerNothingCounted}</p>
-            ) : null}
-            {fixing ? null : <Scholarship setState={setState} state={state} />}
+            <Agreement {...{ fixing, setState, setTyping, state, typing, writing }} {...school} />
           </div>
         ) : null}
       </section>
@@ -250,6 +113,216 @@ export function Conditions({
           value={state.payer}
         />
       )}
+    </>
+  );
+}
+
+function PeriodFields({ state, setState }: Part): ReactElement {
+  const first = firstOf(state);
+  const enrollment = enrollmentFrom(state);
+  return (
+    <Group layout="plain" title={copyPt.period}>
+      <div className={styles.four}>
+        <Field label={copyPt.home}>
+          {(id) => (
+            <DateBox
+              id={id}
+              near={first}
+              onCommit={(iso) => setState((now) => ({ ...now, start: iso }))}
+              value={enrollment.start}
+            />
+          )}
+        </Field>
+        <Field label={copyPt.end}>
+          {(id) => (
+            <DateBox
+              id={id}
+              near={enrollment.end}
+              onCommit={(iso) => setState((now) => ({ ...now, end: iso }))}
+              value={enrollment.end}
+            />
+          )}
+        </Field>
+      </div>
+    </Group>
+  );
+}
+
+function ClassPart({ state, setState, mode }: Part & { mode: SheetMode }): ReactElement {
+  if (state.known) return <OnRecord state={state} />;
+  const Section = mode === "renew" ? NextClass : Classes;
+  return <Section period={enrollmentFrom(state)} setState={setState} state={state} />;
+}
+
+type Count = {
+  fixing: boolean;
+  /** How many installments, while it is typed. */
+  typing: string | null;
+  setTyping: (change: (now: string | null) => string | null) => void;
+};
+/** What the contract says: the amount, how many times, and the terms. */
+function Agreement({
+  state,
+  setState,
+  writing,
+  awaitingTerms,
+  unset,
+  ...counting
+}: Part & Count & School & { writing: boolean }): ReactElement {
+  const { fixing } = counting;
+  const over = fixing || writing ? null : discountOver(state);
+  const free = !fixing && isFree(state);
+  const none = TERM_NAMES.every((name) => !state.terms[name]);
+  const charged = tuitionIn(state.rows).length > 0;
+  return (
+    <>
+      <MainFields {...counting} free={free} setState={setState} state={state} />
+      {charged ? (
+        <TermFields {...{ awaitingTerms, over, setState, state }} />
+      ) : (
+        <NoInstallments free={free} setState={setState} state={state} />
+      )}
+      {unset ? <NoSchoolTerms /> : null}
+      {none && charged && !awaitingTerms ? (
+        <p className={styles.quiet}>{copyPt.ledgerNothingCounted}</p>
+      ) : null}
+      {fixing ? null : <Scholarship setState={setState} state={state} />}
+    </>
+  );
+}
+
+function MainFields({
+  state,
+  setState,
+  free,
+  ...counting
+}: Part & Count & { free: boolean }): ReactElement {
+  const { fixing, typing } = counting;
+  const count = tuitionIn(state.rows).length;
+  return (
+    <>
+      <div className={styles.three}>
+        <Field id="mensalidade" label={free ? copyPt.ledgerWholeMonthly : copyPt.tuitionPayment}>
+          {(id) => (
+            <Money
+              id={id}
+              onChange={(cents) => setState((now) => withAmount(now, { monthly: cents, fixing }))}
+              placeholder={money(0)}
+              value={state.monthly || null}
+            />
+          )}
+        </Field>
+        <Field label={copyPt.installments}>
+          {(id) => <CountField {...counting} count={count} id={id} setState={setState} />}
+        </Field>
+        <Field label={copyPt.value1StDueDate}>
+          {(id) => (
+            <DateBox
+              id={id}
+              onCommit={(iso) => {
+                if (iso) setState((now) => replan(now, { first: iso, count, fixing }));
+              }}
+              value={firstOf(state)}
+            />
+          )}
+        </Field>
+      </div>
+      {Number(typing) > MAX_COUNT ? (
+        <p className={styles.quiet} data-wrong role="alert">
+          {formatMessage(copyPt.ledgerAtMostInstallments, MAX_COUNT)}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function CountField({
+  id,
+  count,
+  setState,
+  fixing,
+  typing,
+  setTyping,
+}: Pick<Part, "setState"> & Count & { id: string; count: number }): ReactElement {
+  const tooMany = Number(typing) > MAX_COUNT;
+  const recount = (text: string): void => {
+    const digits = text.replaceAll(/\D/gu, "");
+    setTyping(() => digits);
+    if (digits !== "" && Number(digits) <= MAX_COUNT)
+      setState((now) => replan(now, { first: firstOf(now), count: Number(digits), fixing }));
+  };
+  return (
+    <Few>
+      <Input
+        id={id}
+        inputMode="numeric"
+        // Too many stays written, with the reason beside it, and is not saved.
+        data-unsettled={tooMany || undefined}
+        invalid={tooMany}
+        onBlur={() => setTyping((now) => (tooMany ? now : null))}
+        onChange={(event) => recount(event.target.value)}
+        onFocus={(event) => event.currentTarget.select()}
+        size="sm"
+        value={typing ?? String(count)}
+      />
+    </Few>
+  );
+}
+
+/** A full scholarship, or a contract that still has nothing to charge. */
+function NoInstallments({ state, setState, free }: Part & { free: boolean }): ReactElement {
+  return (
+    <>
+      <p className={styles.quiet}>
+        {free ? copyPt.ledgerFullScholarshipSheet : copyPt.ledgerNoInstallments}{" "}
+        <button
+          className={styles.again}
+          onClick={() =>
+            setState((now) =>
+              free ? replan(now, { first: firstOf(now), count: YEAR, fixing: false }) : asFree(now),
+            )
+          }
+          type="button"
+        >
+          {free ? copyPt.ledgerChargeTuition : copyPt.ledgerIsFullScholarship}
+        </button>
+      </p>
+      {free ? <WhyFree setState={setState} state={state} /> : null}
+    </>
+  );
+}
+
+function TermFields({
+  state,
+  setState,
+  awaitingTerms,
+  over,
+}: Part & Pick<School, "awaitingTerms"> & { over: TooMuch | null }): ReactElement {
+  return (
+    <>
+      <div className={styles.terms}>
+        {TERM_NAMES.map((name) => (
+          <Field key={name} label={TERM_LABEL[name]}>
+            {(id) => (
+              <Money
+                id={id}
+                invalid={over?.term === name}
+                of={state.monthly}
+                onChange={(cents) =>
+                  setState((now) => withTerms(now, { ...now.terms, [name]: cents }))
+                }
+                placeholder={awaitingTerms ? "" : copyPt.ledgerNotAgreed}
+                value={state.terms[name]}
+              />
+            )}
+          </Field>
+        ))}
+      </div>
+      {over ? (
+        <p className={styles.quiet} data-wrong role="alert">
+          {tooMuchWords(over)}
+        </p>
+      ) : null}
     </>
   );
 }
@@ -381,11 +454,11 @@ export function Continuity({
         <p className={styles.quiet}>
           {[
             ending.gone.length > 0
-              ? plural(
-                  ending.gone.length,
-                  [copyPt.ledgerEndingDropsOne, copyPt.ledgerEndingDropsMany],
+              ? plural(ending.gone.length, [
+                  copyPt.ledgerEndingDropsOne,
+                  copyPt.ledgerEndingDropsMany,
                   money(ending.goneCents),
-                )
+                ])
               : copyPt.ledgerEndingDropsNone,
             ...(ending.owes > 0
               ? [formatMessage(copyPt.ledgerEndingOwes, money(ending.owes))]
@@ -400,7 +473,7 @@ export function Continuity({
             onCheckedChange={(risk) => setState((now) => ({ ...now, risk }))}
           />
           <span>
-            {plural(lateCount, [copyPt.ledgerFlagRiskOne, copyPt.ledgerFlagRiskMany], money(late))}
+            {plural(lateCount, [copyPt.ledgerFlagRiskOne, copyPt.ledgerFlagRiskMany, money(late)])}
           </span>
         </label>
       ) : null}

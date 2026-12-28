@@ -27,7 +27,7 @@ export function useRooms(period: { start: string; end: string }, enabled = true)
   };
   return classes
     .map(({ id, name }): RoomOption => ({ key: id, name, room: rooms.get(id) ?? null }))
-    .toSorted((a, b) => place(a) - place(b));
+    .toSorted((left, right) => place(left) - place(right));
 }
 export const asOption = (room: NextClass): RoomOption => ({ key: room.key, name: room.name, room });
 
@@ -92,6 +92,21 @@ export function ClassPick({
   );
 }
 
+function RoomFacts({ room }: { room: NextClass }): ReactElement {
+  return (
+    <>
+      <span className={styles.seats} data-full={room.full || undefined}>
+        {room.full
+          ? copyPt.ledgerRoomFull
+          : plural(room.capacity - room.taken, [copyPt.ledgerSeat, copyPt.ledgerSeats])}
+      </span>
+      <small>{room.stage ?? copyPt.customClass}</small>
+      <small>{room.slots.length > 0 ? compactSchedule(room.slots) : copyPt.timetableToSet}</small>
+      <small>{room.teacher ?? copyPt.continuityNoTeacher}</small>
+    </>
+  );
+}
+
 function RoomLines({
   option,
   title,
@@ -110,20 +125,7 @@ function RoomLines({
         {suggested ? <em>{copyPt.ledgerRoomSuggested}</em> : null}
         {room && !room.classId ? <em>{copyPt.ledgerRoomPlanned}</em> : null}
       </span>
-      {room ? (
-        <>
-          <span className={styles.seats} data-full={room.full || undefined}>
-            {room.full
-              ? copyPt.ledgerRoomFull
-              : plural(room.capacity - room.taken, [copyPt.ledgerSeat, copyPt.ledgerSeats])}
-          </span>
-          <small>{room.stage ?? copyPt.customClass}</small>
-          <small>
-            {room.slots.length > 0 ? compactSchedule(room.slots) : copyPt.timetableToSet}
-          </small>
-          <small>{room.teacher ?? copyPt.continuityNoTeacher}</small>
-        </>
-      ) : null}
+      {room ? <RoomFacts room={room} /> : null}
     </span>
   );
 }

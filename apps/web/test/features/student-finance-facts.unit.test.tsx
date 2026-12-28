@@ -23,12 +23,17 @@ afterEach(closePage);
 
 const idle = (): boolean => panel().querySelector("[aria-busy=true]") === null;
 const CARD = { code: "CARD", name: "Cartão de crédito", credit: true };
-const book = tuition(5, "2027-01-11", { kind: "MATERIAL", cents: 40_000, description: "Livro A" });
+const book = tuition(5, {
+  due: "2027-01-11",
+  kind: "MATERIAL",
+  cents: 40_000,
+  description: "Livro A",
+});
 const NO_CHOICE = { times: null, pct: null, bearer: "STUDENT" as const };
 
 void test("the card says its times, and only books have a fee", () => {
   const cardFees = { "1": 5, "10": 10 };
-  const parts = [{ charge: tuition(1, "2027-01-11"), cents: 25_000 }];
+  const parts = [{ charge: tuition(1, { due: "2027-01-11" }), cents: 25_000 }];
   assert.deepEqual(cardTerms(NO_CHOICE, { planned: undefined, cardFees, parts }), {
     times: 1,
     fee: null,
@@ -59,8 +64,9 @@ void test("what was agreed at the enrollment comes before the settings", () => {
   assert.equal(paymentFacts({ thirdParty: null }, null), null);
 });
 
+const read = (text: string): string | undefined => parseReceipt(text).payer;
+
 void test("a proof tells who paid, and a shortened name is still the same person", () => {
-  const read = (text: string): string | undefined => parseReceipt(text).payer;
   assert.equal(
     read("Valor: R$ 250,00\nPagador\nNome: Maria Inventada Souza"),
     "Maria Inventada Souza",
@@ -131,9 +137,10 @@ void test("a book on the card asks for the fee nobody configured", async () => {
   assert.ok(rowOf("11/01/2027"));
 });
 
+const signedOut: Answer = () => ({ refused: "Sessão expirada", code: "UNAUTHORIZED" });
+
 void test("without a session nothing typed is lost, and the page says how to go on", async () => {
-  const onWrite: Answer = () => ({ refused: "Sessão expirada", code: "UNAUTHORIZED" });
-  await openPage(() => studentLedger(), { onWrite });
+  await openPage(() => studentLedger(), { onWrite: signedOut });
   await openCharge("11/01/2027");
   await fill("Valor recebido", "10000");
   await settle(() => submit().click());
@@ -160,14 +167,14 @@ void test("the next receipt of the same visit starts from the day and the method
 });
 
 void test("a short date is of the year around today, and a missing day is said by name", () => {
-  assert.equal(readDate("30/12", "2027-01-05", true), "2026-12-30");
-  assert.equal(readDate("28/12", "2026-12-27", true), "2026-12-28");
-  assert.equal(readDate("05/01", "2026-12-27"), "2026-01-05");
+  assert.equal(readDate("30/12", { near: "2027-01-05", past: true }), "2026-12-30");
+  assert.equal(readDate("28/12", { near: "2026-12-27", past: true }), "2026-12-28");
+  assert.equal(readDate("05/01", { near: "2026-12-27" }), "2026-01-05");
   assert.equal(missingDay("31/02/2027", "2026-12-27"), "Fevereiro não tem dia 31");
 });
 
 void test("a receipt registered with another student says where, one press away", async () => {
-  const charge = paid(1, "2026-11-26");
+  const charge = paid(1, { due: "2026-11-26" });
   const ledger = studentLedger([charge]);
   ledger.details.payments[charge.receipts[0]!.id] = {
     id: chargeId(90),

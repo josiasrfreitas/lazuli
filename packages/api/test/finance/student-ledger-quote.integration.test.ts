@@ -80,7 +80,7 @@ function assertAmounts(ledger: StudentLedger): void {
     const { nominalCents, principalAdjustments } = ledger.timelines[id]!;
     const adjusted = principalAdjustments.reduce((sum, row) => sum + row.amountCents, nominalCents);
     assert.equal(
-      cents - (termOf(charge, enrollment, "discount") ?? 0),
+      cents - (termOf({ charge, enrollment }, "discount") ?? 0),
       adjusted + (settled?.punctual ?? 0) + (settled?.forgiven ?? 0),
     );
   }

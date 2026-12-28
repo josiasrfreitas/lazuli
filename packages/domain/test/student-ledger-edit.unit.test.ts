@@ -126,14 +126,13 @@ void test("one alone never changes the end, and it comes back to its day after a
       [1, 2, 3].map((month) => charge(`p${month}`, `${year}-0${month}-15`)),
       `${year}-12-30`,
     );
-    const ends = [1, 1, 10, -12, 2, -2].reduce<{ now: LedgerFacts; ends: string[] }>(
-      ({ now, ends: seen }, months) => {
-        const next = shiftTuition(now, { enrollmentId: "m1", months, today: `${year}-01-01` })!;
-        return { now: next.ledger, ends: [...seen, endOf(next.ledger)] };
-      },
-      { now: series, ends: [] },
-    );
-    assert.deepEqual(ends.ends, [
+    let now = series;
+    const ends: string[] = [];
+    for (const months of [1, 1, 10, -12, 2, -2]) {
+      now = shiftTuition(now, { enrollmentId: "m1", months, today: `${year}-01-01` })!.ledger;
+      ends.push(endOf(now));
+    }
+    assert.deepEqual(ends, [
       `${year + 1}-01-30`,
       february,
       `${year + 1}-12-30`,
@@ -141,8 +140,8 @@ void test("one alone never changes the end, and it comes back to its day after a
       february,
       `${year}-12-30`,
     ]);
-    assert.deepEqual(ends.now.enrollments, series.enrollments);
-    assert.deepEqual(ends.now.charges, series.charges);
+    assert.deepEqual(now.enrollments, series.enrollments);
+    assert.deepEqual(now.charges, series.charges);
   }
   const loose = {
     ...ledger([{ ...charge("x", "2027-01-30"), kind: "OTHER", enrollmentId: null }]),
@@ -237,7 +236,7 @@ void test("what is given up of the delay comes back when it is taken back", () =
   const quote = (facts: LedgerFacts): number =>
     expectedOn(accountOf(facts, facts.charges[0]!), TODAY).interest;
   assert.equal(quote(start), 250);
-  const given = forgiveCharges(start, start.charges[0]!, { cents: 100, today: TODAY });
+  const given = forgiveCharges(start, { charge: start.charges[0]!, cents: 100, today: TODAY });
   assert.deepEqual([quote(given), given.charges[0]!.extended?.forgiven], [150, 100]);
-  assert.equal(quote(takeTimeBack(given, given.charges[0]!, "2026-11-26")), 250);
+  assert.equal(quote(takeTimeBack(given, { charge: given.charges[0]!, back: "2026-11-26" })), 250);
 });

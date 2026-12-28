@@ -11,7 +11,7 @@ import {
   withoutLastReceipt,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
-import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
+import type { StudentLedger } from "@lazuli/validators";
 import { ledgerPage, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, scenario, type Scene } from "../support/restructure-scenario.js";
 
@@ -36,8 +36,8 @@ const asFacts = ({
   enrollments,
   charges,
 }: LedgerFacts): Pick<StudentLedger, "enrollments" | "charges"> => ({
-  enrollments: enrollments as StudentLedger["enrollments"],
-  charges: charges.map((row) => ({ ...row, extended: row.extended ?? null })) as LedgerCharge[],
+  enrollments,
+  charges: charges.map((row) => ({ ...row, extended: row.extended ?? null })),
 });
 const plain = ({ charges, enrollments, balances }: StudentLedger): object => ({
   charges,
@@ -146,7 +146,7 @@ async function assertGoesAndComes(
   const saved = page.ledger;
   const after = await standing(scene, id);
   const change = saved.changes.at(-1)!.id;
-  for (const _ of [1, 2]) {
+  for (let turn = 0; turn < 2; turn += 1) {
     assert.deepEqual(plain(await page.revert(change)), plain(before));
     assert.deepEqual(await standing(scene, id), refunds);
     assert.deepEqual(plain(await page.revert(change)), plain(saved));
@@ -176,11 +176,12 @@ void test("the rest goes back on the page, and undoing it keeps the part of the 
     for (const cents of [10_000, 20_000]) {
       const before = page.ledger;
       const { id: receiptId } = page.charge(id).receipts[0]!;
-      await page.save(asFacts(givenBack<LedgerFacts>(before, id, { on: TODAY, cents })), {
+      await page.save(asFacts(givenBack<LedgerFacts>(before, { chargeId: id, on: TODAY, cents })), {
         refunds: [{ receiptId, on: TODAY, method: "PIX", cents }],
       });
       assert.equal(page.charge(id).receipts[0]!.cents, 20_000 - cents);
-      assert.equal((await standing(scene, id)).length, 2);
+      const both = await standing(scene, id);
+      assert.equal(both.length, 2);
       await assertGoesAndComes(input, { before, refunds: [ROW] });
       await page.revert(page.ledger.changes.at(-1)!.id);
     }
@@ -213,10 +214,11 @@ void test("a part of either of two receipts goes back, and only that one gets sm
       );
       assert.equal(owedToday(accountOf(before, page.charge(id)), TODAY), 10_000);
       const last = receipts[1]!;
-      await page.save(asFacts(givenBack<LedgerFacts>(before, id, { on: TODAY })), {
+      await page.save(asFacts(givenBack<LedgerFacts>(before, { chargeId: id, on: TODAY })), {
         refunds: [{ receiptId: last.id, on: TODAY, method: "PIX" }],
       });
-      assert.equal((await standing(scene, id)).length, 2);
+      const both = await standing(scene, id);
+      assert.equal(both.length, 2);
       await assertGoesAndComes({ scene, page, id }, { before, refunds: [ROW] });
     });
   }
@@ -300,7 +302,10 @@ void test("a receipt canceled by the window, whole or in part, comes back by its
 });
 
 /** Takes one refund off as the page does: the server's preview, and then exactly that is saved. */
-async function undoOne(page: LedgerPage, id: string, cents: number): Promise<void> {
+async function undoOne(
+  page: LedgerPage,
+  { id, cents }: { id: string; cents: number },
+): Promise<void> {
   const receipt = page
     .charge(id)
     .receipts.find((row) =>
@@ -340,7 +345,7 @@ void test("only the refund in the middle of three goes, and the other two stay a
     const before = page.ledger;
     const [first, middle, last] = await standing(scene, id);
     assert.equal(page.charge(id).receipts[0]!.cents, 23_500);
-    await undoOne(page, id, 3000);
+    await undoOne(page, { id, cents: 3000 });
     assert.equal(page.charge(id).receipts[0]!.cents, 26_500);
     assert.deepEqual(await standing(scene, id), [first, last]);
     await assertGoesAndComes(
@@ -355,10 +360,10 @@ void test("of two refunds of the same amount, the one pointed at goes", async ()
     const page = await ledgerPage(scene);
     const id = scene.ids[0]!;
     await page.receive({ id, on: RECEIVED, cents: 30_000 });
-    for (const _ of [1, 2]) await refundParts(scene, { chargeId: id, cents: 2500 });
+    for (let turn = 0; turn < 2; turn += 1) await refundParts(scene, { chargeId: id, cents: 2500 });
     await page.reload();
     const [older, newer] = page.ledger.details.payments[page.charge(id).receipts[0]!.id]!.returned;
-    await undoOne(page, id, 2500);
+    await undoOne(page, { id, cents: 2500 });
     const { returned } = page.ledger.details.payments[page.charge(id).receipts[0]!.id]!;
     assert.deepEqual(
       returned.map((row) => row.id),
@@ -385,7 +390,9 @@ void test("without the refund, late fee and interest are as if it had never been
       if (isReturned) {
         const { id: receiptId } = page.charge(id).receipts[0]!;
         await page.save(
-          asFacts(givenBack<LedgerFacts>(page.ledger, id, { on: "2026-01-15", cents: 5000 })),
+          asFacts(
+            givenBack<LedgerFacts>(page.ledger, { chargeId: id, on: "2026-01-15", cents: 5000 }),
+          ),
           { refunds: [{ receiptId, on: "2026-01-15", method: "PIX", cents: 5000 }] },
         );
       }
@@ -394,7 +401,7 @@ void test("without the refund, late fee and interest are as if it had never been
         const before = page.ledger;
         const refunds = await standing(scene, id);
         results.push(money(page, id));
-        await undoOne(page, id, 5000);
+        await undoOne(page, { id, cents: 5000 });
         await assertGoesAndComes({ scene, page, id }, { before, refunds });
       }
       results.push(money(page, id));
@@ -414,18 +421,18 @@ void test("a refund that canceled the charge says what has to go first, and that
     await page.receive({ id, on: RECEIVED, cents: 30_000 });
     const received = page.ledger;
     const { id: receiptId } = page.charge(id).receipts[0]!;
-    const back = givenBack<LedgerFacts>(page.ledger, id, { on: TODAY });
+    const back = givenBack<LedgerFacts>(page.ledger, { chargeId: id, on: TODAY });
     await page.save(asFacts(withFate(back, { id, fate: { do: "cancel" }, today: TODAY })), {
       refunds: [{ receiptId, on: TODAY, method: "PIX", cents: 30_000 }],
     });
-    await assert.rejects(undoOne(page, id, 30_000), /use Reativar/u);
+    await assert.rejects(undoOne(page, { id, cents: 30_000 }), /use Reativar/u);
     await page.save(
       asFacts(
         editMany<LedgerFacts>(page.ledger, { ids: [id], deed: { do: "reactivate" }, today: TODAY })
           .ledger,
       ),
     );
-    await undoOne(page, id, 30_000);
+    await undoOne(page, { id, cents: 30_000 });
     assert.deepEqual(
       page.charge(id).receipts,
       received.charges.find((row) => row.id === id)!.receipts,
@@ -439,14 +446,14 @@ void test("a new date given after the refund stays when the refund goes", async 
     const id = scene.ids[0]!;
     await page.receive({ id, on: RECEIVED, cents: 30_000 });
     const { id: receiptId } = page.charge(id).receipts[0]!;
-    const back = givenBack<LedgerFacts>(page.ledger, id, { on: TODAY });
+    const back = givenBack<LedgerFacts>(page.ledger, { chargeId: id, on: TODAY });
     const fate = { do: "due", due: "2026-02-20", forgives: false } as const;
     await page.save(asFacts(withFate(back, { id, fate, today: TODAY })), {
       refunds: [{ receiptId, on: TODAY, method: "PIX", cents: 30_000 }],
     });
     const before = page.ledger;
     const refunds = await standing(scene, id);
-    await undoOne(page, id, 30_000);
+    await undoOne(page, { id, cents: 30_000 });
     assert.equal(page.charge(id).due, "2026-02-20");
     assert.equal(owedToday(accountOf(page.ledger, page.charge(id)), TODAY), 0);
     await assertGoesAndComes({ scene, page, id }, { before, refunds });
@@ -460,24 +467,27 @@ void test("money above the charge that went back and was a credit of the next on
     await page.receive({ id, on: RECEIVED, cents: 35_000, answer: "next" });
     assert.equal(page.charge(next).credits.length, 1);
     const { id: receiptId } = page.charge(id).receipts[0]!;
-    await page.save(asFacts(givenBack<LedgerFacts>(page.ledger, id, { on: TODAY, cents: 8000 })), {
-      refunds: [{ receiptId, on: TODAY, method: "PIX", cents: 8000 }],
-    });
+    await page.save(
+      asFacts(givenBack<LedgerFacts>(page.ledger, { chargeId: id, on: TODAY, cents: 8000 })),
+      {
+        refunds: [{ receiptId, on: TODAY, method: "PIX", cents: 8000 }],
+      },
+    );
     assert.equal(page.charge(next).credits.length, 0);
     const open = page.ledger;
-    await undoOne(page, id, 8000);
+    await undoOne(page, { id, cents: 8000 });
     assert.equal(page.charge(next).credits.length, 1);
     await page.revert(page.ledger.changes.at(-1)!.id);
     assert.deepEqual(plain(page.ledger), plain(open));
     await page.receive({ id: next, on: TODAY, cents: 30_000 });
     await scene.tx.$executeRaw`SAVEPOINT refused`;
     await assert.rejects(
-      undoOne(page, id, 8000),
+      undoOne(page, { id, cents: 8000 }),
       /Cancele primeiro o recebimento mais recente dela/u,
     );
     await scene.tx.$executeRaw`ROLLBACK TO SAVEPOINT refused`;
     await page.save(asFacts(withoutLastReceipt<LedgerFacts>(page.ledger, next)));
-    await undoOne(page, id, 8000);
+    await undoOne(page, { id, cents: 8000 });
     assert.equal(page.charge(next).credits.length, 1);
   });
 });

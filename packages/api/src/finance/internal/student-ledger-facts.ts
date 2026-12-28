@@ -78,7 +78,7 @@ function plainOwn(
   for (const name of TERM_NAMES) {
     const value = charge.own[name];
     if (value === undefined) continue;
-    const follows = termOf(followed, enrollment, name);
+    const follows = termOf({ charge: followed, enrollment }, name);
     // No discount and a discount of zero ask for the same money.
     if (name === "discount" ? (value ?? 0) === (follows ?? 0) : value === follows) continue;
     own[name] = value;
@@ -95,7 +95,7 @@ function plainSettled({ settled, receipts }: LedgerCharge): Settled | null {
 
 function plainCharge(
   { bookKept, ...charge }: LedgerCharge,
-  enrollment: LedgerEnrollment | undefined,
+  enrollment?: LedgerEnrollment,
 ): LedgerCharge {
   return {
     ...charge,
@@ -132,7 +132,7 @@ export function plainFacts({ enrollments, charges }: Facts): Facts {
 export const movesSplit = (now: LedgerCharge | null, wanted: LedgerCharge | null): boolean =>
   Boolean(now?.settled && wanted?.settled) &&
   now!.settled!.lateFee !== wanted!.settled!.lateFee &&
-  sameFacts(plainCharge(now!, undefined).receipts, plainCharge(wanted!, undefined).receipts);
+  sameFacts(plainCharge(now!).receipts, plainCharge(wanted!).receipts);
 
 const facts = ({ enrollments, charges }: Facts): LedgerFacts => ({ enrollments, charges });
 

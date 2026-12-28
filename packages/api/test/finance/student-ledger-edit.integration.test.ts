@@ -152,7 +152,10 @@ void test("time is given again to a charge that already had it, and taken back o
         ["2026-01-10", "2026-01-20"],
       ],
     );
-    await assertSaves(page, takeTimeBack(page.ledger, page.charge(late), standing[0]!));
+    await assertSaves(
+      page,
+      takeTimeBack(page.ledger, { charge: page.charge(late), back: standing[0]! }),
+    );
     assert.deepEqual(page.charge(late).extended, first);
     const wrong = editCharge(page.ledger, {
       id: late,
@@ -168,13 +171,13 @@ void test("late charges are given up in whole or in part, also after more time o
   await run(async (page, scene) => {
     const [late] = idsOf(scene);
     const forgive = (cents?: number): LedgerFacts =>
-      forgiveCharges<LedgerFacts>(page.ledger, page.charge(late), { cents, today: TODAY });
+      forgiveCharges<LedgerFacts>(page.ledger, { charge: page.charge(late), cents, today: TODAY });
     await assertSaves(page, forgive(200));
     assert.equal(page.charge(late).extended!.forgiven, 200);
     await assertSaves(page, forgive());
     assert.equal(expectedOn(accountOf(page.ledger, page.charge(late)), TODAY).interest, 0);
     const [given] = page.ledger.details.agreements;
-    await assertSaves(page, takeTimeBack(page.ledger, page.charge(late), given!));
+    await assertSaves(page, takeTimeBack(page.ledger, { charge: page.charge(late), back: given! }));
     assert.equal(page.charge(late).extended, null);
     const time = editCharge(page.ledger, { id: late, fields: { due: "2026-02-20" }, today: TODAY });
     await assertSaves(page, time.ledger);
@@ -256,7 +259,7 @@ void test("money given back leaves the charge open, canceled or for another day 
       const refunds = [{ receiptId: receipt!.id, on: TODAY, method: "PIX" as const }];
       const change = { receipts: [{ ...receipt!, cents: 0 }] };
       const after = await page.preview({ id, change, extra: { refunds } });
-      await assertSaves(page, then(after), { refunds });
+      await assertSaves(page, { ...then(after), extra: { refunds } });
       await page.revert(page.ledger.changes.at(-1)!.id);
     };
     await page.receive({ id: soon, on: TODAY, cents: 27_000 });
@@ -275,11 +278,7 @@ void test("money given back leaves the charge open, canceled or for another day 
         });
     }
     await giveBack(late, (after) =>
-      forgiveCharges(
-        after,
-        after.charges.find(({ id }) => id === late)!,
-        { today: TODAY },
-      ),
+      forgiveCharges(after, { charge: after.charges.find(({ id }) => id === late)!, today: TODAY }),
     );
   });
 });
@@ -543,7 +542,7 @@ void test("an installment keeps its number when it is given time, on every scree
       months: 1,
       today: TODAY,
     });
-    await page.save(shifted!.ledger as StudentLedger);
+    await page.save(shifted!.ledger);
     assert.deepEqual(await numbers(), before);
     // An old order that lost a row without numbering the rest again.
     await scene.tx.installment.update({ where: { id: soon }, data: { deletedAt: now } });

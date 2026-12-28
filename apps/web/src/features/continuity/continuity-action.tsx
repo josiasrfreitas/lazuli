@@ -72,6 +72,54 @@ function RenewLink({
   );
 }
 
+type Part = "contract" | "class";
+type Step = ReturnType<typeof continuityStep> | null;
+
+function situationOf(
+  data: Continuity | undefined,
+  progressId: string | undefined,
+): { study: Study | undefined; step: Step } {
+  if (!data) return { study: undefined, step: null };
+  const study = studyOf(data, progressId);
+  return { study, step: continuityStep(data, study) };
+}
+/** What is missing is of the other half, or nothing is. */
+function isElsewhere(step: Step, part: Part): boolean {
+  const ofContract = step === "RENEW" || step === "REGISTER";
+  return !step || ofContract !== (part === "contract");
+}
+const labelOf = (step: Step): string | null => step && LABELS[step];
+function renewedOf(step: Step, data: Continuity | undefined): string | undefined {
+  const contracts = (step === "RENEW" && data?.finance?.contracts) || [];
+  return (contracts.find(({ renewable }) => renewable) ?? contracts.at(0))?.id;
+}
+
+function StepButton({
+  part,
+  label,
+  isError,
+  waiting,
+  onOpen,
+}: {
+  part: Part | undefined;
+  label: string | null | undefined;
+  isError: boolean;
+  waiting: boolean;
+  onOpen: () => void;
+}): ReactElement {
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      {...(part === "class" && { className: "h-auto min-h-8 py-1.5 whitespace-normal" })}
+      disabled={waiting && !isError}
+      onClick={onOpen}
+    >
+      <ActionLabel label={label ?? (isError ? copyPt.ledgerRenewEnrollment : null)} />
+    </Button>
+  );
+}
+
 /**
  * The way into what is missing for what comes next, wherever the student shows up, and named
  * after it: the enrollment to renew, the contract to register or only the next class.
@@ -88,30 +136,25 @@ export function ContinuityAction({
   /** Where the renewal goes back to, when it is not the student's own page. */
   back?: string | undefined;
   /** Only one of the two halves, where the contract and the class have their own places. */
-  part?: "contract" | "class";
+  part?: Part;
 }): ReactElement | null {
   const { data, isError } = trpc.continuity.read.useQuery({ studentId });
   const [opened, setOpened] = useState(false);
-  const study = data && studyOf(data, progressId);
-  const step = data ? continuityStep(data, study) : null;
-  const ofContract = step === "RENEW" || step === "REGISTER";
-  if (part && !opened && (!step || ofContract !== (part === "contract"))) return null;
-  const label = data && part === "class" ? classLabel(data, study) : step && LABELS[step];
-  const contracts = (step === "RENEW" && data?.finance?.contracts) || [];
-  const renewed = (contracts.find(({ renewable }) => renewable) ?? contracts.at(0))?.id;
+  const { study, step } = situationOf(data, progressId);
+  if (part && !opened && isElsewhere(step, part)) return null;
+  const label = part === "class" && data ? classLabel(data, study) : labelOf(step);
+  const renewed = renewedOf(step, data);
   if (renewed && !opened)
     return <RenewLink back={back} contractId={renewed} studentId={studentId} />;
   return (
     <>
-      <Button
-        size="sm"
-        variant="secondary"
-        {...(part === "class" && { className: "h-auto min-h-8 py-1.5 whitespace-normal" })}
-        disabled={!data && !isError}
-        onClick={() => setOpened(true)}
-      >
-        <ActionLabel label={label ?? (isError ? copyPt.ledgerRenewEnrollment : null)} />
-      </Button>
+      <StepButton
+        isError={isError}
+        label={label}
+        onOpen={() => setOpened(true)}
+        part={part}
+        waiting={!data}
+      />
       {opened && (
         <ContinuityDialog
           studentId={studentId}

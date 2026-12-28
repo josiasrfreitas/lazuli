@@ -176,31 +176,8 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
       return dataset.readReceivablesDataset(db);
     },
     analytics: (values) => readAnalytics(db, values),
-    studentSummary: (values) => readStudentSummary(db, values),
+    ...studentFinance(db, staffUserId),
     contractInstallments: (values) => readContractInstallments(db, values),
-    studentMaterials: (values) => readStudentMaterials(db, values),
-    studentBooks: (values) => readStudentBooks(db, values),
-    studentPeriods: (values) => readStudentPeriods(db, values),
-    studentLedger: (values) => readStudentLedger(db, values),
-    payerOpenCharges: (values) => payerOpenCharges(db, values),
-    studentLedgerCommand: (values) => studentLedgerCommand(db, values),
-    payersWithDocument: (person) => payersWithDocument(db, person),
-    previewStudentLedger: (values, { actorName, now }) =>
-      previewStudentLedger({
-        database: db,
-        values,
-        actor: { id: staffUserId, name: actorName },
-        now,
-      }),
-    saveStudentLedger: (values, { actorName, now }) =>
-      saveStudentLedger({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
-    revertStudentLedger: (values, { actorName, now }) =>
-      revertStudentLedger({
-        database: db,
-        values,
-        actor: { id: staffUserId, name: actorName },
-        now,
-      }),
     ...renegotiationFinance(db, staffUserId),
     contractClosings: async (year, now) => {
       const asOf = saoPauloDateOnly(now);
@@ -247,6 +224,51 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
   return service;
+}
+
+function studentFinance(
+  db: FinanceDatabase,
+  staffUserId: string,
+): Pick<
+  FinanceModule,
+  | "studentSummary"
+  | "studentMaterials"
+  | "studentBooks"
+  | "studentPeriods"
+  | "studentLedger"
+  | "payerOpenCharges"
+  | "studentLedgerCommand"
+  | "payersWithDocument"
+  | "previewStudentLedger"
+  | "saveStudentLedger"
+  | "revertStudentLedger"
+> {
+  return {
+    studentSummary: (values) => readStudentSummary(db, values),
+    studentMaterials: (values) => readStudentMaterials(db, values),
+    studentBooks: (values) => readStudentBooks(db, values),
+    studentPeriods: (values) => readStudentPeriods(db, values),
+    studentLedger: (values) => readStudentLedger(db, values),
+    payerOpenCharges: (values) => payerOpenCharges(db, values),
+    studentLedgerCommand: (values) => studentLedgerCommand(db, values),
+    payersWithDocument: (person) => payersWithDocument(db, person),
+    previewStudentLedger: (values, { actorName, now }) =>
+      previewStudentLedger({
+        database: db,
+        values,
+        actor: { id: staffUserId, name: actorName },
+        now,
+      }),
+    saveStudentLedger: (values, { actorName, now }) =>
+      saveStudentLedger({ database: db, values, actor: { id: staffUserId, name: actorName }, now }),
+    revertStudentLedger: (values, { actorName, now }) =>
+      revertStudentLedger({
+        database: db,
+        values,
+        actor: { id: staffUserId, name: actorName },
+        now,
+      }),
+  };
 }
 
 function treatmentFinance(
@@ -567,6 +589,9 @@ export { installmentSnapshot } from "./internal/installments.js";
 export { cashMovements } from "./internal/cash-movements.js";
 export { renewalFinance, type RenewalFinance } from "./internal/central-finance.js";
 export { contractSnapshot } from "./internal/contracts.js";
+export { saveSignature } from "./internal/signature.js";
+export { readStudentLedgers } from "./internal/student-ledger.js";
+export { readContractDraftTerms } from "./internal/student-summary.js";
 export {
   activeAllocation,
   allocationAmounts,

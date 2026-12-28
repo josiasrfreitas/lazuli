@@ -19,6 +19,7 @@ import {
   takesMoney,
   tuitionOf,
   type Charge,
+  type ChargeFields,
   type DateReading,
   type Edited,
   type Kept,
@@ -72,9 +73,77 @@ type Typed = {
   why: DateReading;
   reason: string;
 };
-/** The whole state of the panel: what was typed, what it means and what it leaves behind. */
-function useEdit(charge: Charge) {
-  const { today } = useStore();
+type Work = {
+  dateChanged: boolean;
+  amountChanged: boolean;
+  /** The ones after it that could change with it. */
+  after: Charge[];
+  sharable: boolean;
+  scope: "one" | "next";
+  wide: boolean;
+  more: Edited<LedgerFacts>;
+  wrong: Edited<LedgerFacts>;
+};
+const changesOf = (
+  charge: Charge,
+  { due, cents }: Fields,
+): Pick<Work, "dateChanged" | "amountChanged"> => ({
+  dateChanged: due !== "" && due !== charge.due,
+  amountChanged: cents !== null && cents !== charge.cents,
+});
+const factsOf = (charge: Charge, { fields, day }: Typed): ChargeFields => ({
+  ...fields,
+  due: fields.due || charge.due,
+  cents: fields.cents ?? 0,
+  ofDay: day,
+  enrollmentId: fields.enrollmentId || null,
+});
+/** What was typed does to the charges, in each reading of a due date that changes. */
+function workOf(
+  ledger: LedgerFacts,
+  { charge, typed, today }: { charge: Charge; typed: Typed; today: string },
+): Work {
+  const { fields, reach, stepped } = typed;
+  const { dateChanged, amountChanged } = changesOf(charge, fields);
+  const after = followersOf(ledger, charge);
+  const sharable = (dateChanged || amountChanged) && after.length > 0 && !isPaid(charge);
+  const edit = (isWide: boolean, reading: DateReading): Edited<LedgerFacts> =>
+    editCharge<LedgerFacts>(ledger, {
+      id: charge.id,
+      fields: factsOf(charge, typed),
+      reach: isWide ? "next" : "one",
+      reading,
+      today,
+    });
+  // Moving to another month moves the plan; an overdue one going ahead is usually only about it.
+  const movesPlan = (): boolean =>
+    stepped ||
+    (monthKey(fields.due) !== monthKey(charge.due) && edit(false, "more").asked.length === 0);
+  const scope = reach ?? (dateChanged && movesPlan() ? "next" : "one");
+  const wide = sharable && scope === "next";
+  const more = edit(wide, "more");
+  const wrong = more.asked.length > 0 ? edit(wide, "wrong") : more;
+  return { dateChanged, amountChanged, after, sharable, scope, wide, more, wrong };
+}
+
+type Form = Omit<Work, "more" | "wrong"> &
+  Pick<Edited<LedgerFacts>, "asked" | "surplus" | "moved" | "count"> &
+  Pick<Typed, "fields" | "why" | "reason"> & {
+    typing: ReturnType<typeof useKept<Typed>>;
+    set: (patch: Partial<Fields>) => void;
+    months: number;
+    setDue: (iso: string) => void;
+    /** One press takes it and the ones after it, unless the person said only this one. */
+    step: (months: number) => void;
+    stays: string | null;
+    next: LedgerFacts;
+    changed: boolean;
+    facts: ReturnType<typeof whyFacts>;
+    /** How long the reason has to be; nothing when none is asked. */
+    length: number;
+    ready: boolean;
+  };
+function useTyped(charge: Charge): ReturnType<typeof useKept<Typed>> {
   const ledger = useLedger();
   const saved: Fields = {
     cents: charge.cents,
@@ -85,7 +154,7 @@ function useEdit(charge: Charge) {
     own: charge.own,
   };
   // Closed by the X, by Esc or by opening something else, what was typed waits here.
-  const kept = useKept<Typed>(
+  return useKept<Typed>(
     { owner: ledger.studentId, key: editKey(charge.id), seen: saved, inMemory: true },
     {
       fields: saved,
@@ -96,88 +165,65 @@ function useEdit(charge: Charge) {
       reason: "",
     },
   );
-  const { fields, reach, day, stepped, why, reason } = kept.value;
-  const { cents, due } = fields;
-  const after = followersOf(ledger, charge);
-  const dateChanged = due !== "" && due !== charge.due;
-  const amountChanged = cents !== null && cents !== charge.cents;
-  const sharable = (dateChanged || amountChanged) && after.length > 0 && !isPaid(charge);
-  const facts = {
-    ...fields,
-    due: due || charge.due,
-    cents: cents ?? 0,
-    ofDay: day,
-    enrollmentId: fields.enrollmentId || null,
-  };
-  const edit = (wide: boolean, reading: DateReading): Edited<LedgerFacts> =>
-    editCharge<LedgerFacts>(ledger, {
-      id: charge.id,
-      fields: facts,
-      reach: wide ? "next" : "one",
-      reading,
-      today,
-    });
-  // Moving to another month moves the plan; an overdue one going ahead is usually only about it.
-  const asks = dateChanged && edit(false, "more").asked.length > 0;
-  const moves = dateChanged && monthKey(due) !== monthKey(charge.due) && !asks;
-  const scope = reach ?? (moves || (stepped && dateChanged) ? "next" : "one");
-  const wide = sharable && scope === "next";
-  const more = edit(wide, "more");
-  const wrong = more.asked.length > 0 ? edit(wide, "wrong") : more;
-  const chosen = why === "more" ? more : wrong;
-  const next = chosen.ledger;
-  const what = dateChanged ? "date" : "cents";
-  const length = amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0;
+}
+/** The whole state of the panel: what was typed, what it means and what it leaves behind. */
+function useEdit(charge: Charge): Form {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const typing = useTyped(charge);
+  const { set: keep, value: typed } = typing;
+  const { fields, why, reason } = typed;
+  const { more, wrong, ...work } = workOf(ledger, { charge, typed, today });
+  const { ledger: next, asked, surplus, moved, count } = why === "more" ? more : wrong;
+  const what = work.dateChanged ? "date" : "cents";
+  const length = work.amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0;
   return {
-    kept,
+    ...work,
+    typing,
     fields,
-    set: (patch: Partial<Fields>): void =>
-      kept.set((now) => ({ fields: { ...now.fields, ...patch } })),
-    months: due ? monthsBetween(charge.due, due) : 0,
-    setDue: (iso: string): void =>
-      kept.set((now) => ({
+    set: (patch) => keep((now) => ({ fields: { ...now.fields, ...patch } })),
+    months: fields.due ? monthsBetween(charge.due, fields.due) : 0,
+    setDue: (iso) =>
+      keep((now) => ({
         fields: { ...now.fields, due: iso },
         stepped: false,
         ...(iso && { day: dayOf(iso) }),
       })),
-    /** One press takes it and the ones after it, unless the person said only this one. */
-    step: (months: number): void =>
-      kept.set((now) => ({
-        fields: { ...now.fields, due: addMonths(charge.due, months, now.day) },
+    step: (months) =>
+      keep((now) => ({
+        fields: { ...now.fields, due: addMonths(charge.due, { months, day: now.day }) },
         stepped: months !== 0,
       })),
-    dateChanged,
-    amountChanged,
-    after,
-    sharable,
-    scope,
-    setReach: (next: "one" | "next"): void => kept.set({ reach: next }),
-    wide,
-    stays: wide ? staysWords(staysOf(ledger, { charge, what }), what) : null,
-    ...chosen,
+    stays: work.wide ? staysWords(staysOf(ledger, { charge, what }), what) : null,
     next,
-    changed:
-      !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments),
+    asked,
+    surplus,
+    moved,
+    count,
+    changed: hasMoved(next, ledger),
     why,
-    setWhy: (next: DateReading): void => kept.set({ why: next }),
-    facts: whyFacts({ before: ledger, more: more.ledger, wrong: wrong.ledger }, more.asked, today),
+    facts: whyFacts(
+      { before: ledger, more: more.ledger, wrong: wrong.ledger },
+      { asked: more.asked, today },
+    ),
     reason,
-    setReason: (next: string): void => kept.set({ reason: next }),
     length,
-    ready: cents !== null && cents > 0 && reasonGiven(reason, length),
+    ready: hasAmount(fields) && reasonGiven(reason, length),
   };
 }
-type Form = ReturnType<typeof useEdit>;
+const hasMoved = (next: LedgerFacts, ledger: LedgerFacts): boolean =>
+  !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments);
+const hasAmount = ({ cents }: Fields): boolean => cents !== null && cents > 0;
 
 /** Whom the change reaches, and what happens to the end of the enrollment. */
 function reachWords({ moved, wide, count, fields, amountChanged }: Form): string {
   const amount =
     wide && amountChanged
-      ? plural(
-          count,
-          [copyPt.ledgerNewAmountOne, copyPt.ledgerNewAmountMany],
+      ? plural(count, [
+          copyPt.ledgerNewAmountOne,
+          copyPt.ledgerNewAmountMany,
           money(fields.cents ?? 0),
-        )
+        ])
       : "";
   return [moved ? movedWords(moved) : "", amount].filter(Boolean).join(" ");
 }
@@ -215,7 +261,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
   const { enrollments } = ledger;
   const form = useEdit(charge);
   const [deed, setDeed] = useState<EditDeed | null>(null);
-  const { fields, set, after, changed, next } = form;
+  const { fields, set, typing, changed, next } = form;
   useProposal(changed && !deed ? next : null);
   if (deed) return <DeedPanel charge={charge} deed={deed} onBack={() => setDeed(null)} />;
   const reached = reachWords(form);
@@ -227,16 +273,15 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
       note={
         <>
           <Subtitle charge={charge} fields={fields} />
-          <Resumed kept={form.kept} />
+          <Resumed kept={typing} />
         </>
       }
       onSubmit={() =>
-        save(
-          next,
-          didWords(form, chargeLabel(charge)),
-          () => open({ kind: "charge", id: charge.id, tab: "edit" }),
-          { saved: form.kept.forget },
-        )
+        save(next, {
+          text: didWords(form, chargeLabel(charge)),
+          after: () => open({ kind: "charge", id: charge.id, tab: "edit" }),
+          extras: { saved: typing.forget },
+        })
       }
       ready={form.ready}
       saves
@@ -244,6 +289,36 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
     >
       {tabs}
       <Agreement charge={charge} onUndo={() => setDeed("undo")} />
+      <AmountAndDate charge={charge} form={form} />
+      <Reach form={form} reached={reached} />
+      {form.asked.length > 0 ? (
+        <WhyChanged {...form.facts} onChange={(why) => typing.set({ why })} value={form.why} />
+      ) : null}
+      <MoneyIn charge={charge} form={form} />
+      {form.length > 0 ? (
+        <div className={styles.enter}>
+          <ReasonField onChange={(reason) => typing.set({ reason })} value={form.reason} />
+        </div>
+      ) : null}
+      <Words charge={charge} fields={fields} set={set} />
+      <Identity charge={charge} fields={fields} set={set} />
+      {isPaid(charge) ? null : (
+        <OwnTerms
+          base={fields.cents}
+          charge={{ ...charge, own: fields.own }}
+          enrollment={enrollmentOf(charge, enrollments)}
+          onChange={(own) => set({ own })}
+        />
+      )}
+      <Deeds charge={charge} onDeed={setDeed} />
+    </Panel>
+  );
+}
+
+function AmountAndDate({ charge, form }: { charge: Charge; form: Form }): ReactElement {
+  const { fields, set } = form;
+  return (
+    <>
       <Field label={copyPt.amount}>
         {(id) => (
           <Money
@@ -266,11 +341,20 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           />
         )}
       </Field>
+    </>
+  );
+}
+
+/** Whether the ones after it change too, and what becomes of them. */
+function Reach({ form, reached }: { form: Form; reached: string }): ReactElement {
+  const { typing, after } = form;
+  return (
+    <>
       {form.sharable ? (
         <div className={styles.enter}>
           <Choice
             label={copyPt.ledgerAppliesTo}
-            onChange={form.setReach}
+            onChange={(reach) => typing.set({ reach })}
             options={[
               { id: "one", label: copyPt.scheduleOnlyThis },
               {
@@ -287,27 +371,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           {[reached, form.stays].filter(Boolean).join(" ")}
         </p>
       ) : null}
-      {form.asked.length > 0 ? (
-        <WhyChanged {...form.facts} onChange={form.setWhy} value={form.why} />
-      ) : null}
-      <MoneyIn charge={charge} form={form} />
-      {form.length > 0 ? (
-        <div className={styles.enter}>
-          <ReasonField onChange={form.setReason} value={form.reason} />
-        </div>
-      ) : null}
-      <Words charge={charge} fields={fields} set={set} />
-      <Identity charge={charge} fields={fields} set={set} />
-      {isPaid(charge) ? null : (
-        <OwnTerms
-          base={fields.cents}
-          charge={{ ...charge, own: fields.own }}
-          enrollment={enrollmentOf(charge, enrollments)}
-          onChange={(own) => set({ own })}
-        />
-      )}
-      <Deeds charge={charge} onDeed={setDeed} />
-    </Panel>
+    </>
   );
 }
 
@@ -324,7 +388,7 @@ function Deeds({
   const reactivate = (): void => {
     const deed = { do: "reactivate" } as const;
     const next = editMany<LedgerFacts>(ledger, { ids: [charge.id], deed, today });
-    save(next.ledger, formatMessage(copyPt.ledgerDidReactivate, chargeLabel(charge)));
+    save(next.ledger, { text: formatMessage(copyPt.ledgerDidReactivate, chargeLabel(charge)) });
   };
   return (
     <div className={styles.pair}>

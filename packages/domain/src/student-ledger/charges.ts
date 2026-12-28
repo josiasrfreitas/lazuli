@@ -8,7 +8,7 @@ import type { Charge, ClassStay, LedgerEnrollment, LedgerFacts } from "./types.j
 const DAYS_PER_MONTH = 30;
 
 export function byDate(rows: readonly Charge[]): Charge[] {
-  return rows.toSorted((a, b) => a.due.localeCompare(b.due));
+  return rows.toSorted((left, right) => left.due.localeCompare(right.due));
 }
 /** Something came in and was not all given back. */
 export function isPaid(charge: Charge): boolean {
@@ -69,7 +69,7 @@ export function placesOf(
 
 /** The agreed amount less the discount that never depends on the day, and less any credit. */
 export function baseOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
-  const discount = termOf(charge, enrollment, "discount") ?? 0;
+  const discount = termOf({ charge, enrollment }, "discount") ?? 0;
   return Math.max(0, charge.cents - discount - creditOf(charge));
 }
 
@@ -126,24 +126,33 @@ function interestDays(
   if (history.refunds.some(({ date }) => date > since && date <= on)) return 0;
   return Math.min(daysLate, Math.max(0, daysBetween(since, on)));
 }
+/** The late fee nobody recorded yet, and what is still owed of the one that was charged. */
+function lateFeeOn(
+  { charge, enrollment, history }: Account,
+  { late, settlementCents, owed }: { late: boolean; settlementCents: number; owed: number },
+): { suggestedFee: number; pendingFee: number } {
+  const agreedFee = termOf({ charge, enrollment }, "lateFee") ?? 0;
+  const paidFee = charge.settled?.lateFee ?? 0;
+  // The late fee is charged once: with the first money that comes in late, even if it went back.
+  const fees = history.chargeAdjustments.filter(({ mark }) => mark === "lateFee");
+  const charged = paidFee > 0 || fees.length > 0;
+  const chargedFee = fees.length > 0 ? sumOf(fees) : agreedFee;
+  return {
+    suggestedFee: late && !charged && settlementCents > 0 ? agreedFee : 0,
+    pendingFee: charged ? Math.min(owed, Math.max(0, chargedFee - paidFee)) : 0,
+  };
+}
 /**
  * What is owed when the money comes in on this day: the same quote, over the same dated facts, that
  * the server charges by (decision 0027). Only the agreed late fee is added to it.
  */
 export function expectedOn(account: Account, on: string): Expected {
-  const { charge, enrollment, history } = account;
+  const { charge, history } = account;
   const input = settlementKnownOn(history, on);
   const quote = quoteSettlement(input);
   const { settlementCents, outstandingChargesCents: owed, newInterestCents } = quote;
   const late = Boolean(on) && on > lastOnTime(charge.due);
-  const agreedFee = termOf(charge, enrollment, "lateFee") ?? 0;
-  const paidFee = charge.settled?.lateFee ?? 0;
-  // The late fee is charged once: with the first money that comes in late, even if it went back.
-  const fees = history.chargeAdjustments.filter(({ mark }) => mark === "lateFee");
-  const charged = paidFee > 0 || fees.length > 0;
-  const suggestedFee = late && !charged && settlementCents > 0 ? agreedFee : 0;
-  const chargedFee = fees.length > 0 ? sumOf(fees) : agreedFee;
-  const pendingFee = charged ? Math.min(owed, Math.max(0, chargedFee - paidFee)) : 0;
+  const { suggestedFee, pendingFee } = lateFeeOn(account, { late, settlementCents, owed });
   // Money given back leaves the discount it had on the charge, and nobody takes the same one twice.
   const granted =
     sumOf(history.principalAdjustments.filter(({ mark }) => mark === "punctuality")) < 0;
@@ -224,8 +233,7 @@ function agree<T extends LedgerFacts>(ledger: T, agreed: Agreed): T {
 /** More time to pay: what the delay cost so far stays owed, and nothing else runs until `due`. */
 export function giveMoreTime<T extends LedgerFacts>(
   ledger: T,
-  charge: Charge,
-  { due, today }: { due: string; today: string },
+  { charge, due, today }: { charge: Charge; due: string; today: string },
 ): T {
   return agree(ledger, { charge, due, today });
 }
@@ -239,8 +247,7 @@ export function chargesOwed(account: Account, on: string): number {
 /** Gives up what the delay cost so far, or part of it. Interest runs again from today. */
 export function forgiveCharges<T extends LedgerFacts>(
   ledger: T,
-  charge: Charge,
-  { cents, today }: { cents?: number | undefined; today: string },
+  { charge, cents, today }: { charge: Charge; cents?: number | undefined; today: string },
 ): T {
   const owed = chargesOwed(accountOf(ledger, charge), today);
   const forgiven = Math.min(owed, cents ?? owed);
@@ -276,6 +283,24 @@ export type LedgerSummary = {
   /** The charge that has been waiting the longest. */
   oldest: Charge | null;
 };
+/** What came in for a charge in a year, written as it starts a date. */
+const receivedIn = ({ receipts }: Charge, year: string): number =>
+  receipts.filter(({ on }) => on.startsWith(year)).reduce((sum, { cents }) => sum + cents, 0);
+/** Adds what is owed today to the side it is on. */
+function addOwed(
+  summary: LedgerSummary,
+  { charge, owed, coming }: { charge: Charge; owed: number; coming: boolean },
+): void {
+  summary.oldest ??= charge;
+  summary.owed += Math.max(0, owed);
+  if (!coming) {
+    summary.late += owed;
+    summary.lateCount += 1;
+  } else if (owed > 0 && !summary.next) {
+    summary.next = charge;
+    summary.nextCents = owed;
+  }
+}
 export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary {
   const summary: LedgerSummary = {
     late: 0,
@@ -289,7 +314,7 @@ export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary
   };
   const year = today.slice(0, today.indexOf("-") + 1);
   for (const charge of byDate(ledger.charges)) {
-    for (const { on, cents } of charge.receipts) if (on.startsWith(year)) summary.received += cents;
+    summary.received += receivedIn(charge, year);
     const account = accountOf(ledger, charge);
     // One paid in part is only late once its date passes, like any other.
     const coming = lastOnTime(charge.due) >= today;
@@ -297,19 +322,7 @@ export function ledgerSummary(ledger: LedgerFacts, today: string): LedgerSummary
       if (coming && chargeStatus(account, today) === "paid") summary.allAhead = true;
       continue;
     }
-    summary.oldest ??= charge;
-    const owed = expectedOn(account, today).total;
-    summary.owed += Math.max(0, owed);
-    if (coming) {
-      if (owed <= 0) continue;
-      if (!summary.next) {
-        summary.next = charge;
-        summary.nextCents = owed;
-      }
-    } else {
-      summary.late += owed;
-      summary.lateCount += 1;
-    }
+    addOwed(summary, { charge, owed: expectedOn(account, today).total, coming });
   }
   if (summary.next) summary.allAhead = false;
   return summary;
@@ -319,7 +332,7 @@ export function classNow(
   { classes }: Pick<LedgerEnrollment, "classes">,
   today: string,
 ): ClassStay | null {
-  const stays = classes.toSorted((a, b) => a.from.localeCompare(b.from));
+  const stays = classes.toSorted((left, right) => left.from.localeCompare(right.from));
   const begun = stays.filter(({ from }) => from <= today);
   return begun.findLast(({ to }) => to === null || to >= today) ?? begun.at(-1) ?? stays[0] ?? null;
 }

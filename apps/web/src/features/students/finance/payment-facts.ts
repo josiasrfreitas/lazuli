@@ -28,7 +28,11 @@ export const NO_FACTS: FactsTyped = {
 };
 
 export function proofRead({ date, cents, payer }: ReceiptFields, today: string): ProofRead {
-  return { cents: cents ?? null, on: date ? readDate(date, today) : null, payer: payer ?? null };
+  return {
+    cents: cents ?? null,
+    on: date ? readDate(date, { near: today }) : null,
+    payer: payer ?? null,
+  };
 }
 
 const PCT = /^\d{1,2}(?:,\d{1,4})?$/u;
@@ -37,6 +41,15 @@ export type CardTerms = {
   /** Only books have a fee. */
   fee: ReceiptFee | null;
 };
+function feeCentsOf(
+  { pct, booksCents }: { pct: number | null; booksCents: number },
+  bearer: CardFeeBearer,
+): number {
+  if (pct === null || booksCents === 0) return 0;
+  return cardFeeQuote({ priceCents: booksCents, cardFeePct: pct, bearer }).feeCents;
+}
+const pctIn = (text: string): number | null =>
+  PCT.test(text) ? Number(text.replace(",", ".")) : null;
 /** Everything the card adds to this money: in how many times, the fee and who bears it. */
 export function cardTerms(
   { times, pct, bearer }: Pick<FactsTyped, "times" | "pct" | "bearer">,
@@ -56,11 +69,8 @@ export function cardTerms(
   const sum = (rows: typeof parts): number => rows.reduce((total, row) => total + row.cents, 0);
   const booksCents = sum(books);
   const amount = sum(parts);
-  const known = PCT.test(text) ? Number(text.replace(",", ".")) : null;
-  const feeCents =
-    known === null || booksCents === 0
-      ? 0
-      : cardFeeQuote({ priceCents: booksCents, cardFeePct: known, bearer }).feeCents;
+  const known = pctIn(text);
+  const feeCents = feeCentsOf({ pct: known, booksCents }, bearer);
   const byStudent = bearer === "STUDENT";
   return {
     times: count,
@@ -79,6 +89,11 @@ export function cardTerms(
 }
 
 type Payment = NonNullable<LedgerExtras["payments"]>[number];
+const cardSent = ({ times, fee }: CardTerms): NonNullable<Payment["card"]> => ({
+  installments: times,
+  feePct: fee?.command?.pct ?? 0,
+  bearer: fee?.bearer ?? "SCHOOL",
+});
 /** What the server has to know about the payment; null when there is nothing to say. */
 export function paymentFacts(
   { thirdParty }: Pick<FactsTyped, "thirdParty">,
@@ -88,13 +103,7 @@ export function paymentFacts(
   if (!name && !card) return null;
   return {
     ...(name && { thirdPartyName: name }),
-    ...(card && {
-      card: {
-        installments: card.times,
-        feePct: card.fee?.command?.pct ?? 0,
-        bearer: card.fee?.bearer ?? "SCHOOL",
-      },
-    }),
+    ...(card && { card: cardSent(card) }),
   };
 }
 
@@ -107,6 +116,6 @@ const plain = (name: string): string[] =>
     .filter(Boolean);
 /** Banks shorten the names in the middle, so the first and the last ones are compared. */
 export function samePerson(one: string, other: string): boolean {
-  const [a, b] = [plain(one), plain(other)];
-  return a[0] === b[0] && a.at(-1) === b.at(-1);
+  const [left, right] = [plain(one), plain(other)];
+  return left[0] === right[0] && left.at(-1) === right.at(-1);
 }

@@ -20,7 +20,7 @@ const PLACES: Partial<Record<string, ContractPlace>> = {
   [CONTRACT_PENDING.nominal]: "enrollment",
   [CONTRACT_PENDING.onTime]: "enrollment",
 };
-const OF_BOOKS: string[] = [CONTRACT_PENDING.stages, CONTRACT_PENDING.material];
+const OF_BOOKS = new Set<string>([CONTRACT_PENDING.stages, CONTRACT_PENDING.material]);
 
 type Pending = { text: string; place?: ContractPlace | undefined };
 
@@ -30,7 +30,7 @@ type Pending = { text: string; place?: ContractPlace | undefined };
  */
 function pendingOf(issues: string[], { schedules }: FinanceContract): Pending[] {
   const rest = issues
-    .filter((issue) => !OF_BOOKS.includes(issue))
+    .filter((issue) => !OF_BOOKS.has(issue))
     .map((text) => ({ text, place: PLACES[text] }));
   if (rest.length === issues.length) return rest;
   const sales = schedules.filter(({ kind }) => kind === "MATERIAL");

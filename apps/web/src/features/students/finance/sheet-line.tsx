@@ -107,7 +107,11 @@ export function LineCells({
           disabled={free}
           onCheckedChange={(on) =>
             setState((now) =>
-              patched(now, row.id, { receipts: on ? [onDueReceipt(row, now)] : [], settled: null }),
+              patched(now, {
+                id: row.id,
+                receipts: on ? [onDueReceipt(row, now)] : [],
+                settled: null,
+              }),
             )
           }
         />
@@ -159,7 +163,8 @@ function CameIn({
   const left = leftOf(row, state);
   const change = (patch: Partial<Receipt>): void =>
     setState((now) =>
-      patched(now, row.id, {
+      patched(now, {
+        id: row.id,
         receipts: [...row.receipts.slice(0, -1), { ...last, ...patch }],
         settled: null,
       }),

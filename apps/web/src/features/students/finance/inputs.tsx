@@ -113,19 +113,7 @@ export function Few({ children }: { children: ReactElement }): ReactElement {
 }
 
 const FULL = 10;
-/** Typed date: "30/08" is enough. An odd year is accepted and pointed out, never refused. */
-export function DateBox({
-  id,
-  value,
-  onCommit,
-  near,
-  label,
-  placeholder = copyPt.ddMmYyyyLabel,
-  bare = false,
-  disabled = false,
-  past = false,
-  onPending,
-}: {
+type DateBoxProps = {
   id?: string;
   value: string;
   onCommit: (iso: string) => void;
@@ -138,7 +126,18 @@ export function DateBox({
   past?: boolean;
   /** For a form with its own warnings: while this is not a date yet, it speaks of none. */
   onPending?: (pending: boolean) => void;
-}): ReactElement {
+};
+
+type DateText = {
+  text: string;
+  /** What the form has, as it is written. */
+  written: string;
+  wrong: boolean;
+  settle: (typed: string) => void;
+  type: (next: string, isFilled: boolean) => void;
+};
+/** What is being typed, and the date that the form gets from it. */
+function useDateText({ value, near, past, onCommit, onPending }: DateBoxProps): DateText {
   const { today } = useStore();
   const written = value ? formatDateOnlyBR(value) : "";
   const [text, setText] = useState(written);
@@ -146,7 +145,6 @@ export function DateBox({
   const [wrong, setWrong] = useState(false);
   /** The change on its way is the form's answer to a text that is no date. */
   const [refused, setRefused] = useState(false);
-  const entering = useRef(false);
   if (seen !== written) {
     setSeen(written);
     // What could not be read stays there to be corrected, but it is no date for the form.
@@ -163,7 +161,9 @@ export function DateBox({
       onCommit("");
       return;
     }
-    const iso = past ? readDate(typed, today, true) : readDate(typed, near ?? (value || today));
+    const iso = past
+      ? readDate(typed, { near: today, past })
+      : readDate(typed, { near: near ?? (value || today) });
     if (!iso) {
       setWrong(true);
       setRefused(value !== "");
@@ -173,11 +173,40 @@ export function DateBox({
     setText(formatDateOnlyBR(iso));
     if (iso !== value) onCommit(iso);
   };
+  const type = (next: string, isFilled: boolean): void => {
+    setText(next);
+    setWrong(false);
+    setRefused(false);
+    // Filled by the browser or a password manager, nobody leaves the field afterwards.
+    if (isFilled) {
+      settle(next);
+      return;
+    }
+    const iso = next.length === FULL ? readDate(next, { near: value }) : null;
+    onPending?.(!iso && next !== written);
+    if (iso && iso !== value) onCommit(iso);
+  };
+  return { text, written, wrong, settle, type };
+}
+
+function dateHint(
+  { value, near, onPending }: DateBoxProps,
+  { text, written, wrong, today }: DateText & { today: string },
+): string | null {
+  if (wrong) return missingDay(text, near ?? today) ?? copyPt.ledgerDateHelp;
   // A form that follows what is being typed has its own words for the odd year.
   const odd = !onPending && text === written && value !== "" && !plausible(value, today);
-  let hint: string | null = null;
-  if (wrong) hint = missingDay(text, near ?? today) ?? copyPt.ledgerDateHelp;
-  else if (odd) hint = formatMessage(copyPt.ledgerOddYear, yearOf(value));
+  return odd ? formatMessage(copyPt.ledgerOddYear, yearOf(value)) : null;
+}
+
+/** Typed date: "30/08" is enough. An odd year is accepted and pointed out, never refused. */
+export function DateBox(props: DateBoxProps): ReactElement {
+  const { id, label, placeholder = copyPt.ddMmYyyyLabel, bare = false, disabled = false } = props;
+  const { today } = useStore();
+  const typed = useDateText(props);
+  const { text, written, wrong, settle, type } = typed;
+  const entering = useRef(false);
+  const hint = dateHint(props, { ...typed, today });
   return (
     <span className={styles.date}>
       <Input
@@ -191,18 +220,8 @@ export function DateBox({
         // The button of the form reads it: see `dateWaits`.
         data-unsettled={text !== written || undefined}
         onChange={(event) => {
-          const next = maskDateBR(event.currentTarget.value);
-          setText(next);
-          setWrong(false);
-          setRefused(false);
-          // Filled by the browser or a password manager, nobody leaves the field afterwards.
-          if (event.currentTarget !== document.activeElement) {
-            settle(next);
-            return;
-          }
-          const iso = next.length === FULL ? readDate(next, value) : null;
-          onPending?.(!iso && next !== written);
-          if (iso && iso !== value) onCommit(iso);
+          const field = event.currentTarget;
+          type(maskDateBR(field.value), field !== document.activeElement);
         }}
         onClick={(event) => {
           if (entering.current) event.currentTarget.select();

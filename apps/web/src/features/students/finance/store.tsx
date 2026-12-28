@@ -69,7 +69,10 @@ type Store = Actions & {
   /** Why the last save did not happen; what was typed is still there. */
   failure: LedgerSaving["failure"];
   dismiss: () => void;
-  save: (next: LedgerFacts, text: string, after?: () => void, extras?: LedgerExtras) => void;
+  save: (
+    next: LedgerFacts,
+    done: { text: string; after?: (() => void) | undefined; extras?: LedgerExtras | undefined },
+  ) => void;
   revert: (change: LedgerChange, all?: boolean) => void;
   /** Counts what was saved here, so forms start again from the new facts. */
   version: number;
@@ -97,6 +100,70 @@ export function useLedger(): Ledger {
 
 const HOME: Target = { kind: "home" };
 
+type Place = Pick<Store, "target" | "picked" | "contract" | "openContract" | "sheet" | "openSheet">;
+/** What is open and what is picked; moving on leaves behind what was being done. */
+function usePlace(start: Target, move: () => void): { actions: Actions; place: Place } {
+  const [target, setTarget] = useState<Target>(start);
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const [sheet, setSheet] = useState<SheetTarget | null>(null);
+  const [contract, openContract] = useState<ContractTarget | null>(null);
+  const actions = useMemo<Actions>(
+    () => ({
+      open: (next) => {
+        move();
+        setPicked([]);
+        setTarget(next);
+      },
+      toggle: (ids, on) => {
+        move();
+        setPicked((now) => {
+          const rest = now.filter((id) => !ids.includes(id));
+          return on ? [...rest, ...ids] : rest;
+        });
+      },
+    }),
+    [move],
+  );
+  const place = useMemo<Place>(
+    () => ({
+      target,
+      picked,
+      contract,
+      openContract,
+      sheet,
+      openSheet: (next) => {
+        move();
+        setSheet(next);
+      },
+    }),
+    [target, picked, contract, sheet, move],
+  );
+  return { actions, place };
+}
+
+type Writing = Pick<Store, "save" | "revert" | "version">;
+function useWriting(send: LedgerSaving["send"], propose: Store["propose"]): Writing {
+  const [version, setVersion] = useState(0);
+  const landed = useCallback(
+    (after?: () => void): void => {
+      propose(null);
+      setVersion((count) => count + 1);
+      after?.();
+    },
+    [propose],
+  );
+  return useMemo<Writing>(
+    () => ({
+      save: (next, { text, after, extras }) =>
+        send({ kind: "save", next, text, extras }, () => landed(after)),
+      revert: (change, all = false) =>
+        send({ kind: "revert", change, reach: all ? "SINCE" : "ONLY" }, () => landed()),
+      version,
+    }),
+    [send, landed, version],
+  );
+}
+
 export function StoreProvider({
   studentName,
   today,
@@ -116,14 +183,9 @@ export function StoreProvider({
   children: ReactNode;
 }): ReactElement {
   const [proposal, propose] = useState<LedgerFacts | null>(null);
-  const [target, setTarget] = useState<Target>(start);
-  const [picked, setPicked] = useState<readonly string[]>([]);
-  const [sheet, setSheet] = useState<SheetTarget | null>(null);
-  const [contract, openContract] = useState<ContractTarget | null>(null);
   const [, setReads] = useState(0);
   const readDraft = useCallback((): void => setReads((count) => count + 1), []);
   const draft = ledger ? lastSheetDraft(ledger.studentId) : null;
-  const [version, setVersion] = useState(0);
 
   const move = useCallback((): void => {
     // A late answer must not touch what the person went on to do.
@@ -131,47 +193,20 @@ export function StoreProvider({
     propose(null);
     dismiss();
   }, [leave, dismiss]);
-  const actions = useMemo<Actions>(
-    () => ({
-      open: (next) => {
-        move();
-        setPicked([]);
-        setTarget(next);
-      },
-      toggle: (ids, on) => {
-        move();
-        setPicked((now) => {
-          const rest = now.filter((id) => !ids.includes(id));
-          return on ? [...rest, ...ids] : rest;
-        });
-      },
-    }),
-    [move],
-  );
-  const landed = useCallback((after?: () => void): void => {
-    propose(null);
-    setVersion((count) => count + 1);
-    after?.();
-  }, []);
+  const { actions, place } = usePlace(start, move);
+  const writing = useWriting(send, propose);
 
   const value = useMemo<Store>(
     () => ({
       ...actions,
+      ...place,
+      ...writing,
       load,
       studentName,
       ledger,
       today,
       proposal,
       propose,
-      target,
-      picked,
-      contract,
-      openContract,
-      sheet,
-      openSheet: (next) => {
-        move();
-        setSheet(next);
-      },
       draft,
       readDraft,
       saving,
@@ -180,23 +215,16 @@ export function StoreProvider({
       readOnly,
       failure,
       dismiss,
-      save: (next, text, after, extras) =>
-        send({ kind: "save", next, text, extras }, () => landed(after)),
-      revert: (change, all = false) =>
-        send({ kind: "revert", change, reach: all ? "SINCE" : "ONLY" }, () => landed()),
-      version,
     }),
     [
       actions,
+      place,
+      writing,
       load,
       studentName,
       ledger,
       today,
       proposal,
-      target,
-      picked,
-      contract,
-      sheet,
       draft,
       readDraft,
       saving,
@@ -204,10 +232,6 @@ export function StoreProvider({
       readOnly,
       failure,
       dismiss,
-      send,
-      move,
-      landed,
-      version,
     ],
   );
   return (

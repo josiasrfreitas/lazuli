@@ -14,11 +14,10 @@ export const lastSheetDraft = (studentId: string): SheetDraft | null =>
 export function keepSheet(studentId: string, { target, state }: SheetDraft): void {
   // Where it came from is of that visit only.
   const { back: _back, ...here } = target;
-  keepTyped(studentId, keyOf(target), {
-    seen: null,
-    value: { target: here, state },
-    inMemory: true,
-  });
+  keepTyped(
+    { owner: studentId, key: keyOf(target) },
+    { seen: null, value: { target: here, state }, inMemory: true },
+  );
 }
 export const forgetSheet = (studentId: string, target: SheetTarget): void =>
   forgetTyped(studentId, keyOf(target));

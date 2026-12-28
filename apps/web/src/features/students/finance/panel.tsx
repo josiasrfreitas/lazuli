@@ -1,5 +1,5 @@
 "use client";
-import type { FormEvent, ReactElement, ReactNode } from "react";
+import type { FormEvent, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { Button } from "@lazuli/ui";
 import { LoaderCircle, X } from "lucide-react";
 import { SessionExpired } from "../../shared/session-expired";
@@ -15,23 +15,7 @@ function isChoice(target: EventTarget): boolean {
   return pressed !== null && !pressed.matches("[aria-expanded], [type='submit']");
 }
 
-/** One task at a time, always with the list beside it showing the result. */
-export function Panel({
-  title,
-  note,
-  children,
-  sentence,
-  action,
-  tone = "primary",
-  ready = true,
-  onSubmit,
-  aside,
-  extra,
-  closable = true,
-  saves = false,
-  whole = false,
-  busy = copyPt.savingEllipsis,
-}: {
+type PanelProps = {
   title: string;
   note?: ReactNode;
   children: ReactNode;
@@ -52,13 +36,33 @@ export function Panel({
   whole?: boolean;
   /** What the button says while it saves. */
   busy?: string;
-}): ReactElement {
-  const { open, saving, unsure, readOnly, dismiss, sheet, ...store } = useStore();
+};
+
+type Failure = ReturnType<typeof useStore>["failure"];
+/** What the panel has to say of the last try to save. */
+function useFailure(): Failure {
   // What the sheet could not save is said there, and not behind it as well.
-  const { failure: refused } = store;
-  const isTold = typeof refused === "object" && refused?.done;
+  const { failure, sheet } = useStore();
+  const isTold = typeof failure === "object" && failure?.done;
   // What was already done is told by the whole panel, once.
-  const failure = sheet || isTold ? null : refused;
+  return sheet || isTold ? null : failure;
+}
+
+/** An option taken with the keyboard is neither typed nor clicked. */
+const isTaken = ({ key, target }: KeyboardEvent): boolean =>
+  key === "Enter" && target instanceof Element && target.getAttribute("aria-expanded") === "true";
+/** Escape in a window over the panel closes only the window. */
+const isLeaving = (event: KeyboardEvent): boolean =>
+  event.key === "Escape" &&
+  event.currentTarget.contains(event.target as Node) &&
+  !event.defaultPrevented;
+
+/** One task at a time, always with the list beside it showing the result. */
+export function Panel(props: PanelProps): ReactElement {
+  const { title, note, children, sentence, ready = true, onSubmit, closable = true } = props;
+  const { whole, saves } = props;
+  const { open, saving, readOnly, dismiss } = useStore();
+  const failure = useFailure();
   const blocked = readOnly && !saves;
   // What was refused is no longer what is filled in. A lost session stays until somebody signs in.
   const changed = (): void => {
@@ -78,18 +82,8 @@ export function Panel({
         if (isChoice(event.target)) changed();
       }}
       onKeyDown={(event) => {
-        // An option taken with the keyboard is neither typed nor clicked.
-        const { target } = event;
-        if (
-          event.key === "Enter" &&
-          target instanceof Element &&
-          target.getAttribute("aria-expanded") === "true"
-        )
-          changed();
-        // Escape in a window over the panel closes only the window.
-        const here = event.currentTarget.contains(event.target as Node);
-        if (event.key === "Escape" && here && closable && !event.defaultPrevented)
-          open({ kind: "home" });
+        if (isTaken(event)) changed();
+        if (closable && isLeaving(event)) open({ kind: "home" });
       }}
       onSubmit={submit}
     >
@@ -98,18 +92,7 @@ export function Panel({
           <h2>{title}</h2>
           {note ? <p>{note}</p> : null}
         </div>
-        {closable ? (
-          <Button
-            aria-label={copyPt.close}
-            className={closable === "narrow" ? styles.narrow : undefined}
-            onClick={() => open({ kind: "home" })}
-            size="icon-sm"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" />
-          </Button>
-        ) : null}
+        {closable ? <Close isNarrow={closable === "narrow"} /> : null}
       </header>
       <div className={styles.body}>
         {children}
@@ -119,51 +102,94 @@ export function Panel({
           </p>
         ) : null}
       </div>
-      {action || aside ? (
-        <footer>
-          {failure === "signed-out" ? (
-            <div className={styles.failed}>
-              <SessionExpired onSignedIn={dismiss} />
-            </div>
-          ) : failure ? (
-            <p className={styles.failed} role="alert">
-              {failure === "failed" ? copyPt.ledgerSaveFailed : failure.text}
-            </p>
-          ) : null}
-          {unsure ? (
-            <p className={styles.notice} role="status">
-              {copyPt.ledgerUnsure}
-            </p>
-          ) : null}
-          {sentence ? (
-            <p aria-live="polite" className={styles.sentence}>
-              {sentence}
-            </p>
-          ) : null}
-          {extra}
-          {action && blocked ? <p className={styles.quiet}>{copyPt.ledgerReadOnly}</p> : null}
-          {action ? (
-            <Button
-              aria-busy={saving || undefined}
-              disabled={!ready || blocked || saving}
-              size="sm"
-              type="submit"
-              variant={tone}
-            >
-              {saving ? (
-                <>
-                  <LoaderCircle aria-hidden="true" className="animate-spin" />
-                  {unsure ? copyPt.checking : busy}
-                </>
-              ) : (
-                action
-              )}
-            </Button>
-          ) : null}
-          {aside}
-        </footer>
-      ) : null}
+      <PanelFoot {...props} blocked={blocked} failure={failure} ready={ready} />
     </form>
+  );
+}
+
+function Close({ isNarrow }: { isNarrow: boolean }): ReactElement {
+  const { open } = useStore();
+  return (
+    <Button
+      aria-label={copyPt.close}
+      onClick={() => open({ kind: "home" })}
+      render={<button className={isNarrow ? styles.narrow : undefined} type="button" />}
+      size="icon-sm"
+      type="button"
+      variant="ghost"
+    >
+      <X aria-hidden="true" />
+    </Button>
+  );
+}
+
+function Refused({ failure }: { failure: NonNullable<Failure> }): ReactElement {
+  const { dismiss } = useStore();
+  if (failure === "signed-out")
+    return (
+      <div className={styles.failed}>
+        <SessionExpired onSignedIn={dismiss} />
+      </div>
+    );
+  return (
+    <p className={styles.failed} role="alert">
+      {failure === "failed" ? copyPt.ledgerSaveFailed : failure.text}
+    </p>
+  );
+}
+
+type FootProps = PanelProps & { blocked: boolean; failure: Failure; ready: boolean };
+/** What stands in the way, what is about to be written and the button that writes it. */
+function PanelFoot(props: FootProps): ReactElement | null {
+  const { sentence, action, aside, extra, blocked, failure } = props;
+  const { unsure } = useStore();
+  if (!action && !aside) return null;
+  return (
+    <footer>
+      {failure ? <Refused failure={failure} /> : null}
+      {unsure ? (
+        <p className={styles.notice} role="status">
+          {copyPt.ledgerUnsure}
+        </p>
+      ) : null}
+      {sentence ? (
+        <p aria-live="polite" className={styles.sentence}>
+          {sentence}
+        </p>
+      ) : null}
+      {extra}
+      {action && blocked ? <p className={styles.quiet}>{copyPt.ledgerReadOnly}</p> : null}
+      {action ? <SaveButton {...props} /> : null}
+      {aside}
+    </footer>
+  );
+}
+
+function SaveButton({
+  action,
+  tone = "primary",
+  busy = copyPt.savingEllipsis,
+  ready,
+  blocked,
+}: FootProps): ReactElement {
+  const { saving, unsure } = useStore();
+  return (
+    <Button
+      aria-busy={saving || undefined}
+      disabled={!ready || blocked || saving}
+      size="sm"
+      type="submit"
+      variant={tone}
+    >
+      {saving ? (
+        <>
+          <LoaderCircle aria-hidden="true" className="animate-spin" />
+          {unsure ? copyPt.checking : busy}
+        </>
+      ) : (
+        action
+      )}
+    </Button>
   );
 }
 

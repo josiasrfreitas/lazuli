@@ -19,7 +19,7 @@ import {
   type Fate,
   type ReceiptAnswer,
 } from "@lazuli/domain/student-ledger";
-import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
+import type { StudentLedger } from "@lazuli/validators";
 import { ledgerPage, newCharge, sibling, type LedgerPage } from "../support/ledger-scenario.js";
 import { scenario, type Scene } from "../support/restructure-scenario.js";
 
@@ -41,19 +41,25 @@ type Money = {
   withoutFees?: true;
   answer?: ReceiptAnswer;
 };
+type Expected = ReturnType<typeof receivableOn>["expected"];
+/** What the panel suggests, with the late fee and the interest typed in it. */
+function suggested(expected: Expected, { fee, interest }: Money): number {
+  if (fee === undefined && interest === undefined) return expected.total;
+  return expected.base + (fee ?? 0) + (interest ?? 0);
+}
 /** The panel for receiving, over the ledger or over what a correction starts from. */
-function received(from: Next, id: string, input: Money & { receiptId?: string }): Next {
-  const { on, fee, interest, withoutFees = false } = input;
+function received(from: Next, input: Money & { id: string; receiptId?: string }): Next {
+  const { id, on, fee, interest, withoutFees = false } = input;
   const charge = from.charges.find((row) => row.id === id)!;
   const { expected, refusal } = receivableOn(accountOf(from, charge), on);
   assert.equal(refusal, null);
   const typed = fee !== undefined || interest !== undefined;
-  const cents =
-    input.cents ?? (typed ? expected.base + (fee ?? 0) + (interest ?? 0) : expected.total);
+  const cents = input.cents ?? suggested(expected, input);
   const reading = readReceipt({ expected, received: cents, typedFee: fee ?? null, withoutFees });
   const answer =
     input.answer ?? (reading.extra > 0 && typed ? "fee" : (reading.answers[0] ?? null));
-  const next = withReceipt(from, charge, {
+  const next = withReceipt(from, {
+    charge,
     id: input.receiptId ?? randomUUID(),
     on,
     cents,
@@ -72,7 +78,7 @@ type Extra = Parameters<LedgerPage["save"]>[1];
 type Deed = { next: Next; extra?: Extra } | null;
 const asFacts = ({ enrollments, charges }: Next): Parameters<LedgerPage["save"]>[0] => ({
   enrollments,
-  charges: charges.map((row) => ({ ...row, extended: row.extended ?? null })) as LedgerCharge[],
+  charges: charges.map((row) => ({ ...row, extended: row.extended ?? null })),
 });
 const told = (ledger: Next, id: string): object => ({
   charge: { ...ledger.charges.find((row) => row.id === id)!, own: null },
@@ -94,7 +100,7 @@ const plain = ({ charges, enrollments, balances }: StudentLedger): object => ({
 async function assertDeed(
   page: LedgerPage,
   { id, next, extra }: { id: string; next: Next; extra?: Extra },
-) {
+): Promise<void> {
   const before = page.ledger;
   await page.save(asFacts(next), extra);
   const saved = page.ledger;
@@ -106,10 +112,10 @@ async function assertDeed(
 }
 
 /** The page's button for money given back. */
-function refunded(ledger: StudentLedger, id: string, cents: number): Deed {
+function refunded(ledger: StudentLedger, { id, cents }: { id: string; cents: number }): Deed {
   const last = ledger.charges.find((row) => row.id === id)!.receipts.at(-1)!;
   if (cents > last.cents) return null;
-  const next = givenBack<LedgerFacts>(ledger, id, { on: TODAY, cents });
+  const next = givenBack<LedgerFacts>(ledger, { chargeId: id, on: TODAY, cents });
   // A part that does not cover the credit already given has no button.
   if (next === ledger) return null;
   const refunds = [{ receiptId: last.id, on: TODAY, method: "PIX", cents }];
@@ -189,7 +195,7 @@ const contract = {
 /** Received by mistake and taken back, twice. */
 async function mistaken(page: LedgerPage, id: string): Promise<void> {
   for (const cents of [15_000, undefined]) {
-    await page.save(asFacts(received(page.ledger, id, { on: TODAY, ...(cents && { cents }) })));
+    await page.save(asFacts(received(page.ledger, { id, on: TODAY, ...(cents && { cents }) })));
     await page.save(asFacts(withoutLastReceipt<LedgerFacts>(page.ledger, id)));
   }
 }
@@ -208,7 +214,7 @@ async function open(
   if (input.mistakes) await mistaken(page, id);
   const { earlier } = input.kind;
   if (earlier)
-    await page.save(asFacts(received(page.ledger, id, { on: "2026-01-10", cents: earlier })));
+    await page.save(asFacts(received(page.ledger, { id, on: "2026-01-10", cents: earlier })));
   return [page, id];
 }
 
@@ -218,15 +224,15 @@ for (const kind of KINDS)
       void test(`${kind.name}, received on ${on}${mistakes ? " after two mistakes" : ""}`, async () => {
         await scenario(contract, async (scene) => {
           const [page, id] = await open(scene, { kind, mistakes });
-          await assertDeed(page, { id, next: received(page.ledger, id, { on, ...kind.money }) });
-          await page.save(asFacts(received(page.ledger, id, { on, ...kind.money })));
+          await assertDeed(page, { id, next: received(page.ledger, { id, on, ...kind.money }) });
+          await page.save(asFacts(received(page.ledger, { id, on, ...kind.money })));
           const { receipts, settled } = page.charge(id);
           const last = receipts.at(-1)!;
           assert.equal(hasLaterFacts(accountOf(page.ledger, page.charge(id))), false);
           const fees = settled!.lateFee + settled!.interest;
           const parts = new Set([last.cents, fees - 1, fees, fees + 1, last.cents - 1, 5_000]);
           for (const cents of [...parts].filter((part) => part > 0)) {
-            const deed = refunded(page.ledger, id, cents);
+            const deed = refunded(page.ledger, { id, cents });
             if (deed) await assertDeed(page, { id, ...deed });
           }
           const without = withoutLastReceipt<LedgerFacts>(page.ledger, id);
@@ -236,13 +242,13 @@ for (const kind of KINDS)
               if (day !== on || correction !== kind.money)
                 await assertDeed(page, {
                   id,
-                  next: received(without, id, { on: day, ...correction, receiptId: last.id }),
+                  next: received(without, { id, on: day, ...correction, receiptId: last.id }),
                 });
           // What came back can be received again.
-          const all = refunded(page.ledger, id, last.cents)!;
+          const all = refunded(page.ledger, { id, cents: last.cents })!;
           await page.save(asFacts(all.next), all.extra);
-          await assertDeed(page, { id, next: received(page.ledger, id, { on: TODAY }) });
-          await page.save(asFacts(received(page.ledger, id, { on: TODAY })));
+          await assertDeed(page, { id, next: received(page.ledger, { id, on: TODAY }) });
+          await page.save(asFacts(received(page.ledger, { id, on: TODAY })));
           assert.equal(page.ledger.balances[id], 0);
         });
       });
@@ -277,16 +283,19 @@ const EARLY = "2026-01-20";
 const PART = 5_000;
 
 /** Received on an earlier day, and gone today. */
-async function gone(page: LedgerPage, id: string, { paid, back, stays }: Gone): Promise<void> {
-  if (stays) await page.save(asFacts(received(page.ledger, id, { on: EARLY, cents: stays })));
+async function gone(
+  page: LedgerPage,
+  { id, paid, back, stays }: Gone & { id: string },
+): Promise<void> {
+  if (stays) await page.save(asFacts(received(page.ledger, { id, on: EARLY, cents: stays })));
   const money = paid ? { cents: paid, answer: "open" as const } : {};
-  await page.save(asFacts(received(page.ledger, id, { on: EARLY, ...money })));
+  await page.save(asFacts(received(page.ledger, { id, on: EARLY, ...money })));
   if (back === "mistake") {
     await page.save(asFacts(withoutLastReceipt<LedgerFacts>(page.ledger, id)));
     return;
   }
   const last = page.charge(id).receipts.at(-1)!;
-  const deed = refunded(page.ledger, id, back === "all" ? last.cents : PART)!;
+  const deed = refunded(page.ledger, { id, cents: back === "all" ? last.cents : PART })!;
   await page.save(asFacts(deed.next), deed.extra);
 }
 
@@ -300,13 +309,13 @@ for (const kind of GONE)
         });
         const page = await ledgerPage(scene);
         const id = scene.ids[index]!;
-        await gone(page, id, kind);
+        await gone(page, { ...kind, id });
         for (const on of [EARLY, "2026-01-25", TODAY]) {
           const account = accountOf(page.ledger, page.charge(id));
           const { total } = receivableOn(account, on).expected;
           for (const cents of [undefined, 3_000, total - 1_000]) {
             const money = cents ? { cents, answer: "open" as const } : {};
-            const next = received(page.ledger, id, { on, ...money });
+            const next = received(page.ledger, { id, on, ...money });
             const said = leftToday(next, id);
             // The amount suggested pays it all, whatever happened after that day.
             if (cents === undefined) assert.equal(said, 0, `${on}: ${total} leaves ${said}`);
@@ -358,15 +367,42 @@ const RETURNED: Back[] = [
     stays: 8_000,
   },
 ];
+type Refunds = NonNullable<NonNullable<Extra>["refunds"]>;
 /** The money given back, by the page alone or by the server when something came later. */
-async function returnedBy(page: LedgerPage, id: string, reason: string) {
+async function returnedBy(
+  page: LedgerPage,
+  { id, reason }: { id: string; reason: string },
+): Promise<{ basis: Next; refunds: Refunds }> {
   const { receipts } = page.charge(id);
   const last = receipts.at(-1)!;
-  const deed = refunded(page.ledger, id, last.cents)!;
+  const deed = refunded(page.ledger, { id, cents: last.cents })!;
   const refunds = deed.extra!.refunds!.map((row) => ({ ...row, reason }));
   if (!hasLaterFacts(accountOf(page.ledger, page.charge(id)))) return { basis: deed.next, refunds };
   const change = { receipts: [...receipts.slice(0, -1), { ...last, cents: 0 }] };
   return { basis: await page.preview({ id, change, extra: { refunds } }), refunds };
+}
+/** All of the last receipt given back, with what the charge becomes, in one save. */
+async function assertFate(
+  page: LedgerPage,
+  { id, fate, stays }: { id: string; fate: Fate; stays: number | undefined },
+): Promise<void> {
+  const last = page.charge(id).receipts.at(-1)!;
+  const reason = "A família pediu o dinheiro de volta";
+  const { basis, refunds } = await returnedBy(page, { id, reason });
+  const next = withFate(basis, { id, fate, today: TODAY });
+  await assertDeed(page, { id, next, extra: { refunds } });
+  await page.save(asFacts(next), { refunds });
+  const [sum, left] = sumOfRows(page.ledger, id);
+  assert.equal(sum, left, `${JSON.stringify(fate)}: the statement does not add up`);
+  const { canceled, receipts, due: day } = page.charge(id);
+  assert.equal(canceled, fate.do === "cancel" && !stays);
+  if (fate.do === "cancel") assert.equal(left, 0);
+  if (fate.do === "due") assert.equal(day, fate.due);
+  if (stays) assert.equal(receipts[0]!.cents, stays);
+  const [back] = page.ledger.details.payments[last.id]!.returned;
+  assert.deepEqual([back?.cents, back?.on, back?.reason], [last.cents, TODAY, reason]);
+  await page.revert(page.ledger.changes.at(-1)!.id);
+  assert.deepEqual(page.ledger.details.payments[last.id]!.returned, []);
 }
 for (const { name, money, stays, held } of RETURNED)
   for (const [index, due] of ["late", "not due yet"].entries())
@@ -381,11 +417,9 @@ for (const { name, money, stays, held } of RETURNED)
         if (index === 1 && "fee" in money) return;
         if (stays)
           await page.save(
-            asFacts(received(page.ledger, id, { on: EARLY, cents: stays, answer: "open" })),
+            asFacts(received(page.ledger, { id, on: EARLY, cents: stays, answer: "open" })),
           );
-        await page.save(asFacts(received(page.ledger, id, { on: "2026-01-25", ...money })));
-        const last = page.charge(id).receipts.at(-1)!;
-        const reason = "A família pediu o dinheiro de volta";
+        await page.save(asFacts(received(page.ledger, { id, on: "2026-01-25", ...money })));
         if (held)
           await page.save(
             asFacts(
@@ -403,21 +437,7 @@ for (const { name, money, stays, held } of RETURNED)
         );
         for (const fate of FATES) {
           if (held && fate.do === "due" && fate.due < TODAY) continue;
-          const { basis, refunds } = await returnedBy(page, id, reason);
-          const next = withFate(basis, { id, fate, today: TODAY });
-          await assertDeed(page, { id, next, extra: { refunds } });
-          await page.save(asFacts(next), { refunds });
-          const [sum, left] = sumOfRows(page.ledger, id);
-          assert.equal(sum, left, `${JSON.stringify(fate)}: the statement does not add up`);
-          const { canceled, receipts, due: day } = page.charge(id);
-          assert.equal(canceled, fate.do === "cancel" && !stays);
-          if (fate.do === "cancel") assert.equal(left, 0);
-          if (fate.do === "due") assert.equal(day, fate.due);
-          if (stays) assert.equal(receipts[0]!.cents, stays);
-          const [back] = page.ledger.details.payments[last.id]!.returned;
-          assert.deepEqual([back?.cents, back?.on, back?.reason], [last.cents, TODAY, reason]);
-          await page.revert(page.ledger.changes.at(-1)!.id);
-          assert.deepEqual(page.ledger.details.payments[last.id]!.returned, []);
+          await assertFate(page, { id, fate, stays });
         }
       });
     });
@@ -435,13 +455,13 @@ void test("money split with a sibling goes back only from this student", async (
     });
     const settled = { punctual: 0, lateFee: 0, interest: 0, forgiven: 0, excess: 0, pending: 0 };
     const receipt = { id: randomUUID(), on: TODAY, cents: 8_000, method: "PIX" };
-    const next = received(page.ledger, id, { on: TODAY });
+    const next = received(page.ledger, { id, on: TODAY });
     const own = next.charges.find((charge) => charge.id === id)!.receipts.at(-1)!;
     await page.save(asFacts(next), {
       others: [{ chargeId, version: row!.version, receipt, settled }],
       payments: [{ id: randomUUID(), receiptIds: [own.id, receipt.id] }],
     });
-    const deed = refunded(page.ledger, id, own.cents)!;
+    const deed = refunded(page.ledger, { id, cents: own.cents })!;
     await assertDeed(page, { id, ...deed });
     await assertDeed(page, { id, next: withoutLastReceipt<LedgerFacts>(page.ledger, id) });
     await other.reload();
@@ -454,8 +474,8 @@ void test("a book given back is canceled with the student keeping it, and comes 
     const page = await ledgerPage(scene);
     const book = newCharge({ kind: "MATERIAL", description: "Essentials 1", due: TODAY });
     await page.save({ ...page.ledger, charges: [...page.ledger.charges, book] });
-    await page.save(asFacts(received(page.ledger, book.id, { on: TODAY })));
-    const { basis, refunds } = await returnedBy(page, book.id, "Veio com defeito");
+    await page.save(asFacts(received(page.ledger, { id: book.id, on: TODAY })));
+    const { basis, refunds } = await returnedBy(page, { id: book.id, reason: "Veio com defeito" });
     for (const bookKept of [true, false]) {
       const fate = { do: "cancel", bookKept } as const;
       const next = withFate(basis, { id: book.id, fate, today: TODAY });

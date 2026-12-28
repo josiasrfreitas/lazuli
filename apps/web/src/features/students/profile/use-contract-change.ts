@@ -32,23 +32,60 @@ export type ContractChange = {
   error: string | undefined;
 };
 
+const isSame = (before: ContractBase, now: ContractBase): boolean =>
+  sameSchedule(before.source, now.source) &&
+  JSON.stringify(before.terms) === JSON.stringify(now.terms);
+
+/** Everything that shows money of a contract is read again. */
+function useRefresh(): () => Promise<void[]> {
+  const utils = trpc.useUtils();
+  return () =>
+    Promise.all([
+      utils.finance.invalidate(),
+      utils.students.invalidate(),
+      utils.dashboard.invalidate(),
+    ]);
+}
+
+function useCurrent(contractId: string): ContractChange["current"] {
+  const utils = trpc.useUtils();
+  return async ({ terms: edited }) => {
+    const input = { contractId };
+    const options = { staleTime: 0 };
+    const [source, terms] = await Promise.all([
+      utils.finance.contractRestructureSchedule.fetch(input, options),
+      edited && utils.finance.contractTerms.fetch(input, options),
+    ]);
+    return { source, terms };
+  };
+}
+
+/** What was previewed, exactly as it was. */
+const confirmed = ({
+  preview,
+  input,
+  commandId,
+}: ContractReview): RestructureInput & { version: string; commandId: string } => ({
+  ...input,
+  version: preview.version,
+  commandId,
+});
+
 /** Every change to a contract's installments or terms: preview, then confirm that same preview. */
 export function useContractChange(
   contractId: string,
   { base, saved, onSaved }: { base: ContractBase | null; saved: string; onSaved: () => void },
 ): ContractChange {
   const utils = trpc.useUtils();
+  const refreshAll = useRefresh();
+  const current = useCurrent(contractId);
   const [review, setReview] = useState<ContractReview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState<ContractBase | null>(null);
   const confirm = trpc.finance.confirmContractRestructure.useMutation({
     onSuccess: async () => {
-      await Promise.all([
-        utils.finance.invalidate(),
-        utils.students.invalidate(),
-        utils.dashboard.invalidate(),
-      ]);
+      await refreshAll();
       toastManager.add({ title: saved, type: "success" });
       onSaved();
     },
@@ -58,21 +95,12 @@ export function useContractChange(
       try {
         setConflict(await current(base));
       } catch (error_) {
-        setError(messageOf(error_));
+        setError(error_ instanceof Error ? error_.message : String(error_));
       } finally {
         setLoading(false);
       }
     },
   });
-  async function current({ terms: edited }: ContractBase): Promise<ContractBase> {
-    const input = { contractId };
-    const options = { staleTime: 0 };
-    const [source, terms] = await Promise.all([
-      utils.finance.contractRestructureSchedule.fetch(input, options),
-      edited && utils.finance.contractTerms.fetch(input, options),
-    ]);
-    return { source, terms };
-  }
   async function prepare(input: RestructureInput): Promise<ContractReview | null> {
     setError(undefined);
     confirm.reset();
@@ -80,11 +108,7 @@ export function useContractChange(
     try {
       // Edits made over an old schedule would be refused, or worse, mean something else.
       const now = base && (await current(base));
-      if (
-        now &&
-        (!sameSchedule(base.source, now.source) ||
-          JSON.stringify(base.terms) !== JSON.stringify(now.terms))
-      ) {
+      if (now && !isSame(base, now)) {
         setConflict(now);
         return null;
       }
@@ -97,7 +121,7 @@ export function useContractChange(
       setReview(next);
       return next;
     } catch (error_) {
-      setError(messageOf(error_));
+      setError(error_ instanceof Error ? error_.message : String(error_));
       return null;
     } finally {
       setLoading(false);
@@ -106,12 +130,10 @@ export function useContractChange(
   return {
     review,
     prepare,
-    save: ({ preview, input, commandId }, reason) =>
+    save: (reviewed, reason) =>
       confirm.mutate({
         contractId,
-        ...input,
-        version: preview.version,
-        commandId,
+        ...confirmed(reviewed),
         ...(reason.trim() && { reason: reason.trim() }),
       }),
     conflict,
@@ -125,8 +147,4 @@ export function useContractChange(
     pending: loading || confirm.isPending,
     error: conflict ? undefined : (error ?? confirm.error?.message),
   };
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

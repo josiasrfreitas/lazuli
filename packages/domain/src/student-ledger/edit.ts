@@ -56,10 +56,10 @@ const isWorthLess = (was: Charge, row: Charge): boolean =>
 function workedOut<T extends LedgerFacts>(sides: Sides<T>, clock: Clock): Worked<T> {
   const { before, after } = sides;
   const { today, reading = "more" } = clock;
-  const asked = askedCharges(before, after, today);
+  const asked = askedCharges({ before, after }, today);
   const given = new Set(reading === "more" ? asked.map(({ id }) => id) : []);
   let next: T = { ...after, timelines: after.timelines ?? before.timelines };
-  if (given.size > 0) next = asMoreTime(before, next, today);
+  if (given.size > 0) next = asMoreTime({ before, after: next }, today);
   let total = 0;
   for (const { was, row } of repriced(sides)) {
     if (!given.has(row.id) && takesMoney(accountOf(before, was))) {
@@ -101,17 +101,17 @@ export function editCharge<T extends LedgerFacts>(
   const moved = due === charge.due ? null : postpone(ledger, { id, due, onlyThis: !wide });
   const priced = wide && cents !== charge.cents ? followersOf(ledger, charge) : [];
   const pricedIds = new Set(priced.map((row) => row.id));
-  const base = moved?.ledger ?? ledger;
-  const charges = base.charges.map((row) => {
-    if (row.id === id) return { ...withDue(ledger, row, due), ...rest, cents };
+  const base = moved ?? { ledger, count: 1 };
+  const charges = base.ledger.charges.map((row) => {
+    if (row.id === id) return { ...withDue(ledger, { charge: row, due }), ...rest, cents };
     return pricedIds.has(row.id) ? { ...row, cents } : row;
   });
   const days = new Map(ofDay === undefined || due === charge.due ? [] : [[id, ofDay]]);
-  const after = withDays({ ...base, charges }, days);
+  const after = withDays({ ...base.ledger, charges }, days);
   return {
     ...workedOut({ before: ledger, after }, input),
     moved,
-    count: Math.max(moved?.count ?? 1, priced.length + 1),
+    count: Math.max(base.count, priced.length + 1),
   };
 }
 
@@ -170,10 +170,10 @@ function withDeed(
     }
     case "months": {
       const day = dayOfDue(ledger.charges, charge);
-      return withDue(ledger, charge, addMonths(charge.due, deed.months, day));
+      return withDue(ledger, { charge, due: addMonths(charge.due, { months: deed.months, day }) });
     }
     case "due": {
-      return withDue(ledger, charge, deed.due);
+      return withDue(ledger, { charge, due: deed.due });
     }
     case "own": {
       return { ...charge, own: { ...charge.own, ...deed.own } };
@@ -200,7 +200,7 @@ function withCreditsMoved<T extends LedgerFacts>(
   if (deed.do !== "remove" && deed.do !== "cancel") return after;
   let next = after;
   for (const id of new Set(rows.map(({ enrollmentId }) => enrollmentId)))
-    if (id) next = resettleCredits(before, next, id).ledger;
+    if (id) next = resettleCredits({ before, after: next }, id).ledger;
   if (deed.do === "remove") for (const { id } of rows) next = withoutCreditsFrom(next, id);
   return next;
 }
@@ -236,7 +236,7 @@ export function editMany<T extends LedgerFacts>(
     .map((row) => keptBecause(accountOf(ledger, row), deed.do));
   let next = ledger;
   if (deed.do === "forgive") {
-    for (const row of rows) next = forgiveCharges(next, row, { today });
+    for (const row of rows) next = forgiveCharges(next, { charge: row, today });
     return { ledger: next, asked: [], surplus: 0, kept };
   }
   const charges = ledger.charges

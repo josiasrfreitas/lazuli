@@ -27,7 +27,10 @@ function trimmed(rows: SettlementPayment[], open: number): [SettlementPayment[],
  * Another receipt still stands, so what it paid stays paid and only the rest is called off. The
  * charge goes down to what was paid, and then what the delay cost after that was never owed.
  */
-function withoutTheRest<T extends LedgerFacts>(ledger: T, charge: Charge, today: string): T {
+function withoutTheRest<T extends LedgerFacts>(
+  ledger: T,
+  { charge, today }: { charge: Charge; today: string },
+): T {
   const { id, cents } = charge;
   const open = charge.settled?.pending ?? 0;
   const left = balanceOf(accountOf(ledger, charge)) - open;
@@ -55,7 +58,7 @@ export function withFate<T extends LedgerFacts>(
   const charge = ledger.charges.find((row) => row.id === id);
   if (!charge || fate.do === "open") return ledger;
   if (fate.do === "cancel") {
-    if (isPaid(charge)) return withoutTheRest(ledger, charge, today);
+    if (isPaid(charge)) return withoutTheRest(ledger, { charge, today });
     const bookKept = fate.bookKept ? true : undefined;
     return editMany(ledger, { ids: [id], deed: { do: "cancel", bookKept }, today }).ledger;
   }
@@ -65,5 +68,5 @@ export function withFate<T extends LedgerFacts>(
       : editCharge(ledger, { id, fields: { due: fate.due }, reach: "one", reading: "more", today })
           .ledger;
   const row = moved.charges.find((item) => item.id === id);
-  return row && fate.forgives ? forgiveCharges(moved, row, { today }) : moved;
+  return row && fate.forgives ? forgiveCharges(moved, { charge: row, today }) : moved;
 }

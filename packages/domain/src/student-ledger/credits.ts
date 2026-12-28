@@ -14,8 +14,7 @@ export type CreditUse = {
  * what does not fit stays with the enrollment, to be given back.
  */
 export function resettleCredits<T extends LedgerFacts>(
-  before: T,
-  after: T,
+  { before, after }: { before: T; after: T },
   enrollmentId: string,
 ): { ledger: T; use: CreditUse } {
   const now = new Map(after.charges.map((row) => [row.id, row]));

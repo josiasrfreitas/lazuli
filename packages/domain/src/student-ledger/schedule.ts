@@ -25,7 +25,7 @@ function usualDay(rows: readonly Charge[]): number {
 }
 /** In another month, on the day of its sequence; one that is out of it keeps its own. */
 export function monthsAway(due: string, { months, day }: { months: number; day: number }): string {
-  return addMonths(due, months, fallsOn(due, day) ? day : dayOf(due));
+  return addMonths(due, { months, day: fallsOn(due, day) ? day : dayOf(due) });
 }
 
 /** What an installment follows: the tuitions of its enrollment, or the others of the same thing. */
@@ -47,8 +47,7 @@ export const dayOfSequence = (charges: readonly Charge[], row: Charge): number =
  */
 export function duesFrom(
   tuition: readonly Charge[],
-  first: string,
-  day = usualDay(tuition),
+  { first, day = usualDay(tuition) }: { first: string; day?: number },
 ): Map<string, string> {
   const [start] = tuition;
   if (!start) return new Map();
@@ -58,7 +57,9 @@ export function duesFrom(
   return new Map(
     tuition.map((row) => [
       row.id,
-      sameDay ? monthsAway(row.due, { months, day }) : addMonths(row.due, months, dayOf(first)),
+      sameDay
+        ? monthsAway(row.due, { months, day })
+        : addMonths(row.due, { months, day: dayOf(first) }),
     ]),
   ).set(start.id, first);
 }
@@ -81,7 +82,7 @@ export function withDays<T extends LedgerFacts>(ledger: T, days: ReadonlyMap<str
 
 type Period = LedgerFacts["enrollments"][number];
 function endMovedBy({ endOfDay: _held, ...row }: Period, [months, day]: [number, number]): Period {
-  const end = addMonths(row.end, months, day);
+  const end = addMonths(row.end, { months, day });
   return { ...row, end, ...(holdsBack(end, day) && { endOfDay: day }) };
 }
 
@@ -145,9 +146,9 @@ export function postpone<T extends LedgerFacts>(
     : tuition.filter(
         (item) => item.id !== row.id && !isPaid(item) && !item.extended && item.due >= row.due,
       );
-  const dues = duesFrom([row, ...after], move.due, usualDay(tuition));
+  const dues = duesFrom([row, ...after], { first: move.due, day: usualDay(tuition) });
   const charges = ledger.charges.map((item) =>
-    withDue(ledger, item, dues.get(item.id) ?? item.due),
+    withDue(ledger, { charge: item, due: dues.get(item.id) ?? item.due }),
   );
   const next = move.onlyThis
     ? { ...ledger, charges }
@@ -169,8 +170,7 @@ export function postpone<T extends LedgerFacts>(
  */
 export function reorder(
   rows: readonly Charge[],
-  ids: readonly string[],
-  move: { id: string; to: number },
+  { ids, ...move }: { ids: readonly string[]; id: string; to: number },
 ): Charge[] {
   const from = ids.indexOf(move.id);
   const to = Math.max(0, Math.min(ids.length - 1, move.to));
@@ -204,7 +204,7 @@ export function matchDues(
         distance: Math.abs(daysBetween(due, row.receipts.at(-1)?.on ?? row.due)),
       })),
     )
-    .toSorted((a, b) => a.distance - b.distance);
+    .toSorted((left, right) => left.distance - right.distance);
   const origin = new Map<string, Charge>();
   const placed = new Set<string>();
   for (const { row, due } of pairs) {

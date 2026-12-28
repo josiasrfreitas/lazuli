@@ -8,6 +8,7 @@ import {
   closePage,
   fieldOf,
   fill,
+  fillIn,
   openPage,
   panel,
   rowOf,
@@ -28,17 +29,14 @@ import {
 const { toastManager } = await import("@lazuli/ui");
 const { offeredIn } = await import("../../src/features/students/finance/going.js");
 const { savingOf } = await import("../../src/features/students/finance/sheet-save.js");
+const { initialSheet } = await import("../../src/features/students/finance/sheet-initial.js");
 const sheetState = await import("../../src/features/students/finance/sheet-state.js");
 afterEach(closePage);
 
 const uuid = (tail: number): string => `00000000-0000-4000-8000-00000000${tail}`;
-const [FIRST, SECOND, PROGRESS, ROOM, PLAN] = [3001, 3002, 3003, 3004, 3005].map(uuid) as [
-  string,
-  string,
-  string,
-  string,
-  string,
-];
+const [FIRST, SECOND, PROGRESS, ROOM, PLAN] = [3001, 3002, 3003, 3004, 3005].map((tail) =>
+  uuid(tail),
+) as [string, string, string, string, string];
 const stage = (id: string, name: string): object => ({
   id,
   name,
@@ -169,7 +167,7 @@ void test("a free book asks why and adds no charge", async () => {
 });
 
 void test("the link to the book opens the one still owed", async () => {
-  const book = tuition(8, "2026-12-01", { kind: "MATERIAL", description: "Livro 1" });
+  const book = tuition(8, { due: "2026-12-01", kind: "MATERIAL", description: "Livro 1" });
   await openPage(() => withPayer([...OPEN, book]), { answers: BOOKS, search: "?material=1" });
   await waitFor("the book", () => said(panel()).includes("Livro 1"));
   assert.match(said(submit()), /Registrar/u);
@@ -204,7 +202,7 @@ void test("a link to what is gone says so and leaves the page as it opens", asyn
 });
 
 void test("a contract with a fee offers the one there is", async () => {
-  const fee = tuition(9, "2026-08-10", { id: chargeId(9), kind: "ENROLLMENT_FEE" });
+  const fee = tuition(9, { due: "2026-08-10", id: chargeId(9), kind: "ENROLLMENT_FEE" });
   await openPage(() => withPayer([...OPEN, fee]), { answers: BOOKS });
   await settle(() => press("Lançar cobrança"));
   await settle(() =>
@@ -286,7 +284,7 @@ void test("a new contract starts from the school's terms, and they follow the tu
   assert.equal(valueOf("Desconto em dia"), "R$ 30,00");
   // Nobody typed anything, so there is no draft to keep.
   assert.doesNotMatch(said(sheet()), /Fechar e guardar/u);
-  await fill("Juros por mês", "700", sheet());
+  await fillIn(sheet(), { label: "Juros por mês", value: "700" });
   await settle(() => write("#mensalidade", "20000"));
   assert.equal(valueOf("Desconto em dia"), "R$ 20,00");
   assert.equal(valueOf("Juros por mês"), "R$ 7,00");
@@ -300,10 +298,10 @@ void test("the class of a renewal starts with the enrollment, and says when it c
   const since = (): HTMLInputElement =>
     sheet().querySelector<HTMLInputElement>("[aria-label='Na turma desde']")!;
   assert.equal(since().value, "10/03/2027");
-  await fill("1º vencimento", "10/04/2027", sheet());
+  await fillIn(sheet(), { label: "1º vencimento", value: "10/04/2027" });
   assert.equal(since().value, "10/04/2027");
   // Over before the enrollment starts, it is no longer suggested, but can still be chosen.
-  await fill("1º vencimento", "10/01/2028", sheet());
+  await fillIn(sheet(), { label: "1º vencimento", value: "10/01/2028" });
   assert.match(said(sheet()), /Turmafica pendente/u);
   assert.match(said(sheet()), /Não há turma de Livro 2 neste período/u);
   const search = sheet().querySelector<HTMLInputElement>("input[name=ledger-class]")!;
@@ -314,9 +312,9 @@ void test("the class of a renewal starts with the enrollment, and says when it c
 });
 
 const inSheet = (label: RegExp): HTMLInputElement =>
-  [...sheet().querySelectorAll<HTMLInputElement>("input")]
-    .filter((item) => label.test(item.getAttribute("aria-label") ?? item.placeholder))
-    .at(-1)!;
+  [...sheet().querySelectorAll<HTMLInputElement>("input")].findLast((item) =>
+    label.test(item.getAttribute("aria-label") ?? item.placeholder),
+  )!;
 void test("several books and the fee are lines beside the installments", async () => {
   await openPage(() => withPayer(), { answers: BOOKS });
   await settle(() => press("Nova matrícula"));
@@ -357,7 +355,7 @@ void test("several books and the fee are lines beside the installments", async (
 void test("a free book is written without a charge, and the order by hand is kept", () => {
   const today = TODAY;
   const target = { mode: "new", enrollmentId: null } as const;
-  let state = sheetState.initialSheet(studentLedger(), target, today);
+  let state = initialSheet(studentLedger(), { target, today });
   for (const [stageId, name] of [
     [SECOND, "Livro 2"],
     [FIRST, "Livro 1"],
@@ -367,7 +365,7 @@ void test("a free book is written without a charge, and the order by hand is kep
     state = sheetState.withBook(state, { id, choice: { stageId, name }, price: 30_000 });
   }
   const [paidBook, freeBook] = sheetState.extrasIn(state.rows) as [Charge, Charge];
-  state = sheetState.withPrice(state, freeBook.id, 0);
+  state = sheetState.withPrice(state, { id: freeBook.id, cents: 0 });
   assert.equal(sheetState.unfinished(state, { ...state, rows: [] })?.id, freeBook.id);
   state = { ...state, gifts: { [freeBook.id]: " Bolsa integral " } };
   assert.equal(sheetState.unfinished(state, { ...state, rows: [] }), null);
@@ -388,28 +386,29 @@ void test("a free book is written without a charge, and the order by hand is kep
       scholarshipAgreement: "Bolsa integral",
     },
   ]);
-  const moved = sheetState.rearranged(state, freeBook.id, 0);
+  const moved = sheetState.rearranged(state, { id: freeBook.id, to: 0 });
   assert.deepEqual(
     sheetState.extrasIn(moved.rows).map(({ id }) => id),
     [freeBook.id, paidBook.id],
   );
-  assert.equal(sheetState.rearranged(state, freeBook.id, 2), state);
+  assert.equal(sheetState.rearranged(state, { id: freeBook.id, to: 2 }), state);
   // An amount again, and it is a charge like the others.
-  assert.deepEqual(sheetState.withPrice(state, freeBook.id, 100).gifts, {});
+  assert.deepEqual(sheetState.withPrice(state, { id: freeBook.id, cents: 100 }).gifts, {});
 });
+
+const opened = (): boolean => sheet().querySelector("form")!.dataset["paid"] === "true";
+const mark = (): HTMLElement => sheet().querySelector<HTMLElement>("[aria-label^='Paga:']")!;
+const tick = (): string | undefined => mark().closest("td")!.dataset["label"];
 
 void test("the columns of what came in open only with something received", async () => {
   await openPage(() => withPayer(), { answers: BOOKS });
   await settle(() => press("Nova matrícula"));
   await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
-  const opened = (): boolean => sheet().querySelector("form")!.dataset["paid"] === "true";
   assert.equal(opened(), false);
   await settle(() => write("#mensalidade", "20000"));
-  const mark = (): HTMLElement => sheet().querySelector<HTMLElement>("[aria-label^='Paga:']")!;
   await settle(() => mark().click());
   assert.equal(opened(), true);
   assert.match(inSheet(/^Entrou em/u).value, /\d\d\/\d\d\/\d{4}/u);
-  const tick = (): string | undefined => mark().closest("td")!.dataset["label"];
   assert.equal(tick(), "Paga");
   await settle(() => write(`[id="${inSheet(/^Recebido:/u).id}"]`, "10000"));
   assert.equal(tick(), "Parcial");
@@ -418,19 +417,22 @@ void test("the columns of what came in open only with something received", async
 });
 
 void test("the classes of the period come first and only they are suggested", () => {
-  const { studies, classes } = GOING as object as { studies: [Study]; classes: [NextClass] };
+  const { studies, classes } = GOING as { studies: [Study]; classes: [NextClass] };
   const [[study], [spring]] = [studies, classes];
   const over = { ...spring, key: "over", semesterStart: "2026-08-01", semesterEnd: "2026-12-20" };
   const other = { ...spring, key: "other", stageId: uuid(3999) };
   const period = { start: "2027-03-10", end: "2027-08-10" };
   const scope = { kind: "ADVANCE", classes: [over, other, spring] } as const;
-  const offered = offeredIn(period, study, scope);
+  const offered = offeredIn(study, { period, ...scope });
   assert.equal(offered.suggested?.key, spring.key);
   assert.deepEqual(
     offered.classes.map(({ key }) => key),
     [spring.key, "other", "over"],
   );
-  const later = offeredIn({ start: "2028-01-10", end: "2028-06-10" }, study, scope);
+  const later = offeredIn(study, {
+    period: { start: "2028-01-10", end: "2028-06-10" },
+    ...scope,
+  });
   assert.equal(later.suggested, null);
   assert.equal(later.classes.length, 3);
 });

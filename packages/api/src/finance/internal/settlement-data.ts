@@ -102,6 +102,9 @@ const versionOf = (item: SettlementItem, date: string): string =>
     )
     .digest("hex");
 
+const payerIdOf = ({ order }: SettlementItem): string =>
+  order.contract?.payerId ?? order.payerId ?? "";
+
 export function settlementLine(input: {
   item: SettlementItem;
   date: string;
@@ -140,7 +143,7 @@ export function settlementLine(input: {
   const { quote, forgivenChargesCents, later } = priced;
   return {
     installmentId: item.id,
-    payerId: item.order.contract?.payerId ?? item.order.payerId ?? "",
+    payerId: payerIdOf(item),
     version: versionOf(item, date),
     quote,
     chargeBasis,

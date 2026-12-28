@@ -10,6 +10,7 @@ import {
   takesMoney,
   yearOf,
   type Charge,
+  type Expected,
 } from "@lazuli/domain/student-ledger";
 import type { ReceiptRefusal } from "@lazuli/domain";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
@@ -107,6 +108,32 @@ function Split({ form }: { form: ReceiptForm }): ReactElement {
   );
 }
 
+/** What the button does, with the day when it is not a likely one. */
+function actionWords(form: ReceiptForm, today: string): string {
+  const { on, editing, dayPending } = form;
+  const amount = money(form.cents ?? 0);
+  if (form.onlyCredit) return formatMessage(copyPt.ledgerUseCredit, money(form.credit));
+  if (editing) return copyPt.saveCorrection;
+  return on && !dayPending && !plausible(on, today)
+    ? formatMessage(copyPt.ledgerRegisterOn, amount, date(on))
+    : formatMessage(copyPt.formatRecord, amount);
+}
+
+/** What the history tells of it. */
+function didWords(form: ReceiptForm): string {
+  const { charge, editing, on, studentOf } = form;
+  const cents = form.cents ?? 0;
+  const shares = form.spread?.shares ?? [];
+  const own = cents - shares.reduce((sum, share) => sum + share.cents, 0);
+  const label =
+    shares.length > 0
+      ? sharedLabel([{ charge, cents: own }, ...shares], studentOf)
+      : chargeLabel(charge).toLowerCase();
+  if (form.onlyCredit) return formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label);
+  const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
+  return formatMessage(text, money(cents), date(on), label);
+}
+
 export function ReceivePanel({
   charge: saved,
   tabs,
@@ -123,19 +150,18 @@ export function ReceivePanel({
   const { save, today } = useStore();
   const { studentId } = useLedger();
   const form = useReceipt(saved, editing);
-  const { charge, enrollment, expected, reading, cents, on, next } = form;
-  const amount = money(cents ?? 0);
+  const { charge, on, next, undecided } = form;
+  const submit = (): void => {
+    if (!next) return;
+    const after = (): void => {
+      form.forget();
+      if (!editing && plausible(on, today)) rememberVisit(studentId, { on, method: form.method });
+    };
+    save(next, { text: didWords(form), after: onDone, extras: { ...form.extras, saved: after } });
+  };
   return (
     <Panel
-      action={
-        form.onlyCredit
-          ? formatMessage(copyPt.ledgerUseCredit, money(form.credit))
-          : editing
-            ? copyPt.saveCorrection
-            : on && !form.dayPending && !plausible(on, today)
-              ? formatMessage(copyPt.ledgerRegisterOn, amount, date(on))
-              : formatMessage(copyPt.formatRecord, amount)
-      }
+      action={actionWords(form, today)}
       note={
         <>
           {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
@@ -143,31 +169,28 @@ export function ReceivePanel({
         </>
       }
       busy={copyPt.registeringEllipsis}
-      onSubmit={() => {
-        const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
-        const shares = form.spread?.shares ?? [];
-        const own = (cents ?? 0) - shares.reduce((sum, share) => sum + share.cents, 0);
-        const label =
-          shares.length > 0
-            ? sharedLabel({ charge, cents: own }, shares, form.studentOf)
-            : chargeLabel(charge).toLowerCase();
-        const did = form.onlyCredit
-          ? formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label)
-          : formatMessage(text, amount, date(on), label);
-        if (!next) return;
-        const saved = (): void => {
-          form.forget();
-          if (!editing && plausible(on, today))
-            rememberVisit(studentId, { on, method: form.method });
-        };
-        save(next, did, onDone, { ...form.extras, saved });
-      }}
-      ready={next !== null && !form.undecided && !form.noFee}
+      onSubmit={submit}
+      ready={next !== null && !undecided && !form.noFee}
       saves
-      sentence={next || form.undecided ? <Outcome form={form} /> : null}
+      sentence={next || undecided ? <Outcome form={form} /> : null}
       title={editing ? copyPt.ledgerCorrectReceipt : copyPt.ledgerWhatCameIn}
     >
       {tabs}
+      <CameIn form={form} />
+      <Amounts form={form} />
+      <Sum form={form} onUndoRefund={onUndoRefund} saved={saved} />
+      <Meaning form={form} />
+      {form.onlyCredit ? null : <MoreFacts form={form} />}
+      <Unusual form={form} />
+    </Panel>
+  );
+}
+
+/** The amount, the day, the method and what else changes the account of that day. */
+function CameIn({ form }: { form: ReceiptForm }): ReactElement {
+  const { charge, cents, on } = form;
+  return (
+    <>
       <div className={styles.grid}>
         <Field label={copyPt.ledgerAmountReceived}>
           {(id) => <Money autoFocus id={id} onChange={form.setAmount} value={cents} />}
@@ -196,48 +219,72 @@ export function ReceivePanel({
       ) : null}
       {form.weekend ? <Weekend form={form} /> : null}
       {form.refusal ? <DoesNotFit form={form} refusal={form.refusal} /> : null}
-      <Amounts form={form} />
-      <Sum form={form} onUndoRefund={onUndoRefund} saved={saved} />
-      <div className={styles.account}>
-        <p aria-live="polite">
-          {form.onlyCredit
-            ? formatMessage(copyPt.ledgerOnlyCredit, money(form.credit))
-            : form.answer === "elsewhere"
-              ? formatMessage(
-                  // The surplus is over what this day costs, so the discount shows in the numbers.
-                  !expected.late && expected.punctual > 0
-                    ? copyPt.ledgerReadElsewhereDiscount
-                    : copyPt.ledgerReadElsewhere,
-                  money((cents ?? 0) - form.surplus),
-                  money(form.surplus),
-                  money(expected.punctual),
-                )
-              : form.matched && form.answer === "fee"
-                ? sumWords(reading, expected, cents ?? 0)
-                : reading.case === "exact"
-                  ? exactWords(charge, expected)
-                  : readingWords(reading, expected)}
+    </>
+  );
+}
+
+function elsewhereWords({ expected, cents, surplus }: ReceiptForm): string {
+  return formatMessage(
+    // The surplus is over what this day costs, so the discount shows in the numbers.
+    !expected.late && expected.punctual > 0
+      ? copyPt.ledgerReadElsewhereDiscount
+      : copyPt.ledgerReadElsewhere,
+    money((cents ?? 0) - surplus),
+    money(surplus),
+    money(expected.punctual),
+  );
+}
+/** The amount in one sentence. */
+function meaningWords(form: ReceiptForm): string {
+  const { charge, reading, expected, answer } = form;
+  if (form.onlyCredit) return formatMessage(copyPt.ledgerOnlyCredit, money(form.credit));
+  if (answer === "elsewhere") return elsewhereWords(form);
+  if (form.matched && answer === "fee")
+    return sumWords(reading, { expected, cents: form.cents ?? 0 });
+  return reading.case === "exact" ? exactWords(charge, expected) : readingWords(reading, expected);
+}
+
+function Meaning({ form }: { form: ReceiptForm }): ReactElement {
+  return (
+    <div className={styles.account}>
+      <p aria-live="polite">{meaningWords(form)}</p>
+      {form.onlyCredit ? null : <Question form={form} />}
+      {form.creditStays ? (
+        <p className={styles.quiet}>
+          {formatMessage(copyPt.ledgerCreditStays, money(form.reading.extra))}
         </p>
-        {form.onlyCredit ? null : <Question form={form} />}
-        {form.creditStays ? (
-          <p className={styles.quiet}>
-            {formatMessage(copyPt.ledgerCreditStays, money(reading.extra))}
-          </p>
-        ) : null}
-      </div>
-      {form.onlyCredit ? null : <MoreFacts form={form} />}
-      {!form.explained &&
-      (isUnusual(expected, cents ?? 0) || slippedComma(cents, expected.total)) ? (
-        <Notice>{unusualWords(cents ?? 0, expected.total, form.ownCents)}</Notice>
       ) : null}
-      {on !== "" && !form.dayPending && yearOf(on) < yearOf(today) && !plausible(on, today) ? (
-        <Notice>{formatMessage(copyPt.ledgerOldYear, date(on))}</Notice>
+    </div>
+  );
+}
+
+/** What is odd about the amount or the day; it can be registered all the same. */
+function Unusual({ form }: { form: ReceiptForm }): ReactElement {
+  const { expected, ownCents } = form;
+  const { total } = expected;
+  const cents = form.cents ?? 0;
+  const isOdd = isUnusual(expected, cents) || slippedComma(form.cents, total);
+  return (
+    <>
+      {isOdd && !form.explained ? (
+        <Notice>{unusualWords(cents, { total, own: ownCents })}</Notice>
       ) : null}
-      {on > today && !form.dayPending ? <Notice>{copyPt.ledgerFutureDay}</Notice> : null}
-      {!enrollment && form.overdue ? (
+      {form.dayPending ? null : <UnusualDay on={form.on} />}
+      {!form.enrollment && form.overdue ? (
         <p className={styles.quiet}>{copyPt.ledgerLooseLate}</p>
       ) : null}
-    </Panel>
+    </>
+  );
+}
+function UnusualDay({ on }: { on: string }): ReactElement {
+  const { today } = useStore();
+  return (
+    <>
+      {on !== "" && yearOf(on) < yearOf(today) && !plausible(on, today) ? (
+        <Notice>{formatMessage(copyPt.ledgerOldYear, date(on))}</Notice>
+      ) : null}
+      {on > today ? <Notice>{copyPt.ledgerFutureDay}</Notice> : null}
+    </>
   );
 }
 
@@ -355,21 +402,26 @@ function undecidedWords({ needs, answer, onlySplit }: ReceiptForm): string {
   return answer === "elsewhere" ? copyPt.ledgerPickCharge : copyPt.ledgerSayWhatItIs;
 }
 
+/** What a charge paid in part still asks, once this is saved. */
+function leftIn({ charge, next, onlyCredit }: ReceiptForm, today: string): Expected | null {
+  const after = next?.charges.find(({ id }) => id === charge.id);
+  if (!next || !after) return null;
+  const account = accountOf(next, after);
+  // Credit alone can leave part of it open without any receipt to call it partial.
+  const short = chargeStatus(account, today) === "partial" || onlyCredit;
+  // Said as the list will say it once saved: today, after everything on the books, also what
+  // happened after the day typed.
+  return short && takesMoney(account) ? expectedOn(account, today) : null;
+}
+
 /** What the button is about to write. */
 function Outcome({ form }: { form: ReceiptForm }): ReactElement {
   const { today } = useStore();
-  const { charge, next, undecided } = form;
   if (form.noFee) return <>{copyPt.payFeeMissing}</>;
-  if (undecided) return <>{undecidedWords(form)}</>;
+  if (form.undecided) return <>{undecidedWords(form)}</>;
   if (form.destinations) return <>{form.destinations}</>;
-  const after = next?.charges.find(({ id }) => id === charge.id);
-  const account = next && after ? accountOf(next, after) : null;
-  // Said as the list will say it once saved: today, after everything on the books, also what
-  // happened after the day typed.
-  const left = account && takesMoney(account) ? expectedOn(account, today) : null;
-  // Credit alone can leave part of it open without any receipt to call it partial.
-  const short = account && (chargeStatus(account, today) === "partial" || form.onlyCredit);
-  if (!left || left.total <= 0 || !short) return <>{copyPt.ledgerWillBePaid}</>;
+  const left = leftIn(form, today);
+  if (!left || left.total <= 0) return <>{copyPt.ledgerWillBePaid}</>;
   return (
     <>
       {copyPt.ledgerWillBePartialBefore} <strong>{copyPt.ledgerWillBePartialStrong}</strong>
@@ -434,10 +486,11 @@ function Amounts({ form }: { form: ReceiptForm }): ReactElement | null {
 /** The amount already said it. The less usual way stays one press away, and nothing is asked. */
 function Settled({ form }: { form: ReceiptForm }): ReactElement | null {
   const { reading, answer } = form;
+  if (answer === "fee") return null;
   const other = reading.answers.find((id) => id !== answer);
   const words = answer && settledWords(reading, answer);
   if (!words || !other) return null;
-  const [option] = answerOptions(reading, [other], 0);
+  const [option] = answerOptions(reading, { answers: [other], nextReached: 0 });
   return (
     <p>
       {words}{" "}
@@ -448,33 +501,38 @@ function Settled({ form }: { form: ReceiptForm }): ReactElement | null {
   );
 }
 
+function Spreading({ form }: { form: ReceiptForm }): ReactElement {
+  const { spread, surplus } = form;
+  return (
+    <Elsewhere
+      chosen={form.elsewhere}
+      left={spread?.left ?? surplus}
+      nextReached={form.nextTaking}
+      onChange={form.setElsewhere}
+      shares={spread?.shares ?? []}
+      studentOf={form.studentOf}
+      surplus={surplus}
+      targets={form.targets}
+    />
+  );
+}
+
 function Question({ form }: { form: ReceiptForm }): ReactElement | null {
   const { reading, answer, matched, follows } = form;
-  const question = matched ? null : readingQuestion(reading);
   if (reading.answers.length === 0 && !follows) return null;
+  const question = matched ? null : readingQuestion(reading);
   return (
     <div className={styles.enter} key={question ?? "agreed"}>
       {question ? (
         <Choice
           label={question}
           onChange={form.setPicked}
-          options={answerOptions(reading, form.answers, form.nextReached)}
+          options={answerOptions(reading, form)}
           value={answer}
         />
       ) : null}
-      {matched && answer !== "fee" ? <Settled form={form} /> : null}
-      {answer === "elsewhere" ? (
-        <Elsewhere
-          chosen={form.elsewhere}
-          left={form.spread?.left ?? form.surplus}
-          nextReached={form.nextTaking}
-          onChange={form.setElsewhere}
-          shares={form.spread?.shares ?? []}
-          studentOf={form.studentOf}
-          surplus={form.surplus}
-          targets={form.targets}
-        />
-      ) : null}
+      {matched ? <Settled form={form} /> : null}
+      {answer === "elsewhere" ? <Spreading form={form} /> : null}
       {answer === "fee" || follows ? <Split form={form} /> : null}
     </div>
   );

@@ -306,7 +306,8 @@ const sameTerms = (
   left.charge.cents === right.charge.cents &&
   TERMS.every(
     (name) =>
-      termOf(left.charge, left.enrollment, name) === termOf(right.charge, right.enrollment, name),
+      termOf({ charge: left.charge, enrollment: left.enrollment }, name) ===
+      termOf({ charge: right.charge, enrollment: right.enrollment }, name),
   );
 
 /** The enrollments that charges and credits point to have to exist before them. */

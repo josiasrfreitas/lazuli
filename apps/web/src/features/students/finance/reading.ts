@@ -34,36 +34,49 @@ export function exactWords(charge: Charge, expected: Expected): string {
 const feesOf = (expected: Expected): string =>
   formatMessage(copyPt.formatOf3, money(expected.lateFee + expected.interest), feesWords(expected));
 
+const LATE_DISCOUNT = "late-discount";
+function shortWords(missing: number, { base, lateFee, interest, total }: Expected): string {
+  return total > base
+    ? formatMessage(
+        copyPt.ledgerReadShortLate,
+        money(missing),
+        money(total),
+        money(lateFee + interest),
+      )
+    : formatMessage(copyPt.ledgerReadShort, money(missing), money(total));
+}
 /** The amount, explained in one sentence. */
 export function readingWords(reading: ReceiptReading, expected: Expected): string {
   const { base, daysLate, punctual, lateFee, interest, total } = expected;
   const daysText = plural(daysLate, [copyPt.formatPayDay, copyPt.formatDays]);
   switch (reading.case) {
-    case "exact":
+    case "exact": {
       return copyPt.ledgerReadRest;
-    case "early":
+    }
+    case "early": {
       return formatMessage(copyPt.ledgerReadEarly, money(reading.punctual));
-    case "full":
+    }
+    case "full": {
       return formatMessage(copyPt.ledgerReadFull, money(punctual));
-    case "late-agreed":
-      return sumWords(reading, expected, total);
-    case "late-above":
+    }
+    case "late-agreed": {
+      return sumWords(reading, { expected, cents: total });
+    }
+    case "late-above": {
       return formatMessage(copyPt.ledgerReadAbove, money(reading.extra), money(base));
-    case "late-bare":
+    }
+    case "late-bare": {
       return formatMessage(copyPt.ledgerReadBare, money(lateFee + interest));
-    case "late-discount":
+    }
+    case LATE_DISCOUNT: {
       return formatMessage(copyPt.ledgerReadLateDiscount, daysText);
-    case "above":
+    }
+    case "above": {
       return formatMessage(copyPt.ledgerReadAboveOnTime, money(reading.extra), money(base));
-    case "short":
-      return total > base
-        ? formatMessage(
-            copyPt.ledgerReadShortLate,
-            money(reading.missing),
-            money(total),
-            money(lateFee + interest),
-          )
-        : formatMessage(copyPt.ledgerReadShort, money(reading.missing), money(total));
+    }
+    case "short": {
+      return shortWords(reading.missing, expected);
+    }
   }
 }
 
@@ -72,7 +85,10 @@ export const interestLabel = (days: number): string =>
     ? plural(days, [copyPt.ledgerInterestDaysOne, copyPt.ledgerInterestDaysMany])
     : copyPt.interestCharges;
 /** "R$ 250,00 + juros de 47 dias = R$ 257,83": the parts, by name, and what they add up to. */
-export function sumWords(reading: ReceiptReading, expected: Expected, cents: number): string {
+export function sumWords(
+  reading: ReceiptReading,
+  { expected, cents }: { expected: Expected; cents: number },
+): string {
   // Before the new date comes, all there is to pay on top is the interest of before it.
   if (reading.case === "late-agreed" && !expected.late)
     return formatMessage(copyPt.ledgerReadKept, money(expected.lateFee + expected.interest));
@@ -87,7 +103,7 @@ export function sumWords(reading: ReceiptReading, expected: Expected, cents: num
 export function settledWords(reading: ReceiptReading, answer: PanelAnswer): string | null {
   if (reading.case === "late-bare")
     return answer === "later" ? copyPt.ledgerFeesApart : copyPt.ledgerFeesForgiven;
-  if (reading.case !== "late-discount") return null;
+  if (reading.case !== LATE_DISCOUNT) return null;
   return answer === "open"
     ? formatMessage(copyPt.ledgerDiscountOpen, money(reading.punctual))
     : copyPt.ledgerDiscountKept;
@@ -96,16 +112,21 @@ export function settledWords(reading: ReceiptReading, answer: PanelAnswer): stri
 export function readingQuestion(reading: ReceiptReading): string | null {
   switch (reading.case) {
     case "above":
-    case "late-above":
+    case "late-above": {
       return copyPt.ledgerAskAbove;
-    case "late-bare":
+    }
+    case "late-bare": {
       return copyPt.ledgerAskFees;
-    case "late-discount":
+    }
+    case LATE_DISCOUNT: {
       return formatMessage(copyPt.ledgerAskDiscount, money(reading.punctual));
-    case "short":
+    }
+    case "short": {
       return copyPt.ledgerAskShort;
-    default:
+    }
+    default: {
       return null;
+    }
   }
 }
 
@@ -122,16 +143,17 @@ const ANSWERS: Record<PanelAnswer, string> = {
 };
 export function answerOptions(
   reading: ReceiptReading,
-  answers: readonly PanelAnswer[],
-  nextReached: number,
+  { answers, nextReached }: { answers: readonly PanelAnswer[]; nextReached: number },
 ): { id: PanelAnswer; label: string }[] {
   const labels = { ...ANSWERS };
-  if (reading.case === "late-discount") labels.forgive = copyPt.ledgerKeepDiscount;
+  if (reading.case === LATE_DISCOUNT) labels.forgive = copyPt.ledgerKeepDiscount;
   if (nextReached > 1) labels.next = copyPt.ledgerTakeFromNexts;
   return answers.map((id) => ({ id, label: labels[id] }));
 }
 
-const SLIPS = [10, 100];
+const TENFOLD = 10;
+const HUNDREDFOLD = 100;
+const SLIPS = [TENFOLD, HUNDREDFOLD];
 /** The digits of the amount expected, with the comma in another place. */
 export function slippedComma(cents: number | null, expected: number): boolean {
   return Boolean(cents) && SLIPS.some((times) => cents! * times === expected);
@@ -140,7 +162,10 @@ export function slippedComma(cents: number | null, expected: number): boolean {
  * Says what is odd about the amount; it can be registered all the same. `own` is the part that
  * stays in the charge with the answer chosen, so what is beyond it is the surplus told above.
  */
-export function unusualWords(cents: number, total: number, own: number): string {
+export function unusualWords(
+  cents: number,
+  { total, own }: { total: number; own: number },
+): string {
   if (cents < total) return formatMessage(copyPt.ledgerSmallAmount, money(cents), money(total));
   const times = SLIPS.find((slip) => total * slip === cents);
   return times

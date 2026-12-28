@@ -18,7 +18,7 @@ function useRiskSave({ id, start }: LedgerEnrollment): (mark: Mark) => void {
     const what = risk ? copyPt.atRisk : copyPt.renewalSignalRemoved;
     const text = `${enrollmentTitle({ start })}: ${what.toLowerCase()}`;
     const next = enrollments.map((row) => (row.id === id ? { ...row, risk } : row));
-    save({ charges, enrollments: next }, text, after, why && { risks: why });
+    save({ charges, enrollments: next }, { text, after, extras: why && { risks: why } });
   };
 }
 

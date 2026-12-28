@@ -91,6 +91,11 @@ export function StudentContractDialog({
 
 type WorkRegistry = RefObject<Map<string, Work>>;
 
+function NotThere({ loading }: { loading: boolean }): ReactElement {
+  if (loading) return <ContractLoading />;
+  return <p className="text-sm text-muted-foreground">{copyPt.contractNotFoundOrTerminated}</p>;
+}
+
 function ContractContents({
   profile,
   summary,
@@ -121,11 +126,7 @@ function ContractContents({
   if (contractId && !own)
     return (
       <RecordDialogBody>
-        {summary.isFetching ? (
-          <ContractLoading />
-        ) : (
-          <p className="text-sm text-muted-foreground">{copyPt.contractNotFoundOrTerminated}</p>
-        )}
+        <NotThere loading={summary.isFetching} />
       </RecordDialogBody>
     );
   const contracts = own ? [own] : visibleFinanceContracts(summary.data);

@@ -108,13 +108,14 @@ export function keptReceipts(...[before, after, order]: [Receipts, Receipts, "BY
   return first === -1 ? before.length : first;
 }
 
+const owedIn = (extended: LedgerCharge["extended"] | undefined): number => extended?.owed ?? 0;
 /** Giving more time to a charge, or taking it back, already changes what it still owes. */
 export function withExtension(now: LedgerCharge, wanted: LedgerCharge | null): LedgerCharge {
   const extended = wanted?.extended;
   // What was pending is forgiven with the rest, so the receipts have nothing left to answer for.
   if (now.settled && extended?.forgiven && !sameFacts(now.extended, extended))
     return { ...now, settled: { ...now.settled, pending: extended.owed } };
-  const change = (wanted?.extended?.owed ?? 0) - (now.extended?.owed ?? 0);
+  const change = owedIn(extended) - owedIn(now.extended);
   if (!now.settled || change === 0) return now;
   return {
     ...now,

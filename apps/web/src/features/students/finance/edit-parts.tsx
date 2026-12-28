@@ -40,13 +40,14 @@ export const WHY_LABEL: Record<DateReading, string> = {
   wrong: copyPt.ledgerDateWasWrong,
 };
 /** What is still owed today of these charges, as their rows in the list say it. */
-export const owedOf = (ledger: LedgerFacts, rows: readonly Charge[], today: string): number =>
-  rows.reduce((cents, row) => cents + owedToday(accountOf(ledger, row), today), 0);
+export const owedOf = (
+  ledger: LedgerFacts,
+  { rows, today }: { rows: readonly Charge[]; today: string },
+): number => rows.reduce((cents, row) => cents + owedToday(accountOf(ledger, row), today), 0);
 /** The money of each reading, summed over the charges that could mean either. */
 export function whyFacts(
   { before, more, wrong }: Record<"before" | DateReading, LedgerFacts>,
-  asked: readonly Charge[],
-  today: string,
+  { asked, today }: { asked: readonly Charge[]; today: string },
 ): { owed: Record<DateReading, number>; interest: number; count: number } {
   const ids = new Set(asked.map(({ id }) => id));
   const sum = (ledger: LedgerFacts, field: "total" | "interest"): number =>
@@ -206,6 +207,16 @@ export function Subtitle({ charge, fields }: { charge: Charge; fields: Fields })
   );
 }
 
+function wordsLabel(kind: LedgerKind, isName: boolean): { label: string; hint?: string } {
+  if (isName) return { label: copyPt.name };
+  const hint = kind === "ENROLLMENT_FEE" ? copyPt.ledgerFeeNoteWhere : copyPt.ledgerNoteWhere;
+  return { label: copyPt.note, hint };
+}
+
+/** The book of a contract already came with its name. */
+const asksName = (kind: Fields["kind"], contract: string | null | undefined): boolean =>
+  kind === "OTHER" || (kind === "MATERIAL" && !contract);
+
 /**
  * The words of a charge. For a loose one or a book they are its name; for tuition and fee, which
  * already have one, a note. The one of a single fee is also the name of its order, which other lists read.
@@ -224,18 +235,9 @@ export function Words({
   const { kind, description } = fields;
   const contract = enrollmentOf(charge, enrollments)?.contractId;
   const isName = kind === "OTHER" || kind === "MATERIAL";
-  // The book of a contract already came with its name.
-  const always = kind === "OTHER" || (kind === "MATERIAL" && !contract);
-  if (always || open)
+  if (open || asksName(kind, contract))
     return (
-      <Field
-        {...(isName
-          ? {}
-          : {
-              hint: kind === "ENROLLMENT_FEE" ? copyPt.ledgerFeeNoteWhere : copyPt.ledgerNoteWhere,
-            })}
-        label={isName ? copyPt.name : copyPt.note}
-      >
+      <Field {...wordsLabel(kind, isName)}>
         {(id) => (
           <Input
             autoFocus={open}
@@ -298,7 +300,7 @@ export function OwnTerms({
 }): ReactElement {
   const has = Object.values(charge.own).some((value) => value !== undefined);
   const [open, setOpen] = useState(has);
-  const values = TERM_NAMES.map((name) => ({ name, value: termOf(charge, enrollment, name) }));
+  const values = TERM_NAMES.map((name) => ({ name, value: termOf({ charge, enrollment }, name) }));
   const active = values.some(({ value }) => (value ?? 0) > 0);
   const set = (name: TermName, cents: number | null): void => {
     const rest = Object.entries(charge.own).filter(([key]) => key !== name);

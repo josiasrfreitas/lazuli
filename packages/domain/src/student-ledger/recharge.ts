@@ -4,7 +4,9 @@ import {
   fitReceipt,
   recordReceipt,
   settledFrom,
+  type PricedReceipt,
   type ReceiptChoice,
+  type ReceiptRequest,
 } from "../settlement-receipt.js";
 import { accountOf, balanceOf, sumOf } from "./account.js";
 import { takesMoney } from "./charges.js";
@@ -47,6 +49,22 @@ function withoutReceipts(history: SettlementHistory, ids: ReadonlySet<string>): 
   };
 }
 
+/**
+ * The same amount priced again. When it no longer fits, null; with another due date, as much of it
+ * as does, with no price when that is nothing.
+ */
+function fittedAgain(
+  request: ReceiptRequest,
+  { amountCents, isRedated }: { amountCents: number; isRedated: boolean },
+): { priced: PricedReceipt | null; surplus: number } | null {
+  const { priced } = fitReceipt({ ...request, amountCents });
+  if (priced && priced.quote.remainingCents >= 0) return { priced, surplus: 0 };
+  if (!isRedated) return null;
+  const { priced: most } = fitReceipt(request);
+  const receivedCents = most?.quote.receivedCents ?? 0;
+  return { priced: receivedCents === 0 ? null : most, surplus: amountCents - receivedCents };
+}
+
 type Again = { history: SettlementHistory; surplus: number };
 /**
  * Enters the same receipts again, in the same order; null when one of them no longer fits. With
@@ -68,14 +86,11 @@ function receivedAgain(
     const isOnTime = isRedated && date <= lastOnTime(history.terms.dueDate);
     const { lateFeeCents: _fee, interestCents: _interest, ...onTime } = choice;
     const request = { history: next, date, choice: isOnTime ? onTime : choice, recordedAt };
-    let { priced } = fitReceipt({ ...request, amountCents });
-    if (!priced || priced.quote.remainingCents < 0) {
-      if (!isRedated) return null;
-      ({ priced } = fitReceipt(request));
-      surplus += amountCents - (priced?.quote.receivedCents ?? 0);
-      if (!priced || priced.quote.receivedCents === 0) continue;
-    }
-    next = recordReceipt(request, { priced, sourceId, forgivenCents });
+    const fitted = fittedAgain(request, { amountCents, isRedated });
+    if (!fitted) return null;
+    surplus += fitted.surplus;
+    if (fitted.priced)
+      next = recordReceipt(request, { priced: fitted.priced, sourceId, forgivenCents });
   }
   return { history: next, surplus };
 }

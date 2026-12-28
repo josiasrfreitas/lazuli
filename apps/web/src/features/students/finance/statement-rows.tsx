@@ -74,8 +74,9 @@ function useInSight(current: boolean): RefObject<HTMLTableRowElement | null> {
 
 function situation(account: Account, today: string): { text: string; detail?: string } {
   switch (chargeStatus(account, today)) {
-    case "canceled":
+    case "canceled": {
       return { text: copyPt.cancelledFeminine };
+    }
     case "partial": {
       const { total, lateFee, interest } = expectedOn(account, today);
       return {
@@ -107,8 +108,9 @@ function situation(account: Account, today: string): { text: string; detail?: st
         detail: formatMessage(copyPt.ledgerOwesToday, money(owedToday(account, today))),
       };
     }
-    default:
+    default: {
       return { text: copyPt.upcoming };
+    }
   }
 }
 
@@ -127,39 +129,75 @@ export type ChargeRowProps = {
   chosen: boolean;
 };
 
+type Pencils = Record<"due" | "cents" | "receipts" | "status", boolean>;
+/** Which values of the line are only proposed. */
+function pencilsOf(props: ChargeRowProps): Pencils {
+  const { charge, was, account, wasAccount, gone, proposing, today } = props;
+  if (gone || !was) {
+    const fresh = !gone && proposing;
+    return { due: fresh, cents: fresh, receipts: fresh, status: fresh };
+  }
+  const wasText = wasAccount ? situation(wasAccount, today).text : "";
+  return {
+    due: !sameFacts(was.due, charge.due),
+    cents: !sameFacts(was.cents, charge.cents),
+    receipts: !sameFacts(was.receipts, charge.receipts),
+    status: wasText !== situation(account, today).text,
+  };
+}
+
+/** What comes off the price, and what is left of it to pay. */
+function Cuts({ account }: { account: Account }): ReactElement | null {
+  const { charge, enrollment } = account;
+  const cuts = [
+    [copyPt.ledgerLessDiscount, termOf({ charge, enrollment }, "discount") ?? 0] as const,
+    [copyPt.ledgerLessCredit, creditOf(charge)] as const,
+  ].filter(([, cents]) => cents > 0);
+  if (cuts.length === 0) return null;
+  return (
+    <>
+      {cuts.map(([words, cents]) => (
+        <small className={styles.under} key={words}>
+          {formatMessage(words, money(cents))}
+        </small>
+      ))}
+      <small className={styles.under}>
+        {formatMessage(copyPt.ledgerLeftToPay, money(baseOf(charge, enrollment)))}
+      </small>
+    </>
+  );
+}
+
+function PlaceOf({ place }: { place: Place | undefined }): ReactElement | null {
+  if (!place || place.of <= 1) return null;
+  return <small>{formatMessage(copyPt.formatOf3, place.at, place.of)}</small>;
+}
+
+function Received({ charge, pencil }: { charge: Charge; pencil: boolean }): ReactElement | null {
+  const last = charge.receipts.findLast(({ cents }) => cents > 0);
+  if (!last) return null;
+  return (
+    <Ink pencil={pencil}>
+      {money(receivedOf(charge))}{" "}
+      <small className={styles.whole}>{formatMessage(copyPt.formatIn2, date(last.on))}</small>
+    </Ink>
+  );
+}
+
 /** Redraws only when something of its own changes, whatever is being typed beside it. */
-export const ChargeRow = memo(function ChargeRow({
-  charge,
-  was,
-  account,
-  wasAccount,
-  gone,
-  proposing,
-  place,
-  today,
-  current,
-  chosen,
-}: ChargeRowProps): ReactElement {
+export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactElement {
+  const { charge, was, account, gone, proposing, place, today, current, chosen } = props;
   const { open, toggle } = useActions();
   const row = useInSight(current);
   const { text, detail } = situation(account, today);
   const fresh = !was && proposing;
-  const moved = (key: "due" | "cents" | "receipts"): boolean =>
-    !gone && (fresh || (was !== undefined && !sameFacts(was[key], charge[key])));
-  const wasText = wasAccount ? situation(wasAccount, today).text : "";
+  const pencils = pencilsOf(props);
   const idle = fresh || gone;
   const show = (): void => {
     if (!idle) open({ kind: "charge", id: charge.id });
   };
-  const cuts = [
-    [copyPt.ledgerLessDiscount, termOf(charge, account.enrollment, "discount") ?? 0] as const,
-    [copyPt.ledgerLessCredit, creditOf(charge)] as const,
-  ].filter(([, cents]) => cents > 0);
-  const left = baseOf(charge, account.enrollment);
-  const last = charge.receipts.findLast(({ cents }) => cents > 0);
   return (
     <TableRow
-      className={styles.row}
       data-gone={gone || undefined}
       data-pencil={fresh || undefined}
       data-status={chargeStatus(account, today)}
@@ -182,37 +220,21 @@ export const ChargeRow = memo(function ChargeRow({
       <TableCell>
         <button className={styles.name} disabled={idle} onClick={show} type="button">
           {nameOf(charge)}
-          {place && place.of > 1 ? (
-            <small>{formatMessage(copyPt.formatOf3, place.at, place.of)}</small>
-          ) : null}
+          <PlaceOf place={place} />
         </button>
       </TableCell>
       <TableCell>
-        <Ink pencil={moved("due")}>{date(charge.due)}</Ink>
+        <Ink pencil={pencils.due}>{date(charge.due)}</Ink>
       </TableCell>
       <TableCell className="text-right">
-        <Ink pencil={moved("cents")}>{money(charge.cents)}</Ink>
-        {cuts.map(([words, cents]) => (
-          <small className={styles.under} key={words}>
-            {formatMessage(words, money(cents))}
-          </small>
-        ))}
-        {cuts.length > 0 ? (
-          <small className={styles.under}>
-            {formatMessage(copyPt.ledgerLeftToPay, money(left))}
-          </small>
-        ) : null}
+        <Ink pencil={pencils.cents}>{money(charge.cents)}</Ink>
+        <Cuts account={account} />
       </TableCell>
       <TableCell>
-        {last ? (
-          <Ink pencil={moved("receipts")}>
-            {money(receivedOf(charge))}{" "}
-            <small className={styles.whole}>{formatMessage(copyPt.formatIn2, date(last.on))}</small>
-          </Ink>
-        ) : null}
+        <Received charge={charge} pencil={pencils.receipts} />
       </TableCell>
       <TableCell>
-        <Ink pencil={!gone && (fresh || (was !== undefined && wasText !== text))}>
+        <Ink pencil={pencils.status}>
           <span className={styles.status}>{gone ? copyPt.ledgerLeaves : text}</span>
           {detail && !gone ? <small className={styles.today}> {detail}</small> : null}
         </Ink>
@@ -260,7 +282,7 @@ export function GroupRow({
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
   const name = enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment;
   return (
-    <TableRow className={styles.group} interactive={false} ref={row} selected={current}>
+    <TableRow data-group interactive={false} ref={row} selected={current}>
       <TableCell>
         <Checkbox
           aria-label={formatMessage(copyPt.ledgerSelectAll, name)}
@@ -293,13 +315,7 @@ export function GroupRow({
           ) : (
             <strong>{name}</strong>
           )}
-          {enrollment?.endedOn ? <Badge variant="neutral">{copyPt.closed}</Badge> : null}
-          {(enrollment ? pendingParts(enrollment) : []).map((text) => (
-            <Badge key={text} variant="warning">
-              {text}
-            </Badge>
-          ))}
-          {enrollment?.risk ? <Badge variant="warning">{copyPt.atRisk}</Badge> : null}
+          {enrollment ? <Standing enrollment={enrollment} /> : null}
           <span className={styles.tally}>
             {enrollment && settled.of > 0
               ? formatMessage(copyPt.formatOfPaid, settled.paid, settled.of)
@@ -308,6 +324,21 @@ export function GroupRow({
         </div>
       </TableCell>
     </TableRow>
+  );
+}
+
+/** Whether it ended, what it still lacks and whether the student may leave. */
+function Standing({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
+  return (
+    <>
+      {enrollment.endedOn ? <Badge variant="neutral">{copyPt.closed}</Badge> : null}
+      {pendingParts(enrollment).map((text) => (
+        <Badge key={text} variant="warning">
+          {text}
+        </Badge>
+      ))}
+      {enrollment.risk ? <Badge variant="warning">{copyPt.atRisk}</Badge> : null}
+    </>
   );
 }
 
@@ -336,13 +367,20 @@ function GroupFacts({
   );
 }
 
-const WIDTHS = [null, "w-36", "w-20", "w-16", "w-32", "w-24"] as const;
+const BARS = [
+  { id: "pick", bar: null },
+  { id: "name", bar: <InlineSkeleton className="w-36" /> },
+  { id: "due", bar: <InlineSkeleton className="w-20" /> },
+  { id: "amount", bar: <InlineSkeleton className="w-16" /> },
+  { id: "received", bar: <InlineSkeleton className="w-32" /> },
+  { id: "status", bar: <InlineSkeleton className="w-24" /> },
+] as const;
 export function WaitingRows(): ReactElement[] {
-  return Array.from({ length: WAITING_ROWS }, (_, index) => (
+  return Array.from({ length: WAITING_ROWS }, (_row, index) => (
     <TableRow interactive={false} key={index}>
-      {WIDTHS.map((width) => (
-        <TableCell className={width === "w-16" ? "text-right" : undefined} key={width ?? "pick"}>
-          {width ? <InlineSkeleton className={width} /> : null}
+      {BARS.map(({ id, bar }) => (
+        <TableCell className={id === "amount" ? "text-right" : undefined} key={id}>
+          {bar}
         </TableCell>
       ))}
     </TableRow>

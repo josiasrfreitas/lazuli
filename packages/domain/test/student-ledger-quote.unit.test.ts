@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { priceAfterDiscountCents } from "../src/monthly-contract.js";
-import { quoteSettlement } from "../src/payment-settlement.js";
+import { quoteSettlement, type SettlementQuote } from "../src/payment-settlement.js";
 import { settlementKnownOn, type SettlementHistory } from "../src/settlement-corrections.js";
 import {
   accountOf,
@@ -11,6 +11,7 @@ import {
   giveMoreTime,
   readReceipt,
   withReceipt,
+  type Account,
   type Charge,
   type LedgerFacts,
   type Settled,
@@ -43,6 +44,7 @@ function numbers(seed: number): (from: number, to: number) => number {
   };
 }
 
+type Received = { on: string; cents: number; id: string };
 type Terms = { monthlyPct: number; discountPct: number; feeCents: number };
 /** The books as the server keeps them: every entry comes from its own quote, never from the page. */
 class Books {
@@ -71,7 +73,7 @@ class Books {
       grantDates: [],
     };
   }
-  quote(on: string) {
+  quote(on: string): SettlementQuote {
     return quoteSettlement(settlementKnownOn(this.history, on));
   }
   fee(on: string): number {
@@ -81,7 +83,7 @@ class Books {
       : 0;
   }
   /** A short payment: it settles the late fee and the interest first. */
-  receive(on: string, cents: number, id: string): void {
+  receive({ on, cents, id }: Received): void {
     const quote = this.quote(on);
     const fee = this.fee(on);
     const owed = quote.outstandingChargesCents + fee;
@@ -172,17 +174,18 @@ class Books {
           credits: [],
         },
       ],
-      timelines: { a: structuredClone(this.history) },
+      timelines: { [charge.id]: structuredClone(this.history) },
     };
   }
 }
 
-const accountIn = (ledger: LedgerFacts) => accountOf(ledger, ledger.charges[0]!);
+const accountIn = (ledger: LedgerFacts): Account => accountOf(ledger, ledger.charges[0]!);
 /** The same short payment, registered by the page. */
-function receiveOnPage(ledger: LedgerFacts, on: string, cents: number, id: string): LedgerFacts {
+function receiveOnPage(ledger: LedgerFacts, { on, cents, id }: Received): LedgerFacts {
   const expected = expectedOn(accountIn(ledger), on);
   const input = { expected, received: cents, typedFee: null, withoutFees: false };
-  return withReceipt(ledger, ledger.charges[0]!, {
+  return withReceipt(ledger, {
+    charge: ledger.charges[0]!,
     id,
     on,
     cents,
@@ -194,7 +197,8 @@ function receiveOnPage(ledger: LedgerFacts, on: string, cents: number, id: strin
     apart: { id: "apart", description: "" },
   });
 }
-function compare(books: Books, ledger: LedgerFacts, at: { days: number[]; name: string }): number {
+function compare(books: Books, at: { ledger: LedgerFacts; days: number[]; name: string }): number {
+  const { ledger } = at;
   for (const day of at.days) {
     const on = dayAfter(day);
     const quote = books.quote(on);
@@ -215,6 +219,69 @@ function compare(books: Books, ledger: LedgerFacts, at: { days: number[]; name: 
 }
 
 const CASES = 600;
+type Next = ReturnType<typeof numbers>;
+type Seen = Record<"receipt" | "extension" | "refund" | "adjustment" | "credit", number>;
+/** One fact of any kind on that day, when it is possible there. */
+function happen(
+  books: Books,
+  { next, day, step, seen }: { next: Next; day: number; step: number; seen: Seen },
+): void {
+  const on = dayAfter(day);
+  const { settlementCents, balanceCents } = books.quote(on);
+  const kind = next(0, 5);
+  if (kind <= 1 && settlementCents > 2000) {
+    books.receive({ on, cents: next(1, Math.floor(settlementCents / 2)), id: `r${step}` });
+    seen.receipt += 1;
+  } else if (kind === 2 && balanceCents > 0 && on > books.due) {
+    books.extend(on, dayAfter(day + next(1, 45)));
+    seen.extension += 1;
+  } else if (kind === 3 && books.receipts.length > 0 && books.history.refunds.length === 0) {
+    refundSome(books, { next, on });
+    seen.refund += 1;
+  } else if (balanceCents > 4000) changeAmount(books, { next, on, kind, seen });
+}
+function refundSome(books: Books, { next, on }: { next: Next; on: string }): void {
+  const whole = books.receipts.at(-1)!.cents;
+  const all = books.receipts.length === 1 && next(0, 1) === 0;
+  books.refund(on, all ? whole : next(1, whole - 1 || 1));
+}
+function changeAmount(
+  books: Books,
+  { next, on, kind, seen }: { next: Next; on: string; kind: number; seen: Seen },
+): void {
+  if (kind === 4) {
+    books.adjust(on, next(-1500, 1500));
+    seen.adjustment += 1;
+  } else if (kind === 5) {
+    books.credit(on, next(1, 1500));
+    seen.credit += 1;
+  }
+}
+/** More time given twice on the page, and the same on the server. */
+function extendBoth(
+  books: Books,
+  { from, day, name }: { from: LedgerFacts; day: number; name: string },
+): number {
+  let page = from;
+  let compared = 0;
+  for (const [days, more] of [
+    [50, 70],
+    [80, 95],
+  ] as const) {
+    const today = dayAfter(day + days);
+    const due = dayAfter(day + more);
+    if (today <= books.due) continue;
+    page = giveMoreTime(page, { charge: page.charges[0]!, due, today });
+    books.extend(today, due);
+    const after = [days, more - 1, more, more + 1, 120, 200].map((count) => day + count);
+    compared += compare(books, {
+      ledger: page,
+      days: after,
+      name: `${name}, more time until ${due}`,
+    });
+  }
+  return compared;
+}
 void test("the page and the server owe the same cent, whatever happened to the charge", () => {
   let compared = 0;
   const seen = { receipt: 0, extension: 0, refund: 0, adjustment: 0, credit: 0 };
@@ -232,31 +299,12 @@ void test("the page and the server owe the same cent, whatever happened to the c
     const own = next(0, 1) === 1;
     let day = next(-10, 25);
     for (let step = next(0, 5); step > 0; step -= 1, day += next(1, 40)) {
-      const on = dayAfter(day);
-      const { settlementCents, balanceCents } = books.quote(on);
-      const kind = next(0, 5);
-      if (kind <= 1 && settlementCents > 2000) {
-        books.receive(on, next(1, Math.floor(settlementCents / 2)), `r${step}`);
-        seen.receipt += 1;
-      } else if (kind === 2 && balanceCents > 0 && on > books.due) {
-        books.extend(on, dayAfter(day + next(1, 45)));
-        seen.extension += 1;
-      } else if (kind === 3 && books.receipts.length > 0 && books.history.refunds.length === 0) {
-        const whole = books.receipts.at(-1)!.cents;
-        const all = books.receipts.length === 1 && next(0, 1) === 0;
-        books.refund(on, all ? whole : next(1, whole - 1 || 1));
-        seen.refund += 1;
-      } else if (kind === 4 && balanceCents > 4000) {
-        books.adjust(on, next(-1500, 1500));
-        seen.adjustment += 1;
-      } else if (kind === 5 && balanceCents > 4000) {
-        books.credit(on, next(1, 1500));
-        seen.credit += 1;
-      }
+      happen(books, { next, day, step, seen });
     }
     const name = `case ${seed}`;
     const later = [0, 1, 15, 30, 60, 180, 365].map((days) => day + days);
-    compared += compare(books, books.read(own), {
+    compared += compare(books, {
+      ledger: books.read(own),
       days: [day - 200, day - 45, day - 20, day - 5, ...later],
       name,
     });
@@ -265,23 +313,17 @@ void test("the page and the server owe the same cent, whatever happened to the c
     let page = books.read(own);
     if (books.quote(first).settlementCents < 3000 || books.history.refunds.length > 0) continue;
     const cents = next(1, 2500);
-    page = receiveOnPage(page, first, cents, "new");
-    books.receive(first, cents, "new");
-    compared += compare(books, page, { days: later, name: `${name}, received on the page` });
-    for (const [days, more] of [
-      [50, 70],
-      [80, 95],
-    ] as const) {
-      const today = dayAfter(day + days);
-      const due = dayAfter(day + more);
-      if (today <= books.due) continue;
-      page = giveMoreTime(page, page.charges[0]!, { due, today });
-      books.extend(today, due);
-      const after = [days, more - 1, more, more + 1, 120, 200].map((count) => day + count);
-      compared += compare(books, page, { days: after, name: `${name}, more time until ${due}` });
-    }
+    page = receiveOnPage(page, { on: first, cents, id: "new" });
+    books.receive({ on: first, cents, id: "new" });
+    compared += compare(books, {
+      ledger: page,
+      days: later,
+      name: `${name}, received on the page`,
+    });
+    compared += extendBoth(books, { from: page, day, name });
     // Reading it again finds what the page had by itself.
-    compared += compare(books, books.read(own), {
+    compared += compare(books, {
+      ledger: books.read(own),
       days: [96, 120, 200].map((count) => day + count),
       name: `${name}, read again`,
     });

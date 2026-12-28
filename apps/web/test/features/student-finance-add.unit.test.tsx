@@ -65,11 +65,14 @@ const answers: Record<string, Wire> = {
       email: null,
     },
     contact: null,
-  } as Wire,
+  },
 };
 
 /** Takes what the page sends the way the server does: only if it reads it. */
-function server(first: StudentLedger) {
+function server(first: StudentLedger): {
+  books: { now: StudentLedger; sent: SaveStudentLedgerInput[] };
+  onWrite: Answer;
+} {
   const books = { now: first, sent: [] as SaveStudentLedgerInput[] };
   const onWrite: Answer = (_path, input) => {
     const values = saveStudentLedgerInputSchema.parse(input);
@@ -301,7 +304,10 @@ for (const [name, charges] of [
 void test("a tuition after the end says that the period goes along, before it is launched", async () => {
   const { books, onWrite } = server(studentLedger());
   // The suggestion follows the due date, so past the end the enrollment is chosen by hand.
-  keepTyped(STUDENT, ADD_KEY, { seen: null, value: { choice: ENROLLMENT }, inMemory: true });
+  keepTyped(
+    { owner: STUDENT, key: ADD_KEY },
+    { seen: null, value: { choice: ENROLLMENT }, inMemory: true },
+  );
   await openPage(() => books.now, { answers, onWrite });
   await settle(() => press("Lançar cobrança"));
   await kind("Mensalidade");
@@ -365,7 +371,8 @@ void test("somebody on record with the same document is offered, or confirmed to
   await settle(() => press("Cadastrar novo pagador"));
   await waitFor("who has it", () => said(panel()).includes("Responsável Inventado já está"));
   await settle(() => press("É outra pessoa"));
-  assert.equal((await send(books.sent)).payerIsAnother, true);
+  const { payerIsAnother } = await send(books.sent);
+  assert.equal(payerIsAnother, true);
 });
 
 void test("a charge that was already paid is read by the terms, and says what stays open", async () => {
@@ -381,7 +388,8 @@ void test("a charge that was already paid is read by the terms, and says what st
   assert.equal(fieldOf("Dia em que entrou").value, "26/12/2026");
   await fill("Recebido", "4000");
   assert.match(said(panel()), /Ficam R\$ 50,00 em aberto/u);
-  const [charge] = (await send(books.sent)).charges.put;
+  const { charges } = await send(books.sent);
+  const [charge] = charges.put;
   assert.deepEqual(
     charge?.receipts.map(({ on, cents }) => [on, cents]),
     [["2026-12-26", 4000]],
@@ -429,11 +437,14 @@ for (const link of ["?material=vender", "?material=1"])
   });
 
 void test("a link to a book shows the draft of something else, and the book once it is dropped", async () => {
-  keepTyped(STUDENT, ADD_KEY, {
-    seen: null,
-    value: { kind: "OTHER", description: "Oficina inventada", cents: 2500 },
-    inMemory: true,
-  });
+  keepTyped(
+    { owner: STUDENT, key: ADD_KEY },
+    {
+      seen: null,
+      value: { kind: "OTHER", description: "Oficina inventada", cents: 2500 },
+      inMemory: true,
+    },
+  );
   await openPage(() => known(), { answers, search: "?material=vender" });
   await waitFor("the draft", () => said(panel()).includes("Ficou guardado"));
   assert.equal(fieldOf("Descrição").value, "Oficina inventada");

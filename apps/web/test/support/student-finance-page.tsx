@@ -31,7 +31,7 @@ export let refetch: () => void = () => {};
 export let calls: string[] = [];
 /** Where the page sent the person to. */
 export let visited: string[] = [];
-const ROUTER = { push: (href: string) => void visited.push(href) } as unknown as AppRouterInstance;
+const ROUTER = { push: (href: string) => void visited.push(href) } as object as AppRouterInstance;
 export async function closePage(): Promise<void> {
   await unmount?.();
   unmount = undefined;
@@ -71,7 +71,7 @@ export async function openPage(
       )
         return onWrite(path, input);
       return {
-        data: path === "finance.studentLedger" ? (read() as Wire) : (answers[path] ?? null),
+        data: path === "finance.studentLedger" ? read() : (answers[path] ?? null),
       };
     },
   );
@@ -93,12 +93,16 @@ export const fieldOf = (label: string, inside: Element = panel()): HTMLInputElem
   const id = [...inside.querySelectorAll("label")]
     .find((item) => item.textContent === label)
     ?.getAttribute("for");
-  const found = id ? document.getElementById(id) : null;
+  const found = id ? document.querySelector(`[id="${id}"]`) : null;
   assert.ok(found, `field ${label}`);
   return found as HTMLInputElement;
 };
-export const fill = (label: string, value: string, inside?: Element): Promise<void> =>
-  settle(() => write(`[id="${fieldOf(label, inside).id}"]`, value));
+export const fillIn = (
+  inside: Element,
+  { label, value }: { label: string; value: string },
+): Promise<void> => settle(() => write(`[id="${fieldOf(label, inside).id}"]`, value));
+export const fill = (label: string, value: string): Promise<void> =>
+  fillIn(panel(), { label, value });
 export const check = (label: string): Promise<void> =>
   settle(() => {
     const line = [...panel().querySelectorAll("label")].find((item) => said(item).includes(label));

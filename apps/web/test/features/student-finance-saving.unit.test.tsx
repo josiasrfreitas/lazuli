@@ -33,7 +33,10 @@ const { typedDraft } = await import("../../src/lib/typed-drafts.js");
 afterEach(closePage);
 
 /** Writes what the page sent, as the server does, and remembers every request. */
-function server(first: StudentLedger = studentLedger()) {
+function server(first: StudentLedger = studentLedger()): {
+  books: { now: StudentLedger; sent: SaveStudentLedgerInput[] };
+  answer: Answer;
+} {
   const books = { now: first, sent: [] as SaveStudentLedgerInput[] };
   const answer: Answer = (_path, input) => {
     const values = input as SaveStudentLedgerInput;
@@ -69,9 +72,10 @@ void test("two clicks write one receipt, and the page moves on by itself", async
   );
 });
 
+const tooSoon: Answer = () => ({ refused: "O dia ainda não chegou." });
+
 void test("a refusal says why and keeps what was typed", async () => {
-  const onWrite: Answer = () => ({ refused: "O dia ainda não chegou." });
-  await openPage(() => studentLedger(), { onWrite });
+  await openPage(() => studentLedger(), { onWrite: tooSoon });
   await openCharge("11/01/2027");
   await fill("Valor recebido", "10000");
   await settle(() => submit().click());
@@ -81,8 +85,7 @@ void test("a refusal says why and keeps what was typed", async () => {
 });
 
 void test("a refusal leaves once the answer is another one, typed or chosen", async () => {
-  const onWrite: Answer = () => ({ refused: "O dia ainda não chegou." });
-  await openPage(() => studentLedger(), { onWrite });
+  await openPage(() => studentLedger(), { onWrite: tooSoon });
   await openCharge("26/11/2026");
   const refuse = async (): Promise<void> => {
     await settle(() => submit().click());
@@ -99,7 +102,7 @@ void test("a refusal leaves once the answer is another one, typed or chosen", as
 void test("a conflict shows the values of now and keeps what was typed", async () => {
   let now = studentLedger();
   const onWrite: Answer = () => {
-    now = studentLedger([OPEN[0]!, tuition(2, "2027-01-11", { cents: 30_000 }), OPEN[2]!], {
+    now = studentLedger([OPEN[0]!, tuition(2, { due: "2027-01-11", cents: 30_000 }), OPEN[2]!], {
       version: "two",
     });
     return { refused: "Mudou em outra tela.", code: "CONFLICT" };
@@ -164,7 +167,7 @@ void test("nothing is said to have failed before looking, and trying again is th
 });
 
 void test("the surplus pays a charge of another student in the same payment", async () => {
-  const other = tuition(70, "2026-12-30", { enrollmentId: null, cents: 8000, kind: "OTHER" });
+  const other = tuition(70, { due: "2026-12-30", enrollmentId: null, cents: 8000, kind: "OTHER" });
   const { books, answer } = server();
   books.now.details.payer = { id: chargeId(80), name: "Responsável Inventada" };
   const row = {
@@ -196,18 +199,18 @@ void test("the surplus pays a charge of another student in the same payment", as
   await check("Irmão Inventado");
   await settle(() => submit().click());
   await landed("11/01/2027", /Paga/u);
-  const [sent] = books.sent;
+  const { charges, payments, others = [] } = books.sent[0]!;
   assert.deepEqual(
-    sent?.others?.map(({ chargeId: id, version, receipt }) => [id, version, receipt.cents]),
+    others.map(({ chargeId: id, version, receipt }) => [id, version, receipt.cents]),
     [[other.id, "sibling", 8000]],
   );
-  const own = sent?.charges.put[0]?.receipts[0];
-  assert.deepEqual([own?.cents, own?.on], [25_000, TODAY]);
-  assert.deepEqual(sent?.payments?.[0]?.receiptIds, [own?.id, sent?.others?.[0]?.receipt.id]);
+  const own = charges.put[0]!.receipts[0]!;
+  assert.deepEqual([own.cents, own.on], [25_000, TODAY]);
+  assert.deepEqual(payments?.[0]?.receiptIds, [own.id, others[0]!.receipt.id]);
 });
 
 void test("a corrected receipt is still the same one", async () => {
-  const first = studentLedger([...OPEN, paid(4, "2026-10-26")]);
+  const first = studentLedger([...OPEN, paid(4, { due: "2026-10-26" })]);
   const { books, answer } = server(first);
   await openPage(() => books.now, { onWrite: answer });
   await openCharge("26/10/2026");
@@ -223,7 +226,7 @@ void test("a corrected receipt is still the same one", async () => {
 });
 
 void test("undoing waits for the server before the list changes", async () => {
-  const after = paid(2, "2027-01-11");
+  const after = paid(2, { due: "2027-01-11" });
   const first = studentLedger([OPEN[0]!, after, OPEN[2]!]);
   first.changes = [
     {
@@ -259,7 +262,7 @@ void test("a date that cannot be read or has not come is not saved", async () =>
   await fill("Dia em que entrou", "31/02/2026");
   await settle(() =>
     fieldOf("Dia em que entrou").dispatchEvent(
-      new window.FocusEvent("focusout", { bubbles: true }),
+      new globalThis.window.FocusEvent("focusout", { bubbles: true }),
     ),
   );
   assert.equal(submit().disabled, true);
@@ -311,7 +314,8 @@ void test("money that came in from another screen does not take what was typed h
   let now = studentLedger();
   const onWrite: Answer = () => {
     const receipt = { id: chargeId(60), on: TODAY, cents: 3721, method: "PIX" };
-    const part = tuition(2, "2027-01-11", {
+    const part = tuition(2, {
+      due: "2027-01-11",
       receipts: [receipt],
       settled: { punctual: 0, lateFee: 0, interest: 0, forgiven: 0, excess: 0, pending: 0 },
     });
@@ -331,9 +335,9 @@ void test("money that came in from another screen does not take what was typed h
 });
 
 void test("the history names everybody a payment reached and what going back takes from each", async () => {
-  const before = tuition(70, "2026-12-30", { cents: 19_800 });
+  const before = tuition(70, { due: "2026-12-30", cents: 19_800 });
   const receipt = { id: chargeId(71), on: TODAY, cents: 19_800, method: "PIX" };
-  const own = paid(2, "2027-01-11");
+  const own = paid(2, { due: "2027-01-11" });
   const change = {
     id: chargeId(90),
     at: "2026-12-26T12:00:00.000Z",
@@ -365,7 +369,8 @@ void test("the history names everybody a payment reached and what going back tak
 });
 
 void test("undoing says what a charge comes to when the contract was edited since", async () => {
-  const now = tuition(1, "2027-01-26", {
+  const now = tuition(1, {
+    due: "2027-01-26",
     extended: { on: TODAY, owed: 250, from: "2027-01-26" },
   });
   const change = {
@@ -450,7 +455,9 @@ for (const { blocker, undone } of [
   });
 
 void test("money given back and a receipt written by mistake are two different things", async () => {
-  const { books, answer } = server(studentLedger([OPEN[0]!, paid(2, "2027-01-11"), OPEN[2]!]));
+  const { books, answer } = server(
+    studentLedger([OPEN[0]!, paid(2, { due: "2027-01-11" }), OPEN[2]!]),
+  );
   await openPage(() => books.now, { onWrite: answer });
   await openCharge("11/01/2027");
   await settle(() => press("O dinheiro foi devolvido"));
@@ -477,7 +484,9 @@ for (const { choose, button, check: assertSaved } of [
   },
 ])
   void test(`the refund and its destination go in one save: ${choose[0]}`, async () => {
-    const { books, answer } = server(studentLedger([OPEN[0]!, paid(2, "2027-01-11"), OPEN[2]!]));
+    const { books, answer } = server(
+      studentLedger([OPEN[0]!, paid(2, { due: "2027-01-11" }), OPEN[2]!]),
+    );
     await openPage(() => books.now, { onWrite: answer });
     await openCharge("11/01/2027");
     await settle(() => press("Dizer o motivo"));
@@ -497,7 +506,9 @@ for (const { choose, button, check: assertSaved } of [
   });
 
 void test("a mistake goes at once, with the reason somebody gave", async () => {
-  const { books, answer } = server(studentLedger([OPEN[0]!, paid(2, "2027-01-11"), OPEN[2]!]));
+  const { books, answer } = server(
+    studentLedger([OPEN[0]!, paid(2, { due: "2027-01-11" }), OPEN[2]!]),
+  );
   await openPage(() => books.now, { onWrite: answer });
   await openCharge("11/01/2027");
   await settle(() => press("Dizer o motivo"));

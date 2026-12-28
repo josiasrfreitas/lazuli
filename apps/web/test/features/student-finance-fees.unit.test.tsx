@@ -21,7 +21,7 @@ const FEE = "Multa";
 const INTEREST = "Juros de 30 dias";
 const QUESTION = /O que é esse valor a mais/u;
 const valueOf = (label: string): string => fieldOf(label).value.replaceAll("\u00A0", " ");
-const figures = (): string[] => [AMOUNT, FEE, INTEREST].map(valueOf);
+const figures = (): string[] => [AMOUNT, FEE, INTEREST].map((label) => valueOf(label));
 const text = (): string => said(panel());
 const choose = (name: string): Promise<void> =>
   settle(() => {
@@ -111,8 +111,9 @@ void test("late fee and interest are saved as they were typed", async () => {
 });
 
 void test("a correction opens with the late fee and the interest that were recorded", async () => {
-  const [receipt] = paid(1, TODAY).receipts;
-  const late = tuition(1, "2026-11-26", {
+  const [receipt] = paid(1, { due: TODAY }).receipts;
+  const late = tuition(1, {
+    due: "2026-11-26",
     receipts: [{ ...receipt!, cents: 26_200 }],
     settled: { punctual: 0, lateFee: 200, interest: 1000, forgiven: 0, excess: 0, pending: 0 },
   });

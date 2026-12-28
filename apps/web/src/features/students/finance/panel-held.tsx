@@ -23,6 +23,11 @@ import styles from "./panel.module.css";
 
 const TYPING_MS = 250;
 
+export type HeldPreview = {
+  after: StudentLedger | null;
+  refused: string | null;
+  waiting: boolean;
+};
 /**
  * Something was agreed after this receipt, over what it left. Only the server can redo that, so
  * the result is asked for, and nothing is saved before the answer to what is typed now.
@@ -34,11 +39,7 @@ export function useHeldPreview(input: {
   refunds: LedgerExtras["refunds"] | null;
   /** Refunds taken off instead, by themselves. */
   undone?: string[];
-}): {
-  after: StudentLedger | null;
-  refused: string | null;
-  waiting: boolean;
-} {
+}): HeldPreview {
   const { charge, receipts, text } = input;
   const returned = JSON.stringify(input.refunds ?? null);
   const undone = JSON.stringify(input.undone ?? null);
@@ -79,18 +80,68 @@ export function useHeldPreview(input: {
         Boolean(input.refunds) ||
         charge.receipts.some((row) => row.id === id && row.cents === 0)),
   );
+  const active = changed && valid;
   const query = trpc.finance.previewStudentLedger.useQuery(asked, {
-    enabled: changed && valid,
+    enabled: active,
     retry: false,
     staleTime: 0,
     gcTime: 0,
   });
-  const current = changed && valid && asked === request && !query.isFetching;
-  return {
-    after: current ? (query.data ?? null) : null,
-    refused: current ? (query.error?.message ?? null) : null,
-    waiting: changed && valid && !current,
-  };
+  if (!active || asked !== request || query.isFetching)
+    return { after: null, refused: null, waiting: active };
+  return { after: query.data ?? null, refused: query.error?.message ?? null, waiting: false };
+}
+
+type Fixed = Pick<Charge["receipts"][number], "on" | "method"> & { cents: number | null };
+function FixedFields({
+  value: { on, cents, method },
+  set,
+}: {
+  value: Fixed;
+  set: (patch: Partial<Fixed>) => void;
+}): ReactElement {
+  return (
+    <div className={styles.grid}>
+      <Field label={copyPt.ledgerAmountReceived}>
+        {(id) => (
+          <Money autoFocus id={id} onChange={(next) => set({ cents: next })} value={cents} />
+        )}
+      </Field>
+      <Field label={copyPt.ledgerDayReceived}>
+        {(id) => <DateBox id={id} past onCommit={(iso) => set({ on: iso })} value={on} />}
+      </Field>
+      <Field label={copyPt.form}>
+        {(id) => <MethodPick id={id} onChange={(next) => set({ method: next })} value={method} />}
+      </Field>
+    </div>
+  );
+}
+
+/** What the charge owes with the receipt fixed or taken back, or why that is not known. */
+function owedWords(
+  { after, waiting }: HeldPreview,
+  { id, today }: { id: string; today: string },
+): string {
+  const row = after?.charges.find((charge) => charge.id === id);
+  if (!after || !row) return waiting ? copyPt.checking : copyPt.ledgerHeldNote;
+  const account = accountOf(after, row);
+  const owed = takesMoney(account) ? expectedOn(account, today).total : 0;
+  return owed > 0 ? formatMessage(copyPt.ledgerLeavesOwed, money(owed)) : copyPt.ledgerWillBePaid;
+}
+const fixedOf = (last: Charge["receipts"][number] | undefined, today: string): Fixed => ({
+  on: last?.on ?? today,
+  cents: last?.cents ?? null,
+  method: last?.method ?? null,
+});
+
+function didWords(
+  charge: Charge,
+  done: { cents: number; on: string } | { reason: string },
+): string {
+  const label = chargeLabel(charge).toLowerCase();
+  return "reason" in done
+    ? withReason(formatMessage(copyPt.ledgerDidWithdraw, label), done.reason)
+    : formatMessage(copyPt.ledgerDidCorrectReceipt, money(done.cents), date(done.on), label);
 }
 
 export function HeldReceiptPanel({
@@ -108,68 +159,35 @@ export function HeldReceiptPanel({
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
-  const withdraw = deed === "withdraw";
   const typing = deed === "fix";
   const last = lastHeld(charge) ?? charge.receipts.at(-1);
-  const [on, setOn] = useState(last?.on ?? today);
-  const [cents, setCents] = useState<number | null>(last?.cents ?? null);
-  const [method, setMethod] = useState(last?.method ?? null);
-  const label = chargeLabel(charge).toLowerCase();
-  const receipts = withdraw
-    ? charge.receipts.filter((row) => row !== last)
-    : charge.receipts.map((row) =>
-        row === last ? { ...row, on, cents: cents ?? 0, method } : row,
-      );
-  const text = withdraw
-    ? withReason(formatMessage(copyPt.ledgerDidWithdraw, label), reason)
-    : formatMessage(copyPt.ledgerDidCorrectReceipt, money(cents ?? 0), date(on), label);
-  const { after, refused, waiting } = useHeldPreview({
-    charge,
-    receipts,
-    text,
-    refunds: null,
-  });
+  const [fixed, setFixed] = useState(() => fixedOf(last, today));
+  const cents = fixed.cents ?? 0;
+  const receipts = typing
+    ? charge.receipts.map((row) => (row === last ? { ...row, ...fixed, cents } : row))
+    : charge.receipts.filter((row) => row !== last);
+  const text = didWords(charge, typing ? { cents, on: fixed.on } : { reason });
+  const preview = useHeldPreview({ charge, receipts, text, refunds: null });
+  const { after, refused } = preview;
   const title = copyPt.ledgerWithdraw;
   useProposal(after);
-  const row = after?.charges.find(({ id }) => id === charge.id);
-  const account = after && row ? accountOf(after, row) : null;
-  const owed = account && takesMoney(account) ? expectedOn(account, today).total : 0;
-  let sentence: string = waiting ? copyPt.checking : "";
-  if (account)
-    sentence =
-      owed > 0 ? formatMessage(copyPt.ledgerLeavesOwed, money(owed)) : copyPt.ledgerWillBePaid;
+  const sentence = owedWords(preview, { id: charge.id, today });
   return (
     <Panel
       action={typing ? copyPt.saveCorrection : title}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
       onSubmit={() => {
-        if (after) save(after, text, onDone);
+        if (after) save(after, { text, after: onDone });
       }}
       ready={after !== null}
       saves
-      sentence={
-        refused ? (
-          <span className={styles.failed}>{refused}</span>
-        ) : (
-          sentence || copyPt.ledgerHeldNote
-        )
-      }
+      sentence={refused ? <span className={styles.failed}>{refused}</span> : sentence}
       title={typing ? copyPt.ledgerCorrectReceipt : title}
       tone={typing ? "primary" : "destructive"}
     >
       {tabs}
       {typing ? (
-        <div className={styles.grid}>
-          <Field label={copyPt.ledgerAmountReceived}>
-            {(id) => <Money autoFocus id={id} onChange={setCents} value={cents} />}
-          </Field>
-          <Field label={copyPt.ledgerDayReceived}>
-            {(id) => <DateBox id={id} past onCommit={setOn} value={on} />}
-          </Field>
-          <Field label={copyPt.form}>
-            {(id) => <MethodPick id={id} onChange={setMethod} value={method} />}
-          </Field>
-        </div>
+        <FixedFields set={(patch) => setFixed((now) => ({ ...now, ...patch }))} value={fixed} />
       ) : null}
       <p className={styles.quiet}>{copyPt.ledgerReceiptHeld}</p>
     </Panel>

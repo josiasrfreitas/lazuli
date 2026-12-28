@@ -133,7 +133,8 @@ void test("a discount agreed every month leaves the list and the student page al
       const { rows, owedTodayCents } = await overdueGroup(scene, on);
       const [page] = await pagesOf(scene, { ids: [scene.contractId], on });
       assert.equal(owedTodayCents, ledgerSummary(page!, on).late, on);
-      assert.deepEqual([...(await askedOn(scene, { rows, on })).values()], [owedTodayCents], on);
+      const asked = await askedOn(scene, { rows, on });
+      assert.deepEqual([...asked.values()], [owedTodayCents], on);
     }
   });
 });

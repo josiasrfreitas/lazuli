@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, type TransactionClient } from "@lazuli/db";
-import {
-  readContractDraftTerms,
-  readStudentSummary,
-} from "../../src/finance/internal/student-summary.js";
+import { finance, readContractDraftTerms } from "../../src/finance/index.js";
 import { rolledBack, siblingsFixture } from "../support/termination-fixture.js";
 
 void after(() => db.$disconnect());
@@ -24,7 +21,8 @@ type World = {
 
 async function world(work: (input: World) => Promise<void>): Promise<void> {
   await rolledBack(async (tx) => {
-    const { studentId, contractId, enrollmentId, classId, payerId } = await siblingsFixture(tx);
+    const { studentId, contractId, enrollmentId, classId, payerId, actorId } =
+      await siblingsFixture(tx);
     const { id: _id, ...room } = await tx.class.update({
       where: { id: classId },
       data: { portalClassName: "Turma de hoje" },
@@ -113,7 +111,7 @@ async function world(work: (input: World) => Promise<void>): Promise<void> {
       },
       printed: async (id) => {
         const { classLabel } = await readContractDraftTerms(tx, { studentId, contractId: id, now });
-        const { contracts } = await readStudentSummary(tx, { studentId, now });
+        const { contracts } = await finance(tx, actorId).studentSummary({ studentId, now });
         const shown = contracts.find((row) => row.id === id);
         assert.equal(shown?.draftTerms?.classLabel, classLabel);
         return classLabel;

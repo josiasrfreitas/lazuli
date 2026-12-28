@@ -20,7 +20,10 @@ export function plausible(iso: string, today: string): boolean {
  * `past` is for what already happened: in January, 30/12 is the December that just went by; tomorrow is still
  * tomorrow, and gets its warning.
  */
-export function readDate(text: string, near: string, past = false): string | null {
+export function readDate(
+  text: string,
+  { near, past = false }: { near: string; past?: boolean },
+): string | null {
   const full = parseDateBR(text);
   if (full) return full;
   const digits = text.replaceAll(/\D/gu, "");
@@ -38,10 +41,13 @@ const FULL_YEAR = 1000;
 const LEAP_DAY = 29;
 const LONGEST_MONTH = 31;
 const month = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
+function isDayAndMonth(day: number, at: number): boolean {
+  return day >= 1 && day <= LONGEST_MONTH && at >= 1 && at <= MONTHS;
+}
 /** "Fevereiro não tem dia 31": says what is wrong with a day the calendar does not have. */
 export function missingDay(text: string, near: string): string | null {
   const [day = 0, at = 0, year] = text.split("/").map(Number);
-  if (day < 1 || day > LONGEST_MONTH || at < 1 || at > MONTHS) return null;
+  if (!isDayAndMonth(day, at)) return null;
   const full = year && year >= FULL_YEAR ? year : yearOf(near);
   if (day <= new Date(Date.UTC(full, at, 0)).getUTCDate()) return null;
   const name = month.format(new Date(Date.UTC(full, at - 1, 1)));

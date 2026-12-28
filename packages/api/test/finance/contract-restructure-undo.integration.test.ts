@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
 import { db } from "@lazuli/db";
-import { giveBack, now, owed, reason, receive, scenario } from "../support/restructure-scenario.js";
+import {
+  giveBack,
+  now,
+  owed,
+  reason,
+  receive,
+  scenario,
+  type Scene,
+} from "../support/restructure-scenario.js";
 
 const term: [string, string] = ["2026-01-01", "2026-12-31"];
 const pair: [string, number][] = [
@@ -399,6 +407,25 @@ const states = [
   ["2026-06-10", 30_000],
 ] as [string, number][];
 
+async function assertHalved(
+  { tx }: Scene,
+  { ids, fixed }: { ids: string[]; fixed: number },
+): Promise<void> {
+  for (const id of ids) {
+    const row = await tx.installment.findUniqueOrThrow({
+      where: { id },
+      select: {
+        amountCents: true,
+        adjustments: { where: { deletedAt: null }, select: { amountCents: true } },
+      },
+    });
+    assert.deepEqual(row, {
+      amountCents: 15_000,
+      adjustments: fixed ? [{ amountCents: -fixed }] : [],
+    });
+  }
+}
+
 for (const fixed of [0, 1_000])
   for (const punctuality of [0, 10])
     for (const pct of [50, 100])
@@ -487,25 +514,12 @@ for (const fixed of [0, 1_000])
             const after = await read();
             const reached: string[] = applied ? [...following] : [];
             for (const { installmentId } of before.rows) {
-              if (!reached.includes(installmentId))
-                assert.equal(open(after, installmentId), open(before, installmentId));
-              else assert.equal(open(after, installmentId), pct === 100 ? undefined : net);
+              if (reached.includes(installmentId))
+                assert.equal(open(after, installmentId), pct === 100 ? undefined : net);
+              else assert.equal(open(after, installmentId), open(before, installmentId));
             }
             // Half of the tuition with the fixed discount still apart, taken off only once.
-            if (applied && pct === 50)
-              for (const id of following) {
-                const row = await tx.installment.findUniqueOrThrow({
-                  where: { id },
-                  select: {
-                    amountCents: true,
-                    adjustments: { where: { deletedAt: null }, select: { amountCents: true } },
-                  },
-                });
-                assert.deepEqual(row, {
-                  amountCents: 15_000,
-                  adjustments: fixed ? [{ amountCents: -fixed }] : [],
-                });
-              }
+            if (applied && pct === 50) await assertHalved(scene, { ids: following, fixed });
             const contract = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
             assert.deepEqual(
               [contract.monthlyAmountCents, contract.fixedDiscountCents],

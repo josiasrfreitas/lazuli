@@ -2,7 +2,13 @@ import { priceAfterDiscountCents } from "../monthly-contract.js";
 import type { SettlementPayment } from "../payment-settlement.js";
 import type { SettlementHistory } from "../settlement-corrections.js";
 import { termOf } from "./terms.js";
-import type { Charge, LedgerEnrollment, LedgerFacts, TermName } from "./types.js";
+import {
+  NOTHING_SETTLED,
+  type Charge,
+  type LedgerEnrollment,
+  type LedgerFacts,
+  type TermName,
+} from "./types.js";
 
 /** One charge with everything that happened to it, as the settlement calculator reads it. */
 export type Account = {
@@ -45,17 +51,18 @@ export function nextRecordedAt(history: SettlementHistory): string {
 }
 
 function netOf(charge: Charge, enrollment: LedgerEnrollment | undefined): number {
-  return Math.max(0, charge.cents - (termOf(charge, enrollment, "discount") ?? 0));
+  return Math.max(0, charge.cents - (termOf({ charge, enrollment }, "discount") ?? 0));
 }
 
 /** The facts a charge tells by itself, for one that no timeline was read for. */
 function toldBy({ charge, enrollment }: Source): SettlementHistory {
-  const { settled, receipts, extended } = charge;
+  const { receipts, extended } = charge;
+  const settled = charge.settled ?? NOTHING_SETTLED;
   const last = receipts.at(-1);
-  const at = { date: last?.on ?? charge.due, sourceId: last?.id ?? "" };
+  const { on: date, id: sourceId } = last ?? { on: charge.due, id: "" };
   const fact = (amountCents: number): SettlementPayment[] =>
-    last && amountCents !== 0 ? [{ ...at, amountCents }] : [];
-  const interest = (settled?.interest ?? 0) + (settled?.pending ?? 0);
+    last && amountCents !== 0 ? [{ date, sourceId, amountCents }] : [];
+  const interest = settled.interest + settled.pending;
   // What was settled already counts the interest of the time given.
   const given = last ? Math.min(interest, extended?.owed ?? 0) : 0;
   return {
@@ -64,14 +71,14 @@ function toldBy({ charge, enrollment }: Source): SettlementHistory {
     payments: receipts.map((row) => ({
       date: row.on,
       sourceId: row.id,
-      amountCents: row.cents - (row === last ? (settled?.excess ?? 0) : 0),
+      amountCents: row.cents - (row === last ? settled.excess : 0),
     })),
     refunds: [],
     principalAdjustments: [
-      ...fact(-(settled?.punctual ?? 0)).map((row) => ({ ...row, mark: "punctuality" as const })),
-      ...fact(-(settled?.forgiven ?? 0)).map((row) => ({ ...row, mark: "forgiven" as const })),
+      ...fact(-settled.punctual).map((row) => ({ ...row, mark: "punctuality" as const })),
+      ...fact(-settled.forgiven).map((row) => ({ ...row, mark: "forgiven" as const })),
     ],
-    chargeAdjustments: fact(settled?.lateFee ?? 0).map((row) => ({
+    chargeAdjustments: fact(settled.lateFee).map((row) => ({
       ...row,
       mark: "lateFee" as const,
     })),
@@ -86,21 +93,30 @@ function toldBy({ charge, enrollment }: Source): SettlementHistory {
   };
 }
 
+/** By what paid them, the entries added up over what was there. */
+function addedUp(
+  rows: readonly Pick<SettlementPayment, "sourceId" | "amountCents">[],
+  known: ReadonlyMap<string, number> = new Map(),
+): Map<string, number> {
+  const total = new Map(known);
+  for (const { sourceId, amountCents } of rows)
+    if (sourceId) total.set(sourceId, (total.get(sourceId) ?? 0) + amountCents);
+  return total;
+}
+
 /** Leaves out what came with a receipt or a credit that the charge no longer has. */
 function withoutGone(
-  charge: Charge,
   history: SettlementHistory,
-  receiptIds: ReadonlySet<string>,
+  { charge, receiptIds }: { charge: Charge; receiptIds: ReadonlySet<string> },
 ): SettlementHistory {
-  const credits = new Map<string, number>();
-  for (const { from, cents } of charge.credits)
-    credits.set(creditSource(from), (credits.get(creditSource(from)) ?? 0) + cents);
-  const paid = new Map<string, number>();
-  for (const { sourceId, amountCents } of history.payments)
-    if (sourceId) paid.set(sourceId, (paid.get(sourceId) ?? 0) + amountCents);
-  const held = new Map(paid);
-  for (const { sourceId, amountCents } of history.refunds)
-    if (sourceId) held.set(sourceId, (held.get(sourceId) ?? 0) - amountCents);
+  const credits = addedUp(
+    charge.credits.map(({ from, cents }) => ({ sourceId: creditSource(from), amountCents: cents })),
+  );
+  const paid = addedUp(history.payments);
+  const held = addedUp(
+    history.refunds.map((row) => ({ ...row, amountCents: -row.amountCents })),
+    paid,
+  );
   const gone = new Set(
     [...paid.keys()].filter((id) =>
       id.startsWith(CREDIT)
@@ -129,9 +145,8 @@ function withoutGone(
 
 /** The credit counts from the day its money came in on the other charge. */
 function withCredits(
-  charge: Charge,
   history: SettlementHistory,
-  charges: readonly Charge[],
+  { charge, charges }: { charge: Charge; charges: readonly Charge[] },
 ): SettlementHistory {
   const known = new Set(history.payments.map(({ sourceId }) => sourceId));
   const fresh = charge.credits.filter(({ from }) => !known.has(creditSource(from)));
@@ -158,57 +173,75 @@ export function isTermEntry(history: SettlementHistory): (row: SettlementPayment
     sourceId !== undefined && !paying.has(sourceId) && !sourceId.startsWith(CREDIT);
 }
 
-/** More time given or taken back since the timeline was read. */
-function withExtension(
-  { due, extended }: Pick<Charge, "due" | "extended">,
+type Extending = Pick<Charge, "due" | "extended"> & { receiptIds: ReadonlySet<string> };
+/** What was written by the agreements about time, apart from what came with a receipt. */
+function agreedEntries(
   history: SettlementHistory,
   receiptIds: ReadonlySet<string>,
-): SettlementHistory {
-  const { suspensions } = history;
-  const isTerm = ({ sourceId }: SettlementPayment): boolean =>
-    !sourceId || (!receiptIds.has(sourceId) && !sourceId.startsWith(CREDIT));
+): { interest: SettlementPayment[]; charges: SettlementPayment[] } {
   const isAgreed = isTermEntry(history);
   const fromTerm = (rows: SettlementPayment[]): SettlementPayment[] =>
     rows.filter((row) => !receiptIds.has(row.sourceId ?? "") && isAgreed(row));
-  if (!extended) {
-    const taken = new Set([
-      ...fromTerm(history.postedInterest),
-      ...fromTerm(history.chargeAdjustments),
-    ]);
-    return {
-      ...history,
-      terms: { ...history.terms, dueDate: due },
-      postedInterest: history.postedInterest.filter((row) => !taken.has(row)),
-      chargeAdjustments: history.chargeAdjustments.filter((row) => !taken.has(row)),
-      suspensions: [],
-    };
-  }
+  return {
+    interest: fromTerm(history.postedInterest),
+    charges: fromTerm(history.chargeAdjustments),
+  };
+}
+
+/** No time given is in force: the date is the one on the charge, and nothing of them is left. */
+function withoutExtension(
+  history: SettlementHistory,
+  { due, receiptIds }: Pick<Extending, "due" | "receiptIds">,
+): SettlementHistory {
+  const { interest, charges } = agreedEntries(history, receiptIds);
+  const taken = new Set([...interest, ...charges]);
+  return {
+    ...history,
+    terms: { ...history.terms, dueDate: due },
+    postedInterest: history.postedInterest.filter((row) => !taken.has(row)),
+    chargeAdjustments: history.chargeAdjustments.filter((row) => !taken.has(row)),
+    suspensions: [],
+  };
+}
+
+/** The time given is already in the timeline; only its new date can be another. */
+function withNewDue(
+  history: SettlementHistory,
+  { due, on }: { due: string; on: string },
+): SettlementHistory {
+  const { suspensions } = history;
+  const last = suspensions.at(-1);
+  if (!last && history.terms.dueDate !== due)
+    return { ...history, suspensions: [{ date: on, newDueDate: due }] };
+  if (!last || last.newDueDate === due) return history;
+  return { ...history, suspensions: [...suspensions.slice(0, -1), { ...last, newDueDate: due }] };
+}
+
+/** More time given or taken back since the timeline was read. */
+function withExtension(
+  history: SettlementHistory,
+  { due, extended, receiptIds }: Extending,
+): SettlementHistory {
+  if (!extended) return withoutExtension(history, { due, receiptIds });
+  const { suspensions } = history;
   const { on, owed } = extended;
+  const { interest, charges } = agreedEntries(history, receiptIds);
   if (suspensions.some(({ date }) => date > on)) {
     // The newest time given was taken back, and an older one is in force again.
-    const later = new Set(fromTerm(history.postedInterest).filter(({ date }) => date > on));
+    const later = new Set(interest.filter(({ date }) => date > on));
     return withExtension(
-      { due, extended },
       {
         ...history,
         postedInterest: history.postedInterest.filter((row) => !later.has(row)),
         suspensions: suspensions.filter(({ date }) => date <= on),
       },
-      receiptIds,
+      { due, extended, receiptIds },
     );
   }
-  const last = suspensions.at(-1);
-  const known =
-    suspensions.some(({ date }) => date === on) ||
-    [...fromTerm(history.postedInterest), ...fromTerm(history.chargeAdjustments)].some(
-      ({ date }) => date === on,
-    );
-  if (known) {
-    if (!last && history.terms.dueDate !== due)
-      return { ...history, suspensions: [{ date: on, newDueDate: due }] };
-    if (!last || last.newDueDate === due) return history;
-    return { ...history, suspensions: [...suspensions.slice(0, -1), { ...last, newDueDate: due }] };
-  }
+  if ([...suspensions, ...interest, ...charges].some(({ date }) => date === on))
+    return withNewDue(history, { due, on });
+  const isTerm = ({ sourceId }: SettlementPayment): boolean =>
+    !sourceId || (!receiptIds.has(sourceId) && !sourceId.startsWith(CREDIT));
   const recorded = [...history.postedInterest, ...history.chargeAdjustments].filter((row) =>
     isTerm(row),
   );
@@ -250,7 +283,7 @@ function withTermsNow(
   const base = netOf(charge, enrollment);
   const recorded = history.nominalCents + sumOf(history.principalAdjustments);
   const change = base - recorded - (settled?.punctual ?? 0) - (settled?.forgiven ?? 0);
-  const term = (name: TermName): number | null => termOf(charge, enrollment, name);
+  const term = (name: TermName): number | null => termOf({ charge, enrollment }, name);
   const { monthlyPct, discountPct } = history.terms;
   const bases =
     change === 0 ? ([base, history.nominalCents, charge.cents] as const) : ([base] as const);
@@ -276,9 +309,12 @@ function withTermsNow(
 function historyNow(source: Source, charges: readonly Charge[]): SettlementHistory {
   const { charge, timeline } = source;
   const receiptIds = new Set(charge.receipts.map(({ id }) => id));
-  const read = timeline ? withoutGone(charge, timeline, receiptIds) : toldBy(source);
-  const received = withCredits(charge, read, charges);
-  return withTermsNow(source, withExtension(charge, received, receiptIds));
+  const read = timeline ? withoutGone(timeline, { charge, receiptIds }) : toldBy(source);
+  const received = withCredits(read, { charge, charges });
+  return withTermsNow(
+    source,
+    withExtension(received, { due: charge.due, extended: charge.extended, receiptIds }),
+  );
 }
 
 type Kept = Source & { account: Account };

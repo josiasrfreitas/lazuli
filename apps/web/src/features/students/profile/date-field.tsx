@@ -37,6 +37,60 @@ export function focusUnsettledDate(form: HTMLElement): boolean {
   return field !== null;
 }
 
+function CalendarButton({
+  label,
+  date,
+  today,
+  onChange,
+}: {
+  label: string | undefined;
+  date: string;
+  today: string;
+  onChange: (iso: string) => void;
+}): ReactElement {
+  return (
+    <CalendarDatePicker
+      date={date}
+      today={today}
+      onChange={onChange}
+      trigger={
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label ? `${copyPt.openCalendar}: ${label}` : copyPt.openCalendar}
+        >
+          <CalendarDays aria-hidden="true" />
+        </Button>
+      }
+    />
+  );
+}
+
+/** A whole date in an odd year can still be kept; without one there is no date yet. */
+function Problem({
+  doubt,
+  onKeep,
+}: {
+  doubt: string | null;
+  onKeep: (iso: string) => void;
+}): ReactElement {
+  return (
+    <p role="alert" className={styles.problem}>
+      {doubt ? (
+        <>
+          {formatMessage(copyPt.formatYearDoubt, doubt.slice(0, YEAR_END))}{" "}
+          <Button type="button" variant="link" size="inline" onClick={() => onKeep(doubt)}>
+            {formatMessage(copyPt.formatUseYear, doubt.slice(0, YEAR_END))}
+          </Button>
+        </>
+      ) : (
+        copyPt.dateIncomplete
+      )}
+    </p>
+  );
+}
+
 /**
  * A typed date with the calendar beside it. It only reports whole, plausible dates; anything else
  * stays marked in the field, and `focusUnsettledDate` keeps the form from saving over it.
@@ -86,7 +140,6 @@ export function DateField({
     if (iso && plausibleDate(iso, today)) accept(iso);
     else setProblem({ doubt: iso });
   }
-  const doubt = problem?.doubt;
   return (
     <div className={styles.field}>
       <div className={styles.control}>
@@ -108,37 +161,10 @@ export function DateField({
           onBlur={settle}
         />
         <div className={styles.calendar}>
-          <CalendarDatePicker
-            date={value ?? today}
-            today={today}
-            onChange={accept}
-            trigger={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={label ? `${copyPt.openCalendar}: ${label}` : copyPt.openCalendar}
-              >
-                <CalendarDays aria-hidden="true" />
-              </Button>
-            }
-          />
+          <CalendarButton date={value ?? today} label={label} onChange={accept} today={today} />
         </div>
       </div>
-      {problem && (
-        <p role="alert" className={styles.problem}>
-          {doubt ? (
-            <>
-              {formatMessage(copyPt.formatYearDoubt, doubt.slice(0, YEAR_END))}{" "}
-              <Button type="button" variant="link" size="inline" onClick={() => accept(doubt)}>
-                {formatMessage(copyPt.formatUseYear, doubt.slice(0, YEAR_END))}
-              </Button>
-            </>
-          ) : (
-            copyPt.dateIncomplete
-          )}
-        </p>
-      )}
+      {problem && <Problem doubt={problem.doubt} onKeep={accept} />}
     </div>
   );
 }

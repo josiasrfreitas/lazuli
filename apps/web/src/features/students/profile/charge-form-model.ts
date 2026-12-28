@@ -88,6 +88,8 @@ export function recordPerson(profile: StudentProfile | undefined): Person | null
 export function hasContact({ phone, email }: Pick<Person, "phone" | "email">): boolean {
   return Boolean(phone?.trim() || email?.trim());
 }
+const isAccepted = (type: string | null | undefined): type is "CPF" | "RG" =>
+  type === "CPF" || type === "RG";
 /** The record's document, or the one typed in the charge when the record has none. */
 export function recordDocument(
   profile: StudentProfile | undefined,
@@ -95,12 +97,10 @@ export function recordDocument(
 ): Pick<Extract<PayerChoice, { mode: "create" }>, "documentType" | "documentNumber"> | null {
   const person = recordPerson(profile);
   const written = person?.documentNumber?.trim();
-  if (written && (person?.documentType === "CPF" || person?.documentType === "RG"))
+  if (written && isAccepted(person?.documentType))
     return { documentType: person.documentType, documentNumber: written };
   const { documentType, documentNumber } = detectPersonDocument(typed);
-  return documentNumber && (documentType === "CPF" || documentType === "RG")
-    ? { documentType, documentNumber }
-    : null;
+  return documentNumber && isAccepted(documentType) ? { documentType, documentNumber } : null;
 }
 
 const digits = (value: string | null): string => value?.replaceAll(/\W/gu, "").toLowerCase() ?? "";

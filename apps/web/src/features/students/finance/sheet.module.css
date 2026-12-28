@@ -22,7 +22,7 @@
   font-size: var(--lz-text-caption);
 }
 
-.title {
+.rail > header h2 {
   font-family: var(--lz-font-display);
   font-size: var(--lz-text-page-title);
   font-weight: 500;
@@ -150,7 +150,7 @@
   position: relative;
 }
 
-.swap {
+.extra[data-swap] > button {
   position: absolute;
   top: -0.1875rem;
   right: -0.75rem;

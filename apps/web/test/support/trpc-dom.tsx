@@ -66,7 +66,7 @@ function answerCalls(answer: Answer): void {
     // Slow operations travel alone: one input, and one answer outside a list.
     const alone = !url.searchParams.has("batch");
     type Sent = Parameters<typeof superjson.deserialize>[0];
-    const sent: unknown = JSON.parse(raw ?? "{}");
+    const sent = JSON.parse(raw ?? "{}") as Sent | Record<string, Sent>;
     const inputs = (alone ? { 0: sent } : sent) as Record<string, Sent>;
     const replies = paths.map((path, index) =>
       reply(answer(path, superjson.deserialize<Wire>(inputs[index]!)), path),

@@ -89,6 +89,10 @@ function extendedOf(row: ChargeRow, charges: AdjustmentRow[]): LedgerCharge["ext
   };
 }
 
+/** A receipt that was all given back stays listed, and holds nothing. */
+const isCanceled = ({ canceled, waived, receipts }: ChargeRow): boolean =>
+  canceled || (waived && receipts.every(({ cents }) => cents === 0));
+
 export function ledgerCharge(
   row: ChargeRow,
   input: {
@@ -108,9 +112,7 @@ export function ledgerCharge(
   const cents = row.cents + Math.max(0, changed);
   const discount = Math.max(0, -changed) - fixed;
   const received = row.receipts.length > 0;
-  // A receipt that was all given back stays listed, and holds nothing.
-  const canceled =
-    row.canceled || (row.waived && row.receipts.every(({ cents: held }) => held === 0));
+  const canceled = isCanceled(row);
   return {
     charge: {
       id: row.id,

@@ -28,13 +28,15 @@ const DAY = "Dia em que entrou";
 const AMOUNT = "Valor recebido";
 afterEach(closePage);
 
-function received(ledger: StudentLedger, index: number, on: string, part?: number): StudentLedger {
+type Received = { index: number; on: string; part?: number };
+function received(ledger: StudentLedger, { index, on, part }: Received): StudentLedger {
   const charge = ledger.charges.find(({ id }) => id === chargeId(index))!;
   const { expected } = receivableOn(accountOf(ledger, charge), on);
   const cents = part ?? expected.total;
   const reading = readReceipt({ expected, received: cents, typedFee: null, withoutFees: false });
   const answer: ReceiptAnswer | null = part ? "open" : (reading.answers[0] ?? null);
-  return withReceipt(ledger, charge, {
+  return withReceipt(ledger, {
+    charge,
     id: chargeId(70 + index + charge.receipts.length * 10),
     on,
     cents,
@@ -50,7 +52,7 @@ const text = (): string => said(panel());
 
 void test("what the button would leave open is said beside it, with the fees in it", async () => {
   // With its history read from the server, as every charge has, or the terms alone price it.
-  await openPage(() => received(studentLedger(), 1, TODAY));
+  await openPage(() => received(studentLedger(), { index: 1, on: TODAY }));
   await openCharge("26/11/2026");
   assert.match(text(), /Lançado errado: Como se não tivesse entrado, com R\$ 257,50 em aberto/u);
   await settle(() => press("O dinheiro foi devolvido"));
@@ -63,16 +65,21 @@ void test("what the button would leave open is said beside it, with the fees in 
 });
 
 void test("a late charge given back counts its delay from the due date", async () => {
-  await openPage(() => givenBack(received(studentLedger(), 1, TODAY), chargeId(1), { on: TODAY }));
+  await openPage(() =>
+    givenBack(received(studentLedger(), { index: 1, on: TODAY }), {
+      chargeId: chargeId(1),
+      on: TODAY,
+    }),
+  );
   assert.match(said(rowOf("26/11/2026")), /Venceu há 30 dias/u);
   await openCharge("26/11/2026");
   assert.doesNotMatch(text(), /novo prazo/u);
 });
 
 void test("after money was given back it is received today, or for what is really open", async () => {
-  const partly = received(studentLedger(), 3, YESTERDAY, 10_000);
+  const partly = received(studentLedger(), { index: 3, on: YESTERDAY, part: 10_000 });
   rememberVisit(STUDENT, { on: YESTERDAY, method: "PIX" });
-  await openPage(() => givenBack(partly, chargeId(3), { on: TODAY }));
+  await openPage(() => givenBack(partly, { chargeId: chargeId(3), on: TODAY }));
   await openCharge("10/02/2027");
   assert.equal(fieldOf(DAY).value, "26/12/2026");
   await fill(DAY, "25/12/2026");
@@ -88,8 +95,14 @@ void test("after money was given back it is received today, or for what is reall
 });
 
 void test("the statement keeps the amount of each Pix, with what went back beside it", async () => {
-  const partly = received(studentLedger(), 3, YESTERDAY, 10_000);
-  await openPage(() => received(givenBack(partly, chargeId(3), { on: TODAY }), 3, TODAY, 12_500));
+  const partly = received(studentLedger(), { index: 3, on: YESTERDAY, part: 10_000 });
+  await openPage(() =>
+    received(givenBack(partly, { chargeId: chargeId(3), on: TODAY }), {
+      index: 3,
+      on: TODAY,
+      part: 12_500,
+    }),
+  );
   await openCharge("10/02/2027");
   assert.match(
     text(),
@@ -108,7 +121,9 @@ void test("the notice of an unusual amount tells the surplus of the answer chose
 });
 
 void test("a refund left half filled waits for its own charge, and for no other", async () => {
-  await openPage(() => studentLedger([paid(1, "2026-11-26"), paid(2, "2027-01-11"), OPEN[2]!]));
+  await openPage(() =>
+    studentLedger([paid(1, { due: "2026-11-26" }), paid(2, { due: "2027-01-11" }), OPEN[2]!]),
+  );
   const refund = async (due: string): Promise<void> => {
     await openCharge(due);
     await settle(() => press("O dinheiro foi devolvido"));
@@ -140,7 +155,9 @@ void test("a refund left half filled waits for its own charge, and for no other"
 
 /** Whether the browser asks before the page is loaded again. */
 const asks = (): boolean =>
-  !window.dispatchEvent(new window.Event("beforeunload", { cancelable: true }));
+  !globalThis.window.dispatchEvent(
+    new globalThis.window.Event("beforeunload", { cancelable: true }),
+  );
 for (const { name, open, type } of [
   {
     name: "a refund",
@@ -170,7 +187,7 @@ for (const { name, open, type } of [
   },
 ])
   void test(`loading the page again asks first with ${name} half typed, open or closed`, async () => {
-    await openPage(() => studentLedger([paid(2, "2027-01-11"), OPEN[2]!]));
+    await openPage(() => studentLedger([paid(2, { due: "2027-01-11" }), OPEN[2]!]));
     await open();
     assert.equal(asks(), false);
     await type();
@@ -183,8 +200,12 @@ for (const { name, open, type } of [
   });
 
 void test("with the last receipt all given back, the panel takes back the one before it", async () => {
-  const both = received(received(studentLedger(), 3, YESTERDAY, 10_000), 3, YESTERDAY, 5000);
-  const now = givenBack(both, chargeId(3), { on: TODAY });
+  const both = received(received(studentLedger(), { index: 3, on: YESTERDAY, part: 10_000 }), {
+    index: 3,
+    on: YESTERDAY,
+    part: 5000,
+  });
+  const now = givenBack(both, { chargeId: chargeId(3), on: TODAY });
   const [first, last] = now.charges.find(({ id }) => id === chargeId(3))!.receipts;
   assert.deepEqual([first!.cents, last!.cents], [10_000, 0]);
   const asked: SaveStudentLedgerInput[] = [];
@@ -214,7 +235,8 @@ void test("money that also paid another charge says what that one owes again", a
   const { expected } = receivableOn(accountOf(ledger, charge), TODAY);
   // Only what is above the agreed amount goes to the next one.
   const cents = expected.base + 3000;
-  const paid = withReceipt(ledger, charge, {
+  const paid = withReceipt(ledger, {
+    charge,
     id: chargeId(72),
     on: TODAY,
     cents,
@@ -237,7 +259,8 @@ void test("a next one already paid with that credit owes again only what the cre
   const charge = ledger.charges.find(({ id }) => id === chargeId(2))!;
   const { expected } = receivableOn(accountOf(ledger, charge), TODAY);
   const cents = expected.base + 3000;
-  const over = withReceipt(ledger, charge, {
+  const over = withReceipt(ledger, {
+    charge,
     id: chargeId(72),
     on: TODAY,
     cents,
@@ -248,7 +271,7 @@ void test("a next one already paid with that credit owes again only what the cre
     agreeFrom: null,
     apart: { id: chargeId(80), description: "" },
   });
-  await openPage(() => received(over, 3, TODAY));
+  await openPage(() => received(over, { index: 3, on: TODAY }));
   await openCharge("11/01/2027");
   await settle(() => press("O dinheiro foi devolvido"));
   assert.match(text(), /de 10\/02\/2027 volta a dever R\$ 30,00/u);
@@ -257,12 +280,12 @@ void test("a next one already paid with that credit owes again only what the cre
 /** The other screen did the same first, so this one is refused over what it reads next. */
 async function late(
   first: StudentLedger,
-  { then, act }: { then: StudentLedger; act: () => Promise<void> },
+  { after, act }: { after: StudentLedger; act: () => Promise<void> },
 ): Promise<string> {
   let now = first;
   await openPage(() => now, {
     onWrite: () => {
-      now = { ...then, version: "two" };
+      now = { ...after, version: "two" };
       return { refused: "Confira como ficou e salve de novo.", code: "CONFLICT" };
     },
   });
@@ -276,14 +299,14 @@ async function late(
 
 void test("what was already done on another screen is said, without offering the opposite", async () => {
   const open = studentLedger();
-  const paid = received(open, 2, TODAY);
-  const back = givenBack(paid, chargeId(2), { on: TODAY });
+  const paid = received(open, { index: 2, on: TODAY });
+  const back = givenBack(paid, { chargeId: chargeId(2), on: TODAY });
   const send = (name: RegExp) => async (): Promise<void> => {
     const button = [...panel().querySelectorAll("button")].find((item) => name.test(said(item)));
     await settle(() => button!.click());
   };
   const refund = await late(paid, {
-    then: back,
+    after: back,
     act: async () => {
       await settle(() => press("O dinheiro foi devolvido"));
       await send(/^Devolver R/u)();
@@ -293,15 +316,15 @@ void test("what was already done on another screen is said, without offering the
   await settle(() => press("Ver a cobrança"));
   assert.match(text(), /Registrar R\$ 225,00/u);
   await closePage();
-  const receipt = await late(open, { then: paid, act: send(/^Registrar/u) });
+  const receipt = await late(open, { after: paid, act: send(/^Registrar/u) });
   assert.match(receipt, /Este recebimento já foi registrado em outra tela/u);
   await closePage();
-  const withdrawn = await late(paid, { then: open, act: send(/^Foi lançado errado/u) });
+  const withdrawn = await late(paid, { after: open, act: send(/^Foi lançado errado/u) });
   assert.match(withdrawn, /Este recebimento já foi retirado em outra tela/u);
 });
 
 void test("only a part goes back: nothing is typed for the person, and what it leaves is asked", async () => {
-  const now = received(studentLedger(), 3, YESTERDAY);
+  const now = received(studentLedger(), { index: 3, on: YESTERDAY });
   const receipt = now.charges.find(({ id }) => id === chargeId(3))!.receipts[0]!;
   const asked: SaveStudentLedgerInput[] = [];
   await openPage(() => now, {
@@ -330,18 +353,19 @@ void test("only a part goes back: nothing is typed for the person, and what it l
   );
 });
 
+const back = (id: string, cents: number): object => ({
+  id,
+  on: TODAY,
+  cents,
+  method: "PIX",
+  reference: null,
+  reason: "Aula cancelada",
+  proofs: [],
+});
+
 void test("one refund among others is undone by itself, from its own line", async () => {
-  const now = received(studentLedger(), 3, YESTERDAY);
+  const now = received(studentLedger(), { index: 3, on: YESTERDAY });
   const receipt = now.charges.find(({ id }) => id === chargeId(3))!.receipts[0]!;
-  const back = (id: string, cents: number) => ({
-    id,
-    on: TODAY,
-    cents,
-    method: "PIX",
-    reference: null,
-    reason: "Aula cancelada",
-    proofs: [],
-  });
   const part: StudentLedger = {
     ...now,
     charges: now.charges.map((charge) =>
@@ -384,7 +408,7 @@ void test("one refund among others is undone by itself, from its own line", asyn
 });
 
 void test("a negotiation made elsewhere is told in its order, and holds what it stands on", async () => {
-  const now = received(studentLedger(), 3, YESTERDAY);
+  const now = received(studentLedger(), { index: 3, on: YESTERDAY });
   const paid = now.charges.find(({ id }) => id === chargeId(3))!;
   const { extended: _extended, ...before } = paid;
   const change = {
@@ -396,7 +420,7 @@ void test("a negotiation made elsewhere is told in its order, and holds what it 
     enrollments: [],
     charges: [{ id: paid.id, before: { ...before, receipts: [], extended: null }, after: paid }],
     others: [],
-  } as unknown as StudentLedger["changes"][number];
+  } as object as StudentLedger["changes"][number];
   const agreed: StudentLedger = {
     ...now,
     charges: now.charges.map((row) => (row.id === paid.id ? { ...row, due: "2027-03-10" } : row)),

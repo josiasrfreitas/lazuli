@@ -54,8 +54,10 @@ export function installmentTerms(
  * The same rule for the punctuality discount in SQL, over "Installment" and "Contract". A column
  * without the key fails the cast of the whole value instead of reading as no discount.
  */
-export const punctualityPctSql = sql<number | null>`case
-  when "Installment".agreed_terms is null then "Contract".punctuality_discount_pct
-  when jsonb_exists("Installment".agreed_terms, 'punctualityDiscountPct')
-    then ("Installment".agreed_terms ->> 'punctualityDiscountPct')::numeric
-  else ("Installment".agreed_terms #>> '{}')::numeric end`;
+export const punctualityPctSql = sql<number | null>`
+  case
+    when "Installment".agreed_terms is null then "Contract".punctuality_discount_pct
+    when jsonb_exists("Installment".agreed_terms, 'punctualityDiscountPct')
+      then ("Installment".agreed_terms ->> 'punctualityDiscountPct')::numeric
+    else ("Installment".agreed_terms #>> '{}')::numeric end
+`;

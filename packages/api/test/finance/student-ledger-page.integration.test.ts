@@ -26,7 +26,7 @@ const written = ({ enrollments, charges }: LedgerFacts): Wanted => ({
   charges: charges.map((row) => ({ ...row, extended: row.extended ?? null })),
 });
 type Money = { id: string; on: string; cents?: number; answer?: ReceiptAnswer; as?: string };
-function received(page: LedgerPage, money: Money, from: LedgerFacts = page.ledger): Wanted {
+function received({ ledger: from }: LedgerPage, money: Money): Wanted {
   const { id, on, cents, answer, as = on } = money;
   const charge = from.charges.find((row) => row.id === id)!;
   const { expected, refusal } = receivableOn(accountOf(from, charge), as);
@@ -34,7 +34,8 @@ function received(page: LedgerPage, money: Money, from: LedgerFacts = page.ledge
   const amount = cents ?? expected.total;
   const input = { expected, received: amount, typedFee: null, withoutFees: answer === "next" };
   const reading = readReceipt(input);
-  const next = withReceipt(from, charge, {
+  const next = withReceipt<LedgerFacts>(from, {
+    charge,
     id: randomUUID(),
     on,
     cents: amount,
@@ -127,7 +128,8 @@ void test("surplus on an older charge pays the next ones, each at its own price"
     const on = "2026-01-15";
     const charge = page.charge(first);
     const { expected } = receivableOn(accountOf(page.ledger, charge), on);
-    const spread = withSpreadReceipt<LedgerFacts>(page.ledger, charge, {
+    const spread = withSpreadReceipt<LedgerFacts>(page.ledger, {
+      charge,
       id: randomUUID(),
       on,
       cents: expected.total + 40_000,

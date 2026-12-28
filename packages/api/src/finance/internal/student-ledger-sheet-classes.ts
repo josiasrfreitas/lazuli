@@ -49,7 +49,7 @@ export async function holdFormation({
 }): Promise<void> {
   const whole = wholeOf(database);
   if (!sheet) {
-    const written = await database.$queryRaw<unknown[]>`
+    const written = await database.$queryRaw<object[]>`
       SELECT 1 FROM student_ledger_changes
       WHERE student_id = ${studentId}::uuid AND sheet IS NOT NULL LIMIT 1
     `;
@@ -211,9 +211,13 @@ async function assertFree({ database, studentId }: LedgerContext, stays: Stay[])
 const statusOf = async ({
   database,
   studentId,
-}: LedgerContext): Promise<NonNullable<WrittenSheet["status"]>["before"]> =>
-  (await database.student.findUniqueOrThrow({ where: { id: studentId }, select: { status: true } }))
-    .status;
+}: LedgerContext): Promise<NonNullable<WrittenSheet["status"]>["before"]> => {
+  const { status } = await database.student.findUniqueOrThrow({
+    where: { id: studentId },
+    select: { status: true },
+  });
+  return status;
+};
 
 async function enterFresh(
   context: LedgerContext,

@@ -21,7 +21,7 @@ import { ConflictNotice, RefreshedNotice } from "./contract-conflict";
 import { DateField, focusUnsettledDate } from "./date-field";
 import { MoneyField } from "./money-field";
 import { RecordDialog, RecordDialogBody, useArrivalFocus } from "./record-dialog";
-import { useContractChange } from "./use-contract-change";
+import { useContractChange, type ContractChange } from "./use-contract-change";
 import styles from "./charge-form.module.css";
 
 const FORM_ID = "installment-edit";
@@ -72,17 +72,106 @@ export function InstallmentDialog(props: Props): ReactElement {
   );
 }
 
-function InstallmentForm({
-  row,
-  contract,
+/** Others go along with the new date, unless only this one moves. */
+const isFollowed = (
+  start: readonly ScheduleLine[],
+  edited: Parameters<typeof draftOf>[1],
+): boolean =>
+  draftOf(start, { ...edited, onlyThis: false }).some(
+    (line) => line.key !== edited.key && line.dueDate !== line.before?.dueDate,
+  );
+const isWarned = ({ review }: ContractChange): boolean => Boolean(review?.preview.warnings.length);
+/** Once reviewed, the server has the last word on how far the term goes. */
+function summaryOf(
+  lines: readonly ScheduleLine[],
+  { source, review }: { source: ScheduleSource; review: ContractChange["review"] },
+): string {
+  return scheduleSummary(
+    lines,
+    review ? { ...source, newEnd: review.preview.resultingEndsOn } : source,
+  );
+}
+
+function Notices({
+  change: { conflict, review },
+  refreshed,
+  onRefresh,
+}: {
+  change: ContractChange;
+  refreshed: boolean;
+  onRefresh: (to: ScheduleSource) => void;
+}): ReactElement {
+  return (
+    <>
+      {conflict && <ConflictNotice onRefresh={() => onRefresh(conflict.source)} />}
+      {refreshed && !conflict && <RefreshedNotice lost={[]} />}
+      {review && <RestructureWarnings warnings={review.preview.warnings} />}
+    </>
+  );
+}
+
+function InstallmentFields({
+  dueDate,
+  cents,
   today,
-  opened,
-  onClose,
-  onBusy,
-}: Props & { opened: ScheduleSource; onBusy: (busy: boolean) => void }): ReactElement {
+  locked,
+  tried,
+  onDue,
+  onCents,
+}: {
+  dueDate: string;
+  cents: number | null;
+  today: string;
+  locked: boolean;
+  tried: boolean;
+  onDue: (iso: string) => void;
+  onCents: (cents: number | null) => void;
+}): ReactElement {
+  return (
+    <>
+      <Field name="installment-due">
+        <Label htmlFor="installment-due">{copyPt.dueDate}</Label>
+        <DateField id="installment-due" value={dueDate} today={today} onChange={onDue} />
+      </Field>
+      <Field name="installment-amount">
+        <Label htmlFor="installment-amount">{copyPt.amount}</Label>
+        <MoneyField
+          id="installment-amount"
+          size="sm"
+          name="installment-amount"
+          value={cents}
+          disabled={locked}
+          invalid={tried && !cents}
+          onValueChange={onCents}
+        />
+        {locked && <FieldDescription>{copyPt.scheduleAmountLocked}</FieldDescription>}
+        <FieldError match={tried && !cents}>{copyPt.enterAValue}</FieldError>
+      </Field>
+    </>
+  );
+}
+function MoveAll({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (all: boolean) => void;
+}): ReactElement {
+  return (
+    <Field name="installment-follow" render={<div className={styles.wide} />}>
+      <Label className="flex items-center gap-2">
+        <Checkbox checked={checked} onCheckedChange={(next) => onChange(next === true)} />
+        {copyPt.scheduleMoveAll}
+      </Label>
+    </Field>
+  );
+}
+
+type FormProps = Props & { opened: ScheduleSource; onBusy: (busy: boolean) => void };
+function InstallmentForm(props: FormProps): ReactElement {
+  const { row, contract, today, opened, onClose, onBusy } = props;
   // Held still while editing: a newer schedule only comes in when staff ask for it.
-  const [source, setSource] = useState(opened);
-  const [refreshed, setRefreshed] = useState(false);
+  const [{ source, refreshed }, setOver] = useState({ source: opened, refreshed: false });
   const [dueDate, setDueDate] = useState(row.dueDate);
   const [onlyThis, setOnlyThis] = useState(false);
   const start = startSchedule(source.rows);
@@ -97,18 +186,10 @@ function InstallmentForm({
   });
   useArrivalFocus();
 
-  const edited = { key: current.key, dueDate, cents };
-  const lines = draftOf(start, { ...edited, onlyThis }, source);
-  const together = draftOf(start, { ...edited, onlyThis: false }, source);
-  const followed = together.some(
-    (line) => line.key !== current.key && line.dueDate !== line.before?.dueDate,
-  );
-  const summary = scheduleSummary(
-    lines,
-    source,
-    change.review ? change.review.preview.resultingEndsOn : undefined,
-  );
-  const warned = Boolean(change.review?.preview.warnings.length);
+  const { dueDay } = source;
+  const edited = { key: current.key, dueDate, cents, dueDay };
+  const lines = draftOf(start, { ...edited, onlyThis });
+  const summary = summaryOf(lines, { source, review: change.review });
 
   function refresh(to: ScheduleSource): void {
     const now = startSchedule(to.rows).find((line) => line.key === current.key);
@@ -116,8 +197,7 @@ function InstallmentForm({
       if (dueDate === current.dueDate) setDueDate(now.dueDate);
       if (cents === current.cents || isDateOnly(now.before!)) setCents(now.cents);
     }
-    setSource(to);
-    setRefreshed(true);
+    setOver({ source: to, refreshed: true });
     change.back();
   }
   function edit(apply: () => void): void {
@@ -145,49 +225,21 @@ function InstallmentForm({
       <RecordDialogBody>
         <form id={FORM_ID} noValidate onSubmit={(event) => void submit(event)}>
           <fieldset disabled={change.pending} className={styles.form}>
-            <Field name="installment-due">
-              <Label htmlFor="installment-due">{copyPt.dueDate}</Label>
-              <DateField
-                id="installment-due"
-                value={dueDate}
-                today={today}
-                onChange={(iso) => edit(() => setDueDate(iso))}
-              />
-            </Field>
-            <Field name="installment-amount">
-              <Label htmlFor="installment-amount">{copyPt.amount}</Label>
-              <MoneyField
-                id="installment-amount"
-                size="sm"
-                name="installment-amount"
-                value={cents}
-                disabled={locked}
-                invalid={tried && !cents}
-                onValueChange={(next) => edit(() => setCents(next))}
-              />
-              {locked && <FieldDescription>{copyPt.scheduleAmountLocked}</FieldDescription>}
-              <FieldError match={tried && !cents}>{copyPt.enterAValue}</FieldError>
-            </Field>
-            {followed && (
-              <Field name="installment-follow" className={styles.wide}>
-                <Label className="flex items-center gap-2">
-                  <Checkbox
-                    checked={!onlyThis}
-                    onCheckedChange={(checked) => edit(() => setOnlyThis(checked !== true))}
-                  />
-                  {copyPt.scheduleMoveAll}
-                </Label>
-              </Field>
+            <InstallmentFields
+              {...{ dueDate, cents, today, locked, tried }}
+              onCents={(next) => edit(() => setCents(next))}
+              onDue={(iso) => edit(() => setDueDate(iso))}
+            />
+            {isFollowed(start, edited) && (
+              <MoveAll checked={!onlyThis} onChange={(all) => edit(() => setOnlyThis(!all))} />
             )}
           </fieldset>
-          {change.conflict && <ConflictNotice onRefresh={() => refresh(change.conflict!.source)} />}
-          {refreshed && !change.conflict && <RefreshedNotice lost={[]} />}
-          {change.review && <RestructureWarnings warnings={change.review.preview.warnings} />}
+          <Notices change={change} onRefresh={refresh} refreshed={refreshed} />
         </form>
       </RecordDialogBody>
       <ChargeFormFooter
         formId={FORM_ID}
-        submitLabel={warned ? copyPt.scheduleSaveAnyway : copyPt.scheduleSave}
+        submitLabel={isWarned(change) ? copyPt.scheduleSaveAnyway : copyPt.scheduleSave}
         pending={change.pending}
         error={change.error}
         summary={summary}
@@ -198,10 +250,9 @@ function InstallmentForm({
 
 function draftOf(
   start: readonly ScheduleLine[],
-  change: { key: string; dueDate: string; cents: number | null; onlyThis: boolean },
-  source: ScheduleSource,
+  change: Parameters<typeof moveDue>[1] & { cents: number | null },
 ): ScheduleLine[] {
-  return moveDue(start, change, source).map((line) =>
+  return moveDue(start, change).map((line) =>
     line.key === change.key ? { ...line, cents: change.cents } : line,
   );
 }

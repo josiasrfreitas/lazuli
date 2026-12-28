@@ -21,8 +21,7 @@ export function currentTerms(enrollment: LedgerEnrollment): LedgerTerms {
 
 /** The agreement is about tuition: a book, a fee or a loose charge only has terms of its own. */
 export function termOf(
-  charge: Charge,
-  enrollment: LedgerEnrollment | undefined,
+  { charge, enrollment }: { charge: Charge; enrollment: LedgerEnrollment | undefined },
   name: TermName,
 ): number | null {
   const own = charge.own[name];
@@ -42,8 +41,7 @@ function tidy(rules: readonly TermRule[]): TermRule[] {
 /** The new agreement never rewrites what came before the date it starts to apply. */
 export function withTerms(
   enrollment: LedgerEnrollment,
-  terms: LedgerTerms,
-  from: TermStart,
+  { terms, from }: { terms: LedgerTerms; from: TermStart },
 ): LedgerEnrollment {
   if (from === null) return { ...enrollment, rules: [{ from: null, terms }] };
   const kept = enrollment.rules.filter((rule) => rule.from === null || rule.from < from);

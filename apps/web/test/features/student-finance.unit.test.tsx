@@ -51,7 +51,7 @@ void test("the surplus goes to a charge that is not late only after the person c
 });
 
 void test("credit takes its part off the amount, and can be all there is", async () => {
-  await openPage(() => studentLedger([...OPEN, paid(4, "2026-10-26", { excess: 10_000 })]));
+  await openPage(() => studentLedger([...OPEN, paid(4, { due: "2026-10-26", excess: 10_000 })]));
   await openCharge("11/01/2027");
   assert.equal(amount(), "Registrar R$ 225,00");
   await check("Usar R$ 100,00 de crédito");
@@ -76,7 +76,7 @@ void test("a late answer updates the list and keeps what was typed", async () =>
   await openPage(() => ledger);
   await openCharge("11/01/2027");
   await fill("Valor recebido", "12345");
-  ledger = studentLedger([OPEN[0]!, OPEN[1]!, paid(3, "2027-02-10")], { version: "two" });
+  ledger = studentLedger([OPEN[0]!, OPEN[1]!, paid(3, { due: "2027-02-10" })], { version: "two" });
   await settle(() => refetch());
   await waitFor("the new answer", () => said(rowOf("10/02/2027")).includes("Paga"));
   assert.match(fieldOf("Valor recebido").value.replaceAll("\u00A0", " "), /123,45/u);
@@ -113,7 +113,8 @@ void test("the reason is asked only where it is required", async () => {
   assert.doesNotMatch(said(rowOf("11/01/2027")), /Cancelada/u);
 });
 
-const AGREED: Charge = tuition(1, "2027-01-05", {
+const AGREED: Charge = tuition(1, {
+  due: "2027-01-05",
   extended: { on: TODAY, owed: 250, from: "2027-01-05" },
 });
 void test("an agreement in force is told, locks the date and can be undone", async () => {
@@ -130,7 +131,7 @@ void test("an agreement in force is told, locks the date and can be undone", asy
     at: `${TODAY}T12:00:00.000Z`,
     negotiation: null,
   };
-  const ledger = studentLedger([AGREED, tuition(5, "2026-11-26", { canceled: true })]);
+  const ledger = studentLedger([AGREED, tuition(5, { due: "2026-11-26", canceled: true })]);
   ledger.details.agreements = [agreement];
   assert.equal(ledger.enrollments[0]?.id, ENROLLMENT);
   await openPage(() => ledger);
@@ -143,10 +144,11 @@ void test("an agreement in force is told, locks the date and can be undone", asy
 });
 
 void test("a tuition paid in part is not counted as paid", async () => {
-  const part = tuition(1, "2026-12-30", {
+  const part = tuition(1, {
+    due: "2026-12-30",
     receipts: [{ id: chargeId(60), on: TODAY, cents: 5000, method: "PIX" }],
   });
-  await openPage(() => studentLedger([part, tuition(2, "2027-01-11")]));
+  await openPage(() => studentLedger([part, tuition(2, { due: "2027-01-11" })]));
   assert.match(said(rowOf("30/12/2026")), /Parcial/u);
   assert.match(said(document.querySelector("tbody")), /0 de 2 pagas/u);
 });
@@ -177,7 +179,7 @@ void test("one press moves this and the next ones a month, or only this one", as
 
 void test("the note of a fee says it may show in the receivables", async () => {
   await openPage(() =>
-    studentLedger([tuition(2, "2027-01-11", { kind: "ENROLLMENT_FEE", enrollmentId: null })]),
+    studentLedger([tuition(2, { due: "2027-01-11", kind: "ENROLLMENT_FEE", enrollmentId: null })]),
   );
   await openCharge("11/01/2027", "Mudar a cobrança");
   await settle(() => press("Adicionar observação"));
@@ -188,8 +190,8 @@ void test("the note of a fee says it may show in the receivables", async () => {
 void test("tuition has a note, a loose charge has a name, and only what can change offers it", async () => {
   await openPage(() =>
     studentLedger([
-      tuition(2, "2027-01-11"),
-      tuition(3, "2027-02-10", { kind: "OTHER", description: "Camiseta", enrollmentId: null }),
+      tuition(2, { due: "2027-01-11" }),
+      tuition(3, { due: "2027-02-10", kind: "OTHER", description: "Camiseta", enrollmentId: null }),
     ]),
   );
   await openCharge("11/01/2027", "Mudar a cobrança");

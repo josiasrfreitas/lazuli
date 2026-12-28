@@ -71,6 +71,34 @@ function reachingLast<Row extends Period>(
   return last;
 }
 
+const dayOf = (date: Date | null): string | null =>
+  date?.toISOString().slice(0, DATE_LENGTH) ?? null;
+type Agreed = { endsOn: Date | null; durationMonths: number | null; agreedOn: Date | null };
+type Signed = { id: string } & Parameters<typeof contractSignature>[0];
+type Origin = "TUITION" | "MATERIAL" | "ENROLLMENT_FEE";
+function financeOf(
+  row: Agreed,
+  input: {
+    signed: Signed | null;
+    changed: Awaited<ReturnType<typeof signedPlans>>;
+    installments: (Item & { origin: string })[];
+  },
+): RenewalFinance {
+  const { signed, changed, installments } = input;
+  const of = (origin: Origin): Item[] => installments.filter((item) => item.origin === origin);
+  const tuition = of("TUITION");
+  return {
+    contractEnd: dayOf(row.endsOn),
+    durationMonths: row.durationMonths,
+    agreedOn: dayOf(row.agreedOn),
+    lateInstallment: tuition.length > 0 ? tuition.some(({ status }) => status === "OVERDUE") : null,
+    enrollment: payment(of("ENROLLMENT_FEE")),
+    material: payment(of("MATERIAL")),
+    contractId: signed?.id ?? null,
+    signature: contractSignature(signed ?? NOT_SIGNED, changed.get(signed?.id ?? "")),
+  };
+}
+
 type Reader = { ids: string[]; today: string; start: Date; end: Date };
 export async function renewalFinance(
   db: TransactionClient,
@@ -137,24 +165,7 @@ export async function renewalFinance(
     [...chosen].map(([studentId, row]) => {
       const signed = signing.get(studentId) ?? null;
       const all = row.orders.flatMap((order) => byOrder.get(order.id) ?? []);
-      const tuition = all.filter((installment) => installment.origin === "TUITION");
-      const material = payment(all.filter((installment) => installment.origin === "MATERIAL"));
-      return [
-        studentId,
-        {
-          contractEnd: row.endsOn?.toISOString().slice(0, DATE_LENGTH) ?? null,
-          durationMonths: row.durationMonths,
-          agreedOn: row.agreedOn?.toISOString().slice(0, DATE_LENGTH) ?? null,
-          lateInstallment:
-            tuition.length > 0
-              ? tuition.some((installment) => installment.status === "OVERDUE")
-              : null,
-          enrollment: payment(all.filter((installment) => installment.origin === "ENROLLMENT_FEE")),
-          material,
-          contractId: signed?.id ?? null,
-          signature: contractSignature(signed ?? NOT_SIGNED, changed.get(signed?.id ?? "")),
-        },
-      ] as const;
+      return [studentId, financeOf(row, { signed, changed, installments: all })] as const;
     }),
   );
 }

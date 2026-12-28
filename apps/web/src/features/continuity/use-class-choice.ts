@@ -4,6 +4,7 @@ import type { ContinuityKind } from "@lazuli/domain";
 import copyPt from "../../i18n/pt";
 import {
   contractSituation,
+  askedAnswer,
   initialAnswer,
   NO_CLASS,
   offeredClasses,
@@ -111,7 +112,9 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   const [progressId, setProgressId] = useState(start.progressId);
   const study = data.studies.find((row) => row.progressId === progressId) ?? data.studies[0];
   const [answer, setAnswer] = useState<ClassAnswer>(() =>
-    initialAnswer(study, data.classes, start.kind),
+    start.kind
+      ? askedAnswer(study, { kind: start.kind, classes: data.classes })
+      : initialAnswer(study, data.classes),
   );
   const [date, setDate] = useState(() => firstDay(data, answer.key));
   const [errors, setErrors] = useState<ClassChoice["errors"]>({});

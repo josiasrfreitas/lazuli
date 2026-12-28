@@ -1,6 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
-import { hasReceipt, type LedgerKind } from "@lazuli/domain/student-ledger";
+import {
+  hasReceipt,
+  type LedgerEnrollment,
+  type LedgerFacts,
+  type LedgerKind,
+} from "@lazuli/domain/student-ledger";
 import { useRouter } from "next/navigation";
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
@@ -15,7 +20,6 @@ import {
   discountOver,
   enrollmentFrom,
   firstDayIn,
-  initialSheet,
   outsideRoom,
   sheetTotals,
   tuitionIn,
@@ -23,14 +27,16 @@ import {
   withAgreement,
   withOffer,
   type Missing,
+  type SheetDraft,
   type SheetState,
   type SheetTotals,
 } from "./sheet-state";
+import { initialSheet } from "./sheet-initial";
 import { payerLacks } from "./payer";
 import { forgetSheet, keepSheet, sheetDraft } from "./sheet-draft";
 import { useSchoolTerms } from "./school-terms";
 import { blockedBy, chargesSomeone, savingOf, type Blocked } from "./sheet-save";
-import { useLedger, useStore, type SheetTarget } from "./store";
+import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
 import { enrollmentName, plural, tooMuchWords } from "./texts";
 import styles from "./sheet.module.css";
 
@@ -44,6 +50,114 @@ const ACTION = {
   renew: copyPt.ledgerRenewEnrollment,
 };
 
+type Change = (change: (now: SheetState) => SheetState) => void;
+type Opened = { initial: SheetState; state: SheetState; setState: Change };
+/** The sheet as it opened, and as it is now: from the draft of the last time, if there is one. */
+function useSheet(target: SheetTarget): Opened {
+  const { today } = useStore();
+  const ledger = useLedger();
+  const [initial] = useState(() => initialSheet(ledger, { target, today }));
+  const [state, write] = useState<SheetState>(
+    () => sheetDraft(ledger.studentId, target)?.state ?? initial,
+  );
+  const setState = useCallback<Change>(
+    (change) => write((now) => withFirstDay(now, change(now))),
+    [],
+  );
+  return { initial, state, setState };
+}
+
+/** What was refused is no longer what is written here. */
+function useRefusal(state: SheetState): void {
+  const { failure, dismiss } = useStore();
+  const refused = useRef<SheetState | null>(null);
+  useEffect(() => {
+    if (!failure) refused.current = null;
+    else if (!refused.current) refused.current = state;
+    else if (refused.current !== state) dismiss();
+  }, [failure, state, dismiss]);
+}
+
+/** A new contract starts from the terms of the school, as soon as they arrive. */
+function useOffer(
+  { initial, state, setState }: Opened,
+  mode: SheetMode,
+): ReturnType<typeof useSchoolTerms> {
+  const offer = useSchoolTerms(
+    mode === "new" ||
+      // A full scholarship has no amount written anywhere, so the school's is where it starts.
+      (mode === "renew" && initial.monthly === null),
+  );
+  const fresh = state.agreed && state.offer === null;
+  useEffect(() => {
+    if (fresh && offer.terms) setState((now) => withOffer(now, offer.terms));
+  }, [fresh, offer.terms, setState]);
+  return offer;
+}
+
+/** Kept as it is typed: leaving the page by any way finds it here, and the browser asks first. */
+function useKept({ target, state }: SheetDraft, dirty: boolean): () => void {
+  const { studentId } = useLedger();
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (recorded.current) return;
+    if (dirty) keepSheet(studentId, { target, state });
+    else forgetSheet(studentId, target);
+  }, [dirty, state, studentId, target]);
+  return () => {
+    recorded.current = true;
+    forgetSheet(studentId, target);
+  };
+}
+
+/** The first time, this arrives after the frame, which then had no field to begin at. */
+function useFirstField(): RefObject<HTMLFormElement | null> {
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!form.current?.contains(document.activeElement))
+      form.current?.querySelector<HTMLInputElement>("#mensalidade")?.focus();
+  }, []);
+  return form;
+}
+
+/** Saves what is written; `recorded` says that there is no draft to keep any more. */
+function useSubmit(target: SheetTarget, recorded: () => void): (sent: SheetState) => void {
+  const { openSheet, save, saving, readDraft, open } = useStore();
+  const ledger = useLedger();
+  return (sent) => {
+    if (saving || target.mode === "fix") return;
+    const { total } = sheetTotals(sent);
+    const renewed = target.mode === "renew" ? sourceOf(ledger, target) : undefined;
+    const did = didWords(sent, renewed);
+    const { next, extras } = savingOf(ledger, { state: sent, target });
+    save(next, {
+      text: total > 0 ? `${did}, ${money(total)}` : did,
+      after: () => {
+        openSheet(null);
+        open({ kind: "enrollment", id: sent.id });
+      },
+      extras: {
+        ...extras,
+        // Also when the person left before the answer, or it would be offered to be saved again.
+        saved: () => {
+          recorded();
+          readDraft();
+        },
+      },
+    });
+  };
+}
+const sourceOf = (
+  { enrollments }: LedgerFacts,
+  { enrollmentId }: SheetTarget,
+): LedgerEnrollment | undefined => enrollments.find(({ id }) => id === enrollmentId);
+function didWords(sent: SheetState, renewed: LedgerEnrollment | undefined): string {
+  const name = enrollmentName(enrollmentFrom(sent));
+  if (sent.known) return formatMessage(copyPt.ledgerDidAgree, name);
+  if (renewed) return formatMessage(copyPt.ledgerDidRenew, enrollmentName(renewed), name);
+  return formatMessage(copyPt.ledgerDidCreate, name);
+}
+
 /**
  * The whole enrollment on one sheet: its parts and what they add up to on the left, every
  * installment on the right. New, past, corrected and renewed enrollments are the same sheet.
@@ -56,47 +170,20 @@ export default function EnrollmentSheet({
   /** How the frame around it closes: what was typed is kept as a draft. */
   closer: RefObject<() => void>;
 }): ReactElement {
-  const store = useStore();
-  const { openSheet, save, saving, readDraft, open, studentName, today } = store;
-  const { failure, dismiss } = store;
+  const { openSheet, readDraft } = useStore();
   const ledger = useLedger();
-  const { mode, enrollmentId } = target;
+  const { mode } = target;
   const router = useRouter();
-  const [initial] = useState(() => initialSheet(ledger, target, today));
+  const opened = useSheet(target);
+  const { initial, state, setState } = opened;
   const [known] = useState(() => new Set(initial.rows.map(({ id }) => id)));
-  const [state, write] = useState<SheetState>(() => {
-    const draft = sheetDraft(ledger.studentId, target);
-    if (draft) return draft.state;
-    return initial;
-  });
-  const setState = useCallback(
-    (change: (now: SheetState) => SheetState): void =>
-      write((now) => withFirstDay(now, change(now))),
-    [],
-  );
   const fixing = mode === "fix";
-  // A new and a renewed enrollment are saved; a corrected one still only shows.
-  const readOnly = fixing && store.readOnly;
-  // What was refused is no longer what is written here.
-  const refused = useRef<SheetState | null>(null);
-  useEffect(() => {
-    if (!failure) refused.current = null;
-    else if (!refused.current) refused.current = state;
-    else if (refused.current !== state) dismiss();
-  }, [failure, state, dismiss]);
+  useRefusal(state);
   const dirty =
     JSON.stringify(typed(state)) !== JSON.stringify(typed(withOffer(initial, state.offer)));
-  const offer = useSchoolTerms(
-    mode === "new" ||
-      // A full scholarship has no amount written anywhere, so the school's is where it starts.
-      (mode === "renew" && initial.monthly === null),
-  );
-  const fresh = state.agreed && state.offer === null;
-  useEffect(() => {
-    if (fresh && offer.terms) setState((now) => withOffer(now, offer.terms));
-  }, [fresh, offer.terms, setState]);
-  const totals = sheetTotals(state);
-  const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
+  const offer = useOffer(opened, mode);
+  const source = sourceOf(ledger, target);
+  const contractId = source?.contractId ?? null;
   const close = (): void => {
     readDraft();
     if (target.back) router.push(target.back);
@@ -105,60 +192,14 @@ export default function EnrollmentSheet({
   useEffect(() => {
     closer.current = close;
   });
-  // Kept as it is typed: leaving the page by any way finds it here, and the browser asks first.
-  const { studentId } = ledger;
-  const recorded = useRef(false);
-  useEffect(() => {
-    if (recorded.current) return;
-    if (dirty) keepSheet(studentId, { target, state });
-    else forgetSheet(studentId, target);
-  }, [dirty, state, studentId, target]);
-  // The first time, this arrives after the frame, which then had no field to begin at.
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (!form.current?.contains(document.activeElement))
-      form.current?.querySelector<HTMLInputElement>("#mensalidade")?.focus();
-  }, []);
-  const payerMissing =
-    chargesSomeone(state) && !ledger.details.payer && !source?.contractId
-      ? payerLacks(state.payer)
-      : null;
-  const half = unfinished(state, initial);
-  const problem = fixing ? null : blockedBy(state);
-  const tooMuch = discountOver(state);
-  let missing: string | null = null;
-  if (half) missing = missingWords(half);
-  else if (problem === "discount") missing = tooMuch && tooMuchWords(tooMuch);
-  else if (problem) missing = PROBLEM[problem];
-  else if (payerMissing) missing = payerMissing;
-  const blocked = missing !== null || outsideRoom(state) !== null;
-  const submit = (sent: SheetState): void => {
-    if (saving || fixing) return;
-    const name = enrollmentName(enrollmentFrom(sent, undefined));
-    const { total } = sheetTotals(sent);
-    let did = formatMessage(copyPt.ledgerDidCreate, name);
-    if (sent.known) did = formatMessage(copyPt.ledgerDidAgree, name);
-    else if (mode === "renew" && source)
-      did = formatMessage(copyPt.ledgerDidRenew, enrollmentName(source), name);
-    const { next, extras } = savingOf(ledger, { state: sent, target });
-    save(
-      next,
-      total > 0 ? `${did}, ${money(total)}` : did,
-      () => {
-        openSheet(null);
-        open({ kind: "enrollment", id: sent.id });
-      },
-      {
-        ...extras,
-        // Also when the person left before the answer, or it would be offered to be saved again.
-        saved: () => {
-          recorded.current = true;
-          forgetSheet(studentId, target);
-          readDraft();
-        },
-      },
-    );
-  };
+  const submit = useSubmit(target, useKept({ target, state }, dirty));
+  const form = useFirstField();
+  const lacks = lacksOf(state, {
+    initial,
+    fixing,
+    paid: Boolean(ledger.details.payer ?? contractId),
+  });
+  const blocked = lacks.missing !== null || outsideRoom(state) !== null;
   return (
     <form
       className={styles.sheet}
@@ -170,46 +211,11 @@ export default function EnrollmentSheet({
         if (!blocked && !dateWaits(event.currentTarget)) submit(state);
       }}
     >
-      <div className={styles.rail}>
-        <header>
-          <DialogTitle className={styles.title}>
-            {mode === "renew"
-              ? formatMessage(
-                  copyPt.ledgerRenewTo,
-                  enrollmentName(enrollmentFrom(state, undefined)),
-                )
-              : state.known
-                ? formatMessage(
-                    copyPt.ledgerAgreeTitle,
-                    enrollmentName(enrollmentFrom(state, undefined)),
-                  )
-                : `${TITLE[mode]} ${source ? enrollmentName(source) : ""}`.trim()}
-          </DialogTitle>
-          <p>
-            {mode === "renew" && source
-              ? formatMessage(copyPt.ledgerAfterEnrollment, studentName, enrollmentName(source))
-              : studentName}
-          </p>
-        </header>
-        <div className={styles.conditions}>
-          <Conditions
-            awaitingTerms={offer.loading}
-            contractId={source?.contractId ?? null}
-            mode={mode}
-            setState={setState}
-            state={state}
-            unset={offer.unset}
-          />
-          {mode === "renew" ? (
-            <Continuity setState={setState} state={state} target={target} />
-          ) : null}
-        </div>
-        <Total before={fixing ? sheetTotals(initial) : null} totals={totals} />
-      </div>
+      <Rail {...opened} offer={offer} source={source} target={target} />
       <div className={styles.stage}>
         <SheetRows fixing={fixing} setState={setState} state={state}>
           <ExtraRows
-            contractId={source?.contractId ?? null}
+            contractId={contractId}
             fixing={fixing}
             known={known}
             renewing={mode === "renew"}
@@ -217,44 +223,138 @@ export default function EnrollmentSheet({
             state={state}
           />
         </SheetRows>
-        <footer>
-          {readOnly && !missing ? (
-            <p>{copyPt.ledgerReadOnly}</p>
-          ) : (
-            <FootNote
-              fixing={fixing}
-              line={half?.id ?? null}
-              missing={missing}
-              onWithout={
-                !half &&
-                !state.known &&
-                (problem === "monthly" ||
-                  problem === "free-monthly" ||
-                  problem === "no-installments")
-                  ? () => submit(withAgreement(state, false, false))
-                  : null
-              }
-              state={state}
-            />
-          )}
-          <small className={styles.kept} data-on={dirty || undefined}>
-            {copyPt.ledgerDraftLasts}
-          </small>
-          <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
-            {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
-          </Button>
-          <Button
-            disabled={readOnly || blocked || (fixing && !dirty)}
-            loading={saving}
-            size="sm"
-            type="submit"
-          >
-            {state.known ? copyPt.ledgerAgreeAction : ACTION[mode]}
-          </Button>
-        </footer>
+        <Foot
+          {...{ blocked: blocked || (fixing && !dirty), close, dirty, lacks, mode, state, submit }}
+        />
       </div>
     </form>
   );
+}
+
+function titleWords(
+  state: SheetState,
+  { mode, source }: { mode: SheetMode; source: LedgerEnrollment | undefined },
+): string {
+  const name = enrollmentName(enrollmentFrom(state));
+  if (mode === "renew") return formatMessage(copyPt.ledgerRenewTo, name);
+  if (state.known) return formatMessage(copyPt.ledgerAgreeTitle, name);
+  return `${TITLE[mode]} ${source ? enrollmentName(source) : ""}`.trim();
+}
+/** Whose it is, its parts, and what they add up to. */
+function Rail({
+  initial,
+  state,
+  setState,
+  target,
+  source,
+  offer,
+}: Opened & {
+  target: SheetTarget;
+  source: LedgerEnrollment | undefined;
+  offer: ReturnType<typeof useSchoolTerms>;
+}): ReactElement {
+  const { studentName } = useStore();
+  const { mode } = target;
+  return (
+    <div className={styles.rail}>
+      <header>
+        <DialogTitle>{titleWords(state, { mode, source })}</DialogTitle>
+        <p>
+          {mode === "renew" && source
+            ? formatMessage(copyPt.ledgerAfterEnrollment, studentName, enrollmentName(source))
+            : studentName}
+        </p>
+      </header>
+      <div className={styles.conditions}>
+        <Conditions
+          awaitingTerms={offer.loading}
+          contractId={source?.contractId ?? null}
+          mode={mode}
+          setState={setState}
+          state={state}
+          unset={offer.unset}
+        />
+        {mode === "renew" ? <Continuity setState={setState} state={state} target={target} /> : null}
+      </div>
+      <Total before={mode === "fix" ? sheetTotals(initial) : null} totals={sheetTotals(state)} />
+    </div>
+  );
+}
+
+function Foot({
+  state,
+  mode,
+  lacks: { missing, line, uncontracted },
+  dirty,
+  blocked,
+  close,
+  submit,
+}: {
+  state: SheetState;
+  mode: SheetMode;
+  lacks: Lacks;
+  dirty: boolean;
+  /** There is something missing, or nothing to save. */
+  blocked: boolean;
+  close: () => void;
+  submit: (sent: SheetState) => void;
+}): ReactElement {
+  const { saving, readOnly: closed } = useStore();
+  const fixing = mode === "fix";
+  // A new and a renewed enrollment are saved; a corrected one still only shows.
+  const readOnly = fixing && closed;
+  const without = (): void => submit(withAgreement(state, { agreed: false, fixing: false }));
+  return (
+    <footer>
+      {readOnly && !missing ? (
+        <p>{copyPt.ledgerReadOnly}</p>
+      ) : (
+        <FootNote
+          fixing={fixing}
+          line={line}
+          missing={missing}
+          onWithout={uncontracted ? without : null}
+          state={state}
+        />
+      )}
+      <small className={styles.kept} data-on={dirty || undefined}>
+        {copyPt.ledgerDraftLasts}
+      </small>
+      <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
+        {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
+      </Button>
+      <Button disabled={readOnly || blocked} loading={saving} size="sm" type="submit">
+        {state.known ? copyPt.ledgerAgreeAction : ACTION[mode]}
+      </Button>
+    </footer>
+  );
+}
+
+type Lacks = {
+  /** Why it cannot be saved yet. */
+  missing: string | null;
+  /** The line it is missing from. */
+  line: string | null;
+  /** The contract is all that is missing, so the rest can be saved without it. */
+  uncontracted: boolean;
+};
+const UNCONTRACTED = new Set<Blocked | null>(["monthly", "free-monthly", "no-installments"]);
+function lacksOf(
+  state: SheetState,
+  { initial, fixing, paid }: { initial: SheetState; fixing: boolean; paid: boolean },
+): Lacks {
+  const half = unfinished(state, initial);
+  if (half) return { missing: missingWords(half), line: half.id, uncontracted: false };
+  const problem = fixing ? null : blockedBy(state);
+  const uncontracted = !state.known && UNCONTRACTED.has(problem);
+  if (problem) return { missing: problemWords(state, problem), line: null, uncontracted };
+  const payer = chargesSomeone(state) && !paid ? payerLacks(state.payer) : null;
+  return { missing: payer, line: null, uncontracted };
+}
+function problemWords(state: SheetState, problem: Blocked): string | null {
+  if (problem !== "discount") return PROBLEM[problem];
+  const tooMuch = discountOver(state);
+  return tooMuch && tooMuchWords(tooMuch);
 }
 
 const PROBLEM: Record<Exclude<Blocked, "discount">, string> = {
@@ -340,6 +440,16 @@ function Total({
   );
 }
 
+/** With nothing missing, what saving does to the payments. */
+function restWords({ loose, rows, monthly }: SheetState, fixing: boolean): string {
+  if (loose.length > 0)
+    return plural(loose.length, [copyPt.ledgerLooseGoesOne, copyPt.ledgerLooseGoesMany]);
+  if (!fixing) return "";
+  return tuitionIn(rows).length > 0 && !monthly
+    ? copyPt.ledgerNoAmountYet
+    : copyPt.ledgerReceiptsFollow;
+}
+
 function FootNote({
   state,
   fixing,
@@ -363,10 +473,6 @@ function FootNote({
         {failure === "failed" ? copyPt.ledgerSaveFailed : failure.text}
       </p>
     );
-  const loose = state.loose.length;
-  let text: string = fixing ? copyPt.ledgerReceiptsFollow : "";
-  if (fixing && tuitionIn(state.rows).length > 0 && !state.monthly) text = copyPt.ledgerNoAmountYet;
-  if (loose > 0) text = plural(loose, [copyPt.ledgerLooseGoesOne, copyPt.ledgerLooseGoesMany]);
   if (onWithout)
     return (
       <p>
@@ -376,7 +482,7 @@ function FootNote({
         </button>
       </p>
     );
-  if (!missing || !line) return <p>{missing ?? text}</p>;
+  if (!missing || !line) return <p>{missing ?? restWords(state, fixing)}</p>;
   return (
     <p>
       <button
@@ -399,10 +505,7 @@ function typed(state: SheetState): SheetState {
 
 /** A class that began with the enrollment keeps beginning with it when the start is corrected. */
 function withFirstDay(before: SheetState, after: SheetState): SheetState {
-  const [was, is] = [
-    enrollmentFrom(before, undefined).start,
-    enrollmentFrom(after, undefined).start,
-  ];
+  const [was, is] = [enrollmentFrom(before).start, enrollmentFrom(after).start];
   if (was === is || before.classes !== after.classes || after.known) return after;
   const room = after.going?.room;
   if (room) {

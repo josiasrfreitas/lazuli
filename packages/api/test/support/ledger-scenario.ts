@@ -87,7 +87,8 @@ function receiptPreview(
     typedFee: input.lateFee ?? null,
     withoutFees: input.answer === "next" || input.answer === "keep",
   });
-  const wanted = withReceipt(ledger, charge, {
+  const wanted = withReceipt(ledger, {
+    charge,
     id: receiptId,
     on: input.on,
     cents: input.cents,

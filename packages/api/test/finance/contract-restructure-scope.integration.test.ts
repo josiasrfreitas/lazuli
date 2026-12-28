@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test, after } from "node:test";
 import { db } from "@lazuli/db";
 import { accountOf, owedToday } from "@lazuli/domain/student-ledger";
-import { readStudentLedger } from "../../src/finance/internal/student-ledger.js";
 import {
   giveBack,
   now,
@@ -33,13 +32,17 @@ async function lastEntry({ service, contractId }: Scene): Promise<string> {
   return entry!.id;
 }
 /** What the student's page says these installments are worth today. */
-async function onPage({ tx, contractId }: Scene, ids: readonly string[]): Promise<number> {
+async function onPage({ tx, service, contractId }: Scene, ids: readonly string[]): Promise<number> {
   const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
-  const ledger = await readStudentLedger(tx, { studentId, now });
+  const ledger = await service.studentLedger({ studentId, now });
   return ledger.charges
     .filter(({ id }) => ids.includes(id))
     .reduce((sum, charge) => sum + owedToday(accountOf(ledger, charge), ledger.today), 0);
 }
+const chargesOf = async (...day: Parameters<typeof owed>): Promise<number> => {
+  const { charges } = await owed(...day);
+  return charges;
+};
 const kept = async ({ tx, ids }: Scene, index = 0): Promise<object | null> => {
   const row = await tx.installment.findUniqueOrThrow({ where: { id: ids[index]! } });
   return row.agreedTerms as object | null;
@@ -61,12 +64,12 @@ void test("from now on, overdue installments keep the old terms and today's do n
       charges: 1_000,
     });
     // 30 days late at 4%.
-    assert.equal((await owed(scene, { id: dueToday, on: "2026-03-01" })).charges, 2_000);
+    assert.equal(await chargesOf(scene, { id: dueToday, on: "2026-03-01" }), 2_000);
     assert.deepEqual([await kept(scene, 1), await kept(scene, 2)], [null, null]);
-    assert.equal((await owed(scene, { id: later, on: TODAY })).charges, 0);
+    assert.equal(await chargesOf(scene, { id: later, on: TODAY }), 0);
     await scene.undo(await lastEntry(scene));
     assert.equal(await kept(scene), null);
-    assert.equal((await owed(scene, { id: dueToday, on: "2026-03-01" })).charges, 1_000);
+    assert.equal(await chargesOf(scene, { id: dueToday, on: "2026-03-01" }), 1_000);
   });
 });
 
@@ -82,13 +85,13 @@ void test("for the whole contract, overdue installments change by the amount sho
       afterCents: 52_000,
     });
     assert.equal(await kept(scene), null);
-    assert.equal((await owed(scene, { id, on: TODAY })).charges, 2_000);
+    assert.equal(await chargesOf(scene, { id, on: TODAY }), 2_000);
     await assert.rejects(
       scene.preview([{ type: "SET_TERMS", scope: "ALL", terms: RATE }]),
       /Altere ao menos uma condição/,
     );
     await scene.undo(await lastEntry(scene));
-    assert.equal((await owed(scene, { id, on: TODAY })).charges, 1_000);
+    assert.equal(await chargesOf(scene, { id, on: TODAY }), 1_000);
   });
 });
 
@@ -176,7 +179,7 @@ void test("an overdue installment moved ahead in the same change takes the new t
     ]);
     assert.equal(termsReach?.keepingOldTerms, 0);
     assert.equal(await kept(scene), null);
-    assert.equal((await owed(scene, { id, on: "2026-03-03" })).charges, 2_000);
+    assert.equal(await chargesOf(scene, { id, on: "2026-03-03" }), 2_000);
   });
 });
 
@@ -289,11 +292,14 @@ void test("the review counts the late fee of each overdue one, as the page does"
       [{ interestRatePctMonthly: null }, 46_000],
       [{ interestRatePctMonthly: 2 }, whole + half],
     ];
-    for (const [terms, cents] of steps)
-      assert.equal((await changed(scene, terms)).afterCents, cents, JSON.stringify(terms));
+    for (const [terms, cents] of steps) {
+      const { afterCents } = await changed(scene, terms);
+      assert.equal(afterCents, cents, JSON.stringify(terms));
+    }
     // A scholarship takes the discount of who pays on time, and the ones already late had lost it.
     const scholarship = { scholarshipPct: 10, scholarshipAgreement: "Acordo com a família" };
-    assert.equal((await changed(scene, scholarship)).afterCents, whole + half);
+    const { afterCents } = await changed(scene, scholarship);
+    assert.equal(afterCents, whole + half);
     const [granted, charged] = await scene.service.contractRestructureHistory(scene.contractId);
     await scene.undo(granted!.id);
     await scene.undo(charged!.id);
@@ -341,8 +347,10 @@ void test("a scholarship and the new tuition on chosen installments are one chan
       { type: "MOVE", installmentId: later, amountCents: 45_000 },
       { type: "SET_TERMS", scope: "UPCOMING", terms: scholarship },
     ]);
-    const principal = async (id: string): Promise<number> =>
-      (await owed(scene, { id, on: TODAY })).principal;
+    const principal = async (id: string): Promise<number> => {
+      const { principal: cents } = await owed(scene, { id, on: TODAY });
+      return cents;
+    };
     assert.deepEqual([await principal(overdue), await principal(later)], [50_000, 45_000]);
     await scene.undo(await lastEntry(scene));
     assert.deepEqual([await principal(overdue), await principal(later)], [50_000, 50_000]);

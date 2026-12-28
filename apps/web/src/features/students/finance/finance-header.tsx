@@ -12,32 +12,49 @@ import { forgetSheet } from "./sheet-draft";
 import { useStore } from "./store";
 import styles from "./student-finance.module.css";
 
+const lateLabel = (facts: LedgerSummary | null): string =>
+  facts && facts.lateCount > 0
+    ? formatMessage(copyPt.ledgerOverdueIn, facts.lateCount)
+    : copyPt.overdue3;
+const nextLabel = (facts: LedgerSummary | null): string =>
+  facts?.next ? formatMessage(copyPt.ledgerNextOn, date(facts.next.due)) : copyPt.next;
+
+/** The sheet somebody left half filled, to go on with or to drop. */
+function LeftOpen(): ReactElement | null {
+  const { ledger, openSheet, draft, readDraft } = useStore();
+  if (!draft) return null;
+  return (
+    <>
+      <Button
+        onClick={() => {
+          if (ledger) forgetSheet(ledger.studentId, draft.target);
+          readDraft();
+        }}
+        size="sm"
+        variant="ghost"
+      >
+        {copyPt.ledgerDropDraft}
+      </Button>
+      <Button onClick={() => openSheet(draft.target)} size="sm" variant="ghost">
+        {copyPt.ledgerResumeDraft}
+      </Button>
+    </>
+  );
+}
+
 /** What is owed, what comes next and what came in; it follows the change being typed. */
 export function FinanceHeader(): ReactElement {
-  const { ledger, proposal, open, openSheet, draft, readDraft, today } = useStore();
+  const { ledger, proposal, open, openSheet, today } = useStore();
   const warmTerms = useWarmTerms();
   const facts = ledger ? ledgerSummary(proposal ?? ledger, today) : null;
   const oldest = ledger ? ledgerSummary(ledger, today).oldest : null;
   return (
     <header className={styles.header}>
       <dl>
-        <Figure
-          label={
-            facts && facts.lateCount > 0
-              ? formatMessage(copyPt.ledgerOverdueIn, facts.lateCount)
-              : copyPt.overdue3
-          }
-          late={facts !== null && facts.late > 0}
-        >
+        <Figure label={lateLabel(facts)} late={facts !== null && facts.late > 0}>
           {facts && money(facts.late)}
         </Figure>
-        <Figure
-          label={
-            facts?.next ? formatMessage(copyPt.ledgerNextOn, date(facts.next.due)) : copyPt.next
-          }
-        >
-          {facts && headingOfNext(facts)}
-        </Figure>
+        <Figure label={nextLabel(facts)}>{facts && headingOfNext(facts)}</Figure>
         <Figure
           label={formatMessage(copyPt.ledgerReceivedIn, yearOf(today))}
           note={facts && formatMessage(copyPt.ledgerStillOwed, money(facts.owed))}
@@ -46,23 +63,7 @@ export function FinanceHeader(): ReactElement {
         </Figure>
       </dl>
       <div className={styles.actions}>
-        {draft ? (
-          <>
-            <Button
-              onClick={() => {
-                if (ledger) forgetSheet(ledger.studentId, draft.target);
-                readDraft();
-              }}
-              size="sm"
-              variant="ghost"
-            >
-              {copyPt.ledgerDropDraft}
-            </Button>
-            <Button onClick={() => openSheet(draft.target)} size="sm" variant="ghost">
-              {copyPt.ledgerResumeDraft}
-            </Button>
-          </>
-        ) : null}
+        <LeftOpen />
         <Button
           disabled={!ledger}
           onClick={() => openSheet({ mode: "new", enrollmentId: null })}

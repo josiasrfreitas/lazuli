@@ -31,7 +31,7 @@ function underTermsNow(
   for (const { charges, undone } of changes.toReversed())
     for (const row of charges) stored.set(row.id, undone ? row.after : row.before);
   const hasMoved = ({ enrollmentId }: Charge): boolean =>
-    changes.some((change) => termsMovedSince(ledger, change, enrollmentId ?? ""));
+    changes.some((change) => termsMovedSince(ledger, { change, enrollmentId: enrollmentId ?? "" }));
   const rows = after.charges.filter((row) => {
     const was = stored.get(row.id);
     if (!was || row.canceled || owedToday(accountOf(after, row), today) <= 0) return false;

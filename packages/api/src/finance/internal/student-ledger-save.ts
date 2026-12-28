@@ -7,6 +7,7 @@ import {
   ledgerChargeSchema,
   type LedgerChange,
   type LedgerCharge,
+  type LedgerEnrollment,
   type RevertStudentLedgerInput,
   type SaveStudentLedgerInput,
   type StudentLedger,
@@ -54,17 +55,23 @@ type StoredAround = Pick<
   Prisma.StudentLedgerChangeUncheckedCreateInput,
   "closing" | "sheet" | "statusBefore" | "statusAfter"
 >;
-/** What a save did around the charges. Ending and entering a class can both move the situation. */
-function aroundData({ closed, written }: LedgerContext): StoredAround {
+/** Ending and entering a class can both move the situation. */
+function movedStatus({
+  closed,
+  written,
+}: LedgerContext): Pick<StoredAround, "statusBefore" | "statusAfter"> {
   const [first, last] = [closed?.status ?? written?.status, written?.status ?? closed?.status];
-  const moved = first && last && first.before !== last.after;
+  return first && last && first.before !== last.after
+    ? { statusBefore: first.before, statusAfter: last.after }
+    : { statusBefore: null, statusAfter: null };
+}
+/** What a save did around the charges. */
+function aroundData(context: LedgerContext): StoredAround {
+  const { closed, written } = context;
   return {
     ...(closed && { closing: json(closed.record) }),
     ...(written && { sheet: json(written) }),
-    ...((closed ?? written) && {
-      statusBefore: moved ? first.before : null,
-      statusAfter: moved ? last.after : null,
-    }),
+    ...((closed ?? written) && movedStatus(context)),
   };
 }
 const read = (
@@ -348,6 +355,13 @@ export async function saveStudentLedger(
 const touches = (change: LedgerChange, id: string): boolean =>
   change.charges.some((row) => row.id === id) || change.enrollments.some((row) => row.id === id);
 
+function riskDone({ risk }: LedgerEnrollment, { undone }: LedgerChange): string {
+  const done = risk
+    ? "O risco já foi sinalizado na Formação de turmas."
+    : "O sinal de risco já foi tirado na Formação de turmas.";
+  return `${done} Não há o que ${undone ? "refazer" : "desfazer"}.`;
+}
+
 /** Why an enrollment that another screen changed cannot be taken back. */
 function changedElsewhere(
   ledger: StudentLedger,
@@ -361,15 +375,15 @@ function changedElsewhere(
   const riskOnly = before && after && sameFacts({ ...before, risk: after.risk }, after);
   if (!riskOnly || !now || now.risk !== wanted?.risk)
     return "Esta matrícula mudou depois, em outra tela. Ajuste a matrícula à mão.";
-  const done = now.risk
-    ? "O risco já foi sinalizado na Formação de turmas."
-    : "O sinal de risco já foi tirado na Formação de turmas.";
-  return `${done} Não há o que ${change.undone ? "refazer" : "desfazer"}.`;
+  return riskDone(now, change);
 }
 
 type Edit = NonNullable<StudentLedger["details"]["contractEdits"]>[number];
 const editsSince = ({ details }: StudentLedger, change: LedgerChange): Edit[] =>
   (details.contractEdits ?? []).filter(({ at }) => at > change.at);
+
+const isEdited = (left: LedgerCharge, now: LedgerCharge | undefined): boolean =>
+  !now || now.due !== left.due || now.cents !== left.cents || now.canceled !== left.canceled;
 
 /** Why a charge that no change of the list moved cannot be taken back, and what to do instead. */
 function chargeChanged(
@@ -382,10 +396,7 @@ function chargeChanged(
   const edit = editsSince(ledger, change).findLast(
     ({ enrollmentId }) => enrollmentId === left?.enrollmentId,
   );
-  const isEdited =
-    left &&
-    (!now || now.due !== left.due || now.cents !== left.cents || now.canceled !== left.canceled);
-  if (!edit || !isEdited)
+  if (!edit || !left || !isEdited(left, now))
     return `Uma parte desta alteração mudou depois, em outra tela. Nada foi ${change.undone ? "refeito" : "desfeito"}: ajuste direto na cobrança.`;
   const deed = now && !now.canceled ? "alterada" : "retirada";
   const way =
@@ -592,31 +603,22 @@ async function reachedAgain(
   }
 }
 
-/** Undoes a change or everything since it, or redoes one, with its part in other students. */
-export async function revertStudentLedger(
-  request: Request<RevertStudentLedgerInput>,
-): Promise<StudentLedger> {
-  const { database, values, actor, now } = request;
+/** One change done again is written as it was; undoing carries what each one did around. */
+function contextAgain(
+  { database, values, actor, now }: Request<RevertStudentLedgerInput>,
+  { first, around }: { first: LedgerChange; around: LedgerContext["undoing"] },
+): LedgerContext {
   const { studentId, commandId } = values;
-  const { ledger, repeated } = await begin(request, await othersSince(request));
-  if (repeated) return ledger;
-  const { wanted, changes } = flipped(ledger, values);
-  const [first] = changes;
-  if (!first) throw badRequest("Esta alteração já foi desfeita.");
-  const goals = await otherReversals(request, changes);
-  const text = `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`;
-  const around = await aroundOf(database, changes);
   const [last] = around;
-  const redone = first.undone;
-  const context = ledgerContext(database, {
+  return ledgerContext(database, {
     studentId,
     commandId,
     actor,
     now,
-    text,
+    text: `${first.undone ? "Refeito" : "Desfeito"}: ${first.text}`,
     risks: null,
     reverting: true,
-    ...(redone
+    ...(first.undone
       ? {
           closing: last?.closed?.record.closing,
           sheet: last?.sheet?.input,
@@ -624,6 +626,23 @@ export async function revertStudentLedger(
         }
       : { undoing: around }),
   });
+}
+
+/** Undoes a change or everything since it, or redoes one, with its part in other students. */
+export async function revertStudentLedger(
+  request: Request<RevertStudentLedgerInput>,
+): Promise<StudentLedger> {
+  const { database, values } = request;
+  const { studentId, commandId } = values;
+  const { ledger, repeated } = await begin(request, await othersSince(request));
+  if (repeated) return ledger;
+  const { wanted, changes } = flipped(ledger, values);
+  const [first] = changes;
+  if (!first) throw badRequest("Esta alteração já foi desfeita.");
+  const goals = await otherReversals(request, changes);
+  const around = await aroundOf(database, changes);
+  const redone = first.undone;
+  const context = contextAgain(request, { first, around });
   if (!redone)
     await assertUnused(context, { wanted, soldOrderIds: await soldBy(database, changes) });
   // Before the charges come back, or the book would find itself already sold.

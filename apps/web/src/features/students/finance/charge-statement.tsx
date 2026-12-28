@@ -53,6 +53,90 @@ function cameIn(
   });
 }
 
+type Ways = {
+  /** The receipt that the panel is about to record. */
+  entering?: string | undefined;
+  /** Corrects the last receipt, from its own line. Without it, only the sum is told. */
+  onFix?: (() => void) | undefined;
+  onUndoRefund?: UndoRefund | undefined;
+};
+const line = ({ kind, cents }: { kind: Kind; cents: number }): ReactElement => (
+  <Entry key={kind} label={LABEL[kind]}>
+    {kind === "agreed" ? money(cents) : signed(cents)}
+  </Entry>
+);
+
+/** One receipt, with what went back of it. */
+function CameLine({
+  receipt: { id, on, method, cents, returned },
+  isLast,
+  entering,
+  onFix,
+  onUndoRefund,
+}: Ways & { receipt: Came; isLast: boolean }): ReactElement {
+  const { methods, details } = useLedger();
+  const known = methods.find(({ code }) => code === method)?.name;
+  const way = known ?? method ?? copyPt.ledgerMethodMissing;
+  const told = !onFix && !onUndoRefund;
+  // While receiving, what came in and all went back is one line that adds nothing.
+  if (told && cents === sum(returned) && returned.length > 0)
+    return (
+      <Entry label={formatMessage(copyPt.ledgerCameAndWent, date(on), way, money(cents))}>
+        {money(0)}
+      </Entry>
+    );
+  return (
+    <div className={styles.receipt}>
+      <Entry
+        label={
+          <>
+            {id === entering ? `${copyPt.ledgerEntersNow}, ` : ""}
+            {`${date(on)}, ${way}`}
+            {onFix ? <Fixing isLast={isLast} onFix={onFix} payment={details.payments[id]} /> : null}
+          </>
+        }
+      >
+        {signed(-cents)}
+      </Entry>
+      {returned.map((row, index) => (
+        <Entry
+          key={row.id ?? index}
+          label={
+            <>
+              {formatMessage(copyPt.ledgerReturnedOn, date(row.on))}
+              {row.id && onUndoRefund ? (
+                <RefundFacts onUndo={onUndoRefund} receiptId={id} refund={{ ...row, id: row.id }} />
+              ) : null}
+            </>
+          }
+        >
+          {signed(row.cents)}
+        </Entry>
+      ))}
+    </div>
+  );
+}
+function Fixing({
+  isLast,
+  payment,
+  onFix,
+}: {
+  isLast: boolean;
+  payment: Payment | undefined;
+  onFix: () => void;
+}): ReactElement {
+  return (
+    <>
+      {isLast ? (
+        <button className={styles.link} onClick={onFix} type="button">
+          {copyPt.ledgerFix}
+        </button>
+      ) : null}
+      {payment ? <ReceiptProofs payment={payment} /> : null}
+    </>
+  );
+}
+
 /**
  * The whole sum of a charge: its price, each receipt with its own amount and what went back beside
  * it, and only then what the delay cost.
@@ -64,17 +148,12 @@ export function ChargeStatement({
   total,
   onFix,
   onUndoRefund,
-}: {
+}: Ways & {
   account: Account;
   today: string;
-  /** The receipt that the panel is about to record. */
-  entering?: string | undefined;
   total: string;
-  /** Corrects the last receipt, from its own line. Without it, only the sum is told. */
-  onFix?: () => void;
-  onUndoRefund?: UndoRefund | undefined;
 }): ReactElement {
-  const { methods, details } = useLedger();
+  const { details } = useLedger();
   const { rows, left } = statementOf(account, today);
   const came = cameIn(account, { rows, payments: details.payments });
   const plain = rows.flatMap(({ kind, cents }) =>
@@ -87,68 +166,17 @@ export function ChargeStatement({
   // Money above the charge, kept or sent to other ones.
   const extra = left - sum(plain) - sum(moved);
   const last = (lastHeld(account.charge) ?? came.at(-1))?.id;
-  const line = ({ kind, cents }: { kind: Kind; cents: number }): ReactElement => (
-    <Entry key={kind} label={LABEL[kind]}>
-      {kind === "agreed" ? money(cents) : signed(cents)}
-    </Entry>
-  );
   return (
     <div className={styles.account}>
       {plain.filter(({ kind }) => FIRST.has(kind)).map((row) => line(row))}
-      {came.map(({ id, on, method, cents, returned }) => {
-        const way =
-          methods.find(({ code }) => code === method)?.name ?? method ?? copyPt.ledgerMethodMissing;
-        const payment = details.payments[id];
-        // While receiving, what came in and all went back is one line that adds nothing.
-        if (!onFix && !onUndoRefund && cents === sum(returned) && returned.length > 0)
-          return (
-            <Entry
-              key={id}
-              label={formatMessage(copyPt.ledgerCameAndWent, date(on), way, money(cents))}
-            >
-              {money(0)}
-            </Entry>
-          );
-        return (
-          <div className={styles.receipt} key={id}>
-            <Entry
-              label={
-                <>
-                  {id === entering ? `${copyPt.ledgerEntersNow}, ` : ""}
-                  {`${date(on)}, ${way}`}
-                  {id === last && onFix ? (
-                    <button className={styles.link} onClick={onFix} type="button">
-                      {copyPt.ledgerFix}
-                    </button>
-                  ) : null}
-                  {payment && onFix ? <ReceiptProofs payment={payment} /> : null}
-                </>
-              }
-            >
-              {signed(-cents)}
-            </Entry>
-            {returned.map((row, index) => (
-              <Entry
-                key={row.id ?? index}
-                label={
-                  <>
-                    {formatMessage(copyPt.ledgerReturnedOn, date(row.on))}
-                    {row.id && onUndoRefund ? (
-                      <RefundFacts
-                        onUndo={onUndoRefund}
-                        receiptId={id}
-                        refund={{ ...row, id: row.id }}
-                      />
-                    ) : null}
-                  </>
-                }
-              >
-                {signed(row.cents)}
-              </Entry>
-            ))}
-          </div>
-        );
-      })}
+      {came.map((receipt) => (
+        <CameLine
+          isLast={receipt.id === last}
+          key={receipt.id}
+          receipt={receipt}
+          {...{ entering, onFix, onUndoRefund }}
+        />
+      ))}
       {extra > 0 ? <Entry label={copyPt.ledgerExcess}>{signed(extra)}</Entry> : null}
       {plain.filter(({ kind }) => !FIRST.has(kind)).map((row) => line(row))}
       <Entry label={total} strong>

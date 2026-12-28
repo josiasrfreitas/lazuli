@@ -43,9 +43,8 @@ export const inPeriod = (
 
 /** The classes of the period first; only one of them can be the suggestion. */
 export function offeredIn(
-  period: Period,
   study: Study | undefined,
-  scope: { kind: ContinuityKind; classes: readonly NextClass[] },
+  { period, ...scope }: { period: Period; kind: ContinuityKind; classes: readonly NextClass[] },
 ): OfferedClasses {
   if (!study) return { suggested: null, classes: [] };
   const { classes } = offeredClasses(study, scope);
@@ -57,6 +56,16 @@ export function offeredIn(
   };
 }
 
+/** The study being answered, or the first one; and how it goes on until somebody says. */
+function standing(
+  data: Continuity | undefined,
+  going: Going | null,
+): Pick<GoingOn, "study" | "kind"> & { classes: readonly NextClass[] } {
+  const studies = data?.studies ?? [];
+  const classes = data?.classes ?? [];
+  const study = studies.find(({ progressId }) => progressId === going?.progressId) ?? studies[0];
+  return { study, classes, kind: going?.kind ?? initialAnswer(study, classes).kind };
+}
 /** Where the student stands and the classes that take them, open or planned in the Formação. */
 export function useGoing(state: SheetState, enabled: boolean): GoingOn {
   const { going } = state;
@@ -66,11 +75,8 @@ export function useGoing(state: SheetState, enabled: boolean): GoingOn {
     { enabled, staleTime: GOING_FRESH_MS },
   );
   const { data } = query;
-  const study =
-    data?.studies.find(({ progressId }) => progressId === going?.progressId) ?? data?.studies[0];
-  const classes = data?.classes ?? [];
-  const kind = going?.kind ?? initialAnswer(study, classes).kind;
-  const offered = offeredIn(enrollmentFrom(state, undefined), study, { kind, classes });
+  const { study, classes, kind } = standing(data, going);
+  const offered = offeredIn(study, { period: enrollmentFrom(state), kind, classes });
   const room = offered.classes.find(({ key }) => key === going?.room?.key) ?? null;
   return {
     data,
@@ -103,14 +109,19 @@ export function answerWith(
     leaves: study.enrollmentId,
   };
 }
+type Answer = {
+  study: Study;
+  kind: ContinuityKind;
+  room: NextClass | null;
+  today: string;
+  byHand: boolean;
+};
 /** Chooses a class with its first day; `byHand` false is only the suggestion. */
 export function choose(
   state: SheetState,
-  study: Study,
-  answer: { kind: ContinuityKind; room: NextClass | null; today: string; byHand: boolean },
+  { study, kind, room, today, byHand }: Answer,
 ): SheetState {
-  const { kind, room, today, byHand } = answer;
-  const { start } = enrollmentFrom(state, undefined);
+  const { start } = enrollmentFrom(state);
   return goingTo(state, {
     going: answerWith(study, { kind, room }),
     name: room?.name ?? "",
@@ -121,25 +132,33 @@ export function choose(
     byHand,
   });
 }
-/** What the conversation opens with: what the Formação agreed, else the closest class. */
-export function suggested(data: Continuity, state: SheetState): SheetState {
-  const [study] = data.studies;
-  if (!study || state.goingByHand) return state;
-  // Classes written by hand, without a study behind them.
-  if (!state.going && state.classes.length > 0) return state;
-  if (study.move?.scheduled) return state;
-  const { kind } = initialAnswer(study, data.classes);
-  const period = enrollmentFrom(state, undefined);
-  const { suggested: best, classes } = offeredIn(period, study, { kind, classes: data.classes });
+/** What the Formação agreed, else the closest class, for this period. */
+function roomFor(
+  study: Study,
+  scope: { period: Period; kind: ContinuityKind; classes: readonly NextClass[] },
+): NextClass | null {
+  const { suggested: best, classes } = offeredIn(study, scope);
   const agreed = classes.find(
-    (item) => item.key === openProposal(study)?.classKey && inPeriod(item, period),
+    (item) => item.key === openProposal(study)?.classKey && inPeriod(item, scope.period),
   );
+  if (agreed) return agreed;
   // Nobody changes stage in the middle of a semester unless that was decided.
   const timely =
     best !== null && (best.semesterStart > study.origin.semesterStart || study.decision !== null);
-  const room = agreed ?? (timely ? best : null);
+  return timely ? best : null;
+}
+/** Somebody chose, or wrote classes without a study behind them, or the move is already set. */
+const isAnswered = ({ goingByHand, going, classes }: SheetState, { move }: Study): boolean =>
+  goingByHand || (!going && classes.length > 0) || Boolean(move?.scheduled);
+/** What the conversation opens with: what the Formação agreed, else the closest class. */
+export function suggested(data: Continuity, state: SheetState): SheetState {
+  const [study] = data.studies;
+  if (!study || isAnswered(state, study)) return state;
+  const { classes, today } = data;
+  const { kind } = initialAnswer(study, classes);
+  const room = roomFor(study, { period: enrollmentFrom(state), kind, classes });
   if (state.going && (state.going.room?.key ?? null) === (room?.key ?? null)) return state;
-  return choose(state, study, { kind, room, today: data.today, byHand: false });
+  return choose(state, { study, kind, room, today, byHand: false });
 }
 
 /** When and with whom; then the seats and what it is. Each part stays whole when the line breaks. */

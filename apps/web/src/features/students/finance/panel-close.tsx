@@ -83,6 +83,32 @@ function actionOf({ gone }: Ending): string {
     : plural(gone.length, [copyPt.ledgerCloseDropOne, copyPt.ledgerCloseDropMany]);
 }
 
+/** Something is charged, and neither the record nor a contract says who pays. */
+function lacksPayer(
+  { payer, enrollment }: { payer: object | null; enrollment: LedgerEnrollment },
+  { form, ending }: { form: CloseForm; ending: Ending },
+): boolean {
+  const charges = (feeOf(form)?.cents ?? 0) > 0 || (form.joined !== null && ending.left > 1);
+  return charges && !payer && !enrollment.contractId;
+}
+const labelOf = ({ reason }: CloseForm): string =>
+  REASONS.find(({ id }) => id === reason)?.label ?? "";
+
+function Sentence({
+  ending,
+  first,
+  lacks,
+  possible,
+}: {
+  ending: Ending;
+  first: string;
+  lacks: string | null;
+  possible: boolean;
+}): ReactElement {
+  if (!possible) return <>{formatMessage(copyPt.ledgerDayUntilToday, date(first))}</>;
+  return lacks ? <>{lacks}</> : <Outcome ending={ending} />;
+}
+
 function Ends({
   enrollment,
   form,
@@ -104,29 +130,24 @@ function Ends({
   const possible = on >= first && on <= today;
   useProposal(possible ? next : null);
   const title = enrollmentTitle(enrollment);
-  const charges = (feeOf(form)?.cents ?? 0) > 0 || (form.joined !== null && ending.left > 1);
-  const needsPayer = charges && !ledger.details.payer && !enrollment.contractId;
-  const label = REASONS.find(({ id }) => id === form.reason)?.label ?? "";
+  const { payer: known } = ledger.details;
+  const needsPayer = lacksPayer({ payer: known, enrollment }, { form, ending });
   const lacks = needsPayer ? payerLacks(form.payer) : null;
-  let sentence = <Outcome ending={ending} />;
-  if (!possible) sentence = <>{formatMessage(copyPt.ledgerDayUntilToday, date(first))}</>;
-  else if (lacks) sentence = <>{lacks}</>;
   return (
     <Panel
       action={actionOf(ending)}
       extra={possible ? <After ending={ending} /> : null}
       note={title}
       onSubmit={() =>
-        save(
-          next,
-          formatMessage(copyPt.ledgerDidClose, title, label.toLowerCase()),
-          () => open({ kind: "log" }),
-          { closing, ...(needsPayer && payerExtras(form.payer)) },
-        )
+        save(next, {
+          text: formatMessage(copyPt.ledgerDidClose, title, labelOf(form).toLowerCase()),
+          after: () => open({ kind: "log" }),
+          extras: { closing, ...(needsPayer && payerExtras(form.payer)) },
+        })
       }
       ready={possible && lacks === null}
       saves
-      sentence={sentence}
+      sentence={<Sentence ending={ending} first={first} lacks={lacks} possible={possible} />}
       title={copyPt.endAction}
       tone="destructive"
       whole
@@ -184,7 +205,7 @@ function PickEach({
 }
 
 /** Adds it to the list or takes it away. */
-const toggled = (ids: string[], id: string, on: boolean): string[] =>
+const toggled = (ids: string[], { id, on }: { id: string; on: boolean }): string[] =>
   on ? [...ids, id] : ids.filter((known) => known !== id);
 
 /** Usually all of the ones ahead go or stay, so choosing among them is only a way in. */
@@ -210,7 +231,7 @@ function Coming({
       {picking ? (
         <PickEach
           isOn={(id) => !form.kept.includes(id)}
-          onChange={(id, on) => set({ kept: toggled(form.kept, id, !on) })}
+          onChange={(id, on) => set({ kept: toggled(form.kept, { id, on: !on }) })}
           rows={rows}
         />
       ) : null}
@@ -241,11 +262,11 @@ function Charges({
     <>
       {overdue.length > 0 ? (
         <Choice
-          label={plural(
-            overdue.length,
-            [copyPt.ledgerOverdueOne, copyPt.ledgerOverdueMany],
+          label={plural(overdue.length, [
+            copyPt.ledgerOverdueOne,
+            copyPt.ledgerOverdueMany,
             sum(overdue),
-          )}
+          ])}
           onChange={(value) => set({ overdue: value })}
           options={many ? EACH : FATES}
           value={form.overdue === "pick" && !many ? "keep" : form.overdue}
@@ -254,18 +275,18 @@ function Charges({
       {form.overdue === "pick" && many ? (
         <PickEach
           isOn={(id) => form.picked.includes(id)}
-          onChange={(id, on) => set({ picked: toggled(form.picked, id, on) })}
+          onChange={(id, on) => set({ picked: toggled(form.picked, { id, on }) })}
           rows={overdue}
         />
       ) : null}
       <Coming form={form} rows={coming} set={set} />
       {books.length > 0 ? (
         <Choice
-          label={plural(
-            books.length,
-            [copyPt.ledgerBooksAheadOne, copyPt.ledgerBooksAheadMany],
+          label={plural(books.length, [
+            copyPt.ledgerBooksAheadOne,
+            copyPt.ledgerBooksAheadMany,
             sum(books),
-          )}
+          ])}
           onChange={(value) => set({ books: value })}
           options={FATES}
           value={form.books}
@@ -484,12 +505,11 @@ function WrongRecord({
       action={copyPt.ledgerRemoveEnrollment}
       note={title}
       onSubmit={() =>
-        save(
-          next,
-          formatMessage(copyPt.ledgerDidRemoveEnrollment, title),
-          () => open({ kind: "log" }),
-          { closing },
-        )
+        save(next, {
+          text: formatMessage(copyPt.ledgerDidRemoveEnrollment, title),
+          after: () => open({ kind: "log" }),
+          extras: { closing },
+        })
       }
       ready={!blocked}
       saves

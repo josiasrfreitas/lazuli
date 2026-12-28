@@ -12,10 +12,9 @@ afterEach(async () => {
   unmount = undefined;
 });
 
-const contract = (id: string, startsOn: string, endsOn: string): object => ({
+const contract = (id: string, period: { startsOn: string; endsOn: string }): object => ({
   id,
-  startsOn,
-  endsOn,
+  ...period,
   payerName: "Pagadora Inventada",
   punctualityDiscountPct: 0,
   renegotiations: [],
@@ -24,8 +23,8 @@ const contract = (id: string, startsOn: string, endsOn: string): object => ({
 const data = {
   asOf: "2026-12-26",
   contracts: [
-    contract("now", "2026-02-01", "2026-12-31"),
-    contract("before", "2025-02-01", "2025-12-31"),
+    contract("now", { startsOn: "2026-02-01", endsOn: "2026-12-31" }),
+    contract("before", { startsOn: "2025-02-01", endsOn: "2025-12-31" }),
   ],
 };
 async function shown(contractId: string | null, isFetching = false): Promise<string> {
@@ -101,7 +100,7 @@ async function asked(
 ): Promise<{ said: string; places: string[]; press: (name: string) => Promise<void> }> {
   const places: string[] = [];
   const own = {
-    ...contract("before", "2025-02-01", "2025-12-31"),
+    ...contract("before", { startsOn: "2025-02-01", endsOn: "2025-12-31" }),
     schedules,
     payerRole: "student",
     studentMinor: false,

@@ -9,7 +9,7 @@ const HOURS = ["08:00", "14:00", "16:00", "19:30", "17:00"];
 const STAGES = ["Connect 1", "Connect 4", "Essentials 2"];
 
 /** Sixty classes, every teacher, day and hour among them. */
-const ROOMS: RoomOption[] = Array.from({ length: 60 }, (_, index) => {
+const ROOMS: RoomOption[] = Array.from({ length: 60 }, (_item, index) => {
   const days = DAYS[index % DAYS.length]!;
   const startTime = HOURS[index % HOURS.length]!;
   const room = {
@@ -38,9 +38,9 @@ const on = (room: NextClass, day: string): boolean =>
   room.slots.some(({ weekday }) => weekday === day);
 const at = (room: NextClass, time: string): boolean => room.slots[0]!.startTime === time;
 
+const camila = (room: NextClass): boolean => room.teacher === "Camila Duarte" && on(room, "MONDAY");
+
 void test("teacher, day, stage and hour find a class in any order and without accents", () => {
-  const camila = (room: NextClass): boolean =>
-    room.teacher === "Camila Duarte" && on(room, "MONDAY");
   all("camila seg", camila);
   all("SEGUNDA camila", camila);
   all("connect 4 16h", (room) => room.stage === "Connect 4" && at(room, "16:00"));
