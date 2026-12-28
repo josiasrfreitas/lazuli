@@ -146,12 +146,7 @@
   .page {
     height: 100%;
     width: 100%;
-    max-width: 90.75rem;
-  }
-
-  /* Without the panel, the actions stay over the list. */
-  .page:has(> .halves[data-alone]) {
-    max-width: 78.25rem;
+    max-width: 112rem;
   }
 
   /* Room to spare goes to the panel up to a point, never between a name and when it is due. */
@@ -165,6 +160,17 @@
 
   /* With a width of its own, the name shares what is left with the other columns. */
   .halves[data-alone] thead th:nth-child(2) {
+    width: 14rem;
+  }
+}
+
+/* The panel is as wide as it needs: the list takes the rest, and its columns share it. */
+@media (min-width: 100rem) {
+  .halves:not([data-alone]) {
+    grid-template-columns: minmax(0, 1fr) 30rem;
+  }
+
+  .halves:not([data-alone]) thead th:nth-child(2) {
     width: 14rem;
   }
 }
