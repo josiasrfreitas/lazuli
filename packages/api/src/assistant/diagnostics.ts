@@ -1,6 +1,7 @@
 import { AssistantLimitError } from "@lazuli/integrations/chat-model";
 import { createServiceLogger } from "@lazuli/logging";
 import { EngineError } from "./engine-error.js";
+import type { LapisEffort } from "./models.js";
 import type { AnswerOutcome, AnswerRecord } from "./record.js";
 import { APICallError } from "ai";
 
@@ -88,6 +89,7 @@ export type AnswerLog = AnswerRecord & {
   /** The turn's id, the same one the ledger keeps. */
   answer_id: string;
   model: string;
+  effort: LapisEffort;
   outcome: AnswerOutcome;
   duration_ms: number;
 };

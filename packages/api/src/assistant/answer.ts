@@ -1,3 +1,4 @@
+import type { LapisEffort } from "./models.js";
 import type { ShownColumn } from "./presentation.js";
 import type { Result } from "./result.js";
 
@@ -127,8 +128,9 @@ export type AnswerEvent =
   | { type: "failed"; reason: AnswerFailure; retryAfterSeconds?: number }
   /** What the answer did, only for the developer's account and never stored. */
   | { type: "details"; details: AnswerDetails }
-  /** `model` is the one that answered, told only to who may choose it. */
-  | { type: "done"; model?: string };
+  /** Who answered and with how much thought, told only to who may choose it. A repeated answer
+   * no longer knows its effort. */
+  | { type: "done"; model?: string; effort?: LapisEffort };
 
 /**
  * One window of a result. The server sorts the whole result before cutting the window: numbers and

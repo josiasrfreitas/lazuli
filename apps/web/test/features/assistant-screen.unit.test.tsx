@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { after, it } from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getQueryKey } from "@trpc/react-query";
-import type { AnswerEvent, ChatModelId, ResultRequest } from "@lazuli/api";
+import type { AnswerEvent, ResultRequest } from "@lazuli/api";
 import { ASSISTANT_EVERY_ROW, ASSISTANT_PAGE_SIZE } from "@lazuli/validators";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 
-import { ExpiredConversation, type AssistantEngine } from "../../src/features/assistant/engine.js";
+import {
+  ExpiredConversation,
+  type AssistantEngine,
+  type Choice,
+} from "../../src/features/assistant/engine.js";
 
 // Install the document before Base UI and React DOM choose their browser effects.
 const dom = new JSDOM("<body></body>", { pretendToBeVisual: true });
@@ -853,6 +857,7 @@ void it("shows everyone their week, and the choice of model only to who the serv
     lapisModelId: "gpt-6-luna",
     lapisModels: ["gpt-6-luna", "gpt-6.1-terra"].map((id) => ({
       id,
+      effort: id === "gpt-6-luna" ? "medium" : "low",
       inputUsdPerMillion: 1,
       outputUsdPerMillion: 5,
     })),
@@ -860,9 +865,10 @@ void it("shows everyone their week, and the choice of model only to who the serv
   assert.match(developer, /37%/u);
   assert.match(developer, /GPT 6\.2 Luna/u);
   assert.match(developer, /Modelo/u);
+  assert.match(developer, /Médio.*Esforço/u);
   const staff = await composer({ systemAdmin: false });
   assert.match(staff, /37%/u);
-  assert.doesNotMatch(staff, /GPT|Modelo|US\$/u);
+  assert.doesNotMatch(staff, /GPT|Modelo|Esforço|US\$/u);
 });
 
 void it("keeps the draft and the field itself while the server confirms the access", async (context) => {
@@ -920,27 +926,27 @@ void it("keeps the draft and the field itself while the server confirms the acce
   client.clear();
 });
 
-void it("sends each question with the model chosen when it was asked, and names who answered", async () => {
-  const asked: (string | undefined)[] = [];
+void it("sends each question with the model and effort chosen when it was asked, and names who answered", async () => {
+  const asked: (string | undefined)[][] = [];
   const waiting: (() => void)[] = [];
-  const { engine } = spied(async function* ({ model }) {
-    asked.push(model);
+  const { engine } = spied(async function* ({ model, effort }) {
+    asked.push([model, effort]);
     await new Promise<void>((resolve) => {
       waiting.push(resolve);
     });
     yield { type: "text", position: 0, delta: "Pronto." };
-    yield { type: "done", ...(model ? { model } : {}) };
+    yield { type: "done", ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
   });
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const choose = (model?: ChatModelId): void =>
+  const choose = (choice: Choice): void =>
     act(() =>
       root.render(
         <AssistantHome
           engine={engine}
           frame={({ body }) => <>{body}</>}
-          model={model}
+          choice={choice}
           name="Pessoa Exemplo"
           subjects={recordedSubjects}
         />,
@@ -950,15 +956,15 @@ void it("sends each question with the model chosen when it was asked, and names 
     [...host.querySelectorAll("span")]
       .map((one) => one.textContent)
       .filter((text) => text.startsWith("GPT"));
-  choose("gpt-6.1-terra");
+  choose({ model: "gpt-6.1-terra", effort: "low" });
   await press({ host, close: () => {} }, OVERDUE);
   await until(() => asked.length === 1);
   // A choice made while the answer is on its way is for the next question.
-  choose("gpt-6-luna");
+  choose({ model: "gpt-6-luna", effort: "high" });
   waiting.shift()?.();
   await until(() => host.textContent.includes("Pronto."));
-  assert.deepEqual(asked, ["gpt-6.1-terra"]);
-  assert.deepEqual(answers(), ["GPT 6.1 Terra"]);
+  assert.deepEqual(asked, [["gpt-6.1-terra", "low"]]);
+  assert.deepEqual(answers(), ["GPT 6.1 Terra · Rápido"]);
   act(() => root.unmount());
   host.remove();
 });

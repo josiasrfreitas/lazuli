@@ -1,7 +1,7 @@
 import { assistantReadSchema, chatQuestionSchema } from "@lazuli/validators";
 import { z } from "zod";
 import { AssistantError } from "./failure.js";
-import { lapisModelIds } from "./models.js";
+import { lapisEfforts, lapisModelIds } from "./models.js";
 import type { Events } from "./tools.js";
 const identifier = z.string().uuid();
 export const input = z.discriminatedUnion("type", [
@@ -11,6 +11,7 @@ export const input = z.discriminatedUnion("type", [
     turn: identifier.optional(),
     conversation: identifier.optional(),
     model: z.enum(lapisModelIds).optional(),
+    effort: z.enum(lapisEfforts).optional(),
   }),
   assistantReadSchema,
 ]);

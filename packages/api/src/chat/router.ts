@@ -2,7 +2,7 @@ import { haikuEnabled, isChatModelConfigured } from "@lazuli/integrations/chat-m
 import { z } from "@lazuli/validators";
 
 import { activityTransaction } from "../activity/record.js";
-import { lapisModelOptions, schoolLapisModel } from "../assistant/models.js";
+import { defaultLapisModel, lapisModelOptions } from "../assistant/models.js";
 import { staffProcedure, router, systemAdminProcedure } from "../trpc/init.js";
 import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
@@ -82,7 +82,7 @@ export const chatRouter = router({
       ...(systemAdmin
         ? {
             blockedBy: limits?.blockedBy ?? null,
-            lapisModelId: schoolLapisModel(ctx.settings.offeredModelIds),
+            lapisModelId: defaultLapisModel,
           }
         : {}),
       // Who may choose the model of Lápis, and only they, receives the choices.

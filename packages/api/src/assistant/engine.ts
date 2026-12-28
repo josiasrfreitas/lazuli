@@ -5,6 +5,7 @@ import { AssistantError } from "./failure.js";
 import { EngineError } from "./engine-error.js";
 import { newRecord, note, type AnswerRecord, type PieceRecord } from "./record.js";
 import { outputLimit } from "./meter.js";
+import type { LapisEffort } from "./models.js";
 import {
   NoSuchToolError,
   streamText,
@@ -56,10 +57,9 @@ function failure(error: Error | null): AnswerEvent {
   return { type: "failed", reason: "failed" };
 }
 
-export type Reasoning = "low" | "medium" | "high";
 type Report = {
   /** How long the model thinks before each step. */
-  reasoning?: Reasoning;
+  reasoning?: LapisEffort;
   failure?: (details: FailureDetails) => void;
   close?: () => Promise<void>;
   finish?: (usage: LanguageModelUsage) => Promise<void>;

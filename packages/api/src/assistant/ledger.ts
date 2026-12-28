@@ -9,7 +9,7 @@ import { readLimits } from "../chat/usage-state.js";
 import type { StaffUser } from "../trpc/context.js";
 import { AssistantError } from "./failure.js";
 import type { Reserve } from "./meter.js";
-import { mayChooseModel, schoolLapisModel, type LapisModelId } from "./models.js";
+import { defaultLapisModel, mayChooseModel, type LapisModelId } from "./models.js";
 import { cleanup, save } from "./persistence.js";
 import type { Session } from "./session.js";
 
@@ -114,8 +114,7 @@ export async function begin(session: Session, admission: Admission): Promise<Lea
     const existing = await prior(tx, { ...admission, staffUser, now });
     if (existing) return existing;
     const { sessionId, fresh, turn } = admission;
-    const settings = await readChatSettings(tx);
-    const model = admission.model ?? schoolLapisModel(settings.offeredModelIds);
+    const model = admission.model ?? defaultLapisModel;
     const price = chatModelPrice(model);
     if (!price) throw new Error("Unavailable");
     await claim(tx, { sessionId, staffUser, now, fresh });

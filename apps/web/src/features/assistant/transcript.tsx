@@ -20,6 +20,7 @@ import motion from "../catalog-blocks/motion.module.css";
 import { labCopy } from "../chat-lab/copy";
 import { AnswerActions } from "../chat-elements/message-actions";
 import { modelLabel } from "../chat-elements/model-select";
+import { effortLabel } from "./effort-select";
 import { TechnicalDetails } from "./technical-details";
 import styles from "./assistant.module.css";
 import { ChartPart } from "./chart-part";
@@ -177,6 +178,10 @@ function Parts({ running, turn }: { running: boolean; turn: Turn }): ReactElemen
   );
 }
 
+function authorLabel(model: string, effort: Turn["effort"]): string {
+  return effort ? `${modelLabel(model)} · ${effortLabel(effort)}` : modelLabel(model);
+}
+
 function Answer({
   turn,
   landing,
@@ -196,7 +201,7 @@ function Answer({
           {copyPt.assistantName}
           {turn.model ? (
             <span className={cn("text-caption text-muted-foreground", motion.fade)}>
-              {modelLabel(turn.model)}
+              {authorLabel(turn.model, turn.effort)}
             </span>
           ) : null}
         </div>

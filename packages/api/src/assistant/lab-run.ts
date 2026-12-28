@@ -4,7 +4,8 @@ import { lunaLabEnabled } from "./config.js";
 
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import type { AnswerPart } from "./answer.js";
-import { createAssistant, type Reasoning } from "./engine.js";
+import { createAssistant } from "./engine.js";
+import type { LapisEffort } from "./models.js";
 import type { History } from "./history.js";
 import { labModel } from "./lab-model.js";
 import { meter, type Reserve } from "./meter.js";
@@ -21,7 +22,7 @@ type Input = {
   events: Events;
   reserve?: Reserve;
   model?: LapisModelId;
-  reasoning?: Reasoning;
+  reasoning?: LapisEffort;
   failure?: (details: FailureDetails) => void;
   call?: (name: string, input: object) => void;
 };
