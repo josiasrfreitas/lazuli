@@ -6,6 +6,7 @@ import { settleRegistrations } from "@lazuli/db/registrations";
 import {
   closeEnrollment,
   givenBack,
+  lastHeld,
   leavingOn,
   owedAround,
   removeEnrollment,
@@ -733,7 +734,7 @@ const bookOrders = async (input: World): Promise<boolean[]> => {
 
 /** All or part of the last receipt of a charge, handed back today. */
 async function giveBack({ page }: World, id: string, cents: number): Promise<void> {
-  const receipt = page.charge(id).receipts.at(-1)!;
+  const receipt = lastHeld(page.charge(id))!;
   const next = givenBack(page.ledger, id, { on: TODAY, cents });
   assert.notEqual(next, page.ledger);
   await page.save(facts(next), {
@@ -742,16 +743,26 @@ async function giveBack({ page }: World, id: string, cents: number): Promise<voi
 }
 
 void test("a charge whose money was all given back can be cancelled, and comes back with it", async () => {
-  await world(async (input) => {
-    const { page, school } = input;
-    const id = school.installmentIds[1]!;
-    await page.receive({ id, on: TODAY, cents: 30_000 });
-    await giveBack(input, id, 30_000);
-    const before = await snapshot(input);
-    await end(input, { reason: "DROPPED", overdue: "cancel" });
-    assert.equal(page.charge(id).canceled, true);
-    await assertComesBack(input, before);
-  });
+  for (const paid of [[30_000], [10_000, 20_000]])
+    await world(async (input) => {
+      const { page, school } = input;
+      const id = school.installmentIds[1]!;
+      for (const cents of paid)
+        await page.receive({ id, on: TODAY, cents, ...(cents < 30_000 && { answer: "open" }) });
+      const full = page.charge(id);
+      // From the last receipt to the first, each on its own.
+      for (const cents of paid.toReversed()) await giveBack(input, id, cents);
+      assert.deepEqual(
+        page.charge(id).receipts.map((row) => [row.id, row.cents]),
+        full.receipts.map((row) => [row.id, 0]),
+      );
+      const before = await snapshot(input);
+      await end(input, { reason: "DROPPED", overdue: "cancel" });
+      assert.equal(page.charge(id).canceled, true);
+      await assertComesBack(input, before);
+      await page.revert(page.ledger.changes.at(-1 - paid.length)!.id, "SINCE");
+      assert.deepEqual(page.charge(id).receipts, full.receipts);
+    });
 });
 
 void test("a charge given back only in part is still paid, and is not cancelled", async () => {
