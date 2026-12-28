@@ -1,5 +1,6 @@
 import {
   closeEnrollment,
+  isPaid,
   leavingOn,
   owedAround,
   removeEnrollment,
@@ -262,11 +263,11 @@ export function mistakeOf(
   const attended = enrollment.classes.filter(({ id }) => !ids.has(id)).map(({ name }) => name);
   const next = removeEnrollment<LedgerFacts>(ledger, { enrollmentId, leaving });
   const own = ledger.charges.filter((row) => row.enrollmentId === enrollmentId);
-  const receipts = own.filter((row) => row.receipts.length > 0).length;
+  const receipts = own.filter((row) => isPaid(row)).length;
   return {
     next,
     closing: { enrollmentId, reason: "MISTAKE", on: today, leaving },
-    unpaid: own.filter((row) => row.receipts.length === 0 && !row.canceled).length,
+    unpaid: own.filter((row) => !isPaid(row) && !row.canceled).length,
     receipts,
     attended,
     blocked: attended.length > 0 && !enrollment.contractId && !enrollment.agreed,

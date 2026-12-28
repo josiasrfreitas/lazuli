@@ -297,6 +297,10 @@ export async function confirmContractRestructure(
     reason,
   });
   const undo = undoData(before, await readTuitionState(database, contractId));
+  const { fixedDiscountCents } = await database.contract.findUniqueOrThrow({
+    where: { id: contractId },
+    select: { fixedDiscountCents: true },
+  });
   const audit = await database.contractRestructure.create({
     data: {
       commandId,
@@ -311,7 +315,11 @@ export async function confirmContractRestructure(
         operations: values.operations,
         materialOrderIds,
         undo,
-        changes: changesText(plan.tuition, plan.preview) || undefined,
+        changes:
+          changesText(plan.tuition, {
+            ...plan.preview,
+            terms: { ...plan.preview.terms, fixedDiscountCents: fixedDiscountCents ?? 0 },
+          }) || undefined,
       },
     },
   });

@@ -496,9 +496,13 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
           where back.contract_id = edit.contract_id and back.deleted_at is null
             and back.snapshot ->> 'undoes' = edit.id::text),
         'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-        'on', (created_at at time zone 'America/Sao_Paulo')::date,
+        'on', effective_date,
+        -- Taking one back gives the terms before it to the same installments.
         'terms', (select operation ->> 'scope'
-          from jsonb_array_elements(snapshot -> 'operations') operation
+          from jsonb_array_elements(coalesce(snapshot -> 'operations', (
+            select made.snapshot -> 'operations' from "ContractRestructure" made
+            where made.contract_id = edit.contract_id
+              and made.id::text = edit.snapshot ->> 'undoes'))) operation
           where operation ->> 'type' = 'SET_TERMS' limit 1)
       ) order by created_at, id), '[]') from "ContractRestructure" edit
         where contract_id in (select id from contract) and deleted_at is null),

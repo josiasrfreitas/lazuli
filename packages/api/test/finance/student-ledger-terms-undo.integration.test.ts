@@ -203,3 +203,31 @@ void test("what was done in Editar contrato is told with its reason, and as undo
     assert.ok(rows.some((row) => (row as boolean[])[1]));
   });
 });
+
+void test("a receipt that came between an edition and its undoing leaves no old condition behind", async () => {
+  for (const scope of ["UPCOMING", "ALL"] as const)
+    await ledger(async ({ scene, page }) => {
+      const id = scene.ids[1]!;
+      const before = page.charge(id);
+      await scene.confirm([
+        {
+          type: "SET_TERMS",
+          scope,
+          terms: { punctualityDiscountPct: 8, interestRatePctMonthly: 4 },
+        } as never,
+      ]);
+      await page.reload();
+      const { details } = page.ledger;
+      const [edit] = details.contractEdits ?? [];
+      assert.match(edit?.changes ?? "", /Desconto de pontualidade de .* para R\$ 24,00 \(8%\)/u);
+      assert.match(edit?.changes ?? "", /Juros por mês de atraso de .* para R\$ 12,00 \(4%\)/u);
+      await page.receive({ id, on: TODAY, cents: 27_600 });
+      const receipt = lastChange(page);
+      await scene.undo(edit!.id);
+      await page.reload();
+      // While it stands, the receipt keeps what it was given for paying on time.
+      assert.equal(page.charge(id).settled?.punctual, 2400);
+      await page.revert(receipt);
+      assert.deepEqual(page.charge(id), before);
+    });
+});

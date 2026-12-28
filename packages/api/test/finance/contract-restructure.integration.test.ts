@@ -338,6 +338,18 @@ void test("audits historical term overrides without rewriting installments or th
     assert.deepEqual(recorded, {
       ...preview,
       operations: values.operations,
+      changes: [
+        "Mensalidade antes da bolsa de R$ 100,01 para R$ 120,00",
+        "Mensalidade de R$ 100,01 para R$ 90,00",
+        "Bolsa de 0% para 25%",
+        "Juros por mês de atraso de R$ 0,00 (0%) para R$ 0,90 (1%)",
+        "Multa por atraso de R$ 0,00 para R$ 5,00",
+        "Multa de desistência de 30% para 0%",
+        "Teto da mensalidade de R$ 100,01 para R$ 150,00",
+        "Desconto máximo de 20% para 25%",
+        "Pontualidade padrão da escola de 0% para 5%",
+        "Motivo da bolsa alterado",
+      ].join("; "),
       materialOrderIds: [],
     });
     const original = await tx.installment.findUniqueOrThrow({ where: { id: installmentId } });
