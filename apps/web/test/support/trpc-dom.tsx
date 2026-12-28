@@ -130,9 +130,15 @@ export function type(selector: string, value: string): void {
 }
 
 export async function waitFor(what: string, ready: () => boolean): Promise<void> {
+  let cause: unknown;
   for (let attempt = 0; attempt < 50; attempt++) {
-    if (ready()) return;
+    try {
+      if (ready()) return;
+    } catch (error) {
+      // What it looks for may not be on the page yet.
+      cause = error;
+    }
     await settle();
   }
-  throw new Error(`Never happened: ${what}`);
+  throw new Error(`Never happened: ${what}`, { cause });
 }

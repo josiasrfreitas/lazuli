@@ -5,7 +5,7 @@ import {
   financeUpdateOrderInputSchema,
   type FinanceInstallmentRow,
 } from "@lazuli/validators";
-import { mount, press, settle, type, type Answer } from "../support/trpc-dom.js";
+import { control, mount, press, settle, type, waitFor, type Answer } from "../support/trpc-dom.js";
 
 const { EditChargeDialog } =
   await import("../../src/features/students/profile/edit-charge-dialog.js");
@@ -63,10 +63,15 @@ void it("changes a fee with what was seen, and a retry keeps its identity until 
     />,
     refusing(sent),
   );
-  await settle(() => press("Salvar"));
-  await settle(() => press("Salvar"));
+  const save = async (count: number): Promise<void> => {
+    await settle(() => press("Salvar"));
+    await waitFor("the request", () => sent.length === count);
+    await waitFor("the answer", () => !control("Salvar").hasAttribute("disabled"));
+  };
+  await save(1);
+  await save(2);
   await settle(() => type("#charge-amount", "200,00"));
-  await settle(() => press("Salvar"));
+  await save(3);
   assert.deepEqual(
     sent.map((call) => call.path),
     Array.from({ length: 3 }, () => "finance.setContractEnrollmentFee"),
@@ -99,6 +104,7 @@ void it("tells which student an ad hoc charge was seen with", async () => {
     refusing(sent),
   );
   await settle(() => press("Salvar"));
+  await waitFor("the request", () => sent.length === 1);
   assert.deepEqual(financeUpdateOrderInputSchema.parse(sent[0]!.input).seen, {
     kind: "OTHER",
     beneficiaryStudentId: id(1),

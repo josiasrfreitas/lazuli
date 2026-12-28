@@ -194,9 +194,9 @@ void it("adds nothing from the list of the previous search", async () => {
   assert.equal(document.querySelector('input[name^="received-"]'), null);
   await waitFor("the new result", () => !/Ana Lima Prado/.test(text()));
   await settle(() => press("Mensalidade 1/12"));
-  assert.match(
-    (document.activeElement as HTMLInputElement).name,
-    new RegExp(`received-${BIA.installmentId}`),
+  const amount = `received-${BIA.installmentId}`;
+  await waitFor("the field of the new one", () =>
+    Boolean(document.activeElement?.getAttribute("name")?.includes(amount)),
   );
 });
 
