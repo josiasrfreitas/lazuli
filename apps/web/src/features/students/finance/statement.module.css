@@ -437,7 +437,7 @@ tr[data-pencil] .name {
 
   .kind {
     display: block;
-    min-width: 9rem;
+    min-width: 8.25rem;
   }
 
   .scroll tr:is([data-group], [data-others]) td:nth-child(2) {
