@@ -9092,5 +9092,12 @@
   "formationBookToBuy": "Comprar o livro de {0}",
   "ledgerGivenBackOn": "Devolvido em {0}",
   "refundPart": "Devolver só uma parte",
-  "refundPartSaved": "Devolução registrada"
+  "refundPartSaved": "Devolução registrada",
+  "ledgerNegotiate": "Negociar prazo, multa e juros",
+  "ledgerBookInUse": "em uso",
+  "ledgerBookNotCharged": "Combinado, sem cobrança.",
+  "ledgerStillOwed": "a receber {0}",
+  "ledgerReceiptDetails": "Quem pagou e quem registrou",
+  "ledgerLateMany": "Vencidas",
+  "ledgerPaidMany": "Pagas"
 }

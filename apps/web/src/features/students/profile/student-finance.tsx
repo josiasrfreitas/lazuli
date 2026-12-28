@@ -8,6 +8,7 @@ import { Button, toastManager } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { TreatmentDialog } from "~/features/financial-treatments/treatment-dialog";
 import { PaymentDialog } from "~/features/installments/payment/payment-dialog";
+import { chargeLabel } from "~/features/installments/view-model";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
@@ -107,7 +108,13 @@ export function StudentFinanceSection({
       <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
       <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
       {receipt.shown && (
-        <ReceiptDialog {...receipt.shown} open={receipt.open} onClose={receipt.close} />
+        <ReceiptDialog
+          attach={receipt.shown.attach}
+          installmentId={receipt.shown.row.installmentId}
+          onClose={receipt.close}
+          open={receipt.open}
+          subject={receiptSubject(receipt.shown.row)}
+        />
       )}
       <BookChangeDialogs
         {...{ cancelTarget, removeTarget }}
@@ -119,6 +126,13 @@ export function StudentFinanceSection({
       <StudentBookSale {...{ sale, state }} />
     </div>
   );
+}
+
+function receiptSubject(row: FinanceInstallmentRow): string {
+  const name = row.material?.name ?? chargeLabel(row);
+  return row.scheduleTotal === 1
+    ? name
+    : formatMessage(copyPt.formatInstallmentOf2, name, row.sequenceNumber, row.scheduleTotal);
 }
 
 /** Cancelling a book ends its whole sale, so the amount shown covers every open installment. */

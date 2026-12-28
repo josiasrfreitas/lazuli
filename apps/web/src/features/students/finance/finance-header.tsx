@@ -5,6 +5,7 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import { ledgerSummary, yearOf, type LedgerSummary } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { FinanceMore } from "./finance-more";
 import { useWarmTerms } from "./school-terms";
 import { preloadSheet } from "./sheet-frame";
 import { useStore } from "./store";
@@ -36,7 +37,10 @@ export function FinanceHeader(): ReactElement {
         >
           {facts && headingOfNext(facts)}
         </Figure>
-        <Figure label={formatMessage(copyPt.ledgerReceivedIn, yearOf(today))}>
+        <Figure
+          label={formatMessage(copyPt.ledgerReceivedIn, yearOf(today))}
+          note={facts && formatMessage(copyPt.ledgerStillOwed, money(facts.owed))}
+        >
           {facts && money(facts.received)}
         </Figure>
       </dl>
@@ -64,6 +68,7 @@ export function FinanceHeader(): ReactElement {
             {copyPt.receive}
           </Button>
         ) : null}
+        <FinanceMore />
       </div>
     </header>
   );
@@ -76,10 +81,12 @@ function headingOfNext({ next, nextCents, allAhead }: LedgerSummary): string {
 
 function Figure({
   label,
+  note,
   late = false,
   children,
 }: {
   label: string;
+  note?: string | null;
   late?: boolean;
   children: ReactNode;
 }): ReactElement {
@@ -87,7 +94,10 @@ function Figure({
   return (
     <div data-late={late || undefined}>
       <dt>{label}</dt>
-      <dd className={arrival}>{children || <InlineSkeleton className="w-16" shape="block" />}</dd>
+      <dd className={arrival}>
+        {children || <InlineSkeleton className="w-16" shape="block" />}
+        {note ? <small>{note}</small> : null}
+      </dd>
     </div>
   );
 }

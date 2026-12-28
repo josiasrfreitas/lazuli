@@ -36,6 +36,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.header dd small {
+  margin-left: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+}
+
 .header [data-late] dd {
   color: var(--destructive);
 }
@@ -162,5 +169,15 @@
 
   .header dl > div {
     min-width: 0;
+  }
+
+  .header dd {
+    height: auto;
+    white-space: nowrap;
+  }
+
+  .header dd small {
+    display: block;
+    margin-left: 0;
   }
 }

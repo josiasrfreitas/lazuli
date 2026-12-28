@@ -8,6 +8,7 @@ import {
   creditOf,
   expectedOn,
   isCoveredByCredit,
+  isOverdue,
   isPaid,
   ledgerSummary,
   receivedOf,
@@ -27,6 +28,8 @@ import { HeldReceiptPanel } from "./panel-held";
 import { receiptKey } from "./kept";
 import { owedAfter, refundOf, refundText } from "./refund";
 import { PaymentReversalDialog } from "../profile/payment-reversal-dialog";
+import { ReceiptDialog } from "../profile/receipt-dialog";
+import { Negotiate } from "./finance-more";
 import { ReceivePanel } from "./panel-receive";
 import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger, useStore } from "./store";
@@ -34,7 +37,7 @@ import { chargeLabel, feesWords, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
 export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
-  const { open, target } = useStore();
+  const { open, target, today } = useStore();
   const ledger = useLedger();
   const [tab, setTab] = useState<"receive" | "edit">(
     charge.canceled || (target.kind === "charge" && target.tab) ? "edit" : "receive",
@@ -46,7 +49,7 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
   const typed = typedDraft(ledger.studentId, receiptKey(charge.id)) !== null;
   const resuming = step === "view" && typed && takesMoney(account);
 
-  const tabs = (
+  const choice = (
     <Choice
       hidden
       label={copyPt.ledgerWhatToDo}
@@ -60,6 +63,14 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
       ]}
       value={tab}
     />
+  );
+  const tabs = isOverdue(account, today) ? (
+    <>
+      {choice}
+      <Negotiate chargeIds={[charge.id]} />
+    </>
+  ) : (
+    choice
   );
   if (tab === "edit") return <EditPanel charge={charge} tabs={tabs} />;
   if (paid && step === "view" && !resuming)
@@ -163,10 +174,31 @@ function PaidView({
           <Button onClick={onFix} size="sm" type="button" variant="link">
             {several ? copyPt.ledgerFixLastReceipt : copyPt.ledgerFixReceipt}
           </Button>
+          <ReceiptDetails charge={charge} />
         </div>
       )}
       {last && last.cents > 0 ? <TakeBack charge={charge} onHeld={onWithdraw} /> : null}
     </Panel>
+  );
+}
+
+/** Who paid and who recorded it, which few look for. */
+function ReceiptDetails({ charge }: { charge: Charge }): ReactElement {
+  const [opened, setOpened] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpened(true)} size="sm" type="button" variant="link">
+        {copyPt.ledgerReceiptDetails}
+      </Button>
+      {opened ? (
+        <ReceiptDialog
+          installmentId={charge.id}
+          onClose={() => setOpened(false)}
+          open
+          subject={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+        />
+      ) : null}
+    </>
   );
 }
 
