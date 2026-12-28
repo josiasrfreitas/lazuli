@@ -9089,5 +9089,8 @@
   "formatPastEnrollment": "Última matrícula, {0}",
   "formatNextPeriod": "Próximo período, {0}",
   "formationBookNamedLate": "Cobrança do livro {0} venceu em {1}",
-  "formationBookToBuy": "Comprar o livro de {0}"
+  "formationBookToBuy": "Comprar o livro de {0}",
+  "ledgerGivenBackOn": "Devolvido em {0}",
+  "refundPart": "Devolver só uma parte",
+  "refundPartSaved": "Devolução registrada"
 }

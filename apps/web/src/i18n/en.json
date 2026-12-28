@@ -9089,5 +9089,8 @@
   "formatPastEnrollment": "Last enrollment, {0}",
   "formatNextPeriod": "Next period, {0}",
   "formationBookNamedLate": "Charge for the book {0} was due on {1}",
-  "formationBookToBuy": "Buy the book for {0}"
+  "formationBookToBuy": "Buy the book for {0}",
+  "ledgerGivenBackOn": "Given back on {0}",
+  "refundPart": "Give back only a part",
+  "refundPartSaved": "Refund recorded"
 }

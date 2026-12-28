@@ -2,22 +2,16 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
-import { CircleX, Paperclip, RotateCcw } from "lucide-react";
+import { CircleX, RotateCcw } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import {
-  financeReversePaymentInputSchema,
-  MAX_PAYMENT_PROOF_BYTES,
-  PAYMENT_PROOF_ACCEPT,
-  type z,
-} from "@lazuli/validators";
+import { financeReversePaymentInputSchema, type z } from "@lazuli/validators";
 import {
   Button,
   Field,
   FieldError,
   FormRow,
   FormSection,
-  FileUpload,
   Input,
   Label,
   SegmentedControl,
@@ -33,6 +27,7 @@ import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { isSignedOut, SessionExpired } from "~/features/shared/session-expired";
 import { AlsoReopens, isOwnAllocation, ReversalAllocations } from "./payment-reversal-allocations";
 import { ReversedFee } from "./payment-reversal-fee";
+import { RefundProofField } from "./payment-reversal-proof-field";
 import { ReversalHistory } from "./payment-reversal-history";
 
 type Options = RouterOutputs["finance"]["paymentReversalOptions"];
@@ -47,10 +42,14 @@ export type AskedCancellation = {
   amountCents: number;
 };
 
+/** A receipt that somebody already chose, and which of the two happened to it. */
+export type AskedReversal = Pick<AskedCancellation, "paymentEntryId"> & { kind: Kind };
+
 type FormProps = {
   /** Whose record this is: a shared payment starts with this student's part only. */
   studentId: string;
   asked?: AskedCancellation | undefined;
+  part?: AskedReversal | undefined;
   options: Options;
   methods: Method[];
   methodsLoading: boolean;
@@ -111,7 +110,14 @@ function initialAmounts({
   attempt,
   studentId,
   asked,
-}: Pick<FormProps, "options" | "attempt" | "studentId" | "asked">): Record<string, number | null> {
+  part,
+}: Pick<FormProps, "options" | "attempt" | "studentId" | "asked" | "part">): Record<
+  string,
+  number | null
+> {
+  // How much of it went back is what only the person knows.
+  if (!attempt && part?.kind === "REFUND" && part.paymentEntryId === options.paymentEntryId)
+    return Object.fromEntries(options.allocations.map((row) => [row.id, null]));
   if (!attempt && asked?.paymentEntryId === options.paymentEntryId)
     return Object.fromEntries(
       options.allocations.map((row) => [
@@ -132,7 +138,7 @@ function initialAmounts({
 
 function reversalDefaults(
   attempt: Attempt | null,
-  { today, isAsked }: { today: string; isAsked: boolean },
+  { today, asked }: { today: string; asked: Kind },
 ): {
   kind: Kind;
   date: string;
@@ -141,7 +147,7 @@ function reversalDefaults(
   reason: string;
 } {
   return {
-    kind: attempt?.kind ?? (isAsked ? "CANCELLATION" : "REFUND"),
+    kind: attempt?.kind ?? asked,
     date: defaultRefundDate(attempt, today),
     method: attempt?.refundMethod ?? "",
     reference: attempt?.refundReference ?? "",
@@ -196,7 +202,10 @@ const useReversalFields = (props: FormProps): ReversalFields => {
   const today = saoPauloDateOnly(new Date());
   const defaults = reversalDefaults(attempt, {
     today,
-    isAsked: props.asked?.paymentEntryId === options.paymentEntryId,
+    asked:
+      props.asked?.paymentEntryId === options.paymentEntryId
+        ? "CANCELLATION"
+        : (props.part?.kind ?? "REFUND"),
   });
   const [kind, setKind] = useState<Kind>(defaults.kind);
   const [amounts, setAmounts] = useState<Record<string, number | null>>(() =>
@@ -556,37 +565,8 @@ function RefundFields({ props, state }: { props: FormProps; state: ReversalField
           onChange={(event) => state.setReference(event.target.value)}
         />
       </Field>
-      <RefundProofField state={state} />
+      <RefundProofField {...state} />
     </FormSection>
-  );
-}
-
-function RefundProofField({ state }: { state: ReversalFields }): ReactElement {
-  return (
-    <div className="min-w-0">
-      <FileUpload
-        compact
-        value={state.proof ? [state.proof] : []}
-        onValueChange={(files) => state.setProof(files[0])}
-        onValidationError={state.setError}
-        accept={PAYMENT_PROOF_ACCEPT}
-        acceptLabel="PDF, JPG ou PNG"
-        maxSize={MAX_PAYMENT_PROOF_BYTES}
-        disabled={state.locked}
-        status={state.uploading ? "uploading" : "idle"}
-        renderTrigger={(picker) => (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={picker.disabled}
-            onClick={picker.open}
-          >
-            <Paperclip aria-hidden="true" /> {copyPt.attachProofOptional}
-          </Button>
-        )}
-      />
-    </div>
   );
 }
 
