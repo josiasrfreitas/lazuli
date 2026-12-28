@@ -293,7 +293,7 @@ a tarefa explicitamente. Verifica a falha segura da exportação, a exclusão do
 ## Worker de staging na VM
 
 A stack staging com `stagingWorkerVm=true` prepara o host. A VM aceita SSH por
-IAP, sem entrada HTTP. A conta do host pode obter credenciais temporárias apenas
+IAP e usa Caddy para encaminhar HTTPS à web no Cloud Run. A conta do host pode obter credenciais temporárias apenas
 do worker de staging. O pool do Cloud Run fica em zero sem o token do Hatchet.
 O deploy habitual de staging executa o Job, aplica a imagem da web e atualiza o
 worker via IAP com o mesmo digest quando a saída `stagingWorkerVm.active` é
@@ -320,3 +320,28 @@ Para voltar ao Cloud Run, interromper promoções, drenar o worker, executar
 `sudo systemctl disable --now lazuli.service` no host de staging, confirmar
 zero consumidores no Hatchet e só então aplicar `workerCount=1` em staging.
 Confirmar um consumidor com heartbeat recente. A web e a rota não mudam.
+
+## Conferência da versão da web e do worker
+
+O workflow de build publica a imagem. A promoção é uma etapa explícita com as
+credenciais do operador. Em staging, usar `node infra/deploy/gcp/deploy.mjs staging "$image"`
+para executar migração, promoção da web e ativação do worker via IAP. Não atualizar
+a web isoladamente pelo console. Em produção, usar o procedimento de ativação da
+VM após a migração. A mesma imagem imutável inicia os dois contêineres.
+
+A promoção de staging verifica se a revisão pronta atende 100% do tráfego com
+o digest esperado antes e depois da ativação na VM. O Cloud Run pode resolver
+um índice OCI para o manifesto Linux amd64 correspondente. A verificação final
+consulta também a imagem e a saúde dos contêineres ativos pelo Docker.
+
+Para conferir novamente sem implantar ou executar migrações, na raiz do repositório:
+
+```sh
+node infra/deploy/gcp/check-release.mjs staging
+node infra/deploy/gcp/check-release.mjs prod
+```
+
+As duas plataformas não mudam atomicamente. Manter os despachos suspensos durante
+a troca. Em caso de erro, a promoção falha e não reverte o banco. Verificar o
+estado do consumidor no Hatchet e corrigir a ativação com o mesmo digest antes
+de retomar os despachos. A conferência da versão não substitui a do Hatchet.
