@@ -46,16 +46,21 @@ void test("already paid: the panel, the pencil and what is sent are the same mon
       assert.match(said(rowOf(due)), new RegExp(`R\\$ ${cents} em`, "u"));
     assert.match(said(rowOf("10/12/2026")), /R\$ 100,00 em/u);
   };
-  assert.match(text(), /Entram R\$ 675,00 ao todo/u);
+  assert.match(text(), /Entram 3 das 4 escolhidas.*Registrar R\$ 675,00 em 3 cobranças/u);
   assert.match(text(), /1 não muda: paga em parte/u);
   each("225,00");
   await settle(() => press("Sem desconto"));
-  assert.match(text(), /Entram R\$ 750,00 ao todo/u);
+  assert.match(text(), /Registrar R\$ 750,00 em 3 cobranças/u);
   each("250,00");
   await settle(() => press("Com desconto de R$\u00A075,00"));
   each("225,00");
   await settle(() => submit().click());
   await waitFor("the save", () => asked.length > 0);
+  // The history says the days they were really recorded on, and not only the due dates.
+  assert.match(
+    asked[0]!.text.replaceAll("\u00A0", " "),
+    /^3 cobranças marcadas como pagas: R\$ 675,00 de 26\/11\/2026 a 26\/12\/2026$/u,
+  );
   const { put } = asked[0]!.charges;
   assert.deepEqual(
     put.map(({ id, receipts }) => [id, receipts.map(({ on, cents }) => [on, cents])]),
