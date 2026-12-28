@@ -11,10 +11,19 @@ const calculatedLimit = 200,
   categoryLimit = 16,
   referenceLimit = 100,
   sampleLimit = 4;
-export const view = (id: string, result: Result): object => {
-  const small =
-    (result.name === "calcular" && result.rows.length <= calculatedLimit) ||
-    (result.rows.length <= rowLimit && JSON.stringify(result.rows).length < characterLimit);
+function fits({ name, rows }: Result): boolean {
+  return (
+    (name === "calcular" && rows.length <= calculatedLimit) ||
+    (rows.length <= rowLimit && JSON.stringify(rows).length < characterLimit)
+  );
+}
+/** What the model sees of a result: every row of a small one, a sample of the others. */
+export const view = (id: string, result: Result): object =>
+  told(id, { result, small: fits(result) });
+/** The same with a sample even of a small one, for when the answer has already seen a lot. */
+export const briefView = (id: string, result: Result): object =>
+  told(id, { result, small: result.rows.length <= sampleLimit });
+function told(id: string, { result, small }: { result: Result; small: boolean }): object {
   const values = small ? {} : categories(result);
   return {
     ...(Object.keys(values).length > 0 ? { valores_presentes: values } : {}),
@@ -45,7 +54,7 @@ export const view = (id: string, result: Result): object => {
           tabela_paginada: { result: id, linhas: result.rows.length },
         }),
   };
-};
+}
 
 export type Actor = { role: string; now: Date; semester: string };
 export function instructions(actor: Actor, catalog: readonly VisibleSource[]): string {

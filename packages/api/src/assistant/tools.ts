@@ -18,7 +18,7 @@ import { Busy } from "./calculation/busy.js";
 import type { Input } from "./calculation/contract.js";
 import { SourceError } from "./sources/contract.js";
 import { sourceLabels } from "./presentation.js";
-import { view } from "./prompt.js";
+import { briefView, view } from "./prompt.js";
 import type { AnswerEvent } from "./answer.js";
 import type { Result, Results } from "./result.js";
 import type { Conversation, VisibleSource } from "./session.js";
@@ -61,8 +61,19 @@ type Execute = (
   input: Input,
   how: { run: () => Promise<Saved>; about: Pick<ToolRecord, "tool"> },
 ) => Promise<object>;
+/** Whole lists shown in one answer, in characters. Past it, many small ones would fill the request. */
+const shownLimit = 60_000;
+function viewer(): typeof view {
+  let shown = 0;
+  return (id, result) => {
+    const reply = shown > shownLimit ? briefView(id, result) : view(id, result);
+    shown += JSON.stringify(reply).length;
+    return reply;
+  };
+}
 function executor(conversation: Conversation, state: State): Execute {
   const { signal, calls, results, abort } = state;
+  const show = viewer();
   return async function execute(input: Input, { run, about }) {
     const startedAt = performance.now();
     const record = (end: Omit<ToolRecord, "tool" | "duration_ms">, message?: string): void => {
@@ -78,7 +89,7 @@ function executor(conversation: Conversation, state: State): Execute {
       calls.set(id, input);
       results.set(id, result);
       record({ outcome: "ok", rows: result.total });
-      return view(id, result);
+      return show(id, result);
     } catch (error) {
       if (error instanceof SourceError) {
         record(
