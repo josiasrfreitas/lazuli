@@ -18,6 +18,8 @@ export function forgetVisit(): void {
 
 /** What was typed to change a charge. */
 export const editKey = (chargeId: string): string => `edit:${chargeId}`;
+/** Why the money of a charge went back, and what became of it. */
+export const refundKey = (chargeId: string): string => `refund:${chargeId}`;
 export const receiptKey = (chargeId: string): string => `receive:${chargeId}`;
 
 /**

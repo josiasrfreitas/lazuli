@@ -2,6 +2,7 @@
 import { useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useQueryState } from "nuqs";
 import { Button } from "@lazuli/ui";
 import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import { formatDateOnlyBR as date } from "~/lib/format";
@@ -76,6 +77,16 @@ export function AgreeTuition({ enrollmentId }: { enrollmentId: string }): ReactE
       type="button"
     >
       {copyPt.ledgerAgreeTuition}
+    </button>
+  );
+}
+
+/** The conditions and the file of this very contract, in force, past or still to start. */
+export function OpenContract({ contractId }: { contractId: string }): ReactElement {
+  const [, show] = useQueryState("detalhesContrato");
+  return (
+    <button className={styles.link} onClick={() => void show(contractId)} type="button">
+      {copyPt.ledgerOpenContract}
     </button>
   );
 }

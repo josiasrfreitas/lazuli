@@ -8991,6 +8991,7 @@
   "ledgerAgreeAction": "Save tuition",
   "ledgerDidAgree": "Tuition of enrollment {0} agreed",
   "ledgerAlreadyIn": "What was already charged in this enrollment stays as it is: {0}.",
+  "ledgerOpenContract": "Open contract and Word",
   "ledgerReadOnly": "View only for now: saving does not work here yet.",
   "ledgerReceivedIn": "Received in {0}",
   "ledgerReceivedOf": "Received: {0}",

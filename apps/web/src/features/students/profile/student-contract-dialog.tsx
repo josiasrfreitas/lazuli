@@ -32,6 +32,8 @@ type Contents = {
   profile: StudentProfile | undefined;
   summary: StudentFinanceState["summary"];
   onFinance: () => void;
+  /** The one of an enrollment; without it, the ones in force. */
+  contractId: string | null;
 };
 
 /** Opens from any section: the conditions on top, the file to sign below, with no second step. */
@@ -54,7 +56,8 @@ export function StudentContractDialog({
       open={open}
       title={copyPt.contract}
       description={contents.profile?.contact.fullName ?? <InlineSkeleton className="w-40" />}
-      finalFocus={contractReturnFocus}
+      // Opened from an enrollment, the focus goes back to it.
+      {...(!contents.contractId && { finalFocus: contractReturnFocus })}
       onClose={requestClose}
     >
       <ContractContents {...contents} work={work} />
@@ -84,6 +87,7 @@ function ContractContents({
   profile,
   summary,
   onFinance,
+  contractId,
   work,
 }: Contents & { work: WorkRegistry }): ReactElement {
   const [chosen, setChosen] = useState("");
@@ -103,7 +107,19 @@ function ContractContents({
         <ContractLoading />
       </RecordDialogBody>
     );
-  const contracts = visibleFinanceContracts(summary.data);
+  const own = summary.data.contracts.find(({ id }) => id === contractId);
+  // Another contract never stands in for the one asked for, whose file would be the wrong one.
+  if (contractId && !own)
+    return (
+      <RecordDialogBody>
+        {summary.isFetching ? (
+          <ContractLoading />
+        ) : (
+          <p className="text-sm text-muted-foreground">{copyPt.contractNotFoundOrTerminated}</p>
+        )}
+      </RecordDialogBody>
+    );
+  const contracts = own ? [own] : visibleFinanceContracts(summary.data);
   const selected = contracts.find((item) => item.id === chosen) ?? contracts[0];
   if (!selected)
     return (

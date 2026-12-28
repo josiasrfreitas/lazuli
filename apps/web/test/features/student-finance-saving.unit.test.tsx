@@ -18,8 +18,17 @@ import {
   said,
   submit,
 } from "../support/student-finance-page.js";
-import { OPEN, TODAY, chargeId, paid, studentLedger, tuition } from "../support/student-ledger.js";
+import {
+  OPEN,
+  STUDENT,
+  TODAY,
+  chargeId,
+  paid,
+  studentLedger,
+  tuition,
+} from "../support/student-ledger.js";
 
+const { typedDraft } = await import("../../src/lib/typed-drafts.js");
 afterEach(closePage);
 
 /** Writes what the page sent, as the server does, and remembers every request. */
@@ -382,6 +391,7 @@ for (const { choose, button, check: assertSaved } of [
     assert.equal(row.receipts[0]?.cents, 0);
     assert.equal(sent!.refunds?.[0]?.reason, "Mudou de cidade");
     assert.match(sent!.text, /Motivo: Mudou de cidade/u);
+    await waitFor("the draft to go", () => typedDraft(STUDENT, `refund:${chargeId(2)}`) === null);
   });
 
 void test("a mistake goes at once, with the reason somebody gave", async () => {
