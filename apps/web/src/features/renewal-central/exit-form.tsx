@@ -359,7 +359,7 @@ export function ExitPopover({
   const [open, setOpen] = useState(false);
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={<Button size="sm" variant="secondary" />}>
+      <PopoverTrigger render={<Button size="sm" variant={existing ? "secondary" : "ghost"} />}>
         {existing ? copyPt.renewalCompleteExit : copyPt.renewalRecordExit}
       </PopoverTrigger>
       <PopoverContent

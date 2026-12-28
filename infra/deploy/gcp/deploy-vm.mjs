@@ -8,6 +8,8 @@ const project = "united-bebop-515312-q5";
 const region = "us-central1";
 const registry = `${region}-docker.pkg.dev/${project}/lazuli-prod`;
 const domain = "lazuli.fisklagarto.com.br";
+/** What the migration job also runs, with the arguments of that execution only. */
+export const SCRIPTS = ["link-adjustments", "create-registrations"];
 
 function run(command, args) {
   return execFileSync(command, args, { cwd, encoding: "utf8" }).trim();
@@ -96,20 +98,72 @@ export function amd64Image(image, bytes) {
   return `${repository}@${matches[0].digest}`;
 }
 
+const entrypoint = "infra/deploy/gcp/start.sh";
+const argsOf = ({ template }) => template?.containers?.[0]?.args ?? [];
+const nameOf = ({ name }) => name?.split("/").at(-1);
+const isMigration = (execution) => argsOf(execution).join(" ") === `${entrypoint} migrate`;
+
+// run-script.mjs overrides the arguments of one execution, and the execution keeps them.
+function isScript(execution) {
+  const [start, script] = argsOf(execution);
+  return start === entrypoint && SCRIPTS.includes(script);
+}
+
+const succeeded = ({ completionTime, succeededCount, failedCount, cancelledCount }) =>
+  Boolean(completionTime) && succeededCount === 1 && !failedCount && !cancelledCount;
+
+/** Far above what one job gathers. Past it nothing is concluded, so nothing running is missed. */
+const MAX_PAGES = 100;
+
+/** Every page: one still running may be older than any other and come anywhere. */
+async function allExecutions(read, name) {
+  const all = [];
+  let page = "";
+  for (let count = 0; count < MAX_PAGES; count += 1) {
+    const { executions = [], nextPageToken } = await read(
+      `jobs/${name}-migrate/executions?pageSize=100${page}`,
+    );
+    all.push(...executions);
+    if (!nextPageToken) return all;
+    page = `&pageToken=${encodeURIComponent(nextPageToken)}`;
+  }
+  throw new Error("Too many executions of the migration job to be sure that none is running");
+}
+
+/** The last one that is not a data script, by its date and not by its place in the list. */
+async function lastMigration(read, latest, name) {
+  const executions = await allExecutions(read, name);
+  const running = executions.find(({ completionTime }) => !completionTime);
+  if (running)
+    throw new Error(`An execution of the migration job has not finished: ${nameOf(running)}`);
+  // A list that does not have the newest one yet could be missing others.
+  if (!latest || !executions.some((execution) => nameOf(execution) === latest)) return undefined;
+  const dated = executions
+    .filter((execution) => !isScript(execution))
+    .map((execution) => ({ execution, at: Date.parse(execution.createTime) }));
+  if (dated.some(({ at }) => Number.isNaN(at))) return undefined;
+  const [last, before] = dated.toSorted((left, right) => right.at - left.at);
+  return last?.at === before?.at ? undefined : last.execution;
+}
+
 export async function verifyRelease(read, config, resolvePlatform) {
-  const name = config.environment === "staging" ? "lazuli-staging" : "lazuli-prod";
+  const staging = config.environment === "staging";
+  const name = staging ? "lazuli-staging" : "lazuli-prod";
   const job = await read(`jobs/${name}-migrate`);
-  const latest = job.latestCreatedExecution;
-  const execution = latest?.name?.split("/").at(-1);
+  const latest = nameOf(job.latestCreatedExecution ?? {});
+  const result = await lastMigration(read, latest, name);
   if (
-    latest?.completionStatus !== "EXECUTION_SUCCEEDED" ||
-    !execution?.startsWith(name + "-migrate-") ||
-    !/^lazuli-(prod|staging)-migrate-[a-z0-9]+$/.test(execution) ||
+    !result ||
+    !isMigration(result) ||
+    !succeeded(result) ||
+    !nameOf(result)?.startsWith(name + "-migrate-") ||
+    !/^lazuli-(prod|staging)-migrate-[a-z0-9]+$/.test(nameOf(result)) ||
     job.template?.template?.containers?.[0]?.image !== config.image
   ) {
-    throw new Error("Last migration did not succeed with this digest");
+    throw new Error(
+      `Last ${staging ? "staging" : "production"} migration did not succeed with this digest`,
+    );
   }
-  const result = await read(`jobs/${name}-migrate/executions/${execution}`);
   const executed = result.template?.containers?.[0]?.image;
   // Cloud Run resolves the OCI index in the Job to a platform manifest at execution.
   if (executed !== config.image && executed !== (await resolvePlatform(config.image))) {
@@ -130,6 +184,54 @@ export async function verifyRelease(read, config, resolvePlatform) {
   ) {
     throw new Error("Cloud Run worker pool must be reconciled at zero without a Hatchet token");
   }
+}
+
+/** Reads Cloud Run and the registry with the operator's own access. */
+function cloud() {
+  const token = run("gcloud", ["auth", "print-access-token"]);
+  const headers = { Authorization: `Bearer ${token}` };
+  async function read(resource) {
+    const url = `https://run.googleapis.com/v2/projects/${project}/locations/${region}/${resource}`;
+    const response = await fetch(url, { headers });
+    if (!response.ok) throw new Error(`Cannot verify ${resource} (${response.status})`);
+    return response.json();
+  }
+  async function resolvePlatform(image) {
+    const [host, ...path] = image.split("/");
+    const [repo, digest] = path.join("/").split("@");
+    const response = await fetch(`https://${host}/v2/${repo}/manifests/${digest}`, {
+      headers: { ...headers, Accept: "application/vnd.oci.image.index.v1+json" },
+    });
+    if (!response.ok) throw new Error(`Cannot verify image index (${response.status})`);
+    return amd64Image(image, Buffer.from(await response.arrayBuffer()));
+  }
+  return { read, resolvePlatform };
+}
+
+export async function verifyWithCloud(config) {
+  const { read, resolvePlatform } = cloud();
+  await verifyRelease(read, config, resolvePlatform);
+}
+
+/** Runs one command on the VM, through the same door the deployment uses. */
+export function onVm(stack, command, options) {
+  return execFileSync(
+    "gcloud",
+    [
+      "compute",
+      "ssh",
+      stack.environment === "staging" ? stack.stagingWorkerVm.name : stack.productionVmName,
+      "--zone",
+      stack.environment === "staging" ? stack.stagingWorkerVm.zone : stack.productionVmZone,
+      "--project",
+      project,
+      "--tunnel-through-iap",
+      "--ssh-flag=-T",
+      "--command",
+      command,
+    ],
+    { cwd, ...options },
+  );
 }
 
 async function deploy() {
@@ -167,27 +269,7 @@ async function deploy() {
     ? stagingWorkerDeployment(stack, image)
     : deployment(stack, image, mode, ip);
   const rollback = mode === "--rollback";
-  if (!rollback) {
-    const token = run("gcloud", ["auth", "print-access-token"]);
-    async function read(resource) {
-      const url = `https://run.googleapis.com/v2/projects/${project}/locations/${region}/${resource}`;
-      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-      if (!response.ok) throw new Error(`Cannot verify ${resource} (${response.status})`);
-      return response.json();
-    }
-    await verifyRelease(read, config, async (image) => {
-      const [host, ...path] = image.split("/");
-      const [repo, digest] = path.join("/").split("@");
-      const response = await fetch(`https://${host}/v2/${repo}/manifests/${digest}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.oci.image.index.v1+json",
-        },
-      });
-      if (!response.ok) throw new Error(`Cannot verify image index (${response.status})`);
-      return amd64Image(image, Buffer.from(await response.arrayBuffer()));
-    });
-  }
+  if (!rollback) await verifyWithCloud(config);
 
   // Pin both the remote command and runtime files to the same revision.
   const revision = run("git", ["rev-parse", "--verify", "HEAD"]);
@@ -199,23 +281,7 @@ async function deploy() {
   }).toString("base64");
   const payload = Buffer.from(JSON.stringify(config)).toString("base64");
   const command = `sudo -n flock -n /run/lazuli-deploy.lock bash -c "$(echo ${activate} | base64 -d)" -- ${payload} ${rollback ? "rollback" : "deploy"}`;
-  execFileSync(
-    "gcloud",
-    [
-      "compute",
-      "ssh",
-      staging ? stack.stagingWorkerVm.name : stack.productionVmName,
-      "--zone",
-      staging ? stack.stagingWorkerVm.zone : stack.productionVmZone,
-      "--project",
-      project,
-      "--tunnel-through-iap",
-      "--ssh-flag=-T",
-      "--command",
-      command,
-    ],
-    { cwd, input: archive, stdio: ["pipe", "inherit", "inherit"] },
-  );
+  onVm(stack, command, { input: archive, stdio: ["pipe", "inherit", "inherit"] });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await deploy();

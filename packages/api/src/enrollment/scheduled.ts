@@ -1,3 +1,4 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
 import type { Prisma } from "@lazuli/db";
 import { lockStudentEnrollment } from "./data.js";
 import { dateOnlyUtc } from "./effective-date.js";
@@ -70,5 +71,10 @@ async function deleteFutureEnrollment(
     where: { enrollmentId, deletedAt: null },
     data: { deletedAt: now },
   });
-  await database.enrollment.update({ where: { id: enrollmentId }, data: { deletedAt: now } });
+  const { studentId } = await database.enrollment.update({
+    where: { id: enrollmentId },
+    data: { deletedAt: now },
+    select: { studentId: true },
+  });
+  await settleRegistrations(database, [studentId]);
 }

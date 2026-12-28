@@ -37,7 +37,7 @@ function cancellation(orderId: string, context: Context): Change {
       row.allocations.some((allocation) => remainingAllocationCents(allocation) > 0),
     )
   )
-    throw badRequest("Estorne o pagamento antes de cancelar o material.");
+    throw badRequest("Cancele o recebimento antes de cancelar o material.");
   return {
     orderId,
     change: {
@@ -56,6 +56,8 @@ function cancellation(orderId: string, context: Context): Change {
           chargesCents: 0,
         })),
       added: [],
+      moved: [],
+      renumbered: [],
     },
   };
 }
@@ -99,6 +101,8 @@ export async function materialChanges(
           dueDate: toDateOnlyString(dueDate),
           amountCents,
         })),
+        moved: [],
+        renumbered: [],
       },
     });
   }

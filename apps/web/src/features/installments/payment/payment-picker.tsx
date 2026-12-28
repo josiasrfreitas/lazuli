@@ -5,9 +5,10 @@ import { useId, useRef, useState, type ReactElement } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { Button, cn, Input } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
-import { firstTwoNames, formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import { isSignedOut, SessionExpired } from "~/features/shared/session-expired";
 import { usePaymentSearch, type PaymentFormState } from "./logic";
-import { chargeLabel, studentNames } from "./payment-lines";
+import { positionedChargeLabel, studentNames } from "./payment-lines";
 import { PlainButton, Reveal } from "./payment-parts";
 import styles from "./payment.module.css";
 
@@ -66,6 +67,7 @@ function ChargeSearch({
 }): ReactElement {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const field = useRef<HTMLDivElement>(null);
   const payers = new Map(state.draft.items.map(({ row }) => [row.payer.id, row.payer.name]));
   const [payer] = payers.values();
   const suggested = payers.size === 1 && payer ? payer : "";
@@ -73,7 +75,7 @@ function ChargeSearch({
   const { data } = query;
   return (
     <div className={styles.search}>
-      <div className={styles.searchField}>
+      <div ref={field} className={styles.searchField}>
         <Search aria-hidden />
         <Input
           name="search"
@@ -92,18 +94,23 @@ function ChargeSearch({
           }}
         />
       </div>
-      {query.isError ? (
-        <div>
-          <Button type="button" size="sm" variant="secondary" onClick={() => void query.refetch()}>
-            {copyPt.searchFailedTryAgain}
-          </Button>
-        </div>
-      ) : (
+      {query.isError && (
+        <SearchFailure
+          error={query.error}
+          onRetry={() => {
+            // The pressed button goes away with the notice.
+            field.current?.querySelector("input")?.focus();
+            void query.refetch();
+          }}
+        />
+      )}
+      {!query.isError && (
         <SearchResults
-          rows={data && (data.view === "all" || data.view === "paid") ? data.rows : null}
+          rows={data && "rows" in data ? data.rows : null}
           state={state}
           payers={payers}
           fetching={query.isFetching}
+          typed={search.trim() !== ""}
         />
       )}
       <SearchPagination page={page} pages={data?.pageCount ?? 1} setPage={setPage} />
@@ -111,24 +118,52 @@ function ChargeSearch({
   );
 }
 
+function SearchFailure({ error, onRetry }: { error: object; onRetry: () => void }): ReactElement {
+  if (isSignedOut(error))
+    return (
+      <div className={styles.searchStatus}>
+        <SessionExpired onSignedIn={onRetry} />
+      </div>
+    );
+  return (
+    <div>
+      <Button type="button" size="sm" variant="secondary" onClick={onRetry}>
+        {copyPt.searchFailedTryAgain}
+      </Button>
+    </div>
+  );
+}
+
+const isSettled = (row: FinanceInstallmentRow): boolean => row.status === "PAID";
+
+/** Settled charges stay out until asked for: the preview then says what to cancel in them. */
 function SearchResults({
   rows,
   state,
   payers,
   fetching,
+  typed,
 }: {
   rows: FinanceInstallmentRow[] | null;
   state: PaymentFormState;
   payers: ReadonlyMap<string, string>;
   fetching: boolean;
+  /** Settled charges are only offered to somebody looking for one. */
+  typed: boolean;
 }): ReactElement {
-  const available = rows?.filter((row) => isAvailable(row, state));
-  if (!available)
+  const [showSettled, setShowSettled] = useState(false);
+  if (!rows)
     return (
       <p role="status" className={styles.searchStatus}>
         {copyPt.searchingForReceptibles}
       </p>
     );
+  const chosen = new Set(state.draft.items.map(({ row }) => row.installmentId));
+  const offered = rows.filter((row) => !chosen.has(row.installmentId));
+  const settled = offered.filter((row) => isSettled(row));
+  const available = offered.filter(
+    (row) => row.collectibleBalanceCents > 0 || (showSettled && isSettled(row)),
+  );
   return (
     <ul className={styles.results} aria-busy={fetching} data-loading={fetching || undefined}>
       {available.length === 0 && <li className={styles.meta}>{copyPt.payNoOtherCharge}</li>}
@@ -136,22 +171,45 @@ function SearchResults({
         <li key={row.installmentId}>
           <button
             type="button"
-            onClick={() => state.dispatch({ type: "add", row, receiptId: crypto.randomUUID() })}
+            // Until the answer arrives the list is of another search, or from before a payment.
+            aria-disabled={fetching || undefined}
+            onClick={() => {
+              if (!fetching) addCharge(row, state);
+            }}
           >
             <Plus aria-hidden />
             <span className={styles.resultName}>
-              {chargeLabel(row)}{" "}
+              {positionedChargeLabel(row)}{" "}
               <span className={styles.meta}>
-                {firstTwoNames(studentNames(row))}
+                {studentNames(row)}
                 {!payers.has(row.payer.id) && ` · ${row.payer.name}`}
               </span>
             </span>
             <span className={cn(styles.meta, "font-numeric")}>{formatDateOnlyBR(row.dueDate)}</span>
-            <span className="font-numeric">{money(row.collectibleBalanceCents)}</span>
+            <span className="font-numeric">
+              {isSettled(row) ? copyPt.payAlreadySettled : money(row.collectibleBalanceCents)}
+            </span>
           </button>
         </li>
       ))}
+      {typed && !showSettled && settled.length > 0 && (
+        <li>
+          <PlainButton onClick={() => setShowSettled(true)}>
+            {formatMessage(copyPt.formatPayShowSettled, settled.length)}
+          </PlainButton>
+        </li>
+      )}
     </ul>
+  );
+}
+
+/** The pressed result leaves the list; the amount it became is the next thing to check. */
+function addCharge(row: FinanceInstallmentRow, state: PaymentFormState): void {
+  state.dispatch({ type: "add", row, receiptId: crypto.randomUUID() });
+  globalThis.requestAnimationFrame(() =>
+    document
+      .querySelector<HTMLInputElement>(`input[name="received-${row.installmentId}"]`)
+      ?.focus({ preventScroll: true }),
   );
 }
 
@@ -187,12 +245,5 @@ function SearchPagination({
         {copyPt.next}
       </Button>
     </div>
-  );
-}
-
-function isAvailable(row: FinanceInstallmentRow, state: PaymentFormState): boolean {
-  return (
-    row.collectibleBalanceCents > 0 &&
-    !state.draft.items.some((item) => item.row.installmentId === row.installmentId)
   );
 }

@@ -65,6 +65,8 @@ export type ContractListRow = {
   uniformInstallmentAmountCents: number | null;
   firstDueDate: string;
   status: ContractFinancialStatus;
+  /** "Vencido hoje" of tuition, fee and books, as on the student page. Only the lists read it. */
+  overdueTodayCents?: number;
   financialSummary: ContractFinancialSummary;
   serviceStatus: ContractServiceStatus;
 };
@@ -117,6 +119,7 @@ export const contractSelect = {
   },
   orders: {
     where: { deletedAt: null },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: {
       id: true,
       kind: true,
@@ -250,16 +253,23 @@ function sumReversals(reversals: { amountCents: number }[]): number {
   return reversals.reduce((total, reversal) => total + reversal.amountCents, 0);
 }
 
+export const studentOf = (
+  student: SelectedContract["student"],
+  now: Date,
+): ContractListRow["student"] => ({
+  id: student.id,
+  fullName: student.fullName,
+  placements: academicPlacements(student, now),
+});
+
 export function toRow(
   row: SelectedContract,
   { now = new Date(), coverage }: { now?: Date; coverage?: MaterialCoverage | undefined } = {},
 ): ContractListRow {
   const order = requiredTuitionOrder(row);
-  const materialOrders = row.orders.filter(
-    (entry) => entry.kind === "MATERIAL" && !entry.cancelledAt,
-  );
+  const materialOrders = materialOrdersOf(row.orders);
   const amounts = contractAmounts(order, { materialOrders, now });
-  const tuition = tuitionDetails({ order, row, now });
+  const tuition = tuitionDetails(order, now);
   return {
     id: row.id,
     plannedBooks: row.plannedBooks.map((book) => ({
@@ -270,11 +280,7 @@ export function toRow(
       ...plannedBookCoverage(book.stageId, { coverage, materialOrders }),
     })),
     payer: row.payer,
-    student: {
-      id: row.student.id,
-      fullName: row.student.fullName,
-      placements: academicPlacements(row.student, now),
-    },
+    student: studentOf(row.student, now),
     agreedOn: toDateOnlyString(row.agreedOn!),
     signature: contractSignature(row),
     startsOn: toDateOnlyString(row.startsOn!),
@@ -285,32 +291,72 @@ export function toRow(
     scholarshipAgreement: row.scholarshipAgreement,
     ...amounts,
     ...tuition,
-    ...(row.terminatedAt ? { status: "CANCELADO" as const } : {}),
+    firstDueDate: toDateOnlyString(order?.firstDueDate ?? row.startsOn!),
+    status: linesStatus(
+      { orders: row.orders, ended: row.terminatedAt !== null },
+      { tuition: tuition.status, now },
+    ),
     serviceStatus: contractServiceStatus(row, now),
   };
 }
 
-function tuitionDetails({
-  order,
-  row,
-  now,
-}: {
-  order: SelectedContract["orders"][number] | undefined;
-  row: SelectedContract;
-  now: Date;
-}): Pick<
+type OwnOrders = { orders: SelectedContract["orders"]; ended: boolean };
+const materialOrdersOf = (orders: SelectedContract["orders"]): SelectedContract["orders"] =>
+  orders.filter((entry) => entry.kind === "MATERIAL" && !entry.cancelledAt);
+
+/** What a list tells of an enrollment that has charges and no contract. */
+export function ordersOutlook(
+  own: OwnOrders,
+  now: Date,
+): Omit<TuitionDetails, "financialSummary"> & Pick<ContractListRow, "materials"> {
+  const { financialSummary: _summary, ...tuition } = tuitionDetails(
+    contractTuition(own.orders),
+    now,
+  );
+  return {
+    ...tuition,
+    status: linesStatus(own, { tuition: tuition.status, now }),
+    materials: materialOrdersOf(own.orders).map((entry) => materialSummary(entry, now)),
+  };
+}
+
+/** Late with the fee or a book is late too, as on the student page; keep in step with the SQL. */
+function linesStatus(
+  { orders, ended }: OwnOrders,
+  { tuition, now }: { tuition: ContractListRow["status"]; now: Date },
+): ContractListRow["status"] {
+  if (ended || tuition === "CANCELADO") return "CANCELADO";
+  const late = orders.some(
+    (order) => orderFinancialSummary(order, now).financialSummary.overdueCents > 0,
+  );
+  return late ? "INADIMPLENTE" : tuition;
+}
+
+/** Every charge of the contract past its date; the ones already settled are worth nothing today. */
+export function pastDueInstallmentIds(row: Pick<SelectedContract, "orders">, now: Date): string[] {
+  const today = saoPauloDateOnly(now);
+  return row.orders
+    .filter((order) => orderFinancialSummary(order, now).financialSummary.overdueCents > 0)
+    .flatMap((order) => order.installments)
+    .filter((installment) => toDateOnlyString(installment.dueDate) < today)
+    .map(({ id }) => id);
+}
+
+type TuitionDetails = Pick<
   ContractListRow,
   | "installmentCount"
   | "uniformInstallmentAmountCents"
-  | "firstDueDate"
   | "status"
   | "paymentProgress"
   | "financialSummary"
-> {
+>;
+function tuitionDetails(
+  order: SelectedContract["orders"][number] | undefined,
+  now: Date,
+): TuitionDetails {
   return {
     installmentCount: order?.installmentCount ?? 0,
     uniformInstallmentAmountCents: order ? uniformInstallmentAmount(order) : null,
-    firstDueDate: toDateOnlyString(order?.firstDueDate ?? row.startsOn!),
     ...orderFinancialSummary(order, now),
   };
 }
@@ -391,10 +437,30 @@ function contractServiceStatus(row: SelectedContract, now: Date): ContractListRo
 function requiredTuitionOrder(
   row: SelectedContract,
 ): SelectedContract["orders"][number] | undefined {
-  const order = row.orders.find((entry) => entry.kind === "TUITION");
+  const order = contractTuition(row.orders);
   if (!order && isFreeScholarship(row)) return undefined;
   if (!order || !completeTuition(row, order)) throw new Error("Contrato mensal incompleto.");
   return order;
+}
+
+/** Tuition posted later on the same contract counts with the agreed plan, which comes first. */
+function contractTuition(
+  orders: SelectedContract["orders"],
+): SelectedContract["orders"][number] | undefined {
+  const tuition = orders.filter((entry) => entry.kind === "TUITION");
+  const active = tuition.filter((entry) => !entry.cancelledAt);
+  const [main, ...others] = active.length > 0 ? active : tuition;
+  if (!main || others.length === 0) return main;
+  const all = [main, ...others];
+  return {
+    ...main,
+    principalAmountCents: all.reduce((sum, entry) => sum + entry.principalAmountCents, 0),
+    installmentCount: all.reduce(
+      (sum, entry) => sum + (entry.installmentCount ?? entry.installments.length),
+      0,
+    ),
+    installments: all.flatMap((entry) => entry.installments),
+  };
 }
 
 const FULL_SCHOLARSHIP_PCT = 100;

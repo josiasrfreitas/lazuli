@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import { priceAfterDiscountCents } from "@lazuli/domain";
-import { punctualityInput } from "~/features/contracts/contract-form-model";
+import { agreedPunctualityPct } from "~/features/contracts/contract-form-model";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../../i18n/format-message";
 import copyPt from "../../../../i18n/pt";
@@ -39,7 +39,7 @@ function onTimeTotal(model: EnrollmentModel, draft: ContractDraft): number | nul
   const { fields } = model.contract;
   const offer = model.offer.data;
   if (!offer || !draft.preview || fields.scholarshipMode !== "NONE") return null;
-  const rate = punctualityInput(fields).punctualityDiscountPct ?? offer.punctualityDiscountPct;
+  const rate = agreedPunctualityPct(fields, offer);
   if (!(rate > 0)) return null;
   const tuition = draft.preview.installments.reduce(
     (sum, { amountCents }) => sum + priceAfterDiscountCents(amountCents, rate),

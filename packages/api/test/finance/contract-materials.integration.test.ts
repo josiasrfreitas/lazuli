@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { createCaller } from "@lazuli/api";
 import { db, Prisma, type TransactionClient } from "@lazuli/db";
+import type { AddContractMaterialInput } from "@lazuli/validators";
 import { readAcquiredStages } from "../../src/finance/index.js";
 import { readMaterialCoverage, soldStages } from "@lazuli/db/material-purchases";
 import { finance } from "../../src/finance/index.js";
@@ -380,8 +381,11 @@ void it("charges the cash price once and never grants tuition punctuality discou
       status: "INADIMPLENTE",
       now: NOW,
     });
-    // The contracts listing tracks tuition only; material debt remains in student finance.
-    assert.deepEqual(overdue.rows, []);
+    // A late book counts too, with no tuition left to pay.
+    assert.deepEqual(
+      overdue.rows.map((row) => [row.id, row.overdueTodayCents]),
+      [[contract.id, 66_420]],
+    );
     const studentFinance = await service.studentSummary({ studentId: values.studentId, now: NOW });
     assert.equal(studentFinance.overdueCents, 66420);
     // Closing educational service does not forgive or prevent collection of the acquired book.
@@ -444,14 +448,6 @@ void it("adds only one receivable on the contract day for a later card acquisiti
         .installments.slice(0, 3)
         .map((row) => row.dueDate),
       ["2026-02-28"],
-    );
-    await assert.rejects(
-      service.addContractMaterial({
-        ...acquisition,
-        commandId: randomUUID(),
-        firstDueDate: "2026-03-28",
-      }),
-      /dia de vencimento do contrato/,
     );
     await assert.rejects(
       service.addContractMaterial({
@@ -702,10 +698,9 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       assert.equal(summary.materialNeeds.length, 1);
       assert.equal(summary.materialNeeds[0]!.plannedEndOn, "2026-02-28");
       assert.equal(summary.materialNeeds[0]!.nextStage, "Essentials 2");
-      const listing = (followUp = false): ReturnType<typeof service.listContracts> =>
-        service.listContracts({
+      const listing = (followUp = false): ReturnType<typeof service.listEnrollments> =>
+        service.listEnrollments({
           page: 1,
-          grouped: true,
           followUp,
           studentId: values.studentId,
           now: NOW,
@@ -716,9 +711,18 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
       };
       const actionableCount = async (): Promise<number> => {
         const result = await listing(true);
+        // The filter of books to buy keeps exactly who the line tells to buy one.
+        const toBuy = await service.listEnrollments({
+          page: 1,
+          materialState: "PLANNED",
+          studentId: values.studentId,
+          now: NOW,
+        });
+        assert.equal(toBuy.total, result.total);
         return result.total;
       };
       assert.equal(await statusOf(true), "ACQUIRE");
+      assert.equal(await actionableCount(), 1);
       if (advance) {
         // A placement in the same stage is a planned repeat: no new book to negotiate.
         await tx.semesterPlacement.update({ where: { id: advance.id }, data: { stageId } });
@@ -1032,10 +1036,48 @@ void it("offers a book the previous contract only planned as a renewal suggestio
   });
 });
 
-void it("rejects an initial contract without material before persisting it", async () => {
-  await scenario(async (tx, { values }) => {
-    await assert.rejects(finance(tx, ADMIN.id).createMonthlyContract(values), /Inclua o material/);
-    assert.equal(await tx.contract.count({ where: { studentId: values.studentId } }), 0);
+void it("creates an initial contract without material and sells a book on it after the term", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const contract = await service.createMonthlyContract(values);
+    assert.deepEqual(contract.materials, []);
+    const { contracts } = await service.studentSummary({ studentId: values.studentId, now: NOW });
+    assert.equal(contracts[0]?.draftTerms?.withoutMaterial, true);
+    assert.deepEqual(contracts[0]?.draftTerms?.materialInstallmentsCents, []);
+    const sale = {
+      contractId: contract.id,
+      material: {
+        stageIds: [stageId],
+        category: "ADULT" as const,
+        payment: "CASH" as const,
+        installmentCount: 1,
+        quoteVersion: ADULT_VERSION,
+        expectedTotalCents: 73440,
+      },
+    };
+    const planned = {
+      ...sale,
+      commandId: randomUUID(),
+      firstDueDate: "2029-07-17",
+      material: {
+        ...sale.material,
+        schedule: [
+          { externalInstallments: 1, dueDate: "2029-07-17" },
+          { externalInstallments: 1, dueDate: "2029-07-09" },
+        ],
+      },
+    };
+    await assert.rejects(service.addContractMaterial(planned), /ordem dos vencimentos/);
+    planned.material.schedule[1]!.dueDate = "2029-08-09";
+    const { orderId } = await service.addContractMaterial(planned);
+    const lines = await tx.installment.findMany({
+      where: { orderId },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    assert.deepEqual(
+      lines.map((line) => line.dueDate.toISOString().slice(0, 10)),
+      ["2029-07-17", "2029-08-09"],
+    );
   });
 });
 
@@ -1531,5 +1573,56 @@ void it("plans book receivables without a payment method at nominal value", asyn
     assert.equal(first?.line?.materialReceipt?.chargedCents, 20000);
     assert.equal(first?.line?.materialReceipt?.feeCents, 0);
     assert.equal(first?.line?.materialReceipt?.plannedMethod, undefined);
+  });
+});
+
+void it("sells a book due outside the term at creation and later on a terminated contract", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const price = (await service.readMaterialPrice())!.adult;
+    const book = (id: string, dueDate: string): AddContractMaterialInput["material"] => ({
+      stageIds: [id],
+      category: "ADULT",
+      payment: "CASH",
+      installmentCount: 1,
+      quoteVersion: price.version,
+      expectedTotalCents: price.cashCents,
+      firstDueDate: dueDate,
+      schedule: [{ externalInstallments: 1, dueDate }],
+    });
+    const contract = await service.createMonthlyContract({
+      ...values,
+      books: [{ stageId, acquisitionSemester: null, acquisition: book(stageId, "2031-01-10") }],
+    });
+    const dueDates = async (): Promise<string[]> => {
+      const lines = await tx.installment.findMany({
+        where: { order: { contractId: contract.id, kind: "MATERIAL" } },
+        orderBy: { dueDate: "asc" },
+      });
+      return lines.map((line) => line.dueDate.toISOString().slice(0, 10));
+    };
+    assert.deepEqual(await dueDates(), ["2031-01-10"]);
+    const { version } = await service.previewTermination(contract.id, NOW);
+    await service.confirmTermination(
+      {
+        contractId: contract.id,
+        commandId: randomUUID(),
+        version,
+        reason: "Mudança de cidade",
+        feePct: 0,
+        retainedChargesCents: 0,
+        dueDate: "2031-01-10",
+        enrollmentIds: [],
+        acknowledged: true,
+      },
+      NOW,
+    );
+    await service.addContractMaterial({
+      commandId: randomUUID(),
+      contractId: contract.id,
+      firstDueDate: "2031-02-10",
+      material: book(await nextStage(tx, stageId), "2031-02-10"),
+    });
+    assert.deepEqual(await dueDates(), ["2031-01-10", "2031-02-10"]);
   });
 });

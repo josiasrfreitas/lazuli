@@ -1,5 +1,6 @@
 import { useRef, type ReactElement, type ReactNode } from "react";
 
+import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { personHref, type Place } from "./location";
 import { counted, type Seat } from "./model";
@@ -46,6 +47,7 @@ function Faces({
 export function UnplacedCard({
   seats,
   notPlaced,
+  source,
   place,
   semesterId,
   action,
@@ -54,6 +56,8 @@ export function UnplacedCard({
   seats: readonly Seat[];
   /** Who studies here and has no proposal in this semester. */
   notPlaced: number;
+  /** The semester they can be brought from, all at once. */
+  source: string | undefined;
   place: Place;
   semesterId: string;
   action: ReactElement;
@@ -73,7 +77,8 @@ export function UnplacedCard({
         {seats.length > 0 && <Faces place={place} seats={seats} semesterId={semesterId} />}
         {notPlaced > 0 && (
           <p className="text-control text-muted-foreground">
-            {counted(notPlaced, [copyPt.renewalOneNotPlaced, copyPt.renewalManyNotPlaced])}
+            {counted(notPlaced, [copyPt.renewalOneNotPlaced, copyPt.renewalManyNotPlaced])}{" "}
+            {source && formatMessage(copyPt.renewalPrepareFrom, source)}
           </p>
         )}
         {waiting}

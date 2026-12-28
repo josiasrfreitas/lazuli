@@ -29,6 +29,7 @@ const DATA_NAME: Record<DeniedClass, string> = {
   "teacher-performance": copyPt.analyticsToIndividualTeacherMetrics,
   "staff-records": copyPt.analyticsToStaffRecords,
   "personal-notes": copyPt.analyticsToThisData,
+  "student-removal": copyPt.analyticsToThisData,
   expenses: copyPt.analyticsToExpenses,
   administrative: copyPt.analyticsToSchoolAnalytics,
   "pending-validation": copyPt.analyticsToPendingAnalysis,

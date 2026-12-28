@@ -1,0 +1,263 @@
+.step,
+.next,
+.classes,
+.contract,
+.review {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+.step {
+  gap: 1.25rem;
+}
+.classes {
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.review {
+  gap: 0.375rem;
+}
+.standing {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.75rem;
+  font-size: var(--lz-text-control);
+}
+.current strong {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--heading);
+}
+.current span,
+.meta,
+.quiet {
+  color: var(--muted-foreground);
+}
+.meta,
+.quiet {
+  font-size: var(--lz-text-caption);
+  line-height: 1.45;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0;
+}
+.facts dt {
+  font-size: var(--lz-text-caption);
+  color: var(--muted-foreground);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.facts [data-attention] dd,
+.optionSide [data-attention],
+.attention {
+  color: var(--warning);
+}
+.attention {
+  font-size: var(--lz-text-caption);
+}
+.signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+.options {
+  display: grid;
+  gap: 0.375rem;
+}
+.options > label {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px transparent;
+  font-size: var(--lz-text-control);
+  cursor: pointer;
+  transition:
+    background-color var(--lz-duration-base) var(--lz-ease-standard),
+    box-shadow var(--lz-duration-base) var(--lz-ease-standard);
+}
+.options > label:hover {
+  background: var(--popover-hover);
+}
+.options > label[data-checked] {
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--interactive);
+}
+.options > label:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.options input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.dot {
+  display: grid;
+  width: 1rem;
+  height: 1rem;
+  place-items: center;
+  border: 1px solid var(--input);
+  border-radius: 50%;
+  background: var(--field);
+}
+.dot::after {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--interactive);
+  content: "";
+  scale: 0;
+  transition: scale var(--lz-duration-base) var(--lz-ease-standard);
+}
+label[data-checked] > .dot {
+  border-color: var(--interactive);
+}
+label[data-checked] > .dot::after {
+  scale: 1;
+}
+.optionText {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.optionTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  font-weight: 500;
+}
+.optionSide {
+  display: grid;
+  justify-items: end;
+  gap: 0.125rem;
+  font-size: var(--lz-text-caption);
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.contract {
+  gap: 0.625rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.renew {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.625rem;
+  width: fit-content;
+  font-size: var(--lz-text-control);
+  cursor: pointer;
+}
+.recorded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.recorded > p {
+  display: grid;
+  gap: 0.125rem;
+}
+.link {
+  color: var(--interactive);
+  text-underline-offset: 3px;
+}
+.link:hover {
+  text-decoration: underline;
+}
+.error {
+  font-size: var(--lz-text-caption);
+  color: var(--destructive);
+}
+.undo {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  max-width: 18rem;
+  padding: 0.5rem;
+  font-size: var(--lz-text-control);
+}
+.feedback {
+  display: grid;
+  gap: 1rem;
+  margin-block: auto;
+  padding: 1.25rem;
+  justify-items: start;
+}
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-top: 0.875rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+.cardText {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.cardText h4 {
+  font-size: var(--lz-text-caption);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.cardValue {
+  font-weight: 500;
+  color: var(--foreground);
+}
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+.pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 1rem;
+  font-size: var(--lz-text-caption);
+  color: var(--warning);
+}
+@media (max-width: 30rem) {
+  .options > label {
+    grid-template-columns: 1rem minmax(0, 1fr);
+  }
+  .optionSide {
+    grid-column: 2;
+    justify-items: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .options > label,
+  .dot::after {
+    transition: none;
+  }
+}

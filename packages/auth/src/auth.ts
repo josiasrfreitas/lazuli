@@ -74,10 +74,12 @@ export type CreateAuthInput = {
 
 /** Narrow session shape consumed downstream; domain identity is reloaded by email. */
 export type StaffSession = { user: { email: string } };
+/** The same session, with the account behind it. */
+type AccountSession = { user: { id: string; email: string } };
 
 export type AuthInstance = {
   handler: (request: Request) => Promise<Response>;
-  getSession: (input: { headers: Headers }) => Promise<StaffSession | null>;
+  getSession: (input: { headers: Headers }) => Promise<AccountSession | null>;
 };
 
 export function createAuth(input: CreateAuthInput): AuthInstance {
@@ -123,7 +125,7 @@ export function createAuth(input: CreateAuthInput): AuthInstance {
     handler: (request) => instance.handler(request),
     getSession: async ({ headers }) => {
       const result = await instance.api.getSession({ headers });
-      return result === null ? null : { user: { email: result.user.email } };
+      return result === null ? null : { user: { id: result.user.id, email: result.user.email } };
     },
   };
 }

@@ -2,6 +2,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import { nearestContractUnits, previewMonthlyContract } from "@lazuli/domain";
 import {
+  contractBookDueDates,
   createMonthlyContractInputSchema,
   type studentCreateInputSchema,
   type z,
@@ -13,6 +14,8 @@ import { materialCardFeeInput } from "./material-card-fee";
 
 const CENTS_PER_REAL = 100;
 const MAX_PERCENT = 100;
+/** The longest contract, and the most installments one can have. */
+export const MAX_CONTRACT_MONTHS = 120;
 
 export type ContractFields = {
   // Comma-separated UUID draft keeps the shared string-field form interface; commas preserve empty book slots.
@@ -57,6 +60,9 @@ export type ContractFields = {
   firstDueDate: string;
   billingFirstDueDate?: string;
   punctualityDiscountPct: string;
+  /** Late terms of this contract; absent, they follow the renewed contract or the school. */
+  fixedLateFee?: string;
+  interestRatePct?: string;
   monthlyAmount: string;
   enrollmentFee: string;
   materialScholarshipMode: string;
@@ -147,9 +153,9 @@ export function durationFromDates(fields: ContractFields, monthsPerUnit = 1): nu
   return start && end ? nearestContractUnits({ start, end }, monthsPerUnit) : Number.NaN;
 }
 
-export function boundedInstallmentInput(value: string, duration: number): string {
-  if (!/^\d+$/.test(value) || !Number.isFinite(duration)) return "";
-  return String(Math.min(Number(value), duration));
+export function boundedInstallmentInput(value: string): string {
+  if (!/^\d+$/.test(value)) return "";
+  return String(Math.min(Number(value), MAX_CONTRACT_MONTHS));
 }
 
 export function contractPeriodLabel(fields: ContractFields): string {
@@ -228,13 +234,50 @@ function payerInput(fields: ContractFields): object {
   };
 }
 
-export function punctualityInput(fields: ContractFields): { punctualityDiscountPct?: number } {
+/** A term as the contract holds it: without one is not the same as zero. */
+export const termPercent = (value: number | null): string =>
+  value === null ? copyPt.contractTermsNone : `${value.toLocaleString("pt-BR")}%`;
+
+/** A form that writes the late terms out: there, a blank one means the contract goes without it. */
+export const writesLateTerms = (fields: ContractFields): boolean =>
+  fields.interestRatePct !== undefined;
+
+export function punctualityInput(fields: ContractFields): {
+  punctualityDiscountPct?: number | null;
+} {
   const value = fields.punctualityDiscountPct?.trim();
-  if (fields.scholarshipMode !== "NONE" || !value) return {};
+  if (fields.scholarshipMode !== "NONE") return {};
+  if (!value) return writesLateTerms(fields) ? { punctualityDiscountPct: null } : {};
   const percent = Number(value.replace(",", "."));
   return {
     punctualityDiscountPct:
       /^\d+(?:[.,]\d{1,4})?$/.test(value) && percent <= MAX_PERCENT ? percent : Number.NaN,
+  };
+}
+
+/** The on-time discount these terms come to; a contract without the term has none. */
+export function agreedPunctualityPct(
+  fields: ContractFields,
+  offer: { punctualityDiscountPct: number | null },
+): number {
+  const typed = punctualityInput(fields).punctualityDiscountPct;
+  return (typed === undefined ? offer.punctualityDiscountPct : typed) ?? 0;
+}
+
+/** What late payment costs, only when this form asks for it. */
+function lateTermsInput(fields: ContractFields): {
+  fixedLateFeeCents?: number;
+  interestRatePctMonthly?: number | null;
+} {
+  const fee = fields.fixedLateFee?.trim();
+  const rate = fields.interestRatePct?.trim();
+  return {
+    ...(fee
+      ? { fixedLateFeeCents: Math.round(Number(fee.replace(",", ".")) * CENTS_PER_REAL) }
+      : {}),
+    ...(writesLateTerms(fields)
+      ? { interestRatePctMonthly: rate ? Number(rate.replace(",", ".")) : null }
+      : {}),
   };
 }
 
@@ -257,6 +300,7 @@ export function contractInputFromFields(
       : {}),
     ...scholarshipInput(fields),
     ...punctualityInput(fields),
+    ...lateTermsInput(fields),
     ...beneficiary,
     ...payerInput(fields),
     agreedOn: parseDateBR(fields.agreedOn),
@@ -305,7 +349,7 @@ export function contractPreview(
     | {
         tuitionCeilingCents: number;
         maximumDiscountPct: number;
-        punctualityDiscountPct: number;
+        punctualityDiscountPct: number | null;
       }
     | null
     | undefined,
@@ -323,7 +367,11 @@ export function previewContractInput(
     return previewMonthlyContract({
       ...offer,
       ...parsed.data,
-      punctualityDiscountPct: parsed.data.punctualityDiscountPct ?? offer.punctualityDiscountPct,
+      bookDueDates: contractBookDueDates(parsed.data),
+      punctualityDiscountPct:
+        (parsed.data.punctualityDiscountPct === undefined
+          ? offer.punctualityDiscountPct
+          : parsed.data.punctualityDiscountPct) ?? 0,
     });
   } catch {
     return null;

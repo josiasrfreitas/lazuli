@@ -1,12 +1,12 @@
 "use client";
 import { RecordTabs } from "~/components/record-tabs";
 
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { parseAsString, parseAsStringLiteral, useQueryState, useQueryStates } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
 import { DetailHeader, InlineSkeleton, TabsPanel, cn, useArrival } from "@lazuli/ui";
-import { firstTwoNames } from "~/lib/format";
+import { namesakeHint } from "~/features/shared/namesake";
 import { trpc } from "~/lib/trpc";
 import { useAnimationPreviewDelay } from "~/lib/animation-preview";
 import { StudentPhoto } from "~/features/student-documents/student-photo";
@@ -20,7 +20,7 @@ import {
 import { StudentStatus } from "./student-identity";
 import { ProfileError } from "./profile-shared";
 
-import { StudentFinanceLoading } from "./student-finance-loading";
+import { FinanceLoading } from "../finance/finance-loading";
 import type { StudentFinanceState } from "./finance-logic";
 import { StudentRegistrationLoading } from "./student-registration-loading";
 
@@ -50,9 +50,9 @@ const StudentPedagogySection = dynamic(
   () => import("./student-pedagogy").then((module) => module.StudentPedagogySection),
   { loading: PedagogyLoading },
 );
-const StudentFinanceSection = dynamic(
-  () => import("./student-finance").then((module) => module.StudentFinanceSection),
-  { loading: StudentFinanceLoading },
+const StudentFinance = dynamic(
+  () => import("../finance/student-finance").then((module) => module.StudentFinance),
+  { loading: FinanceLoading },
 );
 const StudentPlanning = dynamic(
   () =>
@@ -62,10 +62,6 @@ const StudentPlanning = dynamic(
 
 const StudentContractDialog = dynamic(() =>
   import("./student-contract-dialog").then((module) => module.StudentContractDialog),
-);
-
-const StudentContractRenewal = dynamic(() =>
-  import("./student-contract-renewal").then((module) => module.StudentContractRenewal),
 );
 
 const PREVIEW_DELAY_MS = 1800;
@@ -103,8 +99,9 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
   );
   // The financial section is a student's contracts and receivables; without them it is absent.
   const showFinance = useStaffAccess().can("contracts-receivables");
+  const askedSection = useBookLink(linkedSection, () => void setSection("financeiro"));
   const requestedSection =
-    !showFinance && linkedSection === "financeiro" ? OVERVIEW_SECTION : linkedSection;
+    !showFinance && askedSection === "financeiro" ? OVERVIEW_SECTION : askedSection;
   const contract = useContractLink(showFinance);
   const { pedagogy, finance, hasPpt } = useStudentSectionData(id, {
     section: requestedSection,
@@ -127,10 +124,6 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
     profile,
     pedagogy,
     activeSection,
-    entranceComplete,
-    financePending: finance.isPending,
-    pendingRenewals: finance.data?.pendingRenewals,
-    overdueCents: finance.data?.overdueCents ?? 0,
   });
   const content = {
     section: activeSection,
@@ -175,9 +168,15 @@ function LinkedContract({
   finance: ReturnType<typeof useStudentSectionData>["finance"];
   navigate: (section: "financeiro") => void;
 }): ReactElement | null {
+  const [, setPlace] = useQueryStates({
+    escolherTurma: parseAsString,
+    material: parseAsString,
+    matricula: parseAsString,
+  });
   if (!contract.requested) return null;
   return (
     <StudentContractDialog
+      contractId={contract.contractId}
       open={contract.open}
       profile={profile}
       summary={finance}
@@ -186,25 +185,51 @@ function LinkedContract({
         contract.close();
         navigate("financeiro");
       }}
+      // The same addresses the lists use, answered by the financial section.
+      onPlace={(id, place) => {
+        contract.close();
+        navigate("financeiro");
+        void setPlace({
+          matricula: id,
+          escolherTurma: place === "class" ? "1" : null,
+          material: place === "book" ? "vender" : null,
+        });
+      }}
     />
   );
 }
 
-/** `?detalhesContrato=1` opens the contract over whatever section the link names. */
+/** `?material=` is answered by the financial section, even when the link does not name it. */
+function useBookLink(linked: StudentSection, openFinance: () => void): StudentSection {
+  const [material] = useQueryState("material");
+  const unnamed = material !== null && linked === OVERVIEW_SECTION;
+  const latest = useRef(openFinance);
+  latest.current = openFinance;
+  // Kept in the address: the section takes `material` away once it is answered.
+  useEffect(() => {
+    if (unnamed) latest.current();
+  }, [unnamed]);
+  return unnamed ? "financeiro" : linked;
+}
+
+/** `?detalhesContrato=1` opens the contract in force, and an id that very one, over whatever section the link names. */
 function useContractLink(allowed: boolean): {
   open: boolean;
   /** Keeps the dialog mounted after the first request, so closing can play out. */
   requested: boolean;
+  contractId: string | null;
   show: () => void;
   close: () => void;
 } {
   const [value, setValue] = useQueryState("detalhesContrato");
-  const open = allowed && value === "1";
-  const [requested, setRequested] = useState(open);
-  if (open && !requested) setRequested(true);
+  const open = allowed && Boolean(value);
+  // What it was opened for stays while it closes.
+  const [requested, setRequested] = useState(open ? value : null);
+  if (open && requested !== value) setRequested(value);
   return {
     open,
-    requested,
+    requested: requested !== null,
+    contractId: requested === "1" ? null : requested,
     show: () => void setValue("1"),
     close: () => void setValue(null),
   };
@@ -233,6 +258,7 @@ function StudentSectionsView({
     <div
       className={styles.sections}
       data-registration={activeSection === "cadastro" || undefined}
+      data-finance={activeSection === "financeiro" || undefined}
       data-overview={activeSection === OVERVIEW_SECTION || undefined}
       data-ready={Boolean(profile) || undefined}
       data-entering={profile && !entranceComplete ? true : undefined}
@@ -267,19 +293,11 @@ function studentHeaderProps({
   profile,
   pedagogy,
   activeSection,
-  entranceComplete,
-  financePending,
-  pendingRenewals,
-  overdueCents,
 }: {
   id: string;
   profile: StudentProfile | undefined;
   pedagogy: ReturnType<typeof useStudentPedagogy>;
   activeSection: StudentSection;
-  entranceComplete: boolean;
-  financePending: boolean;
-  pendingRenewals: RouterOutputs["finance"]["studentSummary"]["pendingRenewals"] | undefined;
-  overdueCents: number;
 }): Parameters<typeof SectionsHeader>[0] {
   return {
     id,
@@ -287,10 +305,8 @@ function studentHeaderProps({
     canSchedule: pedagogy.data
       ? pedagogy.data.enrollments.some((row) => row.current)
       : (profile?.hasCurrentEnrollment ?? false),
-    financeActive: activeSection === "financeiro",
-    renewalReady: entranceComplete && Boolean(profile) && !financePending,
-    pendingRenewals: pendingRenewals ?? [],
-    overdueCents,
+    // The finance page has its own main action.
+    quietAgenda: activeSection === "financeiro",
   };
 }
 
@@ -343,18 +359,12 @@ function SectionsHeader({
   id,
   profile,
   canSchedule,
-  financeActive,
-  renewalReady,
-  pendingRenewals,
-  overdueCents,
+  quietAgenda,
 }: {
   id: string;
   profile: StudentProfile | undefined;
   canSchedule: boolean;
-  financeActive: boolean;
-  renewalReady: boolean;
-  pendingRenewals: RouterOutputs["finance"]["studentSummary"]["pendingRenewals"];
-  overdueCents: number;
+  quietAgenda: boolean;
 }): ReactElement {
   return (
     <div className={styles.stickyHeader}>
@@ -362,16 +372,7 @@ function SectionsHeader({
         id={id}
         profile={profile}
         canSchedule={canSchedule}
-        renewalAction={
-          financeActive && pendingRenewals.length > 0 ? (
-            <StudentContractRenewal
-              studentId={id}
-              contracts={pendingRenewals}
-              ready={renewalReady}
-              overdueCents={overdueCents}
-            />
-          ) : undefined
-        }
+        quietAgenda={quietAgenda}
       />
     </div>
   );
@@ -413,7 +414,7 @@ function SectionContent(props: SectionContentProps): ReactElement {
         <PedagogySection {...props} />
       )}
       {section === "financeiro" && (
-        <StudentFinanceSection id={id} profile={profile} summary={props.finance} />
+        <StudentFinance studentId={id} studentName={profile?.contact.fullName ?? ""} />
       )}
     </div>
   );
@@ -444,22 +445,30 @@ function StudentIdentityHeader({
   id,
   profile,
   canSchedule,
-  renewalAction,
+  quietAgenda,
 }: {
   id: string;
   profile: StudentProfile | undefined;
   canSchedule: boolean;
-  renewalAction: ReactNode;
+  quietAgenda: boolean;
 }): ReactElement {
   const arrival = useArrival(Boolean(profile));
   // Same request as the profile, so the photo does not land as a later, separate change.
   const photoPending = trpc.studentDocuments.photo.useQuery({ studentId: id }).isPending;
   const photoArrival = useArrival(Boolean(profile) && !photoPending);
   if (!profile) return <StudentIdentityLoading />;
+  const hint = namesakeHint(profile.namesake);
   return (
     <DetailHeader
       size="sm"
-      title={<span className={arrival}>{firstTwoNames(profile.contact.fullName)}</span>}
+      title={
+        <span className={arrival}>
+          {profile.contact.fullName}
+          {hint && (
+            <span className="block text-caption font-normal text-muted-foreground">{hint}</span>
+          )}
+        </span>
+      }
       leading={
         photoPending ? (
           <InlineSkeleton className="size-10" />
@@ -474,9 +483,8 @@ function StudentIdentityHeader({
             <StudentAgendaAction
               profile={profile}
               canSchedule={canSchedule}
-              secondary={Boolean(renewalAction)}
+              secondary={quietAgenda}
             />
-            {renewalAction}
           </div>
         </div>
       }

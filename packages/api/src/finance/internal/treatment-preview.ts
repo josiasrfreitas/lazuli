@@ -5,6 +5,7 @@ import { badRequest } from "../../trpc/errors.js";
 import { loadSettlementItems, settlementLine, type SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import {
+  agreedLateFees,
   requireNegotiable,
   treatmentParties,
   treatmentParty,
@@ -22,6 +23,8 @@ export type TreatmentLine = {
   previousDueDate: string;
   newDueDate: string | null;
   chargesCents: number;
+  /** The agreed late fee, only when this agreement forgives it. */
+  lateFeeCents: number;
   reductionCents: number;
   balanceCents: number;
   resultingBalanceCents: number;
@@ -46,12 +49,16 @@ export async function previewTreatment(
   await requireNegotiable(database, { ids, today });
   const items = await loadSettlementItems(database, ids);
   const byId = new Map(items.map((item) => [item.id, item]));
+  const lateFees = values.rows.some(({ forgiveLateFee }) => forgiveLateFee)
+    ? await agreedLateFees(database, { items, parties, now })
+    : new Map<string, number>();
   const lines = values.rows.map((choice) => {
     const item = byId.get(choice.installmentId);
     if (!item) throw badRequest("Uma parcela não está mais disponível. Revise a seleção.");
     return previewLine({
       item,
       choice,
+      lateFeeCents: choice.forgiveLateFee ? (lateFees.get(item.id) ?? 0) : 0,
       newDueDate: values.newDueDate,
       party: treatmentParty(parties, item.id),
       today,
@@ -69,20 +76,23 @@ export function treatedBalance(balance: number, reduction: number): number {
 function previewLine(input: {
   item: SettlementItem;
   choice: FinancialTreatmentPreview["rows"][number];
+  lateFeeCents: number;
   newDueDate: string | undefined;
   party: TreatmentParty;
   today: string;
   now: Date;
 }): TreatmentLine {
-  const { item, choice, newDueDate, party, today, now } = input;
+  const { item, choice, lateFeeCents, newDueDate, party, today, now } = input;
   const line = settlementLine({ item, date: today, now });
   const balance = line.quote.balanceCents + line.quote.newInterestCents;
   if (balance <= 0) throw badRequest("Parcela quitada não aceita tratativa.");
   if (newDueDate && newDueDate < toDateOnlyString(item.dueDate))
     throw badRequest("A suspensão não pode antecipar o vencimento atual.");
   const charges = line.quote.outstandingChargesCents;
-  const reduction = choice.forgiveCharges ? charges : choice.reductionCents;
-  if (reduction > charges)
+  const forgivable = charges + lateFeeCents;
+  const reduction = choice.forgiveCharges ? forgivable : choice.reductionCents;
+  // Whoever takes the late fee off takes it whole: only the other charges are reduced in part.
+  if (reduction > forgivable || reduction < lateFeeCents)
     throw badRequest(`Parcela ${item.sequenceNumber}: redução maior que os encargos em aberto.`);
   return {
     installmentId: item.id,
@@ -92,9 +102,10 @@ function previewLine(input: {
     previousDueDate: toDateOnlyString(item.dueDate),
     newDueDate: newDueDate ?? null,
     chargesCents: charges,
+    lateFeeCents,
     reductionCents: reduction,
     balanceCents: balance,
-    resultingBalanceCents: treatedBalance(balance, reduction),
+    resultingBalanceCents: treatedBalance(balance + lateFeeCents, reduction),
     newInterestCents: line.quote.newInterestCents,
     version: line.version,
   };

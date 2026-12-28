@@ -1,4 +1,5 @@
 import copyPt from "../../../i18n/pt";
+import { contractConfirmation } from "~/features/contracts/contract-confirmation";
 import { previewContractInput } from "~/features/contracts/contract-form-model";
 import { fieldErrors } from "~/features/contracts/new-contract-state";
 import type { EnrollmentDocuments } from "~/features/student-documents/use-enrollment-documents";
@@ -31,8 +32,7 @@ type SaveContext = {
 };
 type ParsedContract = ReturnType<typeof intakeContract>;
 
-function contractReady(context: SaveContext, parsedContract: ParsedContract): boolean {
-  if (!parsedContract) return true;
+function contractReady(context: SaveContext, parsedContract: NonNullable<ParsedContract>): boolean {
   const { contract, offer } = context.contractData;
   const preview = previewContractInput(parsedContract, offer.data);
   if (parsedContract.success && preview) return true;
@@ -41,6 +41,44 @@ function contractReady(context: SaveContext, parsedContract: ParsedContract): bo
     contract.popup.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
   );
   return false;
+}
+
+function unconfirmedTerms(
+  { contractData: { offer, terms } }: SaveContext,
+  parsedContract: ParsedContract,
+): ReturnType<typeof contractConfirmation> {
+  const confirmation = contractConfirmation(parsedContract, offer.data);
+  return confirmation?.key === terms.confirmedKey ? null : confirmation;
+}
+
+/** Whether the contract stops the save, after showing what it still needs. */
+function contractHolds(
+  context: SaveContext,
+  {
+    parsedContract,
+    items,
+    closing,
+  }: { parsedContract: ParsedContract; items: IntakePendingItem[]; closing: boolean },
+): boolean {
+  if (!parsedContract) return false;
+  const { flow, contractData } = context;
+  if (!contractReady(context, parsedContract)) {
+    flow.setConfirmation({
+      items,
+      blocking: [{ label: copyPt.completeTheMandatoryContractData, step: "contract" }],
+    });
+    return true;
+  }
+  const unconfirmed = unconfirmedTerms(context, parsedContract);
+  if (!unconfirmed) return false;
+  // The review shows the values beside the confirmation; any other step leads there.
+  if (flow.step === "review" && !closing) contractData.terms.ask(unconfirmed.key);
+  else
+    flow.setConfirmation({
+      items,
+      blocking: [{ label: copyPt.confirmTheValuesToFinish, step: "review" }],
+    });
+  return true;
 }
 
 function prepareIntakeSave(
@@ -96,13 +134,7 @@ export function createRequestSave(
       student: identity.state.fields,
       commandId: contractData.contract.commandId.current,
     });
-    if (!contractReady(context, parsedContract)) {
-      context.flow.setConfirmation({
-        items,
-        blocking: [{ label: copyPt.completeTheMandatoryContractData, step: "contract" }],
-      });
-      return true;
-    }
+    if (contractHolds(context, { parsedContract, items, closing })) return true;
     const { parsed } = prepareIntakeSave(context, { withContract, parsedContract });
     if (!parsed.input) {
       if (!closing) flow.setError(parsed.error);

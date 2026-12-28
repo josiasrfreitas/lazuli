@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { paymentOperationSchema } from "../src/payment-operation.js";
+import { manualChargesSchema, paymentOperationSchema } from "../src/payment-operation.js";
 
 const command = {
   operationId: "7496daba-371d-4eec-b980-138d314ed34d",
@@ -38,5 +38,24 @@ void describe("third-party payment name", () => {
       receipts: [{ ...command.receipts[0], thirdPartyName: "Marina Ribeiro" }],
     });
     assert.equal(result.success, false);
+  });
+});
+
+void describe("charges chosen for one payment", () => {
+  void it("keeps a typed zero apart from an empty field", () => {
+    assert.deepEqual(manualChargesSchema.parse({ interestCents: 0, lateFeeCents: 0 }), {
+      interestCents: 0,
+      lateFeeCents: 0,
+    });
+    assert.deepEqual(manualChargesSchema.parse({}), {});
+  });
+
+  void it("accepts forgiven charges with or without the punctuality discount", () => {
+    for (const charges of [
+      { forgiveCharges: true },
+      { forgiveCharges: true, grantPunctualityDiscount: true },
+      { grantPunctualityDiscount: true },
+    ])
+      assert.deepEqual(manualChargesSchema.parse(charges), charges);
   });
 });

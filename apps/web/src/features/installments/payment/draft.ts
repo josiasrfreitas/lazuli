@@ -14,13 +14,17 @@ import { receiptFee } from "./card-fee";
 const MAX_DATABASE_INSTALLMENTS = 2_147_483_647;
 
 export type PreviewRow = RouterOutputs["finance"]["previewPayments"][number];
-/** Fine and interest typed for one charge; interest comes either in reais or as a percentage. */
+/**
+ * Fine and interest typed for one charge; interest comes either in reais or as a percentage. A
+ * typed zero charges none on this payment; an empty field leaves the contract's rule.
+ */
 export type DraftCharges = {
   lateFeeCents?: number | null;
   interestCents?: number | null;
   interestPct?: string;
-  /** Opt-in: the punctuality discount whatever the date; may also forgive the charges. */
+  /** Opt-in: the punctuality discount whatever the date. */
   grantPunctualityDiscount?: boolean;
+  /** Forgives every fine and interest, with or without the discount. */
   forgiveCharges?: boolean;
 };
 export type DraftItem = {
@@ -49,6 +53,7 @@ type ChargesAction = { type: "charges"; id: string; value: DraftCharges };
 type FeeAction =
   | { type: "cardFee"; id: string; pct: string | null }
   | { type: "feeBearer"; id: string; value: CardFeeBearer };
+type DueDateAction = { type: "dueDate"; id: string; value: string };
 export type DraftAction =
   | { type: "add"; row: FinanceInstallmentRow; receiptId: string }
   | { type: "remove"; id: string }
@@ -60,10 +65,13 @@ export type DraftAction =
   | FeeAction
   | ChargesAction
   | { type: "date"; value: string }
+  /** The due date valid again after a negotiation was undone. */
+  | DueDateAction
   | { type: "method"; value: PaymentDraft["method"]; externalFinancing?: boolean };
 
 export function paymentDraftReducer(state: PaymentDraft, action: DraftAction): PaymentDraft {
   if (action.type === "add") return addDraftItem(state, action);
+  if (action.type === "dueDate") return changeDueDate(state, action);
   if (action.type === "charges")
     return updateDraftItem(state, { id: action.id, changes: { charges: action.value } });
   if (action.type === "cardFee" || action.type === "feeBearer")
@@ -71,9 +79,16 @@ export function paymentDraftReducer(state: PaymentDraft, action: DraftAction): P
   return updateDraft(state, action);
 }
 
+function changeDueDate(state: PaymentDraft, action: DueDateAction): PaymentDraft {
+  const item = state.items.find((entry) => entry.row.installmentId === action.id);
+  if (!item) return state;
+  const row = { ...item.row, dueDate: action.value };
+  return updateDraftItem(state, { id: action.id, changes: { row } });
+}
+
 function updateDraft(
   state: PaymentDraft,
-  action: Exclude<DraftAction, FeeAction | ChargesAction | { type: "add" }>,
+  action: Exclude<DraftAction, FeeAction | ChargesAction | DueDateAction | { type: "add" }>,
 ): PaymentDraft {
   switch (action.type) {
     case "date": {
@@ -133,7 +148,10 @@ function changeFee(fees: PaymentDraft["cardFees"], action: FeeAction): PaymentDr
 }
 function updateDraftItem(
   state: PaymentDraft,
-  input: { id: string; changes: Partial<Pick<DraftItem, "amount" | "receiptId" | "charges">> },
+  input: {
+    id: string;
+    changes: Partial<Pick<DraftItem, "amount" | "receiptId" | "charges" | "row">>;
+  },
 ): PaymentDraft {
   return {
     ...state,
@@ -228,29 +246,23 @@ export function parsePct(value: string | undefined): number | null {
   return Math.round(pct * PCT_DECIMALS) / PCT_DECIMALS;
 }
 
-/** What goes to the server: only positive amounts, and interest in the unit it was typed in. */
+/** What goes to the server: only what was typed, zero included, interest in the unit it came in. */
 export function itemCharges(item: DraftItem): ManualCharges | undefined {
-  const lateFeeCents = item.charges?.lateFeeCents ?? 0;
+  const lateFeeCents = item.charges?.lateFeeCents ?? null;
   const charges: ManualCharges = {
-    ...(lateFeeCents > 0 ? { lateFeeCents } : {}),
+    ...(lateFeeCents === null ? {} : { lateFeeCents }),
     ...typedInterest(item.charges),
-    ...punctualityChoice(item.charges),
+    ...(item.charges?.grantPunctualityDiscount ? { grantPunctualityDiscount: true } : {}),
+    ...(item.charges?.forgiveCharges ? { forgiveCharges: true } : {}),
   };
   return Object.keys(charges).length > 0 ? charges : undefined;
 }
 
-function punctualityChoice(charges: DraftCharges | undefined): ManualCharges {
-  if (!charges?.grantPunctualityDiscount) return {};
-  return charges.forgiveCharges
-    ? { grantPunctualityDiscount: true, forgiveCharges: true }
-    : { grantPunctualityDiscount: true };
-}
-
 function typedInterest(charges: DraftCharges | undefined): ManualCharges {
-  const interestCents = charges?.interestCents ?? 0;
-  if (interestCents > 0) return { interestCents };
-  const interestPct = parsePct(charges?.interestPct) ?? 0;
-  return interestPct > 0 ? { interestPct } : {};
+  const interestCents = charges?.interestCents ?? null;
+  if (interestCents !== null) return { interestCents };
+  const interestPct = parsePct(charges?.interestPct);
+  return interestPct === null ? {} : { interestPct };
 }
 
 /** A typed percentage goes with the amount the preview worked out for it, so both are recorded. */

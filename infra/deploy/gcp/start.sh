@@ -3,9 +3,9 @@
 set -eu
 
 case "${1:-}" in
-  migrate) exec node infra/deploy/gcp/migrate.mjs ;;
+  migrate|link-adjustments|create-registrations) exec node infra/deploy/gcp/migrate.mjs "$@" ;;
   web|worker) ;;
-  *) echo 'Expected web, worker or migrate' >&2; exit 2 ;;
+  *) echo 'Expected web, worker, migrate, link-adjustments or create-registrations' >&2; exit 2 ;;
 esac
 
 if [ "${STORAGE_PROVIDER:-}" != gcs ]; then

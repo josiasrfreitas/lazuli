@@ -10,8 +10,6 @@ export const ENTRY_OVER_ALLOCATION_MESSAGE = "Soma das alocacoes excede o valor 
 export const INSTALLMENT_OVER_ALLOCATION_MESSAGE = "Alocacao excede o saldo atual da parcela.";
 export const WAIVED_INSTALLMENT_ALLOCATION_MESSAGE = "Parcela isenta nao aceita alocacao.";
 export const CONTRACT_OPERATION_UNAVAILABLE_MESSAGE = "Operacao contratual ainda indisponivel.";
-export const CONTRACT_PAYMENT_COMMAND_REQUIRED_MESSAGE =
-  "Informe o identificador da operacao para pagamento contratual.";
 export const CONTRACT_LATE_PAYMENT_UNAVAILABLE_MESSAGE =
   "Pagamento contratual em atraso ainda indisponivel.";
 export const PAYMENT_COMMAND_CONFLICT_MESSAGE =
@@ -37,6 +35,7 @@ export type FinanceDatabase = Pick<
   DatabaseClient,
   | "$kysely"
   | "$queryRaw"
+  | "$queryRawUnsafe"
   | "$executeRaw"
   | "address"
   | "guardian"
@@ -65,13 +64,22 @@ export type FinanceDatabase = Pick<
   | "contractBook"
   | "contractRenegotiation"
   | "contractRestructure"
+  | "enrollmentFeeCommand"
   | "enrollment"
+  | "registration"
+  | "registrationEnrollment"
+  | "studentLedgerChange"
+  | "studentLedgerCommand"
   | "period"
   | "enrollmentAction"
   | "pedagogicalProgress"
   | "class"
   | "stage"
   | "semesterPlacement"
+  | "semesterPlacementEvent"
+  | "semesterPlacementRevision"
+  | "admissionCandidate"
+  | "activityEvent"
   | "track"
   | "user"
 >;
@@ -106,3 +114,9 @@ export function sortStrings(values: string[]): string[] {
 
   return sortedValues;
 }
+
+const CENTS_PER_REAL = 100;
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+/** Dates and amounts inside messages shown to staff. */
+export const dateBR = (date: string): string => date.split("-").toReversed().join("/");
+export const moneyBRL = (cents: number): string => brl.format(cents / CENTS_PER_REAL);

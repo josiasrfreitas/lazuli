@@ -23,6 +23,20 @@ void after(async () => {
   await cleanPaymentOperations(PREFIX);
 });
 
+void it("quotes the fixture's own price whatever the school had saved before", async () => {
+  await paymentFixture(PREFIX);
+  await db.financeSettings.update({
+    where: { id: "singleton" },
+    data: { adultMaterialCashPriceCents: 9_900, materialCardFeeRates: { "1": 3.5 } },
+  });
+  const fixture = await paymentFixture(PREFIX);
+  const { amountCents } = await db.installment.findUniqueOrThrow({
+    where: { id: fixture.installmentId },
+  });
+  // Four months of R$ 250,00 in one installment.
+  assert.equal(amountCents, 100_000);
+});
+
 void it("reopens installment balance with partial cancellation and refund while preserving the receipt", async () => {
   const fixture = await paymentFixture(PREFIX);
   const [payment] = await confirmPaymentCommand(
@@ -71,7 +85,7 @@ void it("reopens installment balance with partial cancellation and refund while 
     { date: "2026-02-14", items: [{ installmentId: fixture.installmentId }] },
     NOW,
   );
-  assert.match(beforeRefundDate?.error ?? "", /data anterior a fato/u);
+  assert.equal(beforeRefundDate?.error, null);
   const storedPayment = await db.paymentEntry.findUniqueOrThrow({ where: { id: payment.id } });
   const storedAllocation = await db.paymentAllocation.findUniqueOrThrow({
     where: { id: allocation.id },
@@ -100,4 +114,101 @@ void it("reopens installment balance with partial cancellation and refund while 
     }),
     /saldo disponível/u,
   );
+});
+
+async function renameStudent(contractId: string, fullName: string): Promise<string> {
+  const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
+  await db.student.update({ where: { id: studentId }, data: { fullName } });
+  return studentId;
+}
+
+void it("names the student of every installment a shared payment covers", async () => {
+  const ana = await paymentFixture(PREFIX);
+  const bruno = await paymentFixture(PREFIX, ana.payerId);
+  const anaId = await renameStudent(ana.contractId, `${PREFIX}Ana`);
+  const brunoId = await renameStudent(bruno.contractId, `${PREFIX}Bruno`);
+  const left = await paymentCommand({ ...ana, date: "2026-01-31" });
+  const right = await paymentCommand({ ...bruno, date: "2026-01-31" });
+  const [one] = left.receipts;
+  const [other] = right.receipts;
+  assert.ok(one && other);
+  const [payment] = await confirmPaymentCommand({
+    ...left,
+    receipts: [
+      {
+        ...one,
+        amountCents: one.amountCents + other.amountCents,
+        allocations: [...one.allocations, ...other.allocations],
+      },
+    ],
+  });
+  assert.ok(payment);
+  const options = await caller().finance.paymentReversalOptions({ paymentEntryId: payment.id });
+  const students = new Map(options.allocations.map((row) => [row.installmentId, row.students]));
+  assert.deepEqual(students.get(ana.installmentId), [
+    { studentId: anaId, fullName: `${PREFIX}Ana` },
+  ]);
+  assert.deepEqual(students.get(bruno.installmentId), [
+    { studentId: brunoId, fullName: `${PREFIX}Bruno` },
+  ]);
+});
+
+/** The money beyond the total goes as a charge of the payment, as the payment form sends it. */
+async function payBeyond(
+  charge: Pick<Charge, "id" | "payerId">,
+  as: "lateFeeCents" | "interestCents",
+): Promise<string> {
+  const target = { installmentId: charge.id, payerId: charge.payerId, date: "2026-01-31" };
+  const quoted = await paymentCommand(target);
+  const owed = quoted.receipts[0]!.amountCents;
+  const [payment] = await confirmPaymentCommand(
+    await paymentCommand({ ...target, amountCents: PAID, charges: { [as]: PAID - owed } }),
+  );
+  return payment!.id;
+}
+type Charge = { id: string; payerId: string; kind: "ENROLLMENT_FEE" | "MATERIAL" | "OTHER" };
+const PAID = 999_999;
+
+async function loose(payerId: string, kind: Charge["kind"]): Promise<Charge> {
+  const dueDate = new Date("2026-01-31");
+  const order = await db.order.create({
+    data: {
+      payerId,
+      kind,
+      principalAmountCents: 10_000,
+      startDate: dueDate,
+      dueDay: 10,
+      installments: { create: { sequenceNumber: 1, dueDate, amountCents: 10_000 } },
+    },
+    include: { installments: true },
+  });
+  return { id: order.installments[0]!.id, payerId, kind };
+}
+
+async function owedOf(installmentId: string): Promise<number | undefined> {
+  const [row] = await finance(db, ADMIN.id).previewPayments(
+    { date: "2026-01-31", items: [{ installmentId }] },
+    NOW,
+  );
+  return row?.line?.quote.settlementCents;
+}
+
+void it("accepts R$ 9.999,99 for a charge of R$ 100,00 and leaves it as before when undone", async () => {
+  const { payerId } = await paymentFixture(PREFIX);
+  for (const kind of ["ENROLLMENT_FEE", "MATERIAL", "OTHER"] as const)
+    for (const as of ["lateFeeCents", "interestCents"] as const) {
+      const charge = await loose(payerId, kind);
+      const paymentEntryId = await payBeyond(charge, as);
+      assert.equal(await owedOf(charge.id), 0, `${kind} settled`);
+      const allocation = await db.paymentAllocation.findFirstOrThrow({ where: { paymentEntryId } });
+      await caller().finance.reversePayment({
+        commandId: randomUUID(),
+        paymentEntryId,
+        kind: "CANCELLATION",
+        reason: "Lançado por engano",
+        seenAvailableCents: PAID,
+        allocations: [{ paymentAllocationId: allocation.id, amountCents: PAID }],
+      });
+      assert.equal(await owedOf(charge.id), 10_000, `${kind} as before`);
+    }
 });

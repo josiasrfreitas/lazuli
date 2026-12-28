@@ -106,6 +106,7 @@ type Row = {
   dueDate: string;
   balanceCents: number;
   chargesCents: number;
+  agreedLateFeeCents: number;
   sequenceNumber: number;
   party: { key: string; name: string };
 };
@@ -118,6 +119,7 @@ const row = (id: string, name: string): Row => ({
   dueDate: "2026-08-15",
   balanceCents: 26_933,
   chargesCents: 1933,
+  agreedLateFeeCents: 0,
   party: { key: `student-${name}`, name },
 });
 
@@ -206,4 +208,99 @@ void it("leaves the planned card fee out of a book paid in another method", asyn
   await settle(() => submitForm("register-payments"));
   assert.equal(sent[0]?.receipts[0]?.cardFee, undefined);
   assert.equal(sent[0]?.receipts[0]?.amountCents, 23_000);
+});
+
+const AGREEMENT = {
+  id: "15300000-0000-4000-8000-0000000000aa",
+  reason: "Prazo combinado",
+  actorName: "Secretaria",
+  reductionCents: 500,
+  sequenceNumber: 1,
+  origin: "TUITION",
+  effectiveDate: "2026-10-10",
+  previousDueDate: "2026-09-30",
+  newDueDate: "2026-10-20",
+  blocker: null as string | null,
+  receiptsToCancel: [],
+};
+type Undo = { agreementId: string; reason: string };
+async function openBeforeAgreement(server: {
+  blocker?: string;
+  undo?: () => ReturnType<Answer>;
+}): Promise<{ undone: Undo[]; paid: Wire[] }> {
+  const undone: Undo[] = [];
+  const paid: Wire[] = [];
+  const later = { through: "2026-10-10", balanceCents: 0 };
+  const [preview] = PAYMENT_PREVIEW;
+  const line = { ...preview?.line, later };
+  const beforeAgreement = { ...preview, agreementDate: "2026-10-10", line };
+  const moved = { ...PAYMENT_ROW, dueDate: "2026-10-20" };
+  unmount = await mount(
+    <PaymentDialog open rows={[moved]} onOpenChange={() => {}} onRegistered={() => {}} />,
+    (path, input) => {
+      if (path === "finance.paymentMethods") return { data: METHODS };
+      if (path === "finance.previewPayments")
+        return { data: [undone.length > 0 ? preview : beforeAgreement] };
+      if (path === "finance.treatmentUndoOptions")
+        return { data: { ...AGREEMENT, blocker: server.blocker ?? null } };
+      if (path === "finance.undoTreatment") {
+        const refusal = server.undo?.();
+        if (refusal) return refusal;
+        undone.push(input as Undo);
+        return { data: { installmentId: PAYMENT_ROW.installmentId, undone: true } };
+      }
+      if (path === "finance.confirmPayments") paid.push(input);
+      return { data: null };
+    },
+  );
+  return { undone, paid };
+}
+
+void it("undoes a later negotiation from the payment without registering the payment", async () => {
+  const { undone, paid } = await openBeforeAgreement({});
+  assert.match(document.body.textContent ?? "", /anterior à negociação de 10\/10\/2026/u);
+  await settle(() => press("Desfazer a negociação de 10/10/2026"));
+  await waitFor("the negotiation", () => Boolean(document.querySelector("#undo-treatment-reason")));
+  assert.match(document.body.textContent ?? "", /volta de 20\/10\/2026 para 30\/09\/2026/u);
+
+  await settle(() => submitForm("undo-treatment"));
+  assert.match(document.body.textContent ?? "", /Informe por que a negociação será desfeita/u);
+  assert.equal(undone.length, 0);
+
+  await settle(() => type("#undo-treatment-reason", "Pagou antes do acordo"));
+  await settle(() => submitForm("undo-treatment"));
+  await waitFor("the dialog to close", () => !document.querySelector("#undo-treatment"));
+  assert.deepEqual(undone, [{ agreementId: AGREEMENT.id, reason: "Pagou antes do acordo" }]);
+  assert.equal(paid.length, 0);
+  await waitFor(
+    "the charge without it",
+    () => !(document.body.textContent ?? "").includes("Desfazer a negociação"),
+  );
+  assert.match(document.body.textContent ?? "", /30\/09\/2026/u);
+  assert.doesNotMatch(document.body.textContent ?? "", /Desfazer a negociação/u);
+});
+
+void it("explains the safe order when the negotiation cannot be undone yet", async () => {
+  const { undone } = await openBeforeAgreement({ blocker: "Cancele esse recebimento primeiro." });
+  await settle(() => press("Desfazer a negociação de 10/10/2026"));
+  await waitFor("the reason", () => alerts().includes("Cancele esse recebimento primeiro."));
+  assert.equal(document.querySelector("#undo-treatment-reason"), null);
+  const submit = document.querySelector<HTMLButtonElement>("#undo-treatment-submit");
+  assert.equal(submit?.disabled, true);
+  assert.equal(undone.length, 0);
+});
+
+void it("keeps the typed reason when undoing is refused", async () => {
+  await openBeforeAgreement({ undo: () => ({ refused: "Já existe um recebimento posterior." }) });
+  await settle(() => press("Desfazer a negociação de 10/10/2026"));
+  await waitFor("the negotiation", () => Boolean(document.querySelector("#undo-treatment-reason")));
+  await settle(() => type("#undo-treatment-reason", "Pagou antes"));
+  await settle(() => submitForm("undo-treatment"));
+  await waitFor("the refusal", () =>
+    (document.body.textContent ?? "").includes("Já existe um recebimento posterior."),
+  );
+  assert.equal(
+    document.querySelector<HTMLTextAreaElement>("#undo-treatment-reason")?.value,
+    "Pagou antes",
+  );
 });

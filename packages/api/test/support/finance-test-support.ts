@@ -170,3 +170,11 @@ export const DEFAULT_ORDER_INPUT = {
   startDate: new Date("2026-01-03T00:00:00.000Z"),
   dueDay: FINANCE_DUE_DAY_FIFTH,
 } as const;
+/** The terms a correction form shows for a charge created with `DEFAULT_ORDER_INPUT`. */
+export const SEEN_DEFAULT_ORDER = {
+  kind: "TUITION" as const,
+  principalAmountCents: 100_000,
+  installmentCount: 3,
+  firstDueDate: "2026-01-05",
+  description: null,
+};

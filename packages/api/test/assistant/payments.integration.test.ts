@@ -53,3 +53,30 @@ void it("counts only active proofs without multiplying installment payments", as
   assert.equal(result.rows[0]?.comprovantes, 2);
   assert.ok(!JSON.stringify(result).includes("private.pdf"));
 });
+
+void it("names the charge by its description, and hides one that names a person", async (test) => {
+  const prefix = "Assistant payments ";
+  test.after(() => cleanPaymentOperations(prefix));
+  const item = await paymentFixture(prefix);
+  await confirmPaymentCommand(await paymentCommand({ ...item, date: "2026-01-31" }));
+  const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: item.contractId } });
+  const list = subject({ nome: "lista_pagamentos", paths: ["finance.installmentPayments"] });
+  for (const [description, visible] of [
+    ["Prova internacional", "Prova internacional"],
+    ["Aula extra da Fulana", null],
+    ["Reposição 82 99999-0000", null],
+    [null, null],
+  ] as const) {
+    await db.order.updateMany({ where: { contractId: item.contractId }, data: { description } });
+    const { rows } = await list.read({ pagador: list.token(item.payerId, "PAGADOR") });
+    assert.deepEqual(
+      rows.map((row) => row.descricao),
+      [visible],
+    );
+    const page = await caller().finance.studentPayments({ studentId });
+    assert.deepEqual(
+      page.rows[0]?.installments.map((row) => row.description),
+      [description],
+    );
+  }
+});

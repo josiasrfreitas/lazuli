@@ -1,13 +1,24 @@
-import type { PaymentAllocation, PaymentEntry } from "@lazuli/db";
+import type {
+  AdjustmentOwners,
+  InstallmentAdjustment,
+  PaymentAllocation,
+  PaymentEntry,
+} from "@lazuli/db";
+import { linkAdjustments } from "@lazuli/db/adjustment-links";
 
-import type { PaymentCardFee } from "@lazuli/validators";
+import type { ManualCharges, PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { assertFeeFitsMethod } from "./card-fee.js";
-import type { FinanceDatabase } from "./shared.js";
+import { reconcileAfterPayment } from "./settlement-corrections.js";
+import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 export type PaymentAllocationInput = {
   installmentId: string;
   amountCents: number;
+  charges?: ManualCharges | undefined;
+  /** Identity of a receipt that is being entered again, or that also gave credit to others. */
+  receiptId?: string | undefined;
+  creditFromId?: string | undefined;
 };
 
 export type LoadedInstallment = {
@@ -41,7 +52,17 @@ export type PaymentAllocationSummary = Pick<
   "id" | "paymentEntryId" | "installmentId" | "amountCents"
 >;
 
-const paymentEntrySelect = {
+const RECEIPT_ROLES: NonNullable<InstallmentAdjustment["role"]>[] = [
+  "RECEIPT_INTEREST",
+  "RECEIPT_PUNCTUALITY",
+  "RECEIPT_LATE_FEE",
+  "RECEIPT_TYPED_INTEREST",
+  "RECEIPT_REPLACED_INTEREST",
+  "RECEIPT_FORGIVENESS",
+  "RECEIPT_WRITE_OFF",
+];
+
+export const paymentEntrySelect = {
   id: true,
   payerId: true,
   date: true,
@@ -52,7 +73,7 @@ const paymentEntrySelect = {
   externalReference: true,
 } as const;
 
-const paymentAllocationSelect = {
+export const paymentAllocationSelect = {
   id: true,
   paymentEntryId: true,
   installmentId: true,
@@ -62,6 +83,11 @@ const paymentAllocationSelect = {
 export async function persistPayment(input: {
   database: FinanceDatabase;
   values: {
+    id?: string | undefined;
+    /** First of the payments that share proofs. */
+    groupId?: string | undefined;
+    /** A receipt that only changes keeps the method it had, still offered or not. */
+    keepsMethod?: true | undefined;
     commandId?: string | undefined;
     commandFingerprint?: string | undefined;
     payerId: string;
@@ -77,11 +103,7 @@ export async function persistPayment(input: {
   allocationRows: PaymentAllocationInput[];
   staffUserId: string;
 }): Promise<{ paymentEntry: PaymentEntrySummary; allocations: PaymentAllocationSummary[] }> {
-  const method = await input.database.paymentMethod.findFirst({
-    where: { code: input.values.method, active: true, deletedAt: null },
-    select: { id: true, allowsExternalInstallments: true },
-  });
-  if (!method) throw badRequest("Selecione uma forma de pagamento disponível.");
+  const method = await paymentMethodFor(input.database, input.values);
   const externalInstallments = validatedExternalInstallments(
     input.values.externalInstallments,
     method.allowsExternalInstallments,
@@ -93,6 +115,8 @@ export async function persistPayment(input: {
   });
   const paymentEntry = await input.database.paymentEntry.create({
     data: {
+      ...(input.values.id && { id: input.values.id }),
+      groupId: input.values.groupId ?? null,
       payerId: input.values.payerId,
       commandId: input.values.commandId ?? null,
       commandFingerprint: input.values.commandFingerprint ?? null,
@@ -111,7 +135,25 @@ export async function persistPayment(input: {
   });
 
   const allocations = await persistAllocations(input, paymentEntry.id);
+  await claimEntries(input.database, allocations);
+  await reconcileAfterPayment(input.database, {
+    installmentIds: allocations.map((row) => row.installmentId),
+    date: toDateOnlyString(input.values.date),
+    staffUserId: input.staffUserId,
+  });
   return { paymentEntry, allocations };
+}
+
+async function paymentMethodFor(
+  database: FinanceDatabase,
+  { method: code, keepsMethod }: { method: string; keepsMethod?: true | undefined },
+): Promise<{ allowsExternalInstallments: boolean }> {
+  const method = await database.paymentMethod.findFirst({
+    where: { code, ...(keepsMethod ? {} : { active: true }), deletedAt: null },
+    select: { allowsExternalInstallments: true },
+  });
+  if (!method) throw badRequest("Selecione uma forma de pagamento disponível.");
+  return method;
 }
 
 function storedCardFee(
@@ -142,6 +184,9 @@ async function persistAllocations(
           paymentEntryId,
           installmentId: allocation.installmentId,
           amountCents: allocation.amountCents,
+          receiptId: allocation.receiptId ?? null,
+          creditFromId: allocation.creditFromId ?? null,
+          ...chosenTerms(allocation.charges),
           createdById: input.staffUserId,
           updatedById: input.staffUserId,
         },
@@ -150,6 +195,29 @@ async function persistAllocations(
     );
   }
   return allocations;
+}
+
+/** What staff chose, kept even when it had no effect yet: another receipt may change that. */
+function chosenTerms(
+  charges: ManualCharges | undefined,
+): Pick<PaymentAllocation, "grantsPunctuality" | "replacesInterest" | "forgivesCharges"> {
+  return {
+    grantsPunctuality: charges?.grantPunctualityDiscount === true,
+    replacesInterest: (charges?.interestCents ?? charges?.interestPct) !== undefined,
+    forgivesCharges: charges?.forgiveCharges === true,
+  };
+}
+
+/** Its entries are recorded first, in the same transaction and under the installment's lock. */
+async function claimEntries(
+  database: FinanceDatabase,
+  allocations: PaymentAllocationSummary[],
+): Promise<void> {
+  for (const { id, installmentId } of allocations)
+    await database.installmentAdjustment.updateMany({
+      where: { installmentId, paymentAllocationId: null, role: { in: RECEIPT_ROLES } },
+      data: { paymentAllocationId: id },
+    });
 }
 
 export async function lockInstallments(
@@ -163,6 +231,21 @@ export async function lockInstallments(
     ORDER BY id
     FOR UPDATE
   `;
+}
+
+/**
+ * Entries written by a version without links get theirs before something depends on them; run under
+ * the installments' lock. Returns those whose receipt or negotiation cannot be told for certain.
+ */
+export async function linkEntries(
+  database: Pick<FinanceDatabase, "$queryRawUnsafe">,
+  installmentIds: string[],
+): Promise<AdjustmentOwners[]> {
+  const { pending } = await linkAdjustments(
+    (sql, values) => database.$queryRawUnsafe(sql, ...values),
+    installmentIds,
+  );
+  return pending;
 }
 
 export async function loadInstallments(
