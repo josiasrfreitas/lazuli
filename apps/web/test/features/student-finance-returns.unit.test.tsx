@@ -132,3 +132,71 @@ void test("with the last receipt all given back, the panel takes back the one be
     [0, 0],
   );
 });
+
+void test("money that also paid another charge says what that one owes again", async () => {
+  const ledger = studentLedger();
+  const charge = ledger.charges.find(({ id }) => id === chargeId(2))!;
+  const { expected } = receivableOn(accountOf(ledger, charge), TODAY);
+  const cents = expected.total + 3000;
+  const paid = withReceipt(ledger, charge, {
+    id: chargeId(72),
+    on: TODAY,
+    cents,
+    method: "PIX",
+    expected,
+    reading: readReceipt({ expected, received: cents, typedFee: null, withoutFees: false }),
+    answer: "next",
+    agreeFrom: null,
+    apart: { id: chargeId(80), description: "" },
+  });
+  await openPage(() => paid);
+  await openCharge("11/01/2027");
+  await settle(() => press("O dinheiro foi devolvido"));
+  assert.match(text(), /de 10\/02\/2027 volta a dever R\$ 30,00/u);
+  assert.equal(fieldOf("Motivo").placeholder, "");
+});
+
+/** The other screen did the same first, so this one is refused over what it reads next. */
+async function late(
+  first: StudentLedger,
+  { then, act }: { then: StudentLedger; act: () => Promise<void> },
+): Promise<string> {
+  let now = first;
+  await openPage(() => now, {
+    onWrite: () => {
+      now = { ...then, version: "two" };
+      return { refused: "Confira como ficou e salve de novo.", code: "CONFLICT" };
+    },
+  });
+  await openCharge("11/01/2027");
+  await act();
+  await waitFor("the answer", () => text().includes("em outra tela"));
+  assert.doesNotMatch(text(), /salve de novo|Registrar/u);
+  return text();
+}
+
+void test("what was already done on another screen is said, without offering the opposite", async () => {
+  const open = studentLedger();
+  const paid = received(open, 2, TODAY);
+  const back = givenBack(paid, chargeId(2), { on: TODAY });
+  const send = (name: RegExp) => async (): Promise<void> => {
+    const button = [...panel().querySelectorAll("button")].find((item) => name.test(said(item)));
+    await settle(() => button!.click());
+  };
+  const refund = await late(paid, {
+    then: back,
+    act: async () => {
+      await settle(() => press("O dinheiro foi devolvido"));
+      await send(/^Devolver R/u)();
+    },
+  });
+  assert.match(refund, /Este dinheiro já foi devolvido em outra tela/u);
+  await settle(() => press("Ver a cobrança"));
+  assert.match(text(), /Registrar R\$ 225,00/u);
+  await closePage();
+  const receipt = await late(open, { then: paid, act: send(/^Registrar/u) });
+  assert.match(receipt, /Este recebimento já foi registrado em outra tela/u);
+  await closePage();
+  const withdrawn = await late(paid, { then: open, act: send(/^Foi lançado errado/u) });
+  assert.match(withdrawn, /Este recebimento já foi retirado em outra tela/u);
+});

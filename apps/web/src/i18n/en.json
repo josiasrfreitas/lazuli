@@ -9177,5 +9177,13 @@
   "contractOpenHowToChange": "To change or remove one, go back to the Installments tab.",
   "contractApplyAgreedOne": "Apply {0} to the upcoming one of {2}",
   "contractApplyAgreedMany": "Apply {0} to the {1} upcoming ones of {2}",
-  "contractOpenKeeps": "Open installments that stay as they are: {0}."
+  "contractOpenKeeps": "Open installments that stay as they are: {0}.",
+  "ledgerAlreadyRefunded": "This money was already given back on another screen.",
+  "ledgerReceivedElsewhere": "This payment was already recorded on another screen.",
+  "ledgerAlreadyWithdrawn": "This payment was already taken back on another screen.",
+  "ledgerAlreadyCanceled": "The cancellation was already made on another screen.",
+  "ledgerAlreadyRemoved": "The removal was already made on another screen.",
+  "ledgerAlreadyNothing": "There is nothing left to save. The list already shows how it is now.",
+  "ledgerSeeCharge": "See the charge",
+  "ledgerOwesAgain": "{0} of {1} owes {2} again."
 }

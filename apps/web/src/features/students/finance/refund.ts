@@ -11,7 +11,7 @@ import {
 import { formatMessage } from "../../../i18n/format-message";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import copyPt from "../../../i18n/pt";
-import { chargeLabel } from "./texts";
+import { chargeLabel, nameOf } from "./texts";
 import type { LedgerExtras } from "./use-ledger-saving";
 
 const USUAL_METHOD = "PIX";
@@ -39,6 +39,23 @@ export function refundText(charge: Charge): string {
     money(lastHeld(charge)?.cents ?? 0),
     chargeLabel(charge).toLowerCase(),
   );
+}
+
+/** Other charges that this money had also paid, and what each of them owes again. */
+export function reopenedWords(
+  { id: from }: Charge,
+  { before, after, today }: { before: LedgerFacts; after: LedgerFacts; today: string },
+): string {
+  const owedIn = (ledger: LedgerFacts, id: string): number =>
+    owedOn(ledger, { id, on: today })?.total ?? 0;
+  return after.charges
+    .flatMap((row) => {
+      const cents = row.id === from ? 0 : owedIn(after, row.id) - owedIn(before, row.id);
+      return cents > 0
+        ? [formatMessage(copyPt.ledgerOwesAgain, nameOf(row), date(row.due), money(cents))]
+        : [];
+    })
+    .join(" ");
 }
 
 function openWords({ total, lateFee, interest }: Expected, pattern: string): string {
