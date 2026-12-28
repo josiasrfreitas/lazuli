@@ -25,7 +25,7 @@ import { Notice, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
 import { HeldReceiptPanel } from "./panel-held";
 import { editKey, receiptKey } from "./kept";
-import { RefundPanel } from "./panel-refund";
+import { RefundPanel, useRefundKept } from "./panel-refund";
 import { RefundPartPanel, UndoRefundPanel } from "./panel-refund-part";
 import { ReasonField, withReason } from "./reason";
 import { owedAfter } from "./refund";
@@ -52,7 +52,8 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
     typedDraft(ledger.studentId, `refund-part:${charge.id}`) ? "part" : "view",
   );
   const [undoing, setUndoing] = useState<Parameters<UndoRefund>[0] | null>(null);
-  const [reason, setReason] = useState("");
+  const returning = useRefundKept(charge);
+  const { reason } = returning.value;
   const account = accountOf(ledger, charge);
   const paid = isPaid(charge) || isCoveredByCredit(account);
   // What was typed for it goes on being typed, also when somebody else received a part meanwhile.
@@ -86,7 +87,7 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
   if (tab === "edit") return <EditPanel charge={charge} tabs={tabs} />;
   const done = (): void => {
     setStep("view");
-    setReason("");
+    returning.forget();
     setUndoing(null);
     open({ kind: "charge", id: charge.id });
   };
@@ -119,7 +120,8 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
         onMore={() => setStep("more")}
         onPart={() => setStep("part")}
         onUndoRefund={setUndoing}
-        onReason={setReason}
+        onReason={(next) => returning.set({ reason: next })}
+        onSaved={returning.forget}
         onRefund={() => setStep("refund")}
         onWithdraw={() => setStep("withdraw")}
         reason={reason}
@@ -132,7 +134,7 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
         charge={charge}
         onBack={() => setStep("view")}
         onDone={done}
-        reason={reason}
+        kept={returning}
         tabs={tabs}
       />
     );
@@ -249,6 +251,7 @@ function TakeBack({
   charge,
   reason,
   onReason,
+  onSaved,
   onRefund,
   onPart,
   onWithdraw,
@@ -256,6 +259,7 @@ function TakeBack({
   charge: Charge;
   reason: string;
   onReason: (reason: string) => void;
+  onSaved: () => void;
   onRefund: () => void;
   onPart: () => void;
   /** Taking it back changes what came after it, so the result is shown first. */
@@ -292,6 +296,7 @@ function TakeBack({
           autoFocus={asked}
           label={copyPt.undoTerminationReason}
           onChange={onReason}
+          optional
           value={reason}
         />
       ) : null}
@@ -320,7 +325,7 @@ function TakeBack({
             onClick={() => {
               if (hadPart && payment) setCanceling(true);
               else if (held) onWithdraw();
-              else save(without, withReason(did, reason));
+              else save(without, withReason(did, reason), undefined, { saved: onSaved });
             }}
             size="sm"
             type="button"

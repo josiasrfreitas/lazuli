@@ -132,7 +132,7 @@ export function RefundPartPanel({
         const refunds = refundOf(said);
         if (!after || !refunds) return;
         const text = formatMessage(copyPt.ledgerDidGiveBack, money(cents ?? 0), label);
-        save(after, withReason(text, said), onDone, {
+        save(after, withReason(text, reason), onDone, {
           refunds,
           saved: () => {
             kept.forget();
@@ -214,6 +214,7 @@ export function RefundPartPanel({
       </div>
       <ReasonField
         label={copyPt.undoTerminationReason}
+        optional
         onChange={(value) => kept.set({ reason: value })}
         value={reason}
       />

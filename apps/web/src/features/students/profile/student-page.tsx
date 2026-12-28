@@ -171,6 +171,7 @@ function LinkedContract({
   if (!contract.requested) return null;
   return (
     <StudentContractDialog
+      contractId={contract.contractId}
       open={contract.open}
       profile={profile}
       summary={finance}
@@ -196,21 +197,24 @@ function useBookLink(linked: StudentSection, openFinance: () => void): StudentSe
   return unnamed ? "financeiro" : linked;
 }
 
-/** `?detalhesContrato=1` opens the contract over whatever section the link names. */
+/** `?detalhesContrato=1` opens the contract in force, and an id that very one, over whatever section the link names. */
 function useContractLink(allowed: boolean): {
   open: boolean;
   /** Keeps the dialog mounted after the first request, so closing can play out. */
   requested: boolean;
+  contractId: string | null;
   show: () => void;
   close: () => void;
 } {
   const [value, setValue] = useQueryState("detalhesContrato");
-  const open = allowed && value === "1";
-  const [requested, setRequested] = useState(open);
-  if (open && !requested) setRequested(true);
+  const open = allowed && Boolean(value);
+  // What it was opened for stays while it closes.
+  const [requested, setRequested] = useState(open ? value : null);
+  if (open && requested !== value) setRequested(value);
   return {
     open,
-    requested,
+    requested: requested !== null,
+    contractId: requested === "1" ? null : requested,
     show: () => void setValue("1"),
     close: () => void setValue(null),
   };

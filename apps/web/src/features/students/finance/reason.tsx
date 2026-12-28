@@ -37,12 +37,15 @@ export function ReasonField({
   autoFocus = false,
   label = copyPt.reason,
   hint,
+  optional = false,
 }: {
   value: string;
   onChange: (reason: string) => void;
   autoFocus?: boolean;
   label?: string;
   hint?: string | undefined;
+  /** Saves without it, so nothing asks for it. */
+  optional?: boolean;
 }): ReactElement {
   return (
     <Field hint={hint} label={label} wide>
@@ -53,7 +56,7 @@ export function ReasonField({
           id={id}
           maxLength={MAX}
           onChange={(event) => onChange(event.target.value)}
-          placeholder={label === copyPt.reason ? copyPt.ledgerReasonNeeded : undefined}
+          {...(!optional && { placeholder: copyPt.ledgerReasonNeeded })}
           size="sm"
           value={value}
         />

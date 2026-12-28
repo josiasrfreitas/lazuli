@@ -403,10 +403,15 @@ void test("the columns of what came in open only with something received", async
   await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
   const opened = (): boolean => sheet().querySelector("form")!.dataset["paid"] === "true";
   assert.equal(opened(), false);
+  await settle(() => write("#mensalidade", "20000"));
   const mark = (): HTMLElement => sheet().querySelector<HTMLElement>("[aria-label^='Paga:']")!;
   await settle(() => mark().click());
   assert.equal(opened(), true);
   assert.match(inSheet(/^Entrou em/u).value, /\d\d\/\d\d\/\d{4}/u);
+  const tick = (): string | undefined => mark().closest("td")!.dataset["label"];
+  assert.equal(tick(), "Paga");
+  await settle(() => write(`[id="${inSheet(/^Recebido:/u).id}"]`, "10000"));
+  assert.equal(tick(), "Parcial");
   await settle(() => mark().click());
   assert.equal(opened(), false);
 });

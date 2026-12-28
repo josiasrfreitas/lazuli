@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import { Button, Checkbox } from "@lazuli/ui";
 import {
   accountOf,
@@ -21,10 +21,12 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice, DateBox, Field, MonthStep } from "./inputs";
+import { refundKey, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
 import { useHeldPreview } from "./panel-held";
 import { ReasonField, withReason } from "./reason";
 import { fateWords, owedAfter, owedOn, owedOnWords, refundOf } from "./refund";
+import { Resumed } from "./resumed";
 import { useLedger, useProposal, useStore } from "./store";
 import { chargeLabel, feesWords, nameOf } from "./texts";
 import styles from "./panel.module.css";
@@ -34,6 +36,36 @@ const FATES: readonly { id: Fate["do"]; label: string }[] = [
   { id: "cancel", label: copyPt.cancel },
   { id: "due", label: copyPt.ledgerFateDue },
 ];
+
+type Typed = {
+  reason: string;
+  chosen: Fate["do"];
+  bookKept: boolean;
+  due: string;
+  /** The day somebody wrote stays the day of every month the steps go through. */
+  day: number;
+  forgives: boolean;
+};
+export type RefundKept = ReturnType<typeof useRefundKept>;
+/** Kept by charge while the page is open, from the reason typed beside the button on. */
+export function useRefundKept(charge: Charge) {
+  return useKept<Typed>(
+    {
+      owner: useLedger().studentId,
+      key: refundKey(charge.id),
+      seen: [charge.receipts, charge.due, charge.cents],
+      inMemory: true,
+    },
+    {
+      reason: "",
+      chosen: "open",
+      bookKept: false,
+      due: charge.due,
+      day: dayOf(charge.due),
+      forgives: false,
+    },
+  );
+}
 
 /** The ledger with the money given back; the server works it out when something came later. */
 function useReturned(charge: Charge, refunds: ReturnType<typeof refundOf>) {
@@ -54,31 +86,23 @@ function useReturned(charge: Charge, refunds: ReturnType<typeof refundOf>) {
   return { after, refused: null, waiting: false };
 }
 
-function useFate(charge: Charge) {
+function useFate(charge: Charge, { value, set }: RefundKept) {
   const { today } = useStore();
-  const [chosen, setChosen] = useState<Fate["do"]>("open");
-  const [bookKept, setBookKept] = useState(false);
-  const [due, setDue] = useState(charge.due);
-  // The day somebody wrote stays the day of every month the steps go through.
-  const [day, setDay] = useState(dayOf(charge.due));
-  const [forgives, setForgives] = useState(false);
+  const { chosen, bookKept, due, day, forgives } = value;
   let fate: Fate = { do: "open" };
   if (chosen === "cancel") fate = { do: "cancel", bookKept };
   // Interest can only start again from a day ahead.
   if (chosen === "due") fate = { do: "due", due, forgives: forgives && due > today };
   return {
     fate,
-    setChosen,
+    setChosen: (next: Fate["do"]): void => set({ chosen: next }),
     bookKept,
-    setBookKept,
-    setDue: (iso: string): void => {
-      setDue(iso);
-      if (iso) setDay(dayOf(iso));
-    },
+    setBookKept: (next: boolean): void => set({ bookKept: next }),
+    setDue: (iso: string): void => set({ due: iso, ...(iso && { day: dayOf(iso) }) }),
     months: due ? monthsBetween(charge.due, due) : 0,
-    step: (months: number): void => setDue(addMonths(charge.due, months, day)),
+    step: (months: number): void => set({ due: addMonths(charge.due, months, day) }),
     forgives,
-    setForgives,
+    setForgives: (next: boolean): void => set({ forgives: next }),
     ready: fate.do !== "due" || (due !== "" && due !== charge.due),
   };
 }
@@ -92,20 +116,19 @@ const intoView = (asked: HTMLDivElement | null): void => {
 export function RefundPanel({
   charge,
   tabs,
-  reason: known,
+  kept,
   onBack,
   onDone,
 }: {
   charge: Charge;
   tabs: ReactElement;
-  /** Already typed beside the button. */
-  reason: string;
+  kept: RefundKept;
   onBack: () => void;
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
-  const [reason, setReason] = useState(known);
-  const form = useFate(charge);
+  const { reason } = kept.value;
+  const form = useFate(charge, kept);
   const { fate, ready } = form;
   const said = reason.trim() || copyPt.exitReasonsNotGiven;
   // The preview does not depend on the reason, so typing never asks for it again.
@@ -123,11 +146,17 @@ export function RefundPanel({
           {copyPt.back2}
         </Button>
       }
-      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+      note={
+        <>
+          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+          <Resumed kept={kept} />
+        </>
+      }
       onSubmit={() => {
         if (next)
           save(next, withReason(did, said), onDone, {
             refunds: refundOf(charge, { today, reason: said }),
+            saved: kept.forget,
           });
       }}
       ready={next !== null}
@@ -153,7 +182,8 @@ export function RefundPanel({
       <ReasonField
         autoFocus
         hint={reason.trim() ? undefined : copyPt.ledgerNoReasonHint}
-        onChange={setReason}
+        onChange={(next) => kept.set({ reason: next })}
+        optional
         value={reason}
       />
       <Choice
