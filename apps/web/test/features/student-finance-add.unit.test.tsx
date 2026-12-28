@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import {
+  saveStudentLedgerInputSchema,
+  type SaveStudentLedgerInput,
+  type StudentLedger,
+} from "@lazuli/validators";
+import {
+  press,
+  settle,
+  type as write,
+  waitFor,
+  type Answer,
+  type Wire,
+} from "../support/trpc-dom.js";
+import {
+  check,
+  closePage,
+  fieldOf,
+  fill,
+  openPage,
+  panel,
+  rowOf,
+  said,
+  submit,
+} from "../support/student-finance-page.js";
+import { ENROLLMENT, OPEN, chargeId, studentLedger } from "../support/student-ledger.js";
+
+afterEach(closePage);
+
+const [BOOK, OWNED] = [chargeId(41), chargeId(42)];
+const PAYER = { id: chargeId(43), name: "Responsável Inventado" };
+const SOLD = { stageId: OWNED, name: "Livro 1", orderId: chargeId(44), on: "2026-08-10" };
+const stage = (id: string, name: string): object => ({
+  id,
+  name,
+  internalCode: name.slice(-1),
+  sequence: 1,
+  trackId: chargeId(45),
+  track: { name: "Trilha inventada", ageGroup: "ADULT", productLine: null },
+});
+const answers: Record<string, Wire> = {
+  "finance.contractMaterialOptions": [stage(OWNED, "Livro 1"), stage(BOOK, "Livro 2")],
+  "finance.readMaterialPrice": {
+    child: { cashCents: 20_000, version: "1" },
+    adult: { cashCents: 30_000, version: "1" },
+    cardFeeRates: {},
+  },
+  "finance.studentBooks": {
+    groups: [],
+    planned: [],
+    soldStageIds: [OWNED],
+    suggestedStageId: BOOK,
+  },
+  "finance.payersWithDocument": [],
+  "students.byId": {
+    guardian: {
+      fullName: "Tia Inventada",
+      documentType: "CPF",
+      documentNumber: "529.982.247-25",
+      phone: "82999990000",
+      email: null,
+    },
+    contact: null,
+  } as Wire,
+};
+
+/** Takes what the page sends the way the server does: only if it reads it. */
+function server(first: StudentLedger) {
+  const books = { now: first, sent: [] as SaveStudentLedgerInput[] };
+  const onWrite: Answer = (_path, input) => {
+    const values = saveStudentLedgerInputSchema.parse(input);
+    books.sent.push(values);
+    books.now = {
+      ...books.now,
+      charges: [...books.now.charges, ...values.charges.put],
+      version: `v${books.sent.length}`,
+    };
+    return { data: books.now };
+  };
+  return { books, onWrite };
+}
+function known(patch: Partial<StudentLedger> = {}): StudentLedger {
+  const ledger = studentLedger(OPEN, patch);
+  ledger.details.payer = PAYER;
+  ledger.details.soldBooks = [SOLD];
+  return ledger;
+}
+/** Nobody pays for this student yet, and there is no enrollment. */
+const stranger = (): StudentLedger => studentLedger([], { enrollments: [] });
+
+const kind = (name: string): Promise<void> =>
+  settle(() =>
+    [...panel().querySelectorAll("button")].find((item) => said(item) === name)!.click(),
+  );
+async function book(name: string): Promise<void> {
+  await settle(() => write("aside input[name=ledger-book]", name));
+  await settle(() =>
+    [...document.querySelectorAll<HTMLElement>("[role=option]")]
+      .find((item) => said(item).includes(name))!
+      .click(),
+  );
+}
+async function send(sent: SaveStudentLedgerInput[]): Promise<SaveStudentLedgerInput> {
+  const before = sent.length;
+  assert.equal(submit().disabled, false, said(panel()));
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length > before);
+  return sent.at(-1)!;
+}
+
+void test("a loose charge in installments has a name, and is saved as one sale", async () => {
+  const { books, onWrite } = server(known());
+  await openPage(() => books.now, { answers, onWrite });
+  await settle(() => press("Lançar cobrança"));
+  await kind("Outra");
+  await fill("Valor", "9000");
+  assert.match(said(panel()), /Escreva o que está sendo cobrado/u);
+  assert.equal(submit().disabled, true);
+  await fill("Descrição", "Curso de férias");
+  await fill("Vencimento", "20/01/2027");
+  await fill("Em quantas vezes", "3");
+  assert.match(said(rowOf("20/03/2027")), /Curso de férias.*90,00/u);
+  const { charges, sales, payerId } = await send(books.sent);
+  assert.deepEqual(
+    charges.put.map(({ kind: of, description, due, cents }) => [of, description, due, cents]),
+    ["2027-01-20", "2027-02-20", "2027-03-20"].map((due) => [
+      "OTHER",
+      "Curso de férias",
+      due,
+      9000,
+    ]),
+  );
+  assert.deepEqual(sales, [{ chargeIds: charges.put.map(({ id }) => id) }]);
+  assert.equal(payerId, undefined);
+});
+
+void test("the second button saves too, and is ready for another charge", async () => {
+  const { books, onWrite } = server(known());
+  await openPage(() => books.now, { answers, onWrite });
+  await settle(() => press("Lançar cobrança"));
+  await kind("Outra");
+  await fill("Descrição", "Prova");
+  await fill("Valor", "5000");
+  await settle(() => press("Lançar e continuar com outra"));
+  await waitFor("the save", () => books.sent.length === 1);
+  await waitFor("an empty form", () => fieldOf("Valor").value === "");
+  assert.doesNotMatch(said(panel()), /só dá para consultar/u);
+});
+
+void test("a book with part of a scholarship charges what is left and says why", async () => {
+  const { books, onWrite } = server(known());
+  await openPage(() => books.now, { answers, onWrite, search: "?material=1" });
+  await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
+  // The book goes along with the next tuition.
+  assert.equal(fieldOf("Vencimento").value, "11/01/2027");
+  await settle(() => press("Aplicar bolsa"));
+  assert.match(said(panel()), /Informe a bolsa/u);
+  await fill("Bolsa (%)", "25");
+  assert.match(said(panel()), /Ficam R\$ 225,00 a cobrar/u);
+  assert.equal(submit().disabled, true);
+  await fill("Motivo da bolsa", "Irmãos na escola");
+  await fill("Em quantas vezes", "2");
+  const { books: sold, charges } = await send(books.sent);
+  assert.deepEqual(
+    charges.put.map(({ cents }) => cents),
+    [11_250, 11_250],
+  );
+  assert.deepEqual(sold, [
+    {
+      stageIds: [BOOK],
+      chargeIds: charges.put.map(({ id }) => id),
+      seenPriceCents: 30_000,
+      scholarshipPct: 25,
+      scholarshipAgreement: "Irmãos na escola",
+      priceCents: 30_000,
+    },
+  ]);
+});
+
+void test("a free book belongs to the enrollment and leaves no charge", async () => {
+  const { books, onWrite } = server(known());
+  await openPage(() => books.now, { answers, onWrite, search: "?material=1" });
+  await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
+  await fill("Preço do livro", "0");
+  await fill("Por que o livro sai sem cobrança?", "Presente da escola");
+  const { books: sold, charges } = await send(books.sent);
+  assert.deepEqual(charges.put, []);
+  assert.equal(sold?.[0]?.enrollmentId, ENROLLMENT);
+  assert.equal(sold[0].scholarshipAgreement, "Presente da escola");
+});
+
+void test("the installment with the odd cents is said, and saved as shown", async () => {
+  const { books, onWrite } = server(known());
+  // Selling asks for a book even with an older one still owed.
+  const owed = {
+    ...books.now.charges[0]!,
+    id: chargeId(46),
+    kind: "MATERIAL" as const,
+    description: "Livro 1",
+  };
+  books.now = { ...books.now, charges: [...books.now.charges, owed] };
+  await openPage(() => books.now, { answers, onWrite, search: "?material=vender" });
+  await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
+  await fill("Preço do livro", "10001");
+  await fill("Em quantas vezes", "3");
+  assert.match(said(panel()), /2 × R\$ 33,33 \+ R\$ 33,35: total de R\$ 100,01/u);
+  const { charges, text } = await send(books.sent);
+  assert.deepEqual(
+    charges.put.map(({ cents }) => cents),
+    [3333, 3333, 3335],
+  );
+  assert.match(said({ textContent: text } as Element), /2 × R\$ 33,33 \+ R\$ 33,35/u);
+});
+
+void test("a tuition over a full scholarship is warned about, not blocked", async () => {
+  const [first] = studentLedger().enrollments;
+  const ledger = studentLedger([], { enrollments: [{ ...first!, monthly: null }] });
+  await openPage(() => ledger, { answers });
+  await settle(() => press("Lançar cobrança"));
+  assert.doesNotMatch(said(panel()), /bolsa integral/u);
+  await kind("Mensalidade");
+  assert.match(said(panel()), /tem bolsa integral/u);
+  await fill("Valor", "10000");
+  assert.equal(submit().disabled, false);
+});
+
+void test("a book the student already has is said, and can be sold all the same", async () => {
+  const { books, onWrite } = server(known());
+  await openPage(() => books.now, { answers, onWrite });
+  await settle(() => press("Lançar cobrança"));
+  await book("Livro 1");
+  assert.match(said(panel()), /já tem este livro, lançado em 10\/08\/2026/u);
+  assert.equal(said(submit()), "Vender mesmo assim");
+  const { books: sold } = await send(books.sent);
+  assert.deepEqual(sold?.[0]?.soldBeforeIds, [SOLD.orderId]);
+});
+
+void test("without an enrollment, whoever pays is put on record with the charge", async () => {
+  const { books, onWrite } = server(stranger());
+  await openPage(() => books.now, { answers, onWrite });
+  await settle(() => press("Lançar uma cobrança só"));
+  await kind("Outra");
+  await fill("Descrição", "Aula de reforço");
+  await fill("Valor", "8000");
+  assert.match(said(panel()), /Escolha quem paga/u);
+  await settle(() => press("Cadastrar novo pagador"));
+  assert.equal(fieldOf("Nome de quem paga").value, "Tia Inventada");
+  await fill("Telefone", "");
+  assert.equal(submit().disabled, true);
+  await fill("Telefone", "82999991111");
+  const { newPayer, payerId, charges } = await send(books.sent);
+  assert.equal(payerId, undefined);
+  assert.deepEqual(
+    [newPayer?.name, newPayer?.documentType, newPayer?.documentNumber, newPayer?.phone],
+    ["Tia Inventada", "CPF", "529.982.247-25", "82999991111"],
+  );
+  assert.equal(charges.put[0]?.enrollmentId, null);
+});
+
+void test("somebody on record with the same document is offered, or confirmed to be another", async () => {
+  const { books, onWrite } = server(stranger());
+  await openPage(() => books.now, {
+    answers: { ...answers, "finance.payersWithDocument": [PAYER] },
+    onWrite,
+  });
+  await settle(() => press("Lançar uma cobrança só"));
+  await fill("Valor", "8000");
+  await settle(() => press("Cadastrar novo pagador"));
+  await waitFor("who has it", () => said(panel()).includes("Responsável Inventado já está"));
+  await settle(() => press("É outra pessoa"));
+  assert.equal((await send(books.sent)).payerIsAnother, true);
+});
+
+void test("a charge that was already paid is read by the terms, and says what stays open", async () => {
+  const { books, onWrite } = server(known());
+  await openPage(() => books.now, { answers, onWrite });
+  await settle(() => press("Lançar cobrança"));
+  await kind("Outra");
+  await fill("Descrição", "Prova");
+  await fill("Valor", "9000");
+  await fill("Vencimento", "20/01/2027");
+  await check("Já foi paga");
+  // The money came at most today, even for a charge that is still ahead.
+  assert.equal(fieldOf("Dia em que entrou").value, "26/12/2026");
+  await fill("Recebido", "4000");
+  assert.match(said(panel()), /Ficam R\$ 50,00 em aberto/u);
+  const [charge] = (await send(books.sent)).charges.put;
+  assert.deepEqual(
+    charge?.receipts.map(({ on, cents }) => [on, cents]),
+    [["2026-12-26", 4000]],
+  );
+  assert.ok(charge?.settled);
+});
+
+void test("a refusal is said in the panel, and the new price is read again", async () => {
+  const asked: string[] = [];
+  await openPage(() => known(), {
+    answers,
+    search: "?material=1",
+    onWrite: (path) => {
+      asked.push(path);
+      return { refused: "O preço registrado mudou.", code: "CONFLICT" };
+    },
+  });
+  await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
+  answers["finance.readMaterialPrice"] = {
+    child: { cashCents: 20_000, version: "2" },
+    adult: { cashCents: 35_000, version: "2" },
+    cardFeeRates: {},
+  };
+  await settle(() => submit().click());
+  await waitFor("the reason", () => said(panel()).includes("O preço registrado mudou."));
+  await waitFor("the new price", () => fieldOf("Preço do livro").value.includes("350,00"));
+  assert.equal(asked.length, 1);
+});

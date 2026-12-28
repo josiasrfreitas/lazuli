@@ -84,7 +84,13 @@ function Side(): ReactElement {
     enrollments.find((item) => item.id === id);
   if (picked.length > 0) return <ManyPanel ids={picked} key={`many:${version}`} />;
   if (target.kind === "add")
-    return <AddPanel key={target.stageId ?? ""} stageId={target.stageId ?? null} />;
+    return (
+      <AddPanel
+        book={target.book}
+        key={target.stageId ?? String(target.book)}
+        stageId={target.stageId ?? null}
+      />
+    );
   if (target.kind === "log") return <LogPanel />;
   if (target.kind === "charge") {
     const charge = charges.find(({ id }) => id === target.id);

@@ -211,11 +211,16 @@ export async function sibling(
 
 /** What the page wrote for the students of a test that commits its data. */
 export async function cleanStudentLedgers(prefix: string): Promise<void> {
-  const contracts = await db.contract.findMany({
-    where: { payer: { name: { startsWith: prefix } } },
-    select: { studentId: true },
+  const students = await db.student.findMany({
+    where: {
+      OR: [
+        { fullName: { startsWith: prefix } },
+        { contracts: { some: { payer: { name: { startsWith: prefix } } } } },
+      ],
+    },
+    select: { id: true },
   });
-  const where = { studentId: { in: contracts.map(({ studentId }) => studentId) } };
+  const where = { studentId: { in: students.map(({ id }) => id) } };
   await db.studentLedgerChange.deleteMany({ where });
   await db.studentLedgerCommand.deleteMany({ where });
   // The period that a save writes down for whoever only had the contract.

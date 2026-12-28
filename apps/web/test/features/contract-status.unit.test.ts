@@ -74,7 +74,7 @@ void it("tells the enrollment, its class and its plan, and says nothing is missi
   assert.doesNotMatch(text, /O que falta|Livro/u);
   assert.deepEqual(links, [
     "/alunos/student?secao=financeiro&matricula=registration&voltar=/contratos?situacao=EM_DIA",
-    "/alunos/student?secao=financeiro&material=1&voltar=/contratos?situacao=EM_DIA",
+    "/alunos/student?secao=financeiro&material=vender&voltar=/contratos?situacao=EM_DIA",
   ]);
 });
 
@@ -92,7 +92,7 @@ void it("puts beside what is missing the way out of it", () => {
   );
   assert.ok(links.some((href) => href.includes("renovarContrato=contract")));
   // Selling is offered once, where the book is missing.
-  assert.equal(links.filter((href) => href.includes("material=1")).length, 1);
+  assert.equal(links.filter((href) => href.includes("material=vender")).length, 1);
 });
 
 void it("says beside its contract that a book is still to be chosen, whatever the next one is", () => {

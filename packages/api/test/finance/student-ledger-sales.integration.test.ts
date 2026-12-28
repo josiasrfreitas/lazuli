@@ -431,3 +431,49 @@ void test("a price that changed since the page was opened is refused with the ne
     assert.equal(page.charge(row.id).cents, 30_000);
   });
 });
+
+void test("another copy of a book costs the price of today, and not what the contract agreed", async () => {
+  await scenario(contract, async (scene) => {
+    await withPrices(scene);
+    const page = await ledgerPage(scene);
+    const stageId = await catalogBook(scene);
+    const { contractId } = scene;
+    await scene.tx.contractBook.create({
+      data: { contractId, semester: 1, stageId, agreedPriceCents: 25_000 },
+    });
+    await page.reload();
+    const sell = (seenPriceCents: number, soldBeforeIds?: string[]): Facts & { extra: Extra } => {
+      const row = bookRow({ cents: seenPriceCents, enrollmentId: first(page) });
+      const book = { stageIds: [stageId], chargeIds: [row.id], seenPriceCents };
+      return {
+        ...plus(page.ledger, row),
+        extra: { books: [{ ...book, ...(soldBeforeIds && { soldBeforeIds }) }] },
+      };
+    };
+    await assertAdds(page, sell(25_000));
+    const [sale] = page.ledger.details.soldBooks;
+    await assertAdds(page, sell(30_000, [sale!.orderId]));
+  });
+});
+
+void test("a student without a contract buys a book with part of a scholarship", async () => {
+  await scenario(contract, async (scene) => {
+    await withPrices(scene);
+    const page = await ledgerPage(scene, await student(scene));
+    const stageId = await catalogBook(scene);
+    const rows = ["2026-02-10", "2026-03-10"].map((due) => bookRow({ due, cents: 11_250 }));
+    const book = {
+      stageIds: [stageId],
+      chargeIds: rows.map(({ id }) => id),
+      seenPriceCents: 30_000,
+      priceCents: 30_000,
+      scholarshipPct: 25,
+      scholarshipAgreement: "Irmãos na escola",
+    };
+    await assertAdds(page, {
+      ...plus(page.ledger, ...rows),
+      extra: { newPayer: PERSON, books: [book] },
+    });
+    assert.equal(await people(scene), 1);
+  });
+});

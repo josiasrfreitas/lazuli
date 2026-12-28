@@ -1,7 +1,7 @@
 "use client";
 import { RecordTabs } from "~/components/record-tabs";
 
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
@@ -99,8 +99,9 @@ function StudentSections({ id, profile, pedagogyWorkspacePreview }: SectionsProp
   );
   // The financial section is a student's contracts and receivables; without them it is absent.
   const showFinance = useStaffAccess().can("contracts-receivables");
+  const askedSection = useBookLink(linkedSection, () => void setSection("financeiro"));
   const requestedSection =
-    !showFinance && linkedSection === "financeiro" ? OVERVIEW_SECTION : linkedSection;
+    !showFinance && askedSection === "financeiro" ? OVERVIEW_SECTION : askedSection;
   const contract = useContractLink(showFinance);
   const { pedagogy, finance, hasPpt } = useStudentSectionData(id, {
     section: requestedSection,
@@ -180,6 +181,19 @@ function LinkedContract({
       }}
     />
   );
+}
+
+/** `?material=` is answered by the financial section, even when the link does not name it. */
+function useBookLink(linked: StudentSection, openFinance: () => void): StudentSection {
+  const [material] = useQueryState("material");
+  const unnamed = material !== null && linked === OVERVIEW_SECTION;
+  const latest = useRef(openFinance);
+  latest.current = openFinance;
+  // Kept in the address: the section takes `material` away once it is answered.
+  useEffect(() => {
+    if (unnamed) latest.current();
+  }, [unnamed]);
+  return unnamed ? "financeiro" : linked;
 }
 
 /** `?detalhesContrato=1` opens the contract over whatever section the link names. */

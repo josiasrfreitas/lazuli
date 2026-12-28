@@ -256,12 +256,14 @@ function listPrice(stages: Stage[], prices: PriceList | null): number {
 /** What the page says the books cost: agreed in the contract, or else the school's price. */
 async function priceNow(
   { database }: LedgerContext,
-  { stages, contractId }: { stages: Stage[]; contractId: string | null },
+  { stages, contractId, sold }: { stages: Stage[]; contractId: string | null; sold: string[] },
 ): Promise<number | null> {
   const prices = await readMaterialPrice(database);
+  // What the contract agreed was the price of the copy it already sold, not of another one.
+  const promised = stages.flatMap(({ id }) => (sold.includes(id) ? [] : [id]));
   const agreed = contractId
     ? await database.contractBook.findMany({
-        where: { contractId, stageId: { in: stages.map(({ id }) => id) } },
+        where: { contractId, stageId: { in: promised } },
         select: { stageId: true, agreedPriceCents: true },
       })
     : [];
@@ -276,10 +278,13 @@ async function priceNow(
 /** Nobody sells by a price that changed after the page was opened. */
 async function assertSeenPrice(
   context: LedgerContext,
-  { book, contractId }: { book: Asked; contractId: string | null },
+  { book, contractId, copies }: { book: Asked; contractId: string | null; copies: Copy[] },
 ): Promise<void> {
   const stages = await stagesOf(context, book.stageIds);
-  const cents = await priceNow(context, { stages, contractId });
+  const sold = copies.flatMap(({ stageId, sales }) =>
+    sales.some((sale) => sale.contractId === contractId) ? [stageId] : [],
+  );
+  const cents = await priceNow(context, { stages, contractId, sold });
   const seen = book.seenPriceCents;
   if (cents === seen) return;
   const names = stages.map(({ name }) => name).join(", ");
@@ -380,10 +385,10 @@ async function sellBook(
   const cents = totalOf(charges);
   const enrollmentId = charges[0] ? charges[0].enrollmentId : (book.enrollmentId ?? null);
   const enrollment = enrollments.find(({ id }) => id === enrollmentId);
-  await assertSeenPrice(context, { book, contractId: enrollment?.contractId ?? null });
+  const copies = await copiesOf(context, stageIds);
+  await assertSeenPrice(context, { book, contractId: enrollment?.contractId ?? null, copies });
   if (enrollment) await recordEnrollment(context, enrollment);
   const link = await linkForPayer(context, { kind: "MATERIAL", enrollmentId });
-  const copies = await copiesOf(context, stageIds);
   await assertConfirmed(context, { book, copies });
   const material = await materialOf(context, { book, charges, cents });
   const { contractId } = link;
