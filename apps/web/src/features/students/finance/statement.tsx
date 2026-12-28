@@ -425,7 +425,7 @@ function LastNegotiation({
         }}
         size="sm"
         type="button"
-        variant="link"
+        variant="secondary"
       >
         <Undo2 aria-hidden="true" /> {copyPt.undo}
       </Button>
@@ -449,7 +449,7 @@ function LastChange({ last }: { last: Ledger["changes"][number] | undefined }): 
             onClick={() => revert(last)}
             size="sm"
             type="button"
-            variant="link"
+            variant="secondary"
           >
             <Undo2 aria-hidden="true" /> {copyPt.undo}
           </Button>
@@ -469,7 +469,7 @@ function SeeChanges(): ReactElement {
       onClick={() => open({ kind: "log" })}
       size="sm"
       type="button"
-      variant="link"
+      variant="secondary"
     >
       {copyPt.ledgerSeeChanges}
     </Button>

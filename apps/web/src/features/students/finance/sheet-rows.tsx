@@ -273,7 +273,7 @@ function Loose({ state, setState }: Pick<Props, "state" | "setState">): ReactEle
             onClick={() => setState((now) => putBack(now, row.id))}
             size="sm"
             type="button"
-            variant="link"
+            variant="secondary"
           >
             {formatMessage(copyPt.ledgerPutBack, date(row.due))}
           </Button>

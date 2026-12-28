@@ -281,6 +281,10 @@ const ledgerDetailsSchema = z
         .object({
           id,
           thirdPartyName: z.string().nullable(),
+          payerName: z.string(),
+          /** Who typed it in, and the day in São Paulo. */
+          registeredBy: z.string().nullable(),
+          registeredOn: civilDateSchema,
           cardFeeCents: cents,
           proofs: z.array(z.object({ id, fileName: z.string(), contentType: z.string() }).strict()),
           /** The same money also paid other charges, of this student or of others. */

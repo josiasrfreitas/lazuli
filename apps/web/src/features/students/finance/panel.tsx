@@ -25,6 +25,8 @@ type PanelProps = {
   tone?: "primary" | "destructive";
   ready?: boolean;
   onSubmit?: () => void;
+  /** Somebody is writing in a field: what is wrong with it waits until they leave. */
+  onTyping?: (typing: boolean) => void;
   aside?: ReactNode;
   /** A choice that goes with the button, so it never hides below the fold. */
   extra?: ReactNode;
@@ -79,6 +81,10 @@ export function Panel(props: PanelProps): ReactElement {
       data-whole={whole || undefined}
       noValidate
       onChange={changed}
+      onBlur={() => props.onTyping?.(false)}
+      onInput={({ target }) => {
+        if (target === document.activeElement) props.onTyping?.(true);
+      }}
       onClick={(event) => {
         if (isChoice(event.target)) changed();
       }}

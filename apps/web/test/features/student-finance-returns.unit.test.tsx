@@ -380,6 +380,9 @@ void test("one refund among others is undone by itself, from its own line", asyn
         [receipt.id]: {
           id: receipt.id,
           reference: null,
+          payerName: "Mãe Inventada",
+          registeredBy: null,
+          registeredOn: YESTERDAY,
           proofs: [],
           ...now.details.payments[receipt.id],
           returned: [back(chargeId(91), 2500), back(chargeId(92), 3000), back(chargeId(93), 1000)],

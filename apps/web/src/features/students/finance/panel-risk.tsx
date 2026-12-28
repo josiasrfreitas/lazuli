@@ -67,7 +67,7 @@ export function SignalRisk({ enrollment }: { enrollment: LedgerEnrollment }): Re
     });
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={<Button size="sm" type="button" variant="link" />}>
+      <PopoverTrigger render={<Button size="sm" type="button" variant="secondary" />}>
         {copyPt.signalRisk}
       </PopoverTrigger>
       <RiskReasons busy={saving} close={() => setOpen(false)} pick={pick} />

@@ -274,12 +274,17 @@ function sentenceOf(
   return changed && !reached ? copyPt.ledgerInPencil : "";
 }
 
+const isOf = ({ id }: Charge, unfit: UnfitCharge | null): UnfitCharge | null =>
+  unfit?.charge.id === id ? unfit : null;
+
 export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement }): ReactElement {
   const { open, save } = useStore();
   const ledger = useLedger();
   const { enrollments } = ledger;
   const form = useEdit(charge);
   const [deed, setDeed] = useState<EditDeed | null>(null);
+  const [writing, setWriting] = useState(false);
+  const unfit = writing ? null : form.unfit;
   const { fields, set, typing, changed, next } = form;
   useProposal(changed && !deed ? next : null);
   if (deed) return <DeedPanel charge={charge} deed={deed} onBack={() => setDeed(null)} />;
@@ -287,7 +292,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
   return (
     <Panel
       {...(changed ? { action: copyPt.saveTransferToReview } : {})}
-      sentence={sentenceOf(form, { id: charge.id, reached })}
+      sentence={sentenceOf({ ...form, unfit }, { id: charge.id, reached })}
       note={
         <>
           <Subtitle charge={charge} fields={fields} />
@@ -301,6 +306,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           extras: { saved: typing.forget },
         })
       }
+      onTyping={setWriting}
       ready={form.ready}
       saves
       title={copyPt.ledgerChangeCharge}
@@ -326,7 +332,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           charge={{ ...charge, own: fields.own }}
           enrollment={enrollmentOf(charge, enrollments)}
           onChange={(own) => set({ own })}
-          unfit={form.unfit?.charge.id === charge.id ? form.unfit : null}
+          unfit={isOf(charge, unfit)}
         />
       )}
       <Deeds charge={charge} onDeed={setDeed} />
@@ -412,16 +418,21 @@ function Deeds({
   return (
     <div className={styles.pair}>
       {charge.canceled ? (
-        <Button disabled={saving} onClick={reactivate} size="sm" type="button" variant="ghost">
+        <Button disabled={saving} onClick={reactivate} size="sm" type="button" variant="secondary">
           {copyPt.ledgerReactivate}
         </Button>
       ) : null}
       {takesMoney(accountOf(ledger, charge)) ? (
-        <Button onClick={() => onDeed("cancel")} size="sm" type="button" variant="ghost">
+        <Button onClick={() => onDeed("cancel")} size="sm" type="button" variant="secondary">
           {copyPt.ledgerCancelCharge}
         </Button>
       ) : null}
-      <Button onClick={() => onDeed("remove")} size="sm" type="button" variant="destructive-ghost">
+      <Button
+        onClick={() => onDeed("remove")}
+        size="sm"
+        type="button"
+        variant="destructive-outline"
+      >
         {copyPt.delete}
       </Button>
     </div>

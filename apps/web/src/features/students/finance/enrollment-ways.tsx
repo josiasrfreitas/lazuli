@@ -88,9 +88,9 @@ export function AgreeTuition({ enrollmentId }: { enrollmentId: string }): ReactE
 export function OpenContract({ contractId }: { contractId: string }): ReactElement {
   const [, show] = useQueryState("detalhesContrato");
   return (
-    <button className={styles.link} onClick={() => void show(contractId)} type="button">
+    <Button onClick={() => void show(contractId)} size="sm" type="button" variant="secondary">
       {copyPt.ledgerOpenContract}
-    </button>
+    </Button>
   );
 }
 

@@ -15,7 +15,12 @@ import { fullDate, type Person } from "./model";
 
 type Finance = NonNullable<Person["finance"]>;
 /** Of one contract, with the version the person is looking at. */
-type Signed = { contractId: string; version: number };
+type Signed = {
+  contractId: string;
+  version: number;
+  /** Beside other buttons, it is one of them. */
+  way?: "link" | "secondary";
+};
 
 function useSignature(contractId: string): {
   save: (version: number, signedOn: string | null) => Promise<Finance["signature"] | null>;
@@ -48,7 +53,7 @@ function useSignature(contractId: string): {
 }
 
 /** Takes back a signature recorded by mistake. */
-export function UndoSignature({ contractId, version }: Signed): ReactElement {
+export function UndoSignature({ contractId, version, way = "link" }: Signed): ReactElement {
   const { save, busy } = useSignature(contractId);
   return (
     <Button
@@ -57,9 +62,9 @@ export function UndoSignature({ contractId, version }: Signed): ReactElement {
       onClick={() =>
         void save(version, null).then((back) => back && say(copyPt.renewalSignatureCleared))
       }
-      size="inline"
+      size={way === "link" ? "inline" : "sm"}
       type="button"
-      variant="link"
+      variant={way}
     >
       {copyPt.undo}
     </Button>
@@ -71,6 +76,7 @@ export function RecordSignature({
   contractId,
   version,
   label = copyPt.renewalRecordSignature,
+  way = "link",
 }: Signed & { label?: string }): ReactElement {
   const { save, busy } = useSignature(contractId);
   const [open, setOpen] = useState(false);
@@ -93,9 +99,9 @@ export function RecordSignature({
         render={
           <Button
             aria-label={copyPt.renewalRecordSignature}
-            size="inline"
+            size={way === "link" ? "inline" : "sm"}
             type="button"
-            variant="link"
+            variant={way}
           />
         }
       >

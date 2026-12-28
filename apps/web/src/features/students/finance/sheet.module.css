@@ -115,7 +115,7 @@
 }
 
 .outside .again {
-  margin-right: 0.75rem;
+  margin-right: 0.375rem;
 }
 
 .whole {
@@ -141,13 +141,7 @@
 }
 
 .again {
-  color: var(--interactive);
-  cursor: pointer;
-  text-underline-offset: 3px;
-}
-
-.again:hover {
-  text-decoration: underline;
+  composes: link from "./panel.module.css";
 }
 
 .extra[data-swap] {

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Button, Checkbox, Input } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { type Charge, type LedgerEnrollment, type LedgerKind } from "@lazuli/domain/student-ledger";
@@ -106,9 +106,15 @@ export function AddPanel(props: AddProps): ReactElement {
   useFreshPrices(books.retry);
   const due = typed.due ?? dueOf(ledger, { kind, today });
   const form: AddForm = { ...typed, due, book: bookIn(typed.book, books) };
-  const work = workOf(ledger, { choices: choicesOf(ledger, { form, books }), newId, today });
+  const work = workOf(ledger, {
+    choices: choicesOf(ledger, { form, books }),
+    newId,
+    today,
+    isAgreed: books.isAgreed,
+  });
   const { added, fee, next, sold, over } = work;
   const ready = added.ready && !fee && !over;
+  const [typing, setTyping] = useState(false);
   useProposal(added.total > 0 && !fee ? next : null);
   const submit = (again: boolean): void =>
     save(next, {
@@ -147,13 +153,14 @@ export function AddPanel(props: AddProps): ReactElement {
         </>
       }
       onSubmit={() => submit(false)}
+      onTyping={setTyping}
       ready={ready}
       saves
       sentence={sentenceOf(work, ledger.details.payer)}
       title={copyPt.ledgerAddCharge}
       whole
     >
-      <Fields books={books} set={set} work={work} />
+      <Fields books={books} set={set} work={typing ? { ...work, over: null } : work} />
     </Panel>
   );
 }
@@ -189,12 +196,8 @@ function Fields({ work, books, set }: WorkProps): ReactElement {
         <BookPick
           books={books}
           onChange={(next) =>
-            // Another book has another price; typing a name does not touch the amount.
-            set(
-              next.stageId === form.book.stageId
-                ? { book: next }
-                : { book: next, cents: undefined },
-            )
+            // Another book has another price, which never replaces what somebody typed.
+            set({ book: next, ...(next.stageId && { cents: form.cents ?? undefined }) })
           }
           told={sold.length > 0}
           value={form.book}
@@ -204,6 +207,8 @@ function Fields({ work, books, set }: WorkProps): ReactElement {
         cents={cents}
         form={form}
         over={work.over}
+        source={work.source}
+        steady={form.kind === "TUITION" && enrollment !== null}
         set={set}
         times={times}
         wrongTimes={work.wrongTimes}
@@ -332,25 +337,44 @@ function BookScholarship({
 
 type PartProps = { form: AddForm; set: (patch: Partial<AddForm>) => void };
 
+type AmountLineProps = Pick<Work, "source" | "over"> & {
+  /** It keeps its place, since the discounts of the enrollment may not fit. */
+  steady: boolean;
+};
+/** Where the amount came from, or why it cannot be charged. */
+function AmountLine({ steady, source, over }: AmountLineProps): ReactElement | null {
+  if (!steady && !source && !over) return null;
+  return (
+    <p
+      className={`${styles.source} ${over ? styles.wrong : styles.quiet}`}
+      data-steady={steady || undefined}
+      role={over ? "alert" : undefined}
+    >
+      {over ?? source}
+    </p>
+  );
+}
+
 function What({
   form,
   set,
   times,
   cents,
   over,
+  source,
+  steady,
   wrongTimes,
-}: PartProps & {
-  times: number;
-  cents: number | null;
-  /** Why the amount cannot be charged. */
-  over: string | null;
-  wrongTimes: string | null;
-}): ReactElement {
+}: PartProps &
+  AmountLineProps & {
+    times: number;
+    cents: number | null;
+    wrongTimes: string | null;
+  }): ReactElement {
   const book = form.kind === "MATERIAL";
   const each = times > 1 ? copyPt.ledgerAmountEach : copyPt.amount;
   return (
     <div className={styles.grid}>
-      <Field hint={over} label={book ? copyPt.ledgerBookPrice : each} wrong>
+      <Field label={book ? copyPt.ledgerBookPrice : each}>
         {(id) => (
           <Money
             autoFocus={!book}
@@ -364,6 +388,7 @@ function What({
       <Field label={times > 1 ? copyPt.value1StDueDate : copyPt.dueDate}>
         {(id) => <DateBox id={id} onCommit={(due) => set({ due })} value={form.due} />}
       </Field>
+      <AmountLine {...{ steady, source, over }} />
       {book ? null : (
         <Field label={copyPt.description}>
           {(id) => (

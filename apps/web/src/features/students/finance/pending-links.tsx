@@ -47,7 +47,7 @@ export function PendingLinks(): ReactElement | null {
                   onClick={() => open({ kind: "enrollment", id: contract.id })}
                   size="sm"
                   type="button"
-                  variant="link"
+                  variant="secondary"
                 >
                   {copyPt.ledgerPendingSee}
                 </Button>

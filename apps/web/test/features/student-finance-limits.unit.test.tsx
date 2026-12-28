@@ -9,6 +9,7 @@ import {
   fieldOf,
   fill,
   fillIn,
+  leave,
   openCharge,
   openPage,
   panel,
@@ -219,10 +220,12 @@ void test("a discount that does not fit in the charge is named beside it, before
   await openCharge("11/01/2027", "Mudar a cobrança");
   await settle(() => press("Mudar só nesta"));
   await fill("Desconto fixo", "30000");
-  assert.match(said(panel()), /O desconto fixo é maior que o valor de R\$ 250,00/u);
+  await leave("Desconto fixo");
+  assert.match(said(panel()), /O desconto fixo é de R\$ 300,00, maior que o valor de R\$ 250,00/u);
   assert.equal(submit().disabled, true);
   await fill("Desconto fixo", "24000");
-  assert.match(said(panel()), /somados, passam do valor de R\$ 250,00/u);
+  await leave("Desconto fixo");
+  assert.match(said(panel()), /Os descontos somam R\$ 265,00, mais que o valor de R\$ 250,00/u);
   assert.equal(fieldOf("Desconto em dia").getAttribute("aria-invalid"), "true");
   assert.equal(submit().disabled, true);
   // All of it is a full discount, which is valid with the other terms as they are.
@@ -234,7 +237,13 @@ void test("an amount below the agreed discount says so, with the terms in sight"
   await openPage(() => studentLedger());
   await openCharge("11/01/2027", "Mudar a cobrança");
   await fill("Valor", "1000");
-  assert.match(said(panel()), /O desconto em dia é maior que o valor de R\$ 10,00/u);
+  assert.doesNotMatch(said(panel()), /maior que o valor/u);
+  assert.equal(submit().disabled, true);
+  await leave("Valor");
+  assert.match(
+    said(panel()),
+    /O desconto em dia desta matrícula é de R\$ 25,00, maior que o valor de R\$ 10,00/u,
+  );
   await fill("Desconto em dia", "100");
   await fill("Motivo", "Combinado com a família");
   assert.equal(submit().disabled, false, said(panel()));
@@ -245,9 +254,10 @@ void test("several charges cannot take an amount their discount does not fit in"
   await pickGroup();
   await kind("Mudar valor");
   await fill("Novo valor de cada uma", "1000");
+  await leave("Novo valor de cada uma");
   assert.match(
     said(panel()),
-    /Mensalidade de 26\/11\/2026: O desconto em dia é maior que o valor de R\$ 10,00/u,
+    /Mensalidade de 26\/11\/2026: O desconto em dia desta matrícula é de R\$ 25,00, maior que/u,
   );
   assert.equal(submit().disabled, true);
 });

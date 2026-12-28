@@ -22,7 +22,7 @@ import copyPt from "../../../i18n/pt";
 import { agreementOf } from "./edit-deed";
 import { Choice, Field, Money, Pick } from "./inputs";
 import { useLedger } from "./store";
-import type { Unfit } from "./terms-fit";
+import type { UnfitCharge } from "./terms-fit";
 import { KIND_LABEL, TERM_LABEL, enrollmentName, enrollmentTitle, unfitWords } from "./texts";
 import styles from "./panel.module.css";
 
@@ -304,7 +304,7 @@ export function OwnTerms({
   enrollment: LedgerEnrollment | undefined;
   base: number | null;
   /** The one that does not fit in the amount, always in sight. */
-  unfit: Unfit | null;
+  unfit: UnfitCharge | null;
   onChange: (own: Charge["own"]) => void;
 }): ReactElement {
   const has = Object.values(charge.own).some((value) => value !== undefined);
@@ -315,6 +315,8 @@ export function OwnTerms({
     const rest = Object.entries(charge.own).filter(([key]) => key !== name);
     onChange(Object.fromEntries(cents === null ? rest : [...rest, [name, cents]]));
   };
+  // It stays open while the amount is typed again.
+  if (unfit && !open) setOpen(true);
   if (!open && !unfit)
     return (
       <Summary

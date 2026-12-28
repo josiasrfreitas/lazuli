@@ -198,6 +198,7 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
   const work = workOf(ledger, { form, ids, today, newId });
   const { ledger: next, kept, surplus } = work[form.why];
   const over = overWords(ledger, next);
+  const [typing, setTyping] = useState(false);
   const reached = rows.filter((row) => !kept.some(({ charge }) => charge.id === row.id));
   const length = lengthOf(deed, { ledger, rows: reached });
   const changed = hasMoved(next, ledger);
@@ -213,6 +214,7 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
         </Button>
       }
       closable={false}
+      onTyping={setTyping}
       note={formatMessage(
         paying ? copyPt.ledgerOpenBefore : copyPt.formatOutstanding,
         money(owedOf(ledger, { rows, today })),
@@ -226,7 +228,7 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
       title={plural(rows.length, [copyPt.ledgerChargeOne, copyPt.formatPayCharges])}
       tone={tone}
     >
-      <Asked form={form} over={over} rows={rows} set={set} />
+      <Asked form={form} over={typing ? null : over} rows={rows} set={set} />
       {deed === "dates" && changed ? <MovedDates after={next} reached={reached} /> : null}
       <Consequences {...{ form, set, work, rows, reached }} surplus={surplus} kept={kept} />
       {length > 0 ? (

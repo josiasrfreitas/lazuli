@@ -311,6 +311,9 @@ const receiptsJson = Prisma.sql`
           'payment', json_build_object(
             'id', receipt.payment_id,
             'thirdPartyName', receipt.third_party_name,
+            'payerName', receipt.payer_name,
+            'registeredBy', receipt.registered_by,
+            'registeredOn', (receipt.created_at at time zone 'America/Sao_Paulo')::date,
             'cardFeeCents', receipt.card_fee_cents,
             'shared', exists (
               select 1 from "PaymentAllocation" part
@@ -362,6 +365,7 @@ const receiptsJson = Prisma.sql`
             ) as id, payment.created_at, payment.date, payment.method,
             payment.id as payment_id, coalesce(payment.group_id, payment.id) as group_id,
             payment.third_party_name, payment.card_fee_cents,
+            payer.name as payer_name, staff.name as registered_by,
             min(allocation.id::text) filter (where allocation.credit_from_id is null) as own_id,
             coalesce(sum(allocation.net) filter (where allocation.credit_from_id is null), 0) as own,
             sum(allocation.net) as net,
@@ -369,8 +373,10 @@ const receiptsJson = Prisma.sql`
               as left_out
           from standing allocation
           join "PaymentEntry" payment on payment.id = allocation.payment_entry_id
+          join "Payer" payer on payer.id = payment.payer_id
+          left join "User" staff on staff.id = payment.created_by_id
           where allocation.source_id = installment.id
-          group by payment.id
+          group by payment.id, payer.id, staff.id
         ) found) receipt where receipt.place = 1)
 `;
 

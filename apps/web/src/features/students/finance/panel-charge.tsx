@@ -31,7 +31,6 @@ import { RefundPartPanel, UndoRefundPanel } from "./panel-refund-part";
 import { ReasonField, withReason } from "./reason";
 import { owedAfter } from "./refund";
 import { PaymentReversalDialog } from "../profile/payment-reversal-dialog";
-import { ReceiptDialog } from "../profile/receipt-dialog";
 import { Negotiate } from "./finance-more";
 import { ReceivePanel } from "./panel-receive";
 import { useLedger, useStore } from "./store";
@@ -253,7 +252,7 @@ function PaidView({
               onClick={() => open({ kind: "charge", id: next.id })}
               size="sm"
               type="button"
-              variant="link"
+              variant="secondary"
             >
               {formatMessage(copyPt.ledgerGoTo, nameOf(next).toLowerCase(), date(next.due))}
             </Button>
@@ -274,29 +273,8 @@ function PaidView({
         today={today}
         total={partial ? copyPt.ledgerOpenToday : copyPt.remaining}
       />
-      {charge.receipts.length > 0 ? <ReceiptDetails charge={charge} /> : null}
       {last ? <TakeBack charge={charge} {...takeBack} /> : null}
     </Panel>
-  );
-}
-
-/** Who paid and who recorded it, which few look for. */
-function ReceiptDetails({ charge }: { charge: Charge }): ReactElement {
-  const [opened, setOpened] = useState(false);
-  return (
-    <>
-      <button className={styles.link} onClick={() => setOpened(true)} type="button">
-        {copyPt.ledgerReceiptDetails}
-      </button>
-      {opened ? (
-        <ReceiptDialog
-          installmentId={charge.id}
-          onClose={() => setOpened(false)}
-          open
-          subject={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
-        />
-      ) : null}
-    </>
   );
 }
 
@@ -392,7 +370,13 @@ function WaysBack({
 function WayBack({ label, onPress }: { label: string; onPress: () => void }): ReactElement {
   const { saving } = useStore();
   return (
-    <Button disabled={saving} onClick={onPress} size="sm" type="button" variant="destructive-ghost">
+    <Button
+      disabled={saving}
+      onClick={onPress}
+      size="sm"
+      type="button"
+      variant="destructive-outline"
+    >
       {label}
     </Button>
   );

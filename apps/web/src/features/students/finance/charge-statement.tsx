@@ -12,13 +12,13 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { RefundFacts } from "./refund-facts";
 import { ReceiptProofs } from "./receipt-proofs";
-import { useLedger } from "./store";
+import { useLedger, useStore } from "./store";
 import { ROW_LABEL } from "./texts";
 import styles from "./panel.module.css";
 
 type Payment = StudentLedger["details"]["payments"][string];
-type Recorded = Payment["returned"][number];
-type Returned = Pick<Recorded, "on" | "cents"> & Partial<Recorded>;
+type Returning = Payment["returned"][number];
+type Returned = Pick<Returning, "on" | "cents"> & Partial<Returning>;
 /** Opens the way to take one refund off by itself. */
 export type UndoRefund = (refund: { id: string; receiptId: string }) => void;
 type Came = { id: string; on: string; method: string | null; cents: number; returned: Returned[] };
@@ -107,6 +107,29 @@ function CameLine({
     </div>
   );
 }
+
+/** Who typed it in, and who paid when it was not the student. */
+function Recorded({
+  payment: { payerName, thirdPartyName, registeredBy, registeredOn },
+}: {
+  payment: Payment;
+}): ReactElement | null {
+  const { studentName } = useStore();
+  const isStudent = payerName.trim().toLowerCase() === studentName.trim().toLowerCase();
+  const paidBy = thirdPartyName || isStudent ? null : formatMessage(copyPt.ledgerPaidBy, payerName);
+  const recorded = registeredBy
+    ? formatMessage(copyPt.ledgerRecordedBy, registeredBy, date(registeredOn))
+    : null;
+  const lines = [paidBy, recorded].filter(Boolean);
+  return lines.length > 0 ? (
+    <>
+      {lines.map((text) => (
+        <small key={text}>{text}</small>
+      ))}
+    </>
+  ) : null;
+}
+
 function Fixing({
   isLast,
   payment,
@@ -118,12 +141,15 @@ function Fixing({
 }): ReactElement {
   return (
     <>
-      {isLast ? (
-        <button className={styles.link} onClick={onFix} type="button">
-          {copyPt.ledgerFix}
-        </button>
-      ) : null}
-      {payment ? <ReceiptProofs payment={payment} /> : null}
+      {payment ? <Recorded payment={payment} /> : null}
+      <span className={styles.acts}>
+        {isLast ? (
+          <button className={styles.link} onClick={onFix} type="button">
+            {copyPt.ledgerFix}
+          </button>
+        ) : null}
+        {payment ? <ReceiptProofs payment={payment} /> : null}
+      </span>
     </>
   );
 }

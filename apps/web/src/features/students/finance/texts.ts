@@ -25,7 +25,7 @@ export { addMonths } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { TooMuch } from "./sheet-state";
-import type { Unfit } from "./terms-fit";
+import type { UnfitCharge } from "./terms-fit";
 import type { Ledger } from "./use-ledger-saving";
 
 export const KIND_LABEL: Record<LedgerKind, string> = {
@@ -102,13 +102,14 @@ export function tooMuchWords({ term, monthly }: TooMuch): string {
   return formatMessage(TOO_MUCH[term], money(monthly));
 }
 /** Why a term does not fit in one charge. */
-export function unfitWords({ term, cents, both }: Unfit): string {
+export function unfitWords({ term, cents, both, asked, agreed }: UnfitCharge): string {
   const words = {
     discount: copyPt.ledgerChargeFixedOver,
     punctuality: both ? copyPt.ledgerChargeBothOver : copyPt.ledgerChargePunctualOver,
     interest: copyPt.ledgerChargeInterestOver,
   };
-  return formatMessage(words[term], money(cents));
+  const whose = agreed ? copyPt.ledgerOfThisEnrollment : "";
+  return formatMessage(words[term], whose, money(asked), money(cents));
 }
 export function pendingParts(
   enrollment: Pick<LedgerEnrollment, "endedOn" | "classes" | "agreed">,

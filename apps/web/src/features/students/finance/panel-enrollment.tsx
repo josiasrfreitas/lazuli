@@ -238,7 +238,12 @@ function Signed({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement 
     return (
       <p className={styles.signed}>
         <span>{copyPt.renewalUnsigned}</span>
-        <RecordSignature contractId={contractId} label={copyPt.record2} version={version} />
+        <RecordSignature
+          contractId={contractId}
+          label={copyPt.record2}
+          version={version}
+          way="secondary"
+        />
       </p>
     );
   return (
@@ -252,7 +257,7 @@ function Signed({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement 
             date(signedOn),
           )}
         </span>
-        <UndoSignature contractId={contractId} version={version} />
+        <UndoSignature contractId={contractId} version={version} way="secondary" />
       </p>
       {signedPlan ? <p className={styles.quiet}>{signedPlanWords(signedPlan)}</p> : null}
     </>
@@ -272,7 +277,7 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
           onPointerEnter={warmRenewal}
           size="sm"
           type="button"
-          variant="link"
+          variant="secondary"
         >
           {copyPt.renew}
         </Button>
@@ -281,7 +286,7 @@ function Ways({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
             onClick={() => open({ kind: "close", id })}
             size="sm"
             type="button"
-            variant="link"
+            variant="secondary"
           >
             {copyPt.endAction}
           </Button>
@@ -346,10 +351,10 @@ function Agreement({
       {agreed && charged ? <Terms enrollment={enrollment} /> : null}
       {agreed && !charged ? <FullScholarship enrollmentId={enrollment.id} /> : null}
       {current ? (
-        <>
+        <div className={styles.choices}>
           <EditContract enrollment={enrollment} label={copyPt.editContract} tab="terms" />
           <OpenContract contractId={current} />
-        </>
+        </div>
       ) : null}
     </section>
   );

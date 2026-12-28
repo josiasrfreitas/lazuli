@@ -20,14 +20,14 @@ function ToastList(): ReactNode {
     <Toast.Portal>
       <Toast.Viewport
         aria-label={copyPt.notifications}
-        className="fixed inset-x-4 bottom-2 z-[100] flex flex-col gap-2 outline-none sm:left-auto sm:w-[min(26.5rem,calc(100vw-2rem))]"
+        className="fixed inset-x-4 bottom-2 z-[100] flex flex-col gap-2 outline-none sm:left-auto sm:w-[min(26.5rem,calc(100vw-2rem))] sm:items-end"
       >
         {toasts.map((toast) => (
           <Toast.Root
             key={toast.id}
             toast={toast}
             swipeDirection={[]}
-            className="lz-toast relative rounded-lg border border-transparent bg-popover p-3 pr-9 text-popover-foreground shadow-lg data-[limited]:hidden teacher:border-border teacher:data-[type=error]:border-destructive/40 teacher:data-[type=warning]:border-warning/40"
+            className="lz-toast relative rounded-lg sm:min-w-64 sm:max-w-full border border-transparent bg-popover p-3 pr-9 text-popover-foreground shadow-lg data-[limited]:hidden teacher:border-border teacher:data-[type=error]:border-destructive/40 teacher:data-[type=warning]:border-warning/40"
           >
             <Toast.Content>
               <div className="flex items-start gap-3">
@@ -60,13 +60,20 @@ function ToastList(): ReactNode {
                     />
                   </>
                 )}
-                <div className="min-w-0">
-                  <Toast.Title render={<div />} className="text-sm font-medium" />
+                {/* A short notice keeps its action on the same line; one that explains itself puts it below. */}
+                <div
+                  className={
+                    toast.description
+                      ? "min-w-0"
+                      : "flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2"
+                  }
+                >
+                  <Toast.Title render={<div />} className="text-sm font-medium leading-6" />
                   {toast.description && (
                     <Toast.Description className="mt-1 text-sm leading-relaxed text-muted-foreground" />
                   )}
                   {toast.actionProps && (
-                    <div className="mt-2">
+                    <div className={toast.description ? "mt-2" : "-my-1 mr-1"}>
                       <Toast.Action
                         render={<Button variant="secondary" size="sm" />}
                         {...toast.actionProps}

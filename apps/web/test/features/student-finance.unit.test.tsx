@@ -184,7 +184,7 @@ void test("the note of a fee says it may show in the receivables", async () => {
   await openCharge("11/01/2027", "Mudar a cobrança");
   await settle(() => press("Adicionar observação"));
   assert.match(said(panel()), /pode aparecer em Recebíveis/u);
-  assert.doesNotMatch(said(panel()), /Não vai para Recebíveis/u);
+  assert.doesNotMatch(said(panel()), /Só aparece nesta página/u);
 });
 
 void test("tuition has a note, a loose charge has a name, and only what can change offers it", async () => {
@@ -198,7 +198,7 @@ void test("tuition has a note, a loose charge has a name, and only what can chan
   assert.match(said(panel()), /Mensalidade · Matrícula 2026\.2Vencimento: 11\/01\/2027/u);
   assert.doesNotMatch(said(panel()), /Trocar/u);
   await settle(() => press("Adicionar observação"));
-  assert.match(said(panel()), /Não vai para Recebíveis/u);
+  assert.match(said(panel()), /Só aparece nesta página/u);
   await fill("Observação", "Pago pela avó");
   assert.match(said(rowOf("11/01/2027")), /Pago pela avó/u);
   await openCharge("10/02/2027", "Mudar a cobrança");

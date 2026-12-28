@@ -19,6 +19,7 @@ import {
   closePage,
   fieldOf,
   fill,
+  leave,
   openPage,
   panel,
   rowOf,
@@ -481,4 +482,67 @@ void test("a link to a book shows the draft of something else, and the book once
   await kind("Descartar");
   assert.ok(fieldOf("Preço do livro"));
   assert.doesNotMatch(said(panel()), /Descrição/u);
+});
+
+const kindOf = (name: string): Promise<void> =>
+  settle(() => {
+    const options = panel().querySelectorAll<HTMLElement>("button, [role=radio]");
+    const option = [...options].find((item) => said(item) === name);
+    assert.ok(option, name);
+    option.click();
+  });
+
+void test("a tuition starts with what was agreed, and says how much it is on time", async () => {
+  await openPage(() => studentLedger(), { answers });
+  await settle(() => press("Lançar cobrança"));
+  await kindOf("Mensalidade");
+  assert.match(fieldOf("Valor").value, /250,00/u);
+  assert.match(said(panel()), /Combinado na matrícula\. Em dia, fica R\$ 225,00\./u);
+  assert.equal(submit().disabled, false);
+  await fill("Valor", "30000");
+  assert.doesNotMatch(said(panel()), /Combinado na matrícula/u);
+  assert.match(said(panel()), /Em dia, fica R\$ 275,00\./u);
+  await kindOf("Taxa de matrícula");
+  await kindOf("Mensalidade");
+  assert.match(fieldOf("Valor").value, /300,00/u);
+});
+
+void test("no kind of charge opens with an error, and an erased amount stays erased", async () => {
+  await openPage(() => studentLedger(), { answers });
+  await settle(() => press("Lançar cobrança"));
+  for (const kind of ["Livro", "Taxa de matrícula", "Mensalidade", "Outra"]) {
+    await kindOf(kind);
+    assert.equal(
+      panel().querySelector("[role=alert], [aria-invalid=true]")?.outerHTML,
+      undefined,
+      kind,
+    );
+  }
+  assert.equal(fieldOf("Valor").value, "");
+  await kindOf("Mensalidade");
+  await fill("Valor", "");
+  await leave("Valor");
+  assert.equal(fieldOf("Valor").value, "");
+  assert.equal(panel().querySelector("[role=alert], [aria-invalid=true]")?.outerHTML, undefined);
+  assert.equal(submit().disabled, true);
+});
+
+void test("an amount below the discount is only refused once its field is left", async () => {
+  await openPage(() => studentLedger(), { answers });
+  await settle(() => press("Lançar cobrança"));
+  await kindOf("Mensalidade");
+  await settle(() => fieldOf("Valor").focus());
+  for (const typed of ["1", "25", "1000"]) {
+    await fill("Valor", typed);
+    assert.equal(panel().querySelector("[role=alert]")?.outerHTML, undefined, typed);
+    assert.equal(submit().disabled, true);
+  }
+  await leave("Valor");
+  assert.match(
+    said(panel()),
+    /O desconto em dia desta matrícula é de R\$ 25,00, maior que o valor de R\$ 10,00/u,
+  );
+  await fill("Valor", "20000");
+  assert.equal(panel().querySelector("[role=alert]")?.outerHTML, undefined);
+  assert.equal(submit().disabled, false);
 });

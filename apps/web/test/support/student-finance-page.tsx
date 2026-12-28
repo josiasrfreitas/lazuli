@@ -7,6 +7,7 @@ import {
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import type { StudentLedger } from "@lazuli/validators";
 import {
+  blur,
   mount,
   press,
   settle,
@@ -103,6 +104,8 @@ export const fillIn = (
 ): Promise<void> => settle(() => write(`[id="${fieldOf(label, inside).id}"]`, value));
 export const fill = (label: string, value: string): Promise<void> =>
   fillIn(panel(), { label, value });
+/** Goes to another field, which is when what is wrong is said. */
+export const leave = (label: string): Promise<void> => settle(() => blur(fieldOf(label)));
 export const check = (label: string): Promise<void> =>
   settle(() => {
     const line = [...panel().querySelectorAll("label")].find((item) => said(item).includes(label));

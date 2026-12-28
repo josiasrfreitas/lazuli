@@ -206,6 +206,9 @@ void test("a receipt registered with another student says where, one press away"
   ledger.details.payments[charge.receipts[0]!.id] = {
     id: chargeId(90),
     thirdPartyName: null,
+    payerName: "Mãe Inventada",
+    registeredBy: "Secretaria Inventada",
+    registeredOn: "2026-11-25",
     cardFeeCents: 0,
     proofs: [],
     returned: [],
@@ -215,6 +218,8 @@ void test("a receipt registered with another student says where, one press away"
   await openPage(() => ledger);
   await openCharge("26/11/2026");
   assert.match(said(panel()), /Registrado na página de Irmão Inventado/u);
+  assert.match(said(panel()), /Pago por Mãe Inventada/u);
+  assert.match(said(panel()), /Registrado por Secretaria Inventada em 25\/11\/2026/u);
   const link = [...panel().querySelectorAll("a")].find((item) => said(item) === "Irmão Inventado");
   assert.equal(link?.getAttribute("href"), `/alunos/${chargeId(81)}?secao=financeiro`);
 });

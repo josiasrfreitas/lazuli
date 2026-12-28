@@ -214,22 +214,9 @@
 }
 
 .link {
-  justify-self: start;
-  border-radius: var(--radius-sm);
-  color: var(--interactive);
-  cursor: pointer;
-  font-size: var(--lz-text-caption);
+  composes: link from "./panel.module.css";
 }
 
 .known .link {
-  margin-right: 0.75rem;
-}
-
-.link:hover {
-  text-decoration: underline;
-}
-
-.link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  margin-right: 0.375rem;
 }
