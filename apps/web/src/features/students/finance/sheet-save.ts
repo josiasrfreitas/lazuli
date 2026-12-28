@@ -69,6 +69,7 @@ export function endingToday(ledger: Ledger, { state, target }: Scope): Ending | 
       overdue: "keep",
       picked: [],
       coming: "cancel",
+      kept: [],
       books: "keep",
       fee: null,
       joined: null,

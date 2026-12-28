@@ -15,8 +15,16 @@ import copyPt from "../../i18n/pt";
 import { formatMessage } from "../../i18n/format-message";
 import { formatDateOnlyBR } from "~/lib/format";
 import { FORMATION_PATH } from "~/features/class-formation/links";
+import { CancelEntry } from "./cancel-entry";
+import { firstClassHref, placementHref } from "./class-links";
 import { ClassOptions, roomSchedule, roomStage } from "./class-options";
-import { sameClass, scheduledMove, type Continuity, type Study } from "./continuity-model";
+import {
+  openProposal,
+  sameClass,
+  scheduledMove,
+  type Continuity,
+  type Study,
+} from "./continuity-model";
 import { Standing } from "./standing";
 import { UndoMove } from "./undo-move";
 import type { ClassChoice } from "./use-class-choice";
@@ -62,19 +70,50 @@ export function ClassStepFields({
           {study.move?.scheduled ? (
             <RecordedClass studentId={data.student.id} move={study.move} />
           ) : (
-            <NextClassFields choice={choice} study={study} />
+            <>
+              <AgreedClass study={study} />
+              <NextClassFields choice={choice} study={study} />
+            </>
           )}
         </>
       ) : (
-        <NoStudy entry={data.entry} />
+        <NoStudy studentId={data.student.id} entry={data.entry} />
       )}
       <RenewalChoice data={data} choice={choice} termsError={termsError} />
     </div>
   );
 }
 
-function NoStudy({ entry }: { entry: Continuity["entry"] }): ReactElement {
-  if (!entry) return <p className={styles.quiet}>{copyPt.continuityNoEnrollment}</p>;
+/** What was already confirmed for later, which no enrollment shows until it is published. */
+function AgreedClass({ study }: { study: Study }): ReactElement | null {
+  const agreed = openProposal(study);
+  if (!agreed?.confirmed || !agreed.className) return null;
+  return (
+    <p className={styles.quiet}>
+      {formatMessage(copyPt.formatContinuityAgreedClass, agreed.className, agreed.semester)}{" "}
+      <Link className={styles.link} href={placementHref(agreed.placement)}>
+        {copyPt.continuityReview}
+      </Link>
+    </p>
+  );
+}
+
+function NoStudy({
+  studentId,
+  entry,
+}: {
+  studentId: string;
+  entry: Continuity["entry"];
+}): ReactElement {
+  if (!entry)
+    return (
+      <p className={styles.quiet}>
+        {copyPt.continuityNoEnrollment}{" "}
+        <Link className={styles.link} href={firstClassHref(studentId)}>
+          {copyPt.chooseStudentClass}
+        </Link>
+      </p>
+    );
   return (
     <section className={styles.standing} aria-label={copyPt.renewalNextRoom}>
       <p className={styles.current}>
@@ -87,6 +126,18 @@ function NoStudy({ entry }: { entry: Continuity["entry"] }): ReactElement {
           )}
         </span>
       </p>
+      {entry.placement && (
+        <Link className={styles.link} href={placementHref(entry.placement)}>
+          {copyPt.continuityAnotherInFormation}
+        </Link>
+      )}
+      {entry.entryActionId && (
+        <CancelEntry
+          studentId={studentId}
+          actionId={entry.entryActionId}
+          className={entry.className}
+        />
+      )}
     </section>
   );
 }

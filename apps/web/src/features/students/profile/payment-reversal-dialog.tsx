@@ -24,7 +24,12 @@ import {
 } from "~/features/shared/discard-registration-dialog";
 import { useSessionHold } from "~/lib/session-hold";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
-import { PaymentReversalForm, type AskedCancellation, type Attempt } from "./payment-reversal-form";
+import {
+  PaymentReversalForm,
+  type AskedCancellation,
+  type Attempt,
+  type AskedReversal,
+} from "./payment-reversal-form";
 import { PaymentChoicesLoading, PaymentReversalLoading } from "./payment-reversal-loading";
 
 type Payment = RouterOutputs["finance"]["studentPayments"]["rows"][number];
@@ -64,6 +69,7 @@ function useFinanceRefresh(): () => Promise<void> {
       utils.finance.installments.invalidate(),
       utils.finance.studentSummary.invalidate(),
       utils.finance.studentPayments.invalidate(),
+      utils.finance.studentLedger.invalidate(),
       utils.finance.previewPayments.invalidate(),
       utils.finance.treatmentUndoOptions.invalidate(),
       utils.dashboard.invalidate(),
@@ -75,17 +81,20 @@ function useFinanceRefresh(): () => Promise<void> {
 export function PaymentReversalDialog({
   studentId,
   asked,
+  part,
   onClose,
 }: {
   studentId: string;
   /** The part of a receipt somebody was told to cancel; the dialog closes once that is done. */
   asked?: AskedCancellation | undefined;
+  /** The receipt it is opened for; the dialog closes once that is recorded. */
+  part?: AskedReversal | undefined;
   onClose: () => void;
 }): ReactElement {
   const [attempt, setAttempt] = useState<Attempt | null>(() => savedAttempt(studentId));
   const [uncertain, setUncertain] = useState(Boolean(attempt));
   const [selectedId, setSelectedId] = useState<string | null>(
-    attempt?.paymentEntryId ?? asked?.paymentEntryId ?? null,
+    attempt?.paymentEntryId ?? asked?.paymentEntryId ?? part?.paymentEntryId ?? null,
   );
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -111,8 +120,11 @@ export function PaymentReversalDialog({
   async function refresh(): Promise<void> {
     await Promise.allSettled([options.refetch(), payments.refetch(), refreshFinance()]);
     setVersion((current) => current + 1);
-    if (!asked) return;
-    toastManager.add({ title: copyPt.receiveCancelled, type: "success" });
+    if (!asked && !part) return;
+    toastManager.add({
+      title: part?.kind === "REFUND" ? copyPt.refundPartSaved : copyPt.receiveCancelled,
+      type: "success",
+    });
     onClose();
   }
 
@@ -120,6 +132,7 @@ export function PaymentReversalDialog({
     <PaymentReversalDialogView
       studentId={studentId}
       asked={asked}
+      part={part}
       touched={touched}
       onTouchedChange={setTouched}
       rows={rows}
@@ -154,6 +167,7 @@ export function PaymentReversalDialog({
 type DialogViewProps = {
   studentId: string;
   asked: AskedCancellation | undefined;
+  part: AskedReversal | undefined;
   touched: boolean;
   onTouchedChange: (touched: boolean) => void;
   rows: Payment[];
@@ -303,6 +317,7 @@ function ReversalPanel(props: DialogViewProps): ReactElement {
           key={`${props.paymentId}:${props.version}`}
           studentId={props.studentId}
           asked={props.asked}
+          part={props.part}
           options={props.options}
           methods={props.methods}
           methodsLoading={props.methodsLoading}

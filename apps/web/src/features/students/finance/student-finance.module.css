@@ -128,6 +128,13 @@
 @media (min-width: 64.0625rem) {
   .page {
     height: 100%;
+    width: 100%;
+    max-width: 90.75rem;
+  }
+
+  /* Room to spare goes to the panel up to a point, never between a name and when it is due. */
+  .halves {
+    grid-template-columns: minmax(0, 60rem) minmax(22.5rem, 1fr);
   }
 }
 

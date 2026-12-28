@@ -218,4 +218,9 @@ export async function cleanStudentLedgers(prefix: string): Promise<void> {
   const where = { studentId: { in: contracts.map(({ studentId }) => studentId) } };
   await db.studentLedgerChange.deleteMany({ where });
   await db.studentLedgerCommand.deleteMany({ where });
+  // The period that a save writes down for whoever only had the contract.
+  await db.contract.updateMany({ where, data: { registrationId: null } });
+  await db.order.updateMany({ where: { registration: where }, data: { registrationId: null } });
+  await db.registrationEnrollment.deleteMany({ where: { registration: where } });
+  await db.registration.deleteMany({ where });
 }

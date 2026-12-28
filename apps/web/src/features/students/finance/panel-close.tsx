@@ -50,6 +50,7 @@ export function ClosePanel({ enrollment }: { enrollment: LedgerEnrollment }): Re
     overdue: "keep",
     picked: [],
     coming: "cancel",
+    kept: [],
     books: "keep",
     fee: null,
     joined: null,
@@ -154,6 +155,78 @@ function Ends({
 /** Credits already taken off, so the sum here is the one that stays or goes. */
 const sum = (rows: Owed[]): string => money(rows.reduce((total, { cents }) => total + cents, 0));
 
+/** Which of them are cancelled, one by one. */
+function PickEach({
+  rows,
+  isOn,
+  onChange,
+}: {
+  rows: Owed[];
+  isOn: (id: string) => boolean;
+  onChange: (id: string, on: boolean) => void;
+}): ReactElement {
+  return (
+    <div
+      aria-label={copyPt.ledgerPickToCancel}
+      className={`${styles.targets} ${styles.enter}`}
+      role="group"
+    >
+      <p className={styles.quiet}>{copyPt.ledgerPickToCancel}</p>
+      {rows.map(({ charge, cents }) => (
+        <label className={styles.target} key={charge.id}>
+          <Checkbox checked={isOn(charge.id)} onCheckedChange={(on) => onChange(charge.id, on)} />
+          <span>{chargeLabel(charge)}</span>
+          <strong>{money(cents)}</strong>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** Adds it to the list or takes it away. */
+const toggled = (ids: string[], id: string, on: boolean): string[] =>
+  on ? [...ids, id] : ids.filter((known) => known !== id);
+
+/** Usually all of the ones ahead go or stay, so choosing among them is only a way in. */
+function Coming({
+  form,
+  set,
+  rows,
+}: {
+  form: CloseForm;
+  set: Set;
+  rows: Owed[];
+}): ReactElement | null {
+  if (rows.length === 0) return null;
+  const picking = form.coming === "pick" && rows.length > 1;
+  return (
+    <>
+      <Choice
+        label={formatMessage(copyPt.ledgerComing, rows.length, sum(rows))}
+        onChange={(value) => set({ coming: value })}
+        options={picking ? EACH : FATES}
+        value={form.coming === "pick" && !picking ? "cancel" : form.coming}
+      />
+      {picking ? (
+        <PickEach
+          isOn={(id) => !form.kept.includes(id)}
+          onChange={(id, on) => set({ kept: toggled(form.kept, id, !on) })}
+          rows={rows}
+        />
+      ) : null}
+      {!picking && rows.length > 1 ? (
+        <button
+          className={styles.link}
+          onClick={() => set({ coming: "pick", kept: [] })}
+          type="button"
+        >
+          {copyPt.ledgerPickWhich}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
 function Charges({
   form,
   set,
@@ -179,38 +252,13 @@ function Charges({
         />
       ) : null}
       {form.overdue === "pick" && many ? (
-        <div
-          aria-label={copyPt.ledgerPickToCancel}
-          className={`${styles.targets} ${styles.enter}`}
-          role="group"
-        >
-          <p className={styles.quiet}>{copyPt.ledgerPickToCancel}</p>
-          {overdue.map(({ charge, cents }) => (
-            <label className={styles.target} key={charge.id}>
-              <Checkbox
-                checked={form.picked.includes(charge.id)}
-                onCheckedChange={(on) =>
-                  set({
-                    picked: on
-                      ? [...form.picked, charge.id]
-                      : form.picked.filter((id) => id !== charge.id),
-                  })
-                }
-              />
-              <span>{chargeLabel(charge)}</span>
-              <strong>{money(cents)}</strong>
-            </label>
-          ))}
-        </div>
-      ) : null}
-      {coming.length > 0 ? (
-        <Choice
-          label={formatMessage(copyPt.ledgerComing, coming.length, sum(coming))}
-          onChange={(value) => set({ coming: value })}
-          options={FATES}
-          value={form.coming}
+        <PickEach
+          isOn={(id) => form.picked.includes(id)}
+          onChange={(id, on) => set({ picked: toggled(form.picked, id, on) })}
+          rows={overdue}
         />
       ) : null}
+      <Coming form={form} rows={coming} set={set} />
       {books.length > 0 ? (
         <Choice
           label={plural(
@@ -468,7 +516,6 @@ function WrongRecord({
         <div className={styles.enter}>
           <p className={styles.quiet}>{copyPt.ledgerWrongNote}</p>
           <EditContract
-            contractId={enrollment.contractId}
             enrollment={enrollment}
             label={copyPt.ledgerFixInstead}
             tab="installments"

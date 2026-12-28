@@ -18,6 +18,11 @@ import { rateCents, rateFromCents } from "../../src/features/contracts/contract-
 import { dueOnOrAfter } from "../../src/features/contracts/contract-renewal-model.js";
 
 const slots = [{ weekday: "MONDAY" as const, startTime: "18:00", endTime: "19:00" }];
+/** Where the formation keeps what was agreed. */
+const KEPT = {
+  className: "Turma confirmada",
+  placement: { id: "placement", semesterId: "next" },
+};
 const study: Study = {
   progressId: "00000000-0000-4000-8000-000000000001",
   enrollmentId: "enrollment",
@@ -89,6 +94,7 @@ void test("opens on what the formation agreed, unless it was declined", () => {
     classKey: "again",
     confirmed: true,
     declined: false,
+    ...KEPT,
   };
   const rooms = [room("up"), room("again", { stageId: "one" })];
   assert.deepEqual(initialAnswer({ ...study, proposal }, rooms), { kind: "REPEAT", key: "again" });
@@ -178,6 +184,7 @@ void test("is named after what is missing: the contract, or only the class", () 
     classKey: "up",
     confirmed: true,
     declined: false,
+    ...KEPT,
   };
   assert.equal(continuityStep(covering, { ...study, proposal }), "REVIEW");
   assert.equal(continuityStep(ending, { ...study, proposal }), "RENEW");
@@ -202,4 +209,24 @@ void test("tells which situation ends by entering the class, and only when one d
   assert.equal(as("INACTIVE", null), null);
   assert.equal(as("INACTIVE", room("planned", { classId: null })), null);
   assert.equal(as("INACTIVE", room("same", { classId: "now" })), null);
+});
+
+void test("who came to change class sees the class already confirmed, and no other one", () => {
+  const later = room("later", { stageId: "one", stage: "Um" });
+  const agreed = (confirmed: boolean, kind: "TRANSFER" | "ADVANCE" = "TRANSFER"): Study => ({
+    ...study,
+    proposal: {
+      semester: "2093.2",
+      kind,
+      classKey: "later",
+      confirmed,
+      declined: false,
+      ...KEPT,
+    },
+  });
+  const open = (row: Study): string => initialAnswer(row, [later], "TRANSFER").key;
+  assert.equal(open(agreed(true)), "later");
+  assert.equal(open(agreed(false)), NO_CLASS);
+  assert.equal(open(agreed(true, "ADVANCE")), NO_CLASS);
+  assert.equal(open(study), NO_CLASS);
 });

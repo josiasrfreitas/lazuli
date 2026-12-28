@@ -377,9 +377,12 @@ const openSelect = {
   attentionNote: true,
   exitRiskActive: true,
   classClosurePending: true,
-  plan: { select: { classId: true } },
+  semesterId: true,
+  plan: { select: { classId: true, name: true } },
   semester: { select: { name: true } },
 } satisfies Prisma.SemesterPlacementSelect;
+
+type PlacementRef = { id: string; semesterId: string };
 
 /** What the team already agreed for the next semester, before any enrollment exists for it. */
 export type OpenProposal = {
@@ -388,8 +391,11 @@ export type OpenProposal = {
     kind: ContinuityKind;
     /** The class chosen, as the key of the list of classes. */
     classKey: string | null;
+    className: string | null;
     confirmed: boolean;
     declined: boolean;
+    /** Where the formation keeps it, to be looked at and changed. */
+    placement: PlacementRef;
   };
   signals: {
     continuity: string;
@@ -431,8 +437,10 @@ export async function openProposals(
           semester: row.semester.name,
           kind: proposedKind[row.mode],
           classKey: row.plan?.classId ?? row.planId,
+          className: row.plan?.name ?? null,
           confirmed: row.confirmedAt !== null,
           declined: row.declinedAt !== null,
+          placement: { id: row.id, semesterId: row.semesterId },
         },
         signals: {
           continuity: row.continuity,
@@ -451,6 +459,9 @@ export type OpenEntry = {
   stage: string | null;
   startsOn: string;
   semesterEnd: string;
+  placement: PlacementRef | null;
+  /** The entry still to come that can be called off here, when no formation published it. */
+  entryActionId: string | null;
 };
 
 /** Where someone without a class yet was placed to start. */
@@ -469,6 +480,8 @@ export async function openEntry(
       semester: { deletedAt: null, endDate: { gte: new Date(saoPauloDateOnly(now)) } },
     },
     select: {
+      id: true,
+      semesterId: true,
       stage: { select: { id: true, name: true } },
       plan: { select: { name: true, startsOn: true } },
       semester: { select: { startDate: true, endDate: true } },
@@ -483,5 +496,7 @@ export async function openEntry(
     stage: row.stage?.name ?? null,
     startsOn: dateOnly(start),
     semesterEnd: dateOnly(row.semester.endDate),
+    placement: { id: row.id, semesterId: row.semesterId },
+    entryActionId: null,
   };
 }

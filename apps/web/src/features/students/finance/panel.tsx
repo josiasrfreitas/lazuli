@@ -60,7 +60,10 @@ export function Panel({
       data-whole={whole || undefined}
       noValidate
       onKeyDown={(event) => {
-        if (event.key === "Escape" && closable && !event.defaultPrevented) open({ kind: "home" });
+        // Escape in a window over the panel closes only the window.
+        const here = event.currentTarget.contains(event.target as Node);
+        if (event.key === "Escape" && here && closable && !event.defaultPrevented)
+          open({ kind: "home" });
       }}
       onSubmit={submit}
     >

@@ -124,7 +124,7 @@ async function reverse(
       commandFingerprint: commandId,
       paymentEntryId: first.allocation.paymentEntryId,
       amountCents: lines.reduce((sum, { cents }) => sum + cents, 0),
-      reason: text,
+      reason: refund?.reason ?? text,
       createdById: actor.id,
       allocations: {
         create: lines.map(({ allocation, cents }) => ({

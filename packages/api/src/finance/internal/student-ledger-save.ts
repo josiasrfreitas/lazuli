@@ -560,8 +560,8 @@ export async function revertStudentLedger(
     actor,
     now,
     text,
-    reverting: true,
     risks: null,
+    reverting: true,
     ...(redone
       ? {
           closing: last?.closed?.record.closing,

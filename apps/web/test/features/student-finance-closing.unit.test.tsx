@@ -112,6 +112,21 @@ void test("late charges are chosen one by one, and what is left becomes a single
   assert.deepEqual(canceled(sent[0]!).length, 5);
 });
 
+void test("the ones ahead go together, and one of them stays when the person chooses", async () => {
+  const now = enrolled([tuition(3, "2027-01-11"), tuition(4, "2027-02-10")]);
+  const { sent, answer } = wire(now);
+  await openPage(() => now, { onWrite: answer });
+  await start();
+  assert.doesNotMatch(said(panel()), /Marque as que/u);
+  await settle(() => press("Escolher quais"));
+  // It opens as it was: all of them are cancelled until one is taken out.
+  assert.equal(said(submit()), "Encerrar e cancelar 2 parcelas");
+  await check("11/01/2027");
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length === 1);
+  assert.deepEqual(canceled(sent[0]!), [chargeId(4)]);
+});
+
 void test("a fee is only there when asked, starts empty and is not offered to who finished", async () => {
   const now = enrolled([]);
   const { sent, answer } = wire(now);

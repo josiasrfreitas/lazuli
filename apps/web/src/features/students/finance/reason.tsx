@@ -35,13 +35,17 @@ export function ReasonField({
   value,
   onChange,
   autoFocus = false,
+  label = copyPt.reason,
+  hint,
 }: {
   value: string;
   onChange: (reason: string) => void;
   autoFocus?: boolean;
+  label?: string;
+  hint?: string | undefined;
 }): ReactElement {
   return (
-    <Field label={copyPt.reason} wide>
+    <Field hint={hint} label={label} wide>
       {(id) => (
         <Input
           autoComplete="off"
