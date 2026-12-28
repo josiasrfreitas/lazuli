@@ -100,6 +100,11 @@ export async function readContinuity(
   };
 }
 
+const stagePart = (stage?: { id: string; name: string }): Pick<OpenEntry, "stageId" | "stage"> => ({
+  stageId: stage?.id ?? null,
+  stage: stage?.name ?? null,
+});
+
 async function firstEntry(
   context: ContinuityContext,
   studentId: string,
@@ -132,12 +137,10 @@ async function firstEntry(
     orderBy: { entryDate: "asc" },
   });
   if (!row) return openEntry(context, studentId);
-  const stage = row.progressRecords[0]?.stage;
   const placement = row.futureSemesterPlacements[0] ?? null;
   return {
     className: row.class.portalClassName,
-    stageId: stage?.id ?? null,
-    stage: stage?.name ?? null,
+    ...stagePart(row.progressRecords[0]?.stage),
     startsOn: dateOnly(row.entryDate),
     semesterEnd: dateOnly(row.class.semester.endDate),
     placement,

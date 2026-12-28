@@ -84,6 +84,16 @@ function stretchedEnd(contract: ContractPeriod, shift: Shift | null): string | u
   return lastDueDate > toDateOnlyString(contract.endsOn) ? lastDueDate : undefined;
 }
 
+/** Only lessons stretch the term; a book paid later does not. */
+function lessonShift(
+  operations: Request["values"]["operations"],
+  { items, shift }: { items: SettlementItem[]; shift: Shift | null },
+): Shift | null {
+  const shifted = operations.find((row) => row.type === "SHIFT")?.installmentId;
+  const lessons = items.some((row) => row.id === shifted && row.order.kind === "TUITION");
+  return lessons ? shift : null;
+}
+
 function resultingDuration(
   current: number | null,
   { term, chosen }: { term: Term; chosen: boolean },
@@ -151,19 +161,15 @@ async function planChanges(
   const { orders, studentId } = contract;
   const today = saoPauloDateOnly(now);
   const terms = previewTerms(contract, operations);
-  const expanded = expandShift(operations, { items, orders });
-  const { shift } = expanded;
-  // Only lessons stretch the term; a book paid later does not.
-  const shifted = operations.find((row) => row.type === "SHIFT")?.installmentId;
-  const lessons = items.some((row) => row.id === shifted && row.order.kind === "TUITION");
-  const tuitionShift = lessons ? shift : null;
+  const { shift, operations: expanded } = expandShift(operations, { items, orders });
+  const tuitionShift = lessonShift(operations, { items, shift });
   const term = contractTerm(contract, extendEndsOn ?? stretchedEnd(contract, tuitionShift));
   const { revisions, reach, ...revision } = planTerms(items, {
-    operations: expanded.operations,
+    operations: expanded,
     terms,
     clock: { today, now },
   });
-  const tuition = tuitionChanges(expanded.operations, {
+  const tuition = tuitionChanges(expanded, {
     orders,
     items,
     revised: revision.items,

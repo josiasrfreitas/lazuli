@@ -95,7 +95,7 @@ function plainSettled({ settled, receipts }: LedgerCharge): Settled | null {
 
 function plainCharge(
   { bookKept, ...charge }: LedgerCharge,
-  enrollment: LedgerEnrollment | undefined,
+  enrollment?: LedgerEnrollment,
 ): LedgerCharge {
   return {
     ...charge,
@@ -132,7 +132,7 @@ export function plainFacts({ enrollments, charges }: Facts): Facts {
 export const movesSplit = (now: LedgerCharge | null, wanted: LedgerCharge | null): boolean =>
   Boolean(now?.settled && wanted?.settled) &&
   now!.settled!.lateFee !== wanted!.settled!.lateFee &&
-  sameFacts(plainCharge(now!, undefined).receipts, plainCharge(wanted!, undefined).receipts);
+  sameFacts(plainCharge(now!).receipts, plainCharge(wanted!).receipts);
 
 const facts = ({ enrollments, charges }: Facts): LedgerFacts => ({ enrollments, charges });
 

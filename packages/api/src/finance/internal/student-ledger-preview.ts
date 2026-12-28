@@ -1,4 +1,5 @@
 import type { ReceiptChoice } from "@lazuli/domain";
+import type { TRPCError } from "@trpc/server";
 import { sameFacts } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
@@ -88,6 +89,35 @@ async function enterAgain(
     );
 }
 
+/** Writes the refunds, and reads the student again when one was taken off the books. */
+async function refundsBack(context: LedgerContext, student: Student): Promise<string[] | null> {
+  const cameBack = await writeRefunds(context, [student]);
+  if (!cameBack) return null;
+  if (cameBack.length > 0) {
+    // As if the money had never gone back: every receipt is charged again, as the save does.
+    await settleRefund(context.database, {
+      installmentIds: cameBack,
+      staffUserId: context.actor.id,
+    });
+    await replayReceipts(context, { ids: cameBack, isRedated: false });
+  }
+  student.now = await readFacts(context, student.studentId);
+  return cameBack;
+}
+
+/** No receipt may be worth more than its charge; `misfit` already says why, when there was one. */
+async function assertFits(
+  { database }: LedgerContext,
+  { ids, misfit }: { ids: string[]; misfit: TRPCError | null },
+): Promise<void> {
+  const after = await loadSettlementItems(database, ids);
+  if (after.some((item) => !item.waivedAt && listedBalanceCents(item) < 0))
+    throw (
+      misfit ??
+      badRequest("O valor recebido passa do que a cobrança vale. Confira os valores de novo.")
+    );
+}
+
 /**
  * What correcting, removing or refunding a receipt leaves behind when something came after it. It
  * writes what the save would, so it only runs in a transaction that is thrown away.
@@ -114,13 +144,7 @@ export async function previewStudentLedger(
   const ids = plans.map(({ id }) => id);
   const before = await loadSettlementItems(database, ids);
   const decisions = new Map(before.flatMap((item) => decisionsOf(item)));
-  const cameBack = await writeRefunds(context, [student]);
-  if (cameBack && cameBack.length > 0) {
-    // As if the money had never gone back: every receipt is charged again, as the save does.
-    await settleRefund(database, { installmentIds: cameBack, staffUserId: actor.id });
-    await replayReceipts(context, { ids: cameBack, isRedated: false });
-  }
-  if (cameBack) student.now = await readFacts(context, studentId);
+  const cameBack = await refundsBack(context, student);
   // Everything that this money had paid is as the books say now, also in the charges it went to.
   if (values.undoneRefunds?.length) student.wanted = student.now;
   const paymentAllocationIds = await takeBackReceipts(
@@ -135,12 +159,7 @@ export async function previewStudentLedger(
   const misfit = await settleRest(context, { installmentIds: ids, paymentAllocationIds });
   student.now = await readFacts(context, studentId);
   await enterAgain(context, { student, decisions });
-  const after = await loadSettlementItems(database, [...new Set([...ids, ...(cameBack ?? [])])]);
-  if (after.some((item) => !item.waivedAt && listedBalanceCents(item) < 0))
-    throw (
-      misfit ??
-      badRequest("O valor recebido passa do que a cobrança vale. Confira os valores de novo.")
-    );
+  await assertFits(context, { ids: [...new Set([...ids, ...(cameBack ?? [])])], misfit });
   const reached = await readStudentLedger(database, { studentId, now });
   return { ...reached, version: ledger.version, changes: ledger.changes };
 }

@@ -76,15 +76,26 @@ export type ChargePlan = {
   }[];
 };
 
+type Asked = Partial<
+  Pick<SaveStudentLedgerInput, "refunds" | "undoneRefunds" | "payments" | "books" | "sales">
+>;
+const askedOf = (
+  input: Asked,
+): Pick<LedgerContext, "refunds" | "undoneRefunds" | "payments" | "books" | "sales"> => ({
+  refunds: input.refunds ?? [],
+  undoneRefunds: input.undoneRefunds ?? [],
+  payments: input.payments ?? [],
+  books: input.books ?? [],
+  sales: input.sales ?? [],
+});
+
 const MIN_REASON = 3;
 export function ledgerContext(
   database: FinanceDatabase,
   input: Pick<LedgerContext, "studentId" | "actor" | "now" | "text" | "commandId"> &
+    Asked &
     Partial<
-      Pick<
-        SaveStudentLedgerInput,
-        "payerId" | "refunds" | "undoneRefunds" | "payments" | "books" | "sales"
-      > &
+      Pick<SaveStudentLedgerInput, "payerId"> &
         Pick<LedgerContext, "closing" | "sheet" | "undoing" | "onePayer" | "reverting">
     > & { risks?: LedgerContext["risks"] | undefined },
 ): LedgerContext {
@@ -98,17 +109,13 @@ export function ledgerContext(
     payerId: input.payerId,
     onePayer: input.onePayer ?? false,
     reverting: input.reverting ?? false,
-    refunds: input.refunds ?? [],
-    undoneRefunds: input.undoneRefunds ?? [],
-    payments: input.payments ?? [],
+    ...askedOf(input),
     commandId: input.commandId,
     closing: input.closing,
     sheet: input.sheet,
     written: null,
     undoing: input.undoing ?? [],
     closed: null,
-    books: input.books ?? [],
-    sales: input.sales ?? [],
     planned: new Map(),
     sold: [],
     orders: new Map(),

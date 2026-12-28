@@ -110,9 +110,20 @@ const sameTargets = ({ sent, targets }: ChargePlan): boolean =>
 const chargedAgain = (context: LedgerContext, plan: ChargePlan): boolean =>
   isRecharged(plan) || isAgreedAgain(context, plan);
 
+/** Whether what comes in now, or nothing at all, takes the charge from here to what is wanted. */
+function reachesByPosting(
+  { now, wanted }: { now: LedgerCharge; wanted: LedgerCharge },
+  { sent, targets }: Pick<ChargePlan, "sent" | "targets">,
+): boolean {
+  const posting = postingOf({ now: withExtension(now, wanted), wanted }, { sent, wanted: targets });
+  if (!posting) return false;
+  // Without a new receipt there is nothing to carry a difference.
+  return wanted.receipts.length > now.receipts.length || nothingToPost(posting);
+}
+
 /** Whether the receipts still on the charge already are, or can grow into, what is wanted. */
 function fits(plan: ChargePlan, context: LedgerContext): boolean {
-  const { now, wanted, sent, targets } = plan;
+  const { now, wanted } = plan;
   if (!now) return true;
   // Money that all went back is history: it leaves with the charge and returns with it, untouched.
   if (!wanted) return now.receipts.every(({ cents }) => cents === 0);
@@ -122,10 +133,7 @@ function fits(plan: ChargePlan, context: LedgerContext): boolean {
   if (keptReceipts(now.receipts, wanted.receipts) < now.receipts.length) return false;
   if (chosenReceipt(plan, context.now)) return true;
   if (keptReceipts(now.receipts, wanted.receipts, "BY_DATE") < now.receipts.length) return false;
-  const posting = postingOf({ now: withExtension(now, wanted), wanted }, { sent, wanted: targets });
-  if (!posting) return false;
-  // Without a new receipt there is nothing to carry a difference.
-  return wanted.receipts.length > now.receipts.length || nothingToPost(posting);
+  return reachesByPosting({ now, wanted }, plan);
 }
 
 type Reach = "CHANGED" | "SINCE_CHANGED" | "ALL";
@@ -293,6 +301,24 @@ async function recordCredited(context: LedgerContext, { wanted }: Student): Prom
     if (enrollment.credits.length > 0) await recordEnrollment(context, enrollment);
 }
 
+/** The charges of one student as they are wanted, with their periods; returns what money reaches. */
+async function writeStudent(
+  context: LedgerContext,
+  input: { student: Student; payerId: string | undefined; unsettled: string[] },
+): Promise<string[]> {
+  const { student, payerId, unsettled } = input;
+  const plans = plansOf(student);
+  await recordCredited(context, student);
+  if (isOwn(student, context))
+    await sellBooks(context, { now: student.now, wanted: student.wanted, payerId });
+  await writeCharges(context, { plans, before: byId(student.now.enrollments), payerId });
+  await assertOneFee(context, plans);
+  await writePeriods(context, { before: student.now, wanted: student.wanted });
+  student.now = { ...student.now, charges: carried(student) };
+  await chargeAgain(context, { student, plans, unsettled });
+  return plans.flatMap((plan) => reachedBy(plan));
+}
+
 /**
  * Takes the ledgers to what was previewed and reads them again. Whatever the books say that the
  * preview did not refuses everything, so no amount is ever saved that nobody saw.
@@ -317,25 +343,10 @@ export async function reachLedger(
   const misfit = await takeBackMoney(context, { students, unsettled: unsettled ?? [] });
   const payerId = context.payerId ?? (await payerOf(context));
   const touched: string[] = [];
-  for (const student of students) {
-    const plans = plansOf(student);
-    await recordCredited(context, student);
-    if (student.studentId === context.studentId)
-      await sellBooks(context, { now: student.now, wanted: student.wanted, payerId });
-    await writeCharges(context, {
-      plans,
-      before: byId(student.now.enrollments),
-      payerId,
-    });
-    await assertOneFee(context, plans);
-    await writePeriods(context, { before: student.now, wanted: student.wanted });
-    touched.push(...plans.flatMap((plan) => reachedBy(plan)));
-    student.now = {
-      ...student.now,
-      charges: carried(student),
-    };
-    await chargeAgain(context, { student, plans, unsettled: unsettled ?? [] });
-  }
+  for (const student of students)
+    touched.push(
+      ...(await writeStudent(context, { student, payerId, unsettled: unsettled ?? [] })),
+    );
   await enterReceipts(
     context,
     students.flatMap((student) => plansOf(student)),
@@ -363,6 +374,15 @@ async function settleEnrollments(context: LedgerContext, students: Student[]): P
       });
 }
 
+/** The ones whose date changed first, and then the rest. */
+async function replayRecharged(context: LedgerContext, again: ChargePlan[]): Promise<void> {
+  for (const isRedated of [true, false]) {
+    const rows = again.filter(({ now, wanted }) => (now?.due !== wanted?.due) === isRedated);
+    if (rows.length > 0)
+      await replayReceipts(context, { ids: rows.map(({ id }) => id), isRedated });
+  }
+}
+
 /**
  * Works out again what the receipts of a charge were charged, now that its date, amount or terms
  * are others. One that still ends differently from the preview is entered again as it was seen.
@@ -376,11 +396,7 @@ async function chargeAgain(
   const agreed = plans.filter((plan) => isAgreedAgain(context, plan)).map(({ id }) => id);
   const ids = [...recharged, ...agreed, ...unsettled];
   if (ids.length === 0) return;
-  for (const isRedated of [true, false]) {
-    const rows = again.filter(({ now, wanted }) => (now?.due !== wanted?.due) === isRedated);
-    if (rows.length > 0)
-      await replayReceipts(context, { ids: rows.map(({ id }) => id), isRedated });
-  }
+  await replayRecharged(context, again);
   if (unsettled.length > 0)
     await settleRefund(context.database, {
       installmentIds: unsettled,

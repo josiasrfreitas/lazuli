@@ -296,6 +296,13 @@ function fittingLine(
   }
 }
 
+const hasRole = (recorded: Adjustment[], role: Adjustment["role"]): boolean =>
+  recorded.some((row) => row.role === role);
+const hasTypedInterest = ({ receipt, recorded }: Pick<Received, "receipt" | "recorded">): boolean =>
+  receipt.replacesInterest ||
+  hasRole(recorded, "RECEIPT_TYPED_INTEREST") ||
+  hasRole(recorded, "RECEIPT_REPLACED_INTEREST");
+
 /** What staff typed or granted on the receipt; the rest is worked out by the contract. */
 function chosenCharges(
   state: SettlementItem,
@@ -305,16 +312,15 @@ function chosenCharges(
     isRedated && toDateOnlyString(receipt.paymentEntry.date) <= settlementTerms(state).dueDate;
   const centsOf = (role: Adjustment["role"]): number =>
     recorded.filter((row) => row.role === role).reduce((sum, row) => sum + row.amountCents, 0);
-  const has = (role: Adjustment["role"]): boolean => recorded.some((row) => row.role === role);
   const lateFeeCents = isOnTime ? 0 : centsOf("RECEIPT_LATE_FEE");
-  const typesInterest =
-    !isOnTime &&
-    (receipt.replacesInterest || has("RECEIPT_TYPED_INTEREST") || has("RECEIPT_REPLACED_INTEREST"));
+  const typesInterest = !isOnTime && hasTypedInterest({ receipt, recorded });
   const charges: ManualCharges = {
     ...(lateFeeCents > 0 ? { lateFeeCents } : {}),
     ...(typesInterest ? { interestCents: centsOf("RECEIPT_TYPED_INTEREST") } : {}),
     ...(grantsDiscount(state, { receipt, recorded }) ? { grantPunctualityDiscount: true } : {}),
-    ...(receipt.forgivesCharges || has("RECEIPT_FORGIVENESS") ? { forgiveCharges: true } : {}),
+    ...(receipt.forgivesCharges || hasRole(recorded, "RECEIPT_FORGIVENESS")
+      ? { forgiveCharges: true }
+      : {}),
   };
   return Object.keys(charges).length > 0 ? charges : undefined;
 }

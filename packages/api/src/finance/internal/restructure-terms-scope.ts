@@ -98,20 +98,35 @@ function revise(
 const changed = (item: SettlementItem, revised: SettlementItem): boolean =>
   text(installmentTerms(item)) !== text(installmentTerms(revised));
 
-function addOverdue(
-  { overdue }: TermsReach,
-  input: {
-    item: SettlementItem;
-    revised: SettlementItem;
-    correction: InterestCorrection | null;
-    clock: Clock;
-  },
-): void {
+type Reached = {
+  item: SettlementItem;
+  revised: SettlementItem;
+  correction: InterestCorrection | null;
+  clock: Clock;
+};
+function addOverdue({ overdue }: TermsReach, input: Reached): void {
   const { item, revised, correction, clock } = input;
   const corrected = withInterest(revised, { correction, now: clock.now });
   overdue.count += 1;
   overdue.beforeCents += owedOn(item, clock.today);
   overdue.afterCents += owedOn(corrected, clock.today);
+}
+
+/** Null when the installment is not affected or keeps the terms it already had. */
+const correctionOf = (
+  item: SettlementItem,
+  { revised, affected }: { revised: SettlementItem; affected: boolean },
+): InterestCorrection | null =>
+  affected && changed(item, revised) ? interestCorrection(revised) : null;
+
+/** An overdue installment either takes the new terms or, still owed, keeps the ones it had. */
+function countOverdue(
+  reach: TermsReach,
+  { kept, affected, ...input }: Reached & { kept: Kept; affected: boolean },
+): void {
+  const { settled, overdue, keeps } = kept;
+  if (affected && overdue) addOverdue(reach, input);
+  if (overdue && !settled && keeps) reach.keepingOldTerms += 1;
 }
 
 /**
@@ -137,14 +152,13 @@ function planScope(
   for (const item of items) {
     const moved = landing.get(item.id);
     if (item.order.kind !== "TUITION" || moved === null) continue;
-    const { settled, overdue, keeps } = whatKeeps(item, { scope, moved, today: clock.today });
-    const { revised, stored } = revise(item, { keeps, terms });
+    const kept = whatKeeps(item, { scope, moved, today: clock.today });
+    const { revised, stored } = revise(item, { keeps: kept.keeps, terms });
     plan.items.set(item.id, revised);
     // A moved installment is corrected with its new date and amount.
-    const affected = !keeps && !moving.has(item.id);
-    const correction = affected && changed(item, revised) ? interestCorrection(revised) : null;
-    if (affected && overdue) addOverdue(plan.reach, { item, revised, correction, clock });
-    if (overdue && !settled && keeps) plan.reach.keepingOldTerms += 1;
+    const affected = !kept.keeps && !moving.has(item.id);
+    const correction = correctionOf(item, { revised, affected });
+    countOverdue(plan.reach, { kept, affected, item, revised, correction, clock });
     if (stored !== undefined || correction)
       plan.revisions.push({ installmentId: item.id, stored, correction });
   }

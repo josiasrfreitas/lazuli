@@ -38,7 +38,7 @@ function dueOf(ledger: StudentLedger, charges: LedgerCharge[]): Due | null {
       const account = accountOf(ledger, charge);
       return takesMoney(account) && chargeStatus(account, ledger.today) !== "paid";
     })
-    .toSorted((a, b) => a.due.localeCompare(b.due))[0];
+    .toSorted((left, right) => left.due.localeCompare(right.due))[0];
   if (open === undefined) return { state: "paid", on: null };
   const { due, description } = open;
   return {

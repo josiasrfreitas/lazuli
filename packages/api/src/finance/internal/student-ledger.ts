@@ -58,6 +58,15 @@ function ledgerClass({ id, classId, name, from, to }: StayRow, start?: string): 
   return { id, classId, name, from: start && start > from ? start : from, to };
 }
 
+/** The day the end should be on, when its date alone does not tell it. */
+function endOfDayOf(
+  known: (ContractRow | RegistrationRow)[],
+  end: string,
+): Pick<LedgerEnrollment, "endOfDay"> {
+  const day = known.find((row) => row.endsOn === end)?.endsOfDay ?? null;
+  return day !== null && holdsBack(end, day) ? { endOfDay: day } : {};
+}
+
 function periodOf(
   frame: Frame,
   dues: string[],
@@ -67,12 +76,7 @@ function periodOf(
     known.map((row) => row[name]).find((day) => day !== null);
   const start = agreed("startsOn") ?? dues[0] ?? known[0]?.createdOn ?? "";
   const end = agreed("endsOn") ?? dues.at(-1) ?? start;
-  const day = known.find((row) => row.endsOn === end)?.endsOfDay ?? null;
-  return {
-    start,
-    end: end < start ? start : end,
-    ...(day !== null && holdsBack(end, day) && { endOfDay: day }),
-  };
+  return { start, end: end < start ? start : end, ...endOfDayOf(known, end) };
 }
 
 function agreementOf(

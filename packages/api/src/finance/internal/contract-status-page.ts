@@ -89,6 +89,15 @@ export const hasSchedule = (
       AND cl.schedule_type = ${type}::"ClassScheduleType"
   )`;
 
+function materialConditions(state: ContractStatusPageOptions["materialState"]): Prisma.Sql[] {
+  if (state === "ACQUIRED")
+    return [
+      Prisma.sql`EXISTS (SELECT 1 FROM "Order" o JOIN "MaterialOrder" m ON m.order_id=o.id WHERE o.contract_id=c.id AND o.deleted_at IS NULL AND o.cancelled_at IS NULL)`,
+    ];
+  if (state === "PLANNED") return [needsBook(Prisma.sql`c.student_id`)];
+  return state === "TO_SET" ? [bookToSet()] : [];
+}
+
 export function candidateConditions(options: ContractStatusPageOptions): Prisma.Sql {
   const conditions = [Prisma.sql`c.command_id IS NOT NULL`, Prisma.sql`c.deleted_at IS NULL`];
   if (options.payerId) conditions.push(Prisma.sql`c.payer_id = ${options.payerId}::uuid`);
@@ -97,12 +106,7 @@ export function candidateConditions(options: ContractStatusPageOptions): Prisma.
   if (options.endsTo) conditions.push(Prisma.sql`c.starts_on <= ${options.endsTo}::date`);
   if (options.scheduleType)
     conditions.push(hasSchedule(Prisma.sql`c.student_id`, options.scheduleType));
-  if (options.materialState === "ACQUIRED")
-    conditions.push(
-      Prisma.sql`EXISTS (SELECT 1 FROM "Order" o JOIN "MaterialOrder" m ON m.order_id=o.id WHERE o.contract_id=c.id AND o.deleted_at IS NULL AND o.cancelled_at IS NULL)`,
-    );
-  if (options.materialState === "PLANNED") conditions.push(needsBook(Prisma.sql`c.student_id`));
-  if (options.materialState === "TO_SET") conditions.push(bookToSet());
+  conditions.push(...materialConditions(options.materialState));
   const query = normalizeSearch(options.query ?? "");
   if (query) {
     conditions.push(Prisma.sql`(

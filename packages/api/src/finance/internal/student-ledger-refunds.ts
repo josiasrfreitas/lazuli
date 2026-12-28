@@ -63,7 +63,9 @@ function explaining(rows: Found[], cents: number): Found[] {
   const sums = new Map<number, Found[]>([[0, []]]);
   for (const row of rows) {
     const given = row.allocations.reduce((sum, { amountCents }) => sum + amountCents, 0);
-    for (const [sum, chosen] of [...sums]) {
+    // Only the sums from before this refund, or it would be taken twice.
+    const before = [...sums];
+    for (const [sum, chosen] of before) {
       const next = sum + given;
       const known = sums.get(next);
       if (next <= cents && (!known || known.length > chosen.length + 1))
