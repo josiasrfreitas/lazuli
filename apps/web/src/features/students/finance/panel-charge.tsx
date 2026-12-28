@@ -26,6 +26,7 @@ import { receiptKey } from "./kept";
 import { RefundPanel } from "./panel-refund";
 import { ReasonField, withReason } from "./reason";
 import { owedAfter } from "./refund";
+import { PaymentReversalDialog } from "../profile/payment-reversal-dialog";
 import { ReceivePanel } from "./panel-receive";
 import { useLedger, useStore } from "./store";
 import { chargeLabel, nameOf } from "./texts";
@@ -184,6 +185,12 @@ function TakeBack({
   const { save, saving, today } = useStore();
   const ledger = useLedger();
   const [asked, setAsked] = useState(false);
+  const [reversing, setReversing] = useState<"REFUND" | "CANCELLATION" | null>(null);
+  const last = charge.receipts.at(-1);
+  const payment = ledger.details.payments[last?.id ?? ""];
+  // Money that already went back did come in, so only the rest of the receipt can be a mistake.
+  const { refunds } = accountOf(ledger, charge).history;
+  const hadPart = refunds.some(({ sourceId }) => sourceId === last?.id);
   // What came later was worked out over this receipt, so it goes back first.
   const held = hasLaterFacts(accountOf(ledger, charge));
   const without = withoutLastReceipt(ledger, charge.id);
@@ -220,9 +227,24 @@ function TakeBack({
           >
             {copyPt.reversal}
           </Button>
+          {payment ? (
+            <Button
+              disabled={saving}
+              onClick={() => setReversing("REFUND")}
+              size="sm"
+              type="button"
+              variant="destructive-ghost"
+            >
+              {copyPt.refundPart}
+            </Button>
+          ) : null}
           <Button
             disabled={saving}
-            onClick={() => (held ? onWithdraw() : save(without, withReason(did, reason)))}
+            onClick={() => {
+              if (hadPart && payment) setReversing("CANCELLATION");
+              else if (held) onWithdraw();
+              else save(without, withReason(did, reason));
+            }}
             size="sm"
             type="button"
             variant="destructive-ghost"
@@ -230,10 +252,17 @@ function TakeBack({
             {copyPt.ledgerWrongReceipt}
           </Button>
         </div>
-        {held || !never ? null : (
+        {held || hadPart || !never ? null : (
           <p className={styles.quiet}>{formatMessage(copyPt.ledgerIfWrong, never)}</p>
         )}
       </div>
+      {reversing && payment ? (
+        <PaymentReversalDialog
+          onClose={() => setReversing(null)}
+          part={{ paymentEntryId: payment.id, kind: reversing }}
+          studentId={ledger.studentId}
+        />
+      ) : null}
     </div>
   );
 }

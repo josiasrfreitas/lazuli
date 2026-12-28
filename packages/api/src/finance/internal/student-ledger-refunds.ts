@@ -55,16 +55,22 @@ type Found = {
   }[];
 };
 
-/** The refunds that explain the difference, the newest first; none when they do not add up. */
+/**
+ * The refunds that add up to the difference; none when they do not. Others may have been undone
+ * before or after, so the fewest that fit are taken, and the newest among those.
+ */
 function explaining(rows: Found[], cents: number): Found[] {
-  let left = cents;
-  const chosen: Found[] = [];
+  const sums = new Map<number, Found[]>([[0, []]]);
   for (const row of rows) {
-    if (left <= 0) break;
-    left -= row.allocations.reduce((sum, { amountCents }) => sum + amountCents, 0);
-    chosen.push(row);
+    const given = row.allocations.reduce((sum, { amountCents }) => sum + amountCents, 0);
+    for (const [sum, chosen] of [...sums]) {
+      const next = sum + given;
+      const known = sums.get(next);
+      if (next <= cents && (!known || known.length > chosen.length + 1))
+        sums.set(next, [...chosen, row]);
+    }
   }
-  return left === 0 ? chosen : [];
+  return sums.get(cents) ?? [];
 }
 
 /** Undoing a refund takes it off the books as if it never was; redoing it brings the same back. */
