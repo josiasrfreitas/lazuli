@@ -442,7 +442,7 @@ void test("a new enrollment asked for from the list goes back to it, and keeps w
   await openPage(() => withPayer(), { answers: BOOKS, search: `?novaMatricula=1&${back}` });
   await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
   await turn("Contrato");
-  await settle(() => press("Guardar rascunho"));
+  await settle(() => press("Fechar e guardar"));
   assert.deepEqual(visited, [list]);
   assert.equal(kept(), true);
   await closePage();

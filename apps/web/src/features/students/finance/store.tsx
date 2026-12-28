@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import type { LedgerChange, LedgerFacts } from "@lazuli/domain/student-ledger";
+import { lastSheetDraft } from "./sheet-draft";
 import type { SheetDraft } from "./sheet-state";
 import type { Ledger, LedgerExtras, LedgerSaving } from "./use-ledger-saving";
 
@@ -50,7 +51,8 @@ type Store = Actions & {
   sheet: SheetTarget | null;
   openSheet: (sheet: SheetTarget | null) => void;
   draft: SheetDraft | null;
-  setDraft: (draft: SheetDraft | null) => void;
+  /** The sheet keeps and forgets its own; this shows here what became of it. */
+  readDraft: () => void;
   saving: boolean;
   unsure: boolean;
   /** For what is not saved yet, or while a save is on its way. */
@@ -109,7 +111,9 @@ export function StoreProvider({
   const [target, setTarget] = useState<Target>(start);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
-  const [draft, setDraft] = useState<SheetDraft | null>(null);
+  const [, setReads] = useState(0);
+  const readDraft = useCallback((): void => setReads((count) => count + 1), []);
+  const draft = ledger ? lastSheetDraft(ledger.studentId) : null;
   const [version, setVersion] = useState(0);
 
   const move = useCallback((): void => {
@@ -158,7 +162,7 @@ export function StoreProvider({
         setSheet(next);
       },
       draft,
-      setDraft,
+      readDraft,
       saving,
       unsure,
       locked: saving || readOnly,
@@ -182,6 +186,7 @@ export function StoreProvider({
       picked,
       sheet,
       draft,
+      readDraft,
       saving,
       unsure,
       readOnly,

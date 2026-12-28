@@ -10,7 +10,15 @@ import {
 } from "@lazuli/domain/student-ledger";
 import type { LedgerSheet } from "@lazuli/validators";
 import { endingOf, type Ending } from "./close-form";
-import { enrollmentFrom, extrasIn, isFree, lacksStage, type SheetState } from "./sheet-state";
+import {
+  discountOver,
+  enrollmentFrom,
+  extrasIn,
+  isFree,
+  lacksStage,
+  tuitionIn,
+  type SheetState,
+} from "./sheet-state";
 import { payerExtras } from "./payer";
 import type { SheetTarget } from "./store";
 import type { Ledger, LedgerExtras } from "./use-ledger-saving";
@@ -205,6 +213,8 @@ export function savingOf(
 export type Blocked =
   | "monthly"
   | "free-monthly"
+  | "no-installments"
+  | "discount"
   | "period"
   | "class-outside"
   | "class-past"
@@ -226,7 +236,10 @@ export function blockedBy(state: SheetState): Blocked | null {
     if (chosen.length > 1 && chosen.some(({ from }) => from > today)) return "class-later";
   }
   if (lacksStage(state)) return "stage";
+  if (state.agreed && !isFree(state) && tuitionIn(state.rows).length === 0)
+    return "no-installments";
   if (state.agreed && !state.monthly) return isFree(state) ? "free-monthly" : "monthly";
+  if (state.agreed && !isFree(state) && discountOver(state)) return "discount";
   if (state.rows.some(({ receipts }) => receipts.some(({ on }) => on > today)))
     return "received-later";
   return null;

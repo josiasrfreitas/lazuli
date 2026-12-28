@@ -10,6 +10,7 @@ import {
   lastOnTime,
   matchDues,
   monthKey,
+  monthsBetween,
   receivedOf,
   reorder,
   type Charge,
@@ -105,7 +106,7 @@ export type SheetDraft = { target: SheetTarget; state: SheetState };
 
 /** The shortest reason the API takes for a free book. */
 const REASON = 3;
-const YEAR = 12;
+export const YEAR = 12;
 const SEMESTER = 5;
 const USUAL_DAY = 10;
 export const MAX_COUNT = 60;
@@ -189,6 +190,7 @@ export function initialSheet(
     : addMonths(today, 1, USUAL_DAY);
   const monthly = renewed?.monthly ?? null;
   const agreement = renewed && ledger.details?.contracts[renewed.id];
+  const free = agreement?.scholarshipPct === WHOLE;
   return {
     id,
     contractId: crypto.randomUUID(),
@@ -201,7 +203,7 @@ export function initialSheet(
     first,
     terms: renewed ? currentTerms(renewed) : NO_TERMS,
     // The book is an option of the new enrollment: it never comes in by itself.
-    rows: Array.from({ length: renewed ? tuition.length : YEAR }, (_, index) =>
+    rows: Array.from({ length: free ? 0 : installmentsOf(renewed, tuition.length) }, (_, index) =>
       blank({
         enrollmentId: id,
         kind: "TUITION",
@@ -218,6 +220,14 @@ export function initialSheet(
       ? { pct: agreement.scholarshipPct, agreement: agreement.scholarshipAgreement ?? "" }
       : null,
   };
+}
+
+/** As many as before; without any before, one for each month of the period. */
+function installmentsOf(renewed: LedgerEnrollment | undefined, before: number): number {
+  if (!renewed) return YEAR;
+  if (before > 0) return before;
+  const months = monthsBetween(renewed.start, renewed.end) + 1;
+  return Math.min(MAX_COUNT, Math.max(1, months));
 }
 
 function isAutomatic(row: Charge, scope: Terms): boolean {
@@ -267,7 +277,14 @@ export function replan(
       const known = tuition[index];
       return known ? reshape(known, { due }, state) : blank({ ...base, due });
     });
-    return { ...state, first: plan.first, rows: [...others, ...rows] };
+    // Installments to pay are the end of a full scholarship.
+    const charged = count > 0 && state.scholarship?.pct === WHOLE;
+    return {
+      ...state,
+      first: plan.first,
+      rows: [...others, ...rows],
+      ...(charged && { scholarship: null }),
+    };
   }
   const pool = [...tuition, ...state.loose];
   const dues = Array.from({ length: count }, (_, index) =>
@@ -535,9 +552,16 @@ export function putBack(state: SheetState, id: string): SheetState {
   };
 }
 
-/** Nothing is charged for the tuition: its amount is only what the scholarship is about. */
+/**
+ * Nothing is charged for the tuition: its amount is only what the scholarship is about. Always
+ * somebody's choice, or of the contract before; having no installments does not say it.
+ */
 export const isFree = (state: SheetState): boolean =>
-  state.agreed && tuitionIn(state.rows).length === 0;
+  state.agreed && state.scholarship?.pct === WHOLE && tuitionIn(state.rows).length === 0;
+export const asFree = (state: SheetState): SheetState => ({
+  ...replan(state, { first: state.first, count: 0 }, false),
+  scholarship: { pct: WHOLE, agreement: "" },
+});
 
 export function enrollmentFrom(
   state: SheetState,
@@ -565,6 +589,16 @@ export function enrollmentFrom(
   };
 }
 
+export type TooMuch = { term: "discount" | "punctuality"; monthly: number };
+/** The discount that takes more than there is to pay, and the tuition it does not fit in. */
+export function discountOver({ monthly, terms, rows }: SheetState): TooMuch | null {
+  if (!monthly) return null;
+  const discount = terms.discount ?? 0;
+  const least = Math.min(monthly, ...tuitionIn(rows).flatMap(({ cents }) => cents || []));
+  if (discount > least) return { term: "discount", monthly: least };
+  return discount + (terms.punctuality ?? 0) > monthly ? { term: "punctuality", monthly } : null;
+}
+
 export type SheetTotals = {
   tuition: number;
   count: number;
@@ -574,15 +608,18 @@ export type SheetTotals = {
   onTime: number;
   received: number;
   missing: number;
+  /** A full scholarship, which is not the same as nothing written yet. */
+  free: boolean;
 };
 export function sheetTotals(state: SheetState): SheetTotals {
   const active = state.rows.filter(({ canceled }) => !canceled);
   const tuition = tuitionIn(state.rows);
-  const sum = (rows: readonly Charge[]): number => rows.reduce((all, row) => all + row.cents, 0);
-  const discount = (state.terms.discount ?? 0) * tuition.length;
-  const total = sum(active) - discount;
+  // Each one stops at nothing: a discount is never money the school owes.
+  const sum = (rows: readonly Charge[], terms: LedgerTerms): number =>
+    rows.reduce((all, row) => all + onTimeCents(row, terms), 0);
+  const always = { ...state.terms, punctuality: null };
   return {
-    tuition: sum(tuition) - discount,
+    tuition: sum(tuition, always),
     count: tuition.length,
     extras: active
       .filter(({ kind }) => kind !== "TUITION")
@@ -593,9 +630,10 @@ export function sheetTotals(state: SheetState): SheetTotals {
         cents,
         open: cents === 0 && !(id in state.gifts),
       })),
-    total,
-    onTime: total - (state.terms.punctuality ?? 0) * tuition.length,
+    total: sum(active, always),
+    onTime: sum(active, state.terms),
     received: active.reduce((all, row) => all + receivedOf(row), 0),
     missing: active.reduce((all, row) => all + leftOf(row, state), 0),
+    free: isFree(state),
   };
 }

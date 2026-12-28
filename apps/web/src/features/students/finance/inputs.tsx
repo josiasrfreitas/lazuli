@@ -58,12 +58,13 @@ type MoneyProps = {
   placeholder?: string;
   autoFocus?: boolean;
   disabled?: boolean;
+  invalid?: boolean;
 };
 /** Entering selects the amount, so typing replaces it. */
 export function Money({ value, onChange, of, label, ...props }: MoneyProps): ReactElement {
   const entering = useRef(false);
   const [doubt, setDoubt] = useState<number | null>(null);
-  const share = of === undefined ? null : shareText(value, of);
+  const share = of === undefined || props.invalid ? null : shareText(value, of);
   return (
     <span className={styles.money}>
       <CurrencyInput

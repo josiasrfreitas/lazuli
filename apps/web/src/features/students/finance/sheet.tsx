@@ -4,7 +4,6 @@ import { hasReceipt, type LedgerKind } from "@lazuli/domain/student-ledger";
 import { useRouter } from "next/navigation";
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
-import { forgetTyped, keepTyped, typedDraft } from "~/lib/typed-drafts";
 import { formatMessage } from "../../../i18n/format-message";
 import { SessionExpired } from "../../shared/session-expired";
 import copyPt from "../../../i18n/pt";
@@ -13,6 +12,7 @@ import { Conditions, Continuity } from "./sheet-parts";
 import { ExtraRows, focusLine } from "./sheet-extras";
 import { SheetRows } from "./sheet-rows";
 import {
+  discountOver,
   enrollmentFrom,
   firstDayIn,
   initialSheet,
@@ -27,25 +27,22 @@ import {
   type SheetTotals,
 } from "./sheet-state";
 import { payerLacks } from "./payer";
+import { forgetSheet, keepSheet, sheetDraft } from "./sheet-draft";
 import { useSchoolTerms } from "./school-terms";
 import { blockedBy, chargesSomeone, savingOf, type Blocked } from "./sheet-save";
 import { useLedger, useStore, type SheetTarget } from "./store";
-import { enrollmentName, plural } from "./texts";
+import { enrollmentName, plural, tooMuchWords } from "./texts";
 import styles from "./sheet.module.css";
 
 const TITLE = {
   new: copyPt.ledgerNewEnrollment,
   fix: copyPt.enrollment,
-  renew: copyPt.ledgerRenewEnrollment,
 };
 const ACTION = {
   new: copyPt.ledgerCreateEnrollment,
   fix: copyPt.ledgerSaveEnrollment,
   renew: copyPt.ledgerRenewEnrollment,
 };
-
-/** Kept while the person is on another page; the draft of the page itself goes away with it. */
-const AWAY = "sheet:new";
 
 /**
  * The whole enrollment on one sheet: its parts and what they add up to on the left, every
@@ -60,7 +57,7 @@ export default function EnrollmentSheet({
   closer: RefObject<() => void>;
 }): ReactElement {
   const store = useStore();
-  const { openSheet, save, saving, draft, setDraft, open, studentName, today } = store;
+  const { openSheet, save, saving, readDraft, open, studentName, today } = store;
   const { failure, dismiss } = store;
   const ledger = useLedger();
   const { mode, enrollmentId } = target;
@@ -68,10 +65,8 @@ export default function EnrollmentSheet({
   const [initial] = useState(() => initialSheet(ledger, target, today));
   const [known] = useState(() => new Set(initial.rows.map(({ id }) => id)));
   const [state, write] = useState<SheetState>(() => {
-    if (draft?.target.mode === mode && draft.target.enrollmentId === enrollmentId)
-      return draft.state;
-    const away = mode === "new" ? typedDraft(ledger.studentId, AWAY) : null;
-    if (away) return away.value as SheetState;
+    const draft = sheetDraft(ledger.studentId, target);
+    if (draft) return draft.state;
     return target.combine ? withAgreement(initial, true, true) : initial;
   });
   const setState = useCallback(
@@ -104,18 +99,21 @@ export default function EnrollmentSheet({
   const totals = sheetTotals(state);
   const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
   const close = (): void => {
-    const { back, ...here } = target;
-    setDraft(dirty ? { target: here, state } : null);
-    if (mode === "new") forgetTyped(ledger.studentId, AWAY);
-    if (back) {
-      if (dirty) keepTyped(ledger.studentId, AWAY, { seen: null, value: state });
-      router.push(back);
-    }
+    readDraft();
+    if (target.back) router.push(target.back);
     openSheet(null);
   };
   useEffect(() => {
     closer.current = close;
   });
+  // Kept as it is typed: leaving the page by any way finds it here, and the browser asks first.
+  const { studentId } = ledger;
+  const recorded = useRef(false);
+  useEffect(() => {
+    if (recorded.current) return;
+    if (dirty) keepSheet(studentId, { target, state });
+    else forgetSheet(studentId, target);
+  }, [dirty, state, studentId, target]);
   // The first time, this arrives after the frame, which then had no field to begin at.
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -128,8 +126,10 @@ export default function EnrollmentSheet({
       : null;
   const half = unfinished(state, initial);
   const problem = fixing ? null : blockedBy(state);
+  const tooMuch = discountOver(state);
   let missing: string | null = null;
   if (half) missing = missingWords(half);
+  else if (problem === "discount") missing = tooMuch && tooMuchWords(tooMuch);
   else if (problem) missing = PROBLEM[problem];
   else if (payerMissing) missing = payerMissing;
   const blocked = missing !== null || outsideRoom(state) !== null;
@@ -146,12 +146,18 @@ export default function EnrollmentSheet({
       next,
       total > 0 ? `${did}, ${money(total)}` : did,
       () => {
-        setDraft(null);
-        if (mode === "new") forgetTyped(ledger.studentId, AWAY);
         openSheet(null);
         open({ kind: "enrollment", id: sent.id });
       },
-      extras,
+      {
+        ...extras,
+        // Also when the person left before the answer, or it would be offered to be saved again.
+        saved: () => {
+          recorded.current = true;
+          forgetSheet(studentId, target);
+          readDraft();
+        },
+      },
     );
   };
   return (
@@ -168,9 +174,18 @@ export default function EnrollmentSheet({
       <div className={styles.rail}>
         <header>
           <DialogTitle className={styles.title}>
-            {TITLE[mode]} {source ? enrollmentName(source) : ""}
+            {mode === "renew"
+              ? formatMessage(
+                  copyPt.ledgerRenewTo,
+                  enrollmentName(enrollmentFrom(state, undefined)),
+                )
+              : `${TITLE[mode]} ${source ? enrollmentName(source) : ""}`.trim()}
           </DialogTitle>
-          <p>{studentName}</p>
+          <p>
+            {mode === "renew" && source
+              ? formatMessage(copyPt.ledgerAfterEnrollment, studentName, enrollmentName(source))
+              : studentName}
+          </p>
         </header>
         <div className={styles.conditions}>
           <Conditions
@@ -207,13 +222,19 @@ export default function EnrollmentSheet({
               line={half?.id ?? null}
               missing={missing}
               onWithout={
-                !half && (problem === "monthly" || problem === "free-monthly")
+                !half &&
+                (problem === "monthly" ||
+                  problem === "free-monthly" ||
+                  problem === "no-installments")
                   ? () => submit(withAgreement(state, false, false))
                   : null
               }
               state={state}
             />
           )}
+          <small className={styles.kept} data-on={dirty || undefined}>
+            {copyPt.ledgerDraftLasts}
+          </small>
           <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
             {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
           </Button>
@@ -231,9 +252,10 @@ export default function EnrollmentSheet({
   );
 }
 
-const PROBLEM: Record<Blocked, string> = {
+const PROBLEM: Record<Exclude<Blocked, "discount">, string> = {
   monthly: copyPt.ledgerMissingMonthly,
   "free-monthly": copyPt.ledgerMissingWhole,
+  "no-installments": copyPt.ledgerMissingInstallments,
   period: copyPt.ledgerPeriodBackwards,
   "class-outside": copyPt.ledgerClassOutside,
   "class-past": copyPt.ledgerClassFromToday,
@@ -255,9 +277,14 @@ const EXTRA_WORDS: [LedgerKind, readonly [string, string]][] = [
   ["OTHER", [copyPt.ledgerOneLoose, copyPt.ledgerManyLoose]],
 ];
 /** One line for each kind: which book is which is already beside it. */
-function linesOf({ count, tuition, extras, received }: SheetTotals): [string, string][] {
+function linesOf({ count, tuition, extras, received, free }: SheetTotals): [string, string][] {
   const lines: [string, string][] = [
-    [plural(count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount]), money(tuition)],
+    [
+      free
+        ? copyPt.fullScholarship
+        : plural(count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount]),
+      money(tuition),
+    ],
   ];
   for (const [kind, words] of EXTRA_WORDS) {
     const some = extras.filter((row) => row.kind === kind);
