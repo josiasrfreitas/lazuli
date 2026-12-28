@@ -83,12 +83,12 @@ function CameLine({
           <>
             {id === entering ? `${copyPt.ledgerEntersNow}, ` : ""}
             {`${date(on)}, ${way}`}
-            {onFix ? <Fixing isLast={isLast} onFix={onFix} payment={details.payments[id]} /> : null}
           </>
         }
       >
         {signed(-cents)}
       </Entry>
+      {onFix ? <Fixing isLast={isLast} onFix={onFix} payment={details.payments[id]} /> : null}
       {returned.map((row, index) => (
         <Entry
           key={row.id ?? index}
@@ -124,7 +124,9 @@ function Recorded({
   return lines.length > 0 ? (
     <>
       {lines.map((text) => (
-        <small key={text}>{text}</small>
+        <small className={styles.quiet} key={text}>
+          {text}
+        </small>
       ))}
     </>
   ) : null;

@@ -99,9 +99,9 @@ void test("the enrollment puts all its open installments off, with the end and t
   });
   const { sent, read, answer } = saving(studentLedger([...OPEN.slice(1), partial, agreed]));
   await openPage(read, { onWrite: answer });
-  assert.match(said(panel()), /Adiar ou adiantar 2 parcelas em aberto/u);
+  assert.match(said(panel()), /Parcelas em aberto\s*2 parcelas/u);
   assert.match(said(panel()), /a primeira vence em 11\/01\/2027/u);
-  assert.match(said(panel()), /Hoje somam R\$ 450,00 em aberto/u);
+  assert.match(said(panel()), /parcelas\s*R\$ 450,00/u);
   await step("Um mês depois");
   assert.match(said(panel()), /A primeira passa de 11\/01\/2027 para 11\/02\/2027/u);
   assert.match(said(panel()), /A matrícula passa a ir até 10\/09\/2027|continua até/u);
@@ -121,7 +121,7 @@ void test("with none to put off the enrollment says why, instead of leaving the 
     extended: { on: TODAY, owed: 0, from: "2027-04-12" },
   });
   await openPage(() => studentLedger([partial, agreed]));
-  assert.match(said(panel()), /Adiar ou adiantar parcelas/u);
+  assert.match(said(panel()), /Parcelas em aberto/u);
   assert.match(
     said(panel()),
     /2 ficam na data delas: uma paga em parte, uma com prazo combinado\. Para mudar a data de uma delas, abra a parcela\./u,
@@ -213,7 +213,7 @@ void test("a contract changed after it was signed says so, with what was signed"
     },
   };
   await openPage(() => books);
-  assert.match(said(panel()), /Assinado em 10\/08\/2026, com mudanças depois/u);
+  assert.match(said(panel()), /Com mudanças depois da assinatura/u);
   assert.match(said(panel()), /12 parcelas, R\$ 3\.000,00 no total, até 10\/08\/2027/u);
 });
 
@@ -230,8 +230,8 @@ void test("the first class is saved to the enrollment it was asked for", async (
     onWrite: answer,
     answers: { "semesterOrganization.studentIntent": [] },
   });
-  await settle(() => press("Sem turma: escolher agora"));
-  await waitFor("the class", () => said(panel()).includes("Escolher turma"));
+  await settle(() => press("Escolher turma"));
+  await waitFor("the class", () => panel().querySelector("input[name=ledger-class]") !== null);
   assert.equal(submit().disabled, true);
   await chooseRoom();
   await settle(() => submit().click());
@@ -295,8 +295,8 @@ function creditAhead(): Charge[] {
 
 void test("what the enrollment says is open is what is still owed, with the credit taken off", async () => {
   await openPage(() => studentLedger(creditAhead()));
-  assert.match(said(panel()), /Adiar ou adiantar 3 parcelas em aberto/u);
-  assert.match(said(panel()), /Hoje somam R\$ 850,00 em aberto/u);
+  assert.match(said(panel()), /Parcelas em aberto\s*3 parcelas/u);
+  assert.match(said(panel()), /3 parcelas\s*R\$ 850,00/u);
 });
 
 void test("an ended enrollment counts what is missing of the one paid in part", async () => {

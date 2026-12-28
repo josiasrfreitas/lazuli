@@ -72,7 +72,7 @@ void test("a signature is recorded and taken back in the enrollment, with its da
   await openPage(read, { onWrite });
   assert.match(text(), /Sem assinatura\s*Registrar/u);
   await sign("10/08/2026");
-  await waitFor("the signature", () => text().includes("Assinado em 10/08/2026"));
+  await waitFor("the signature", () => /Assinatura\s*10\/08\/2026/u.test(text()));
   assert.ok(calls.filter((path) => path === "finance.studentLedger").length > 1);
   await settle(() => press("Desfazer assinatura"));
   await waitFor("it gone", () => text().includes("Sem assinatura"));
@@ -85,11 +85,11 @@ void test("a signature is recorded and taken back in the enrollment, with its da
 void test("each enrollment signs its own contract", async () => {
   const { sent, read, onWrite } = school(agreed({ signedOn: "2026-08-10", signatureVersion: 1 }));
   await openPage(read, { onWrite });
-  assert.match(text(), /Assinado em 10\/08\/2026/u);
+  assert.match(text(), /Assinatura\s*10\/08\/2026/u);
   await earlierOne();
   assert.match(text(), /Sem assinatura/u);
   await sign("11/08/2025");
-  await waitFor("the signature", () => text().includes("Assinado em 11/08/2025"));
+  await waitFor("the signature", () => /Assinatura\s*11\/08\/2025/u.test(text()));
   assert.deepEqual(sent, [{ contractId: OLD_CONTRACT, signedOn: "2025-08-11", version: 0 }]);
 });
 
@@ -104,6 +104,6 @@ void test("a day ahead is refused beside the field, and changes after signing ar
   assert.match(said(document.body), /A data não pode ser futura/u);
   assert.deepEqual(sent, []);
   await earlierOne();
-  assert.match(text(), /Assinado em 11\/08\/2025, com mudanças depois/u);
+  assert.match(text(), /Assinatura\s*11\/08\/2025[^]*Com mudanças depois da assinatura/u);
   assert.match(text(), /O que foi assinado: 12 parcelas/u);
 });

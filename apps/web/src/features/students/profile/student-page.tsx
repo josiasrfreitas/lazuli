@@ -20,6 +20,7 @@ import {
 import { StudentStatus } from "./student-identity";
 import { ProfileError } from "./profile-shared";
 
+import { HeaderPlace } from "../finance/header-place";
 import { FinanceLoading } from "../finance/finance-loading";
 import type { StudentFinanceState } from "./finance-logic";
 import { StudentRegistrationLoading } from "./student-registration-loading";
@@ -250,7 +251,7 @@ function StudentSectionsView({
   activeTab: StudentSection;
   entranceComplete: boolean;
   navigate: ReturnType<typeof useStudentSectionNavigation>["navigate"];
-  header: Parameters<typeof SectionsHeader>[0];
+  header: Omit<Parameters<typeof SectionsHeader>[0], "beside">;
   rail: Omit<Parameters<typeof StudentRail>[0], "showPlanning">;
   content: Parameters<typeof SectionContent>[0];
 }): ReactElement {
@@ -263,27 +264,31 @@ function StudentSectionsView({
       data-ready={Boolean(profile) || undefined}
       data-entering={profile && !entranceComplete ? true : undefined}
     >
-      <RecordTabs
-        orientation="vertical"
-        value={activeTab}
-        onValueChange={(value) => {
-          const next = SECTIONS.find((item) => item === value);
-          if (next) navigate(next);
-        }}
-      >
-        <SectionsHeader {...header} />
-        <StudentRail
-          {...rail}
-          showPlanning={
-            content.hasPpt ||
-            Boolean(profile?.hasPptEnrollment) ||
-            activeSection === PLANNING_SECTION
-          }
-        />
-        <TabsPanel key={activeSection} value={activeTab}>
-          <SectionContent {...content} />
-        </TabsPanel>
-      </RecordTabs>
+      <HeaderPlace>
+        {(place) => (
+          <RecordTabs
+            orientation="vertical"
+            value={activeTab}
+            onValueChange={(value) => {
+              const next = SECTIONS.find((item) => item === value);
+              if (next) navigate(next);
+            }}
+          >
+            <SectionsHeader {...header} beside={activeSection === "financeiro" ? place : null} />
+            <StudentRail
+              {...rail}
+              showPlanning={
+                content.hasPpt ||
+                Boolean(profile?.hasPptEnrollment) ||
+                activeSection === PLANNING_SECTION
+              }
+            />
+            <TabsPanel key={activeSection} value={activeTab}>
+              <SectionContent {...content} />
+            </TabsPanel>
+          </RecordTabs>
+        )}
+      </HeaderPlace>
     </div>
   );
 }
@@ -298,7 +303,7 @@ function studentHeaderProps({
   profile: StudentProfile | undefined;
   pedagogy: ReturnType<typeof useStudentPedagogy>;
   activeSection: StudentSection;
-}): Parameters<typeof SectionsHeader>[0] {
+}): Omit<Parameters<typeof SectionsHeader>[0], "beside"> {
   return {
     id,
     profile,
@@ -360,20 +365,24 @@ function SectionsHeader({
   profile,
   canSchedule,
   quietAgenda,
+  beside,
 }: {
   id: string;
   profile: StudentProfile | undefined;
   canSchedule: boolean;
   quietAgenda: boolean;
+  /** What the section has to say on the line of the name. */
+  beside: ReactNode;
 }): ReactElement {
   return (
-    <div className={styles.stickyHeader}>
+    <div className={styles.stickyHeader} data-beside={beside ? true : undefined}>
       <StudentIdentityHeader
         id={id}
         profile={profile}
         canSchedule={canSchedule}
         quietAgenda={quietAgenda}
       />
+      {beside}
     </div>
   );
 }

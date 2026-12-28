@@ -135,6 +135,21 @@
   outline-offset: -2px;
 }
 
+.step[data-titled] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+}
+
+.step[data-titled] > b {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.step[data-titled] > span {
+  grid-area: 1 / 2 / span 2;
+}
+
 /* A date with its months beside it; what the date has to say goes on below both. */
 .due {
   display: flex;

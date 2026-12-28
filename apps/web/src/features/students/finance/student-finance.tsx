@@ -5,6 +5,7 @@ import type { LedgerEnrollment, LedgerFacts } from "@lazuli/domain/student-ledge
 import copyPt from "../../../i18n/pt";
 import { ContractWindow } from "./enrollment-ways";
 import { FinanceHeader } from "./finance-header";
+import { InPlace } from "./header-place";
 import { READ_ONLY, useStudentLedger } from "./logic";
 import { useMaterialLink, usePlaceLink } from "./material-link";
 import { AddPanel } from "./panel-add";
@@ -54,7 +55,9 @@ function Workspace(): ReactElement {
   }, [ready]);
   return (
     <div className={styles.page}>
-      <FinanceHeader />
+      <InPlace>
+        <FinanceHeader />
+      </InPlace>
       <PendingLinks />
       <Halves />
       {ready ? <ContractWindow /> : null}

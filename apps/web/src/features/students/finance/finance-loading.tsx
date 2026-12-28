@@ -9,6 +9,7 @@ import {
   TableRow,
 } from "@lazuli/ui";
 import copyPt from "../../../i18n/pt";
+import { HeaderWaiting } from "./header-place";
 import { WaitingRows } from "./statement-rows";
 import statement from "./statement.module.css";
 import styles from "./student-finance.module.css";
@@ -19,23 +20,7 @@ const FIELDS = 5;
 export function FinanceLoading(): ReactElement {
   return (
     <div aria-busy className={styles.page}>
-      <header className={styles.header}>
-        <dl>
-          {[copyPt.overdue3, copyPt.next, copyPt.received].map((label) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>
-                <InlineSkeleton className="w-16" shape="block" />
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <div className={styles.actions}>
-          <Button disabled size="sm" variant="secondary">
-            {copyPt.ledgerNewEnrollment}
-          </Button>
-        </div>
-      </header>
+      <HeaderWaiting inPage />
       <div className={styles.halves}>
         <section className={statement.card}>
           <div className={statement.toolbar}>

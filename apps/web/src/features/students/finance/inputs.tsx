@@ -360,11 +360,14 @@ export function MonthStep({
   value,
   onChange,
   label,
+  title,
   idle = copyPt.ledgerNoShift,
 }: {
   value: number;
   onChange: (value: number) => void;
   label: string;
+  /** Said on the left, over what it says, with the buttons across from both. */
+  title?: string;
   /** What it says while nothing moved, where no label tells what it moves. */
   idle?: string;
 }): ReactElement {
@@ -373,7 +376,13 @@ export function MonthStep({
   if (value !== 0)
     words = formatMessage(value > 0 ? copyPt.ledgerForward : copyPt.ledgerBackward, size);
   return (
-    <div aria-label={label} className={styles.step} role="group">
+    <div
+      aria-label={label}
+      className={styles.step}
+      data-titled={title ? true : undefined}
+      role="group"
+    >
+      {title ? <b>{title}</b> : null}
       <span>
         <button
           aria-label={copyPt.ledgerMonthBefore}

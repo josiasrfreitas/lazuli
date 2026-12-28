@@ -34,7 +34,7 @@ async function openEnrollment(risk: boolean): Promise<Page> {
 void test("a listed reason marks the enrollment, which then offers to take it off", async () => {
   const { sent, ledger } = await openEnrollment(false);
   const { id } = ledger().enrollments[0]!;
-  await settle(() => press("Sinalizar risco"));
+  await settle(() => press("Sinalizar risco de saída"));
   await settle(() => press("Financeiro"));
   await waitFor("the signal", () => /Em risco/u.test(said(panel())));
   assert.deepEqual(sent[0]!.risks, [{ enrollmentId: id, reason: "FINANCIAL" }]);
@@ -46,7 +46,7 @@ void test("a listed reason marks the enrollment, which then offers to take it of
   assert.match(sent[0]!.text, /: em risco$/u);
   assert.doesNotMatch(said(panel()), /Sinalizar risco/u);
 
-  await settle(() => press("Tirar sinal"));
+  await settle(() => press("Tirar sinal de risco"));
   await waitFor("no signal", () => /Sinalizar risco/u.test(said(panel())));
   assert.equal(sent.length, 2);
   assert.equal(sent[1]!.enrollments.put[0]!.risk, false);
@@ -54,7 +54,7 @@ void test("a listed reason marks the enrollment, which then offers to take it of
 
 void test("another reason is sent once, in the words that were typed", async () => {
   const { sent, ledger } = await openEnrollment(false);
-  await settle(() => press("Sinalizar risco"));
+  await settle(() => press("Sinalizar risco de saída"));
   await settle(() => write("input[name=otherReason]", "Vai viajar"));
   await settle(() =>
     document

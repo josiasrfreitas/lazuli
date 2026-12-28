@@ -1,11 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
-import {
-  hasReceipt,
-  type LedgerEnrollment,
-  type LedgerFacts,
-  type LedgerKind,
-} from "@lazuli/domain/student-ledger";
+import { hasReceipt, type LedgerEnrollment, type LedgerFacts } from "@lazuli/domain/student-ledger";
 import { useRouter } from "next/navigation";
 import { Button, DialogTitle } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
@@ -16,6 +11,7 @@ import { dateWaits } from "./inputs";
 import { Conditions, Continuity } from "./sheet-parts";
 import { ExtraRows, focusLine } from "./sheet-extras";
 import { SheetRows } from "./sheet-rows";
+import { Total } from "./sheet-total";
 import {
   discountOver,
   enrollmentFrom,
@@ -29,7 +25,6 @@ import {
   type Missing,
   type SheetDraft,
   type SheetState,
-  type SheetTotals,
 } from "./sheet-state";
 import { initialSheet } from "./sheet-initial";
 import { payerLacks } from "./payer";
@@ -396,70 +391,6 @@ function missingWords({ kind, what, name }: Missing): string {
   if (what === "reason") return formatMessage(copyPt.ledgerMissingReason, name);
   if (name) return formatMessage(copyPt.ledgerMissingAmountOf, name);
   return kind === "OTHER" ? copyPt.ledgerMissingLooseAmount : copyPt.ledgerMissingFeeAmount;
-}
-
-const EXTRA_WORDS: [LedgerKind, readonly [string, string]][] = [
-  ["MATERIAL", [copyPt.ledgerOneBook, copyPt.formatBooks]],
-  ["ENROLLMENT_FEE", [copyPt.enrollmentFee, copyPt.ledgerManyFees]],
-  ["OTHER", [copyPt.ledgerOneLoose, copyPt.ledgerManyLoose]],
-];
-/** One line for each kind: which book is which is already beside it. */
-function linesOf({ count, tuition, extras, received, free }: SheetTotals): [string, string][] {
-  const lines: [string, string][] = [
-    [
-      free
-        ? copyPt.fullScholarship
-        : plural(count, [copyPt.ledgerTuitionOne, copyPt.formatTuitionCount]),
-      money(tuition),
-    ],
-  ];
-  for (const [kind, words] of EXTRA_WORDS) {
-    const some = extras.filter((row) => row.kind === kind);
-    const cents = some.reduce((all, row) => all + row.cents, 0);
-    const open = some.filter((row) => row.open).length;
-    const label = plural(some.length, words);
-    if (some.length === 0) continue;
-    if (open === some.length) lines.push([label, copyPt.ledgerNoAmount]);
-    else
-      lines.push([
-        open > 0 ? formatMessage(copyPt.ledgerSomeNoAmount, label, open) : label,
-        money(cents),
-      ]);
-  }
-  if (received > 0) lines.push([copyPt.ledgerAlreadyReceived, money(received)]);
-  return lines;
-}
-
-function Total({
-  totals,
-  before,
-}: {
-  totals: SheetTotals;
-  before: SheetTotals | null;
-}): ReactElement {
-  const partial = totals.extras.some(({ open }) => open);
-  return (
-    <div aria-live="polite" className={styles.total}>
-      <dl>
-        {linesOf(totals).map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p>
-        <span>{partial ? copyPt.ledgerTotalSoFar : copyPt.ledgerEnrollmentTotal}</span>
-        <strong key={totals.total}>{money(totals.total)}</strong>
-        {totals.onTime === totals.total ? null : (
-          <small>{formatMessage(copyPt.ledgerAlwaysOnTime, money(totals.onTime))}</small>
-        )}
-        {before && before.total !== totals.total ? (
-          <small>{formatMessage(copyPt.ledgerBefore, money(before.total))}</small>
-        ) : null}
-      </p>
-    </div>
-  );
 }
 
 /** With nothing missing, what saving does to the payments. */

@@ -13,12 +13,23 @@
   flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 2rem;
+  gap: 0.5rem 1.25rem;
+}
+
+/* The line of the name has its own, and only one of the two is drawn. */
+.place {
+  min-width: 0;
+  flex: 1 1 auto;
+  margin-bottom: 0.5rem;
+}
+
+.place > [data-waiting]:not(:only-child) {
+  display: none;
 }
 
 .header dl {
   display: flex;
-  gap: 1.75rem;
+  gap: 1.125rem;
 }
 
 .header dl > div {
@@ -101,6 +112,10 @@
 }
 
 @media (max-width: 64rem) {
+  .place {
+    display: none;
+  }
+
   .halves {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -143,6 +158,27 @@
 
 /* Side by side, only the list and the panel scroll, never the page. */
 @media (min-width: 64.0625rem) {
+  .header[data-in-page] {
+    display: none;
+  }
+
+  .header :is(dt, dd) {
+    white-space: nowrap;
+  }
+
+  /* As wide as what they usually hold, so the line does not break when the figures arrive. */
+  .header dl > div {
+    min-width: 5.25rem;
+  }
+
+  .header dl > div:nth-child(2) {
+    min-width: 7.75rem;
+  }
+
+  .header dl > div:nth-child(3) {
+    min-width: 13.25rem;
+  }
+
   .page {
     height: 100%;
     width: 100%;

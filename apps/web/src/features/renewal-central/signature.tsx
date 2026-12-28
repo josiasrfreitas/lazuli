@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useState, type ComponentProps, type FormEvent, type ReactElement } from "react";
 
 import { Check } from "lucide-react";
 
@@ -18,8 +18,8 @@ type Finance = NonNullable<Person["finance"]>;
 type Signed = {
   contractId: string;
   version: number;
-  /** Beside other buttons, it is one of them. */
-  way?: "link" | "secondary";
+  /** The look of the buttons where it stands; without it, a link in the sentence. */
+  button?: string | undefined;
 };
 
 function useSignature(contractId: string): {
@@ -52,22 +52,28 @@ function useSignature(contractId: string): {
   };
 }
 
+function Trigger({
+  button,
+  ...props
+}: ComponentProps<"button"> & Pick<Signed, "button">): ReactElement {
+  if (button) return <button {...props} className={button} type="button" />;
+  return <Button {...props} size="inline" type="button" variant="link" />;
+}
+
 /** Takes back a signature recorded by mistake. */
-export function UndoSignature({ contractId, version, way = "link" }: Signed): ReactElement {
+export function UndoSignature({ contractId, version, button }: Signed): ReactElement {
   const { save, busy } = useSignature(contractId);
   return (
-    <Button
+    <Trigger
       aria-label={copyPt.undoSignature}
+      button={button}
       disabled={busy}
       onClick={() =>
         void save(version, null).then((back) => back && say(copyPt.renewalSignatureCleared))
       }
-      size={way === "link" ? "inline" : "sm"}
-      type="button"
-      variant={way}
     >
       {copyPt.undo}
-    </Button>
+    </Trigger>
   );
 }
 
@@ -76,7 +82,7 @@ export function RecordSignature({
   contractId,
   version,
   label = copyPt.renewalRecordSignature,
-  way = "link",
+  button,
 }: Signed & { label?: string }): ReactElement {
   const { save, busy } = useSignature(contractId);
   const [open, setOpen] = useState(false);
@@ -96,14 +102,7 @@ export function RecordSignature({
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
-        render={
-          <Button
-            aria-label={copyPt.renewalRecordSignature}
-            size={way === "link" ? "inline" : "sm"}
-            type="button"
-            variant={way}
-          />
-        }
+        render={<Trigger aria-label={copyPt.renewalRecordSignature} button={button} />}
       >
         {label}
       </PopoverTrigger>

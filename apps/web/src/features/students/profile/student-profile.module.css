@@ -133,6 +133,23 @@
   margin-inline-end: var(--page-gutter);
 }
 
+/* The name and what stands beside it share the line while both fit whole, whatever the screen. */
+@media (min-width: 64.0625rem) {
+  .stickyHeader[data-beside] {
+    display: flex;
+    max-width: 112rem;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1.25rem;
+    grid-column: 1;
+    margin-inline-end: 0.25rem;
+  }
+
+  .stickyHeader[data-beside] > header {
+    flex: 0 1 auto;
+  }
+}
+
 @media (min-width: 901px) and (min-height: 640px) {
   .sections[data-overview] > :global([data-slot="tabs"]) > :global([data-slot="tabs-panel"]) {
     overflow: hidden;

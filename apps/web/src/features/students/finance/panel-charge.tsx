@@ -346,7 +346,7 @@ function WaysBack({
   };
   return (
     <>
-      <div className="mt-1">
+      <div className={styles.ways}>
         <div className={styles.pair}>
           <WayBack label={copyPt.reversal} onPress={onRefund} />
           <WayBack label={copyPt.refundPart} onPress={onPart} />

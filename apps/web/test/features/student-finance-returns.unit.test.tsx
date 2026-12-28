@@ -106,7 +106,7 @@ void test("the statement keeps the amount of each Pix, with what went back besid
   await openCharge("10/02/2027");
   assert.match(
     text(),
-    /25\/12\/2026, Pix\s*− R\$ 100,00\s*Devolvido em 26\/12\/2026\s*\+ R\$ 100,00\s*26\/12\/2026, Pix\s*Corrigir\s*− R\$ 125,00\s*Em aberto hoje\s*R\$ 100,00/u,
+    /25\/12\/2026, Pix\s*− R\$ 100,00\s*Devolvido em 26\/12\/2026\s*\+ R\$ 100,00\s*26\/12\/2026, Pix\s*− R\$ 125,00\s*Corrigir\s*Em aberto hoje\s*R\$ 100,00/u,
   );
 });
 

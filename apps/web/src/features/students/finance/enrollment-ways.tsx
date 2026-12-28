@@ -3,12 +3,10 @@ import { useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQueryState } from "nuqs";
-import { Button } from "@lazuli/ui";
 import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import { formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { usePlannedClass } from "~/features/continuity/planned-class";
 import type { ContractTab } from "../profile/contract-editor-dialog";
 import { useLedger, useStore } from "./store";
 import styles from "./panel.module.css";
@@ -25,28 +23,30 @@ export function EditContract({
   enrollment: { id },
   tab,
   label,
+  name,
   onOpen,
 }: {
   enrollment: LedgerEnrollment;
   tab: ContractTab;
   label: string;
+  /** The whole of it, where the title beside the button already says a part. */
+  name?: string;
   /** What this panel does before it. */
   onOpen?: () => void;
 }): ReactElement {
   const { openContract } = useStore();
   return (
-    <Button
-      className="w-fit"
+    <button
+      aria-label={name}
+      className={styles.link}
       onClick={() => {
         onOpen?.();
         openContract({ enrollmentId: id, tab });
       }}
-      size="sm"
       type="button"
-      variant="secondary"
     >
       {label}
-    </Button>
+    </button>
   );
 }
 
@@ -79,7 +79,7 @@ export function AgreeTuition({ enrollmentId }: { enrollmentId: string }): ReactE
       onClick={() => openSheet({ mode: "new", enrollmentId, combine: true })}
       type="button"
     >
-      {copyPt.ledgerAgreeTuition}
+      {copyPt.ledgerAgreeInstallments}
     </button>
   );
 }
@@ -88,9 +88,14 @@ export function AgreeTuition({ enrollmentId }: { enrollmentId: string }): ReactE
 export function OpenContract({ contractId }: { contractId: string }): ReactElement {
   const [, show] = useQueryState("detalhesContrato");
   return (
-    <Button onClick={() => void show(contractId)} size="sm" type="button" variant="secondary">
-      {copyPt.ledgerOpenContract}
-    </Button>
+    <button
+      aria-label={copyPt.ledgerOpenContract}
+      className={styles.link}
+      onClick={() => void show(contractId)}
+      type="button"
+    >
+      {copyPt.ledgerOpenAndDownload}
+    </button>
   );
 }
 
@@ -117,8 +122,6 @@ export function ChangeClass({
   const { studentId } = useLedger();
   const { open } = useStore();
   const [opened, setOpened] = useState(false);
-  const planned = usePlannedClass(studentId, { enabled: !some });
-  if (!some && planned) return <PlannedClass {...planned} />;
   if (!some)
     return (
       <button
@@ -126,7 +129,7 @@ export function ChangeClass({
         onClick={() => open({ kind: "class", id: enrollmentId })}
         type="button"
       >
-        {copyPt.ledgerChooseClass}
+        {copyPt.chooseClass}
       </button>
     );
   return (
