@@ -95,7 +95,12 @@ export function LineCells({
         />
       </td>
       <CameIn name={name} row={row} setState={setState} state={state} />
-      <td className={styles.tick} data-label={copyPt.paidFeminine}>
+      <td
+        className={styles.tick}
+        data-label={
+          hasReceipt(row) && leftOf(row, state) > 0 ? copyPt.partial : copyPt.paidFeminine
+        }
+      >
         <Checkbox
           aria-label={formatMessage(copyPt.ledgerPaidMark, name)}
           checked={hasReceipt(row)}

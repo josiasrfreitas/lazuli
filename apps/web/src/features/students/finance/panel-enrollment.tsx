@@ -20,7 +20,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { ContractBooks } from "./contract-books";
 import { WHY_LABEL, WhyChanged, owedOf, whyFacts } from "./edit-parts";
-import { AgreeTuition, ChangeClass, EditContract } from "./enrollment-ways";
+import { AgreeTuition, ChangeClass, EditContract, OpenContract } from "./enrollment-ways";
 import { MonthStep } from "./inputs";
 import { Line, Notice, Panel } from "./panel";
 import { withReason } from "./reason";
@@ -307,6 +307,7 @@ function Agreement({
       {contractId && !endedOn ? (
         <EditContract enrollment={enrollment} label={copyPt.editContract} tab="terms" />
       ) : null}
+      {contractId && !endedOn ? <OpenContract contractId={contractId} /> : null}
     </section>
   );
 }

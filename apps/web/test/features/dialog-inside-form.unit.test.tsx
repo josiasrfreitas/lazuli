@@ -142,7 +142,12 @@ async function page(read: () => StudentLedger): Promise<SaveStudentLedgerInput[]
   return sent;
 }
 const editorOpen = (): Promise<void> =>
-  waitFor("the contract", () => said(document.body).includes("Revisar mudanças"));
+  waitFor(
+    "the contract",
+    () =>
+      said(document.body).includes("Revisar mudanças") &&
+      document.querySelector("[role=dialog] form") !== null,
+  );
 /** By the button and as Enter does. */
 async function submitEditor(): Promise<void> {
   const editor = document.querySelector<HTMLFormElement>("[role=dialog] form")!;
