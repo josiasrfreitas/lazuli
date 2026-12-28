@@ -132,17 +132,6 @@ export function applicationVm({
       sourceRanges: ["35.235.240.0/20"],
       allows: [{ protocol: "tcp", ports: ["22"] }],
     }),
-    ...(workerOnly
-      ? []
-      : [
-          new gcp.compute.Firewall("vm-web", {
-            ...target,
-            name: name + "-web",
-            priority: 900,
-            sourceRanges: ["35.191.0.0/16", "130.211.0.0/22"],
-            allows: [{ protocol: "tcp", ports: ["8181"] }],
-          }),
-        ]),
     new gcp.compute.Firewall("vm-deny", {
       ...target,
       name: name + "-deny",
@@ -191,33 +180,7 @@ export function applicationVm({
     optionalSecrets: config.getObject<string[]>("optionalSecrets") ?? [],
     legacyBuckets: config.get("legacyBuckets") ?? "",
   };
-  if (workerOnly) return { ...outputs, backend: undefined };
-  const group = new gcp.compute.InstanceGroup("vm", {
-    name,
-    zone: vm.zone,
-    instances: [vm.selfLink],
-    namedPorts: [{ name: "http", port: 8181 }],
-  });
-  const health = new gcp.compute.HealthCheck("vm", {
-    name,
-    checkIntervalSec: 30,
-    httpHealthCheck: {
-      host: domain,
-      port: 8181,
-      requestPath: "/login",
-    },
-  });
-  const backend = new gcp.compute.BackendService("vm", {
-    name,
-    loadBalancingScheme: "EXTERNAL_MANAGED",
-    protocol: "HTTP",
-    portName: "http",
-    timeoutSec: 600,
-    enableCdn: false,
-    backends: [{ group: group.selfLink }],
-    healthChecks: health.id,
-  });
-  return { ...outputs, backend: backend.id };
+  return outputs;
 }
 
 function monitorVm(project: string, host: string, channel: string, workerOnly: boolean) {

@@ -22,8 +22,7 @@ const stack = {
   appUrl: "https://lazuli.fisklagarto.com.br",
   currentMigrationImage: image,
 };
-const ip = "192.0.2.1";
-const candidate = deployment(stack, image, undefined, ip);
+const candidate = deployment(stack, image);
 const job = {
   template: { template: { containers: [{ image }] } },
   latestCreatedExecution: { name: "jobs/lazuli-prod-migrate/executions/lazuli-prod-migrate-abcde" },
@@ -49,8 +48,8 @@ const pool = {
 };
 
 const invalidTarget = /Expected enabled production VM and pinned production image/;
-const prepare = (change) => deployment({ ...stack, ...change }, image, undefined, ip);
-const rollback = (ref) => deployment(stack, ref, "--rollback", ip);
+const prepare = (change) => deployment({ ...stack, ...change }, image);
+const rollback = (ref) => deployment(stack, ref, "--rollback");
 
 test("reject disabled VM, wrong stack and unexpected migration", () => {
   assert.throws(() => prepare({ productionVmName: "" }), invalidTarget);
@@ -68,7 +67,7 @@ test("rollback still requires a pinned production image", () => {
 
 test("candidate and rollback leave the consumer disabled", async () => {
   assert.equal(candidate.enableWorker, false);
-  assert.equal(deployment(stack, image, "--rollback", ip).enableWorker, false);
+  assert.equal(deployment(stack, image, "--rollback").enableWorker, false);
   const reads = [job, execution];
   await verifyRelease(() => reads.shift(), candidate);
   assert.deepEqual(reads, []);
@@ -91,7 +90,7 @@ test("require the successful execution's actual image, not just the Job configur
 });
 
 test("worker activation requires a reconciled pool at zero without credentials", async () => {
-  const active = deployment(stack, image, "--worker-after-drain", ip);
+  const active = deployment(stack, image, "--worker-after-drain");
   assert.equal(active.enableWorker, true);
   const verifyPool = (change) => {
     const responses = [job, execution, { ...pool, ...change }];

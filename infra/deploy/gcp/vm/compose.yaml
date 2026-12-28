@@ -31,7 +31,7 @@ services:
       web:
         ipv4_address: 172.30.0.2
     ports:
-      - "8181:8181"
+      - "127.0.0.1:8181:8181"
     volumes:
       - /run/lazuli/web.json:/run/env.json:ro
       - /run/lazuli/server-ca.pem:/etc/lazuli/server-ca.pem:ro

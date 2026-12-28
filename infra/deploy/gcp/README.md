@@ -32,10 +32,10 @@ mantém o índice OCI e os metadados de proveniência. Antes do push, o script c
 local e testa essa mesma imagem sem rede externa. Após publicar, confere o digest remoto.
 O workflow não implanta a aplicação.
 
-## VM de produção atrás do balanceador
+## VM de produção com Caddy
 
 A candidata requer a stack `prod` aplicada com `productionVm=true`, host preparado,
-OS Login administrativo via IAP e permissão de leitura do balanceador, Job, execuções,
+OS Login administrativo via IAP e permissão de leitura do Job, execuções,
 Worker Pool e Artifact Registry. Usar uma revisão aprovada e limpa. O operador envia
 `infra/deploy/gcp/vm/` do **HEAD** por SSH e as configurações públicas das stacks.
 A VM lê os segredos com as identidades delegadas e monta os valores em memória.
@@ -43,7 +43,7 @@ O smoke local usa variáveis sintéticas e rede desativada. Na VM, o systemd rec
 o conjunto Compose se um dos processos terminar. O encerramento do worker pode
 levar até 340 segundos. Testar a indisponibilidade conjunta antes de promover.
 A aplicação aponta para os dados e integrações reais de produção mesmo antes de
-receber tráfego do balanceador. Limitar o ensaio a operações sem efeitos externos.
+receber tráfego público. Limitar o ensaio a operações sem efeitos externos.
 
 1. Reservar a janela e serializar toda a operação, incluindo Pulumi. O lock na VM cobre
    somente a ativação remota. Registrar o digest anterior e confirmar compatibilidade
@@ -68,7 +68,7 @@ image=$(pulumi -C infra/gcp stack output currentMigrationImage --stack prod)
 node infra/deploy/gcp/deploy-vm.mjs "$image"
 ```
 
-4. Conferir o backend saudável e validar a candidata antes da mudança de rota conforme
+4. Conferir a saúde da web local e validar a candidata antes da mudança de rota conforme
    o [guia de infraestrutura](../../gcp/README.md). Para o corte, suspender gravações,
    drenar o consumidor anterior, aplicar `workerCount=0` na stack `prod` e confirmar
    a desconexão no Hatchet. A opção abaixo declara essa confirmação. O script exige

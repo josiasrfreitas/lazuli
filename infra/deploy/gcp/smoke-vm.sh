@@ -10,7 +10,7 @@ cleanup() {
   rmdir "$tmp"
 }
 trap cleanup EXIT
-sed 's/LOAD_BALANCER_IP/192.0.2.10/g' "$vm/Caddyfile" > "$tmp/Caddyfile"
+cp "$vm/Caddyfile" "$tmp/Caddyfile"
 cat > "$tmp/env.json" <<'JSON'
 {
   "LAZULI_ENV":"prod", "PORT":"8181", "APP_URL":"https://lazuli.fisklagarto.com.br",

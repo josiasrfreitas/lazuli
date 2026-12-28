@@ -4,7 +4,6 @@ set -euo pipefail
 image=${1:?Usage: bash infra/deploy/gcp/smoke-vm-sse.sh IMAGE [rendered-Caddyfile]}
 config=${2:-/run/lazuli/Caddyfile}
 test -s "$config"
-! grep -q LOAD_BALANCER_IP "$config" || { echo 'Render Caddyfile before test' >&2; exit 1; }
 docker run --rm -i --pull never --network none --cap-drop ALL --security-opt no-new-privileges \
   --user 1000:1000 --memory 512m --mount "type=bind,source=$config,target=/tmp/Caddyfile,readonly" \
   --entrypoint node "$image" --input-type=module - <<'JS'

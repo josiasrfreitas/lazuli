@@ -25,7 +25,7 @@ done
 
 # Emulate the web bridge with loopback and replace Next with a header echo.
 export DOMAIN=lazuli.fisklagarto.com.br
-sed -e 's/172.30.0.1\/32/127.0.0.1\/32/' -e 's/LOAD_BALANCER_IP/192.0.2.1/' \
+sed -e 's/172.30.0.1\/32/127.0.0.1\/32/' \
   -e 's/:8181/:18682/' -e 's/:3000/:18683/' -e '/^http:.*{/a\
   bind 127.0.0.1
 ' ../vm/Caddyfile >"$tmp/Caddyfile"
