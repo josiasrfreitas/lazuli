@@ -18,6 +18,12 @@ const daysIn = (start: string, end: string): number =>
 const later = (left: string, right: string): string => (left > right ? left : right);
 const sooner = (left: string, right: string): string => (left < right ? left : right);
 
+/** On the day it ended the student was already out. */
+export function lastDayOf({ end, endedOn }: { end: string; endedOn?: string | null }): string {
+  if (!endedOn) return end;
+  return sooner(end, new Date(Date.parse(endedOn) - DAY_MS).toISOString().slice(0, end.length));
+}
+
 /**
  * The semesters of a registration, oldest first: the ones it has at least half of, and the ones of
  * its classes that it is in for a month. A contract signed in December is of the semester that

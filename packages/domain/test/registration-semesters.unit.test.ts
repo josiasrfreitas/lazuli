@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { assumedSemesterNames, semestersOf } from "../src/registration-semesters.js";
+import { assumedSemesterNames, lastDayOf, semestersOf } from "../src/registration-semesters.js";
 
 const SEMESTERS = [
   { id: "c", name: "2027.1", start: "2027-01-16", end: "2027-06-19" },
@@ -43,4 +43,13 @@ void it("without semesters on record, the period is named by the calendar of the
   assert.deepEqual(names("2025-01-06", "2026-01-06"), ["2025.1", "2025.2"]);
   assert.deepEqual(names("2025-07-01", "2025-07-02"), ["2025.2"]);
   assert.deepEqual(names("2025-03-10", "2025-03-01"), ["2025.1"]);
+});
+
+void it("one that ended early goes only until the day before", () => {
+  assert.equal(lastDayOf({ end: "2024-12-20", endedOn: "2024-03-01" }), "2024-02-29");
+  assert.equal(lastDayOf({ end: "2024-12-20", endedOn: "2025-02-01" }), "2024-12-20");
+  assert.equal(lastDayOf({ end: "2024-12-20", endedOn: null }), "2024-12-20");
+  assert.deepEqual(names("2024-01-10", lastDayOf({ end: "2024-12-20", endedOn: "2024-03-25" })), [
+    "2024.1",
+  ]);
 });

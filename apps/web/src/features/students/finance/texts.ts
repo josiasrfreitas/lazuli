@@ -1,4 +1,8 @@
-import { assumedSemesterNames, semestersOf } from "@lazuli/domain/registration-semesters";
+import {
+  assumedSemesterNames,
+  lastDayOf,
+  semestersOf,
+} from "@lazuli/domain/registration-semesters";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   TERM_NAMES,
@@ -50,10 +54,13 @@ export function nameOf({ kind, description }: Pick<Charge, "kind" | "description
 export function chargeLabel(charge: Charge): string {
   return formatMessage(copyPt.formatOf3, nameOf(charge), date(charge.due));
 }
-type Period = Pick<LedgerEnrollment, "start" | "end">;
+type Period = Pick<LedgerEnrollment, "start" | "end"> & { endedOn?: string | null };
 /** "2026.1", "2026.1 e 2026.2" or, with more of them, "2026.1 a 2027.1". */
 export function semesterWords(period: Period & { semesters: readonly string[] }): string {
-  const names = period.semesters.length > 0 ? period.semesters : assumedSemesterNames(period);
+  const names =
+    period.semesters.length > 0
+      ? period.semesters
+      : assumedSemesterNames({ start: period.start, end: lastDayOf(period) });
   const [first, last] = [names[0]!, names.at(-1)!];
   if (names.length === 1) return first;
   return formatMessage(
@@ -71,7 +78,8 @@ export type Naming = Pick<Ledger, "classes" | "semesters"> & {
 type Named = Period & Pick<LedgerEnrollment, "id" | "classes">;
 /** By its semesters; one that nobody saved yet has the ones it is going to be saved with. */
 export function enrollmentName(enrollment: Named, ledger: Naming): string {
-  const { id, start, end, classes } = enrollment;
+  const { id, start, classes } = enrollment;
+  const end = lastDayOf(enrollment);
   const classSemesterIds = classes.flatMap(
     ({ classId }) => ledger.classes.find((row) => row.id === classId)?.semesterId ?? [],
   );

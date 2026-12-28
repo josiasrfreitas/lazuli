@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
-import { semestersOf } from "@lazuli/domain/registration-semesters";
+import { lastDayOf, semestersOf } from "@lazuli/domain/registration-semesters";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { holdsBack } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
@@ -21,7 +21,6 @@ import {
   type StayRow,
 } from "./student-ledger-query.js";
 
-const DAY_MS = 86_400_000;
 type Classes = Map<string, StayRow[]>;
 type Frame = {
   id: string;
@@ -133,13 +132,6 @@ function creditsOf({ holdings }: LedgerRows, frame: Frame): LedgerEnrollment["cr
     .toSorted((left, right) => left.from.localeCompare(right.from));
 }
 
-/** On the day it ends the student is already out. */
-function lastDayOf(end: string, endedOn: string | null): string {
-  if (endedOn === null) return end;
-  const before = new Date(Date.parse(endedOn) - DAY_MS).toISOString().slice(0, endedOn.length);
-  return before < end ? before : end;
-}
-
 /** The ones on record; a contract nobody recorded an enrollment of has them worked out here. */
 function semestersIn(
   { registrations, stays, semesters }: LedgerRows,
@@ -152,7 +144,7 @@ function semestersIn(
       const known = saved.get(id) ?? [];
       const classSemesterIds = classes.flatMap((stay) => semesterOf.get(stay.id) ?? []);
       const names = semestersOf(
-        { start, end: lastDayOf(end, endedOn), classSemesterIds },
+        { start, end: lastDayOf({ end, endedOn }), classSemesterIds },
         semesters,
       );
       return [id, known.length > 0 ? known : names.map(({ name }) => name)];
