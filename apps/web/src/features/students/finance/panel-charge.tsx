@@ -26,6 +26,7 @@ import { EditPanel } from "./panel-edit";
 import { HeldReceiptPanel } from "./panel-held";
 import { receiptKey } from "./kept";
 import { owedAfter, refundOf, refundText } from "./refund";
+import { PaymentReversalDialog } from "../profile/payment-reversal-dialog";
 import { ReceivePanel } from "./panel-receive";
 import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger, useStore } from "./store";
@@ -180,6 +181,11 @@ function TakeBack({
   const { save, saving, today } = useStore();
   const ledger = useLedger();
   const several = charge.receipts.length > 1;
+  const [reversing, setReversing] = useState<"REFUND" | "CANCELLATION" | null>(null);
+  const payment = ledger.details.payments[charge.receipts.at(-1)?.id ?? ""];
+  // Money that already went back did come in, so only the rest of the receipt can be a mistake.
+  const { refunds } = accountOf(ledger, charge).history;
+  const hadPart = refunds.some(({ sourceId }) => sourceId === charge.receipts.at(-1)?.id);
   // What came later was worked out over this receipt, so it goes back first.
   const held = hasLaterFacts(accountOf(ledger, charge));
   const without = withoutLastReceipt(ledger, charge.id);
@@ -208,7 +214,11 @@ function TakeBack({
           <div className={styles.pair}>
             <Button
               disabled={saving}
-              onClick={() => (held ? onHeld(deed === "refund") : onSave())}
+              onClick={() => {
+                if (deed === "withdraw" && hadPart) setReversing("CANCELLATION");
+                else if (held) onHeld(deed === "refund");
+                else onSave();
+              }}
               size="sm"
               type="button"
               variant="destructive-ghost"
@@ -216,13 +226,33 @@ function TakeBack({
               {label}
             </Button>
           </div>
-          {held ? null : (
+          {held || (deed === "withdraw" && hadPart) ? null : (
             <p className={styles.quiet}>
               {owedAfter(charge, { before: ledger, after, deed, today })}
             </p>
           )}
         </div>
       ))}
+      {payment ? (
+        <div className={`mt-2 ${styles.pair}`}>
+          <Button
+            disabled={saving}
+            onClick={() => setReversing("REFUND")}
+            size="sm"
+            type="button"
+            variant="destructive-ghost"
+          >
+            {copyPt.refundPart}
+          </Button>
+        </div>
+      ) : null}
+      {reversing && payment ? (
+        <PaymentReversalDialog
+          onClose={() => setReversing(null)}
+          part={{ paymentEntryId: payment.id, kind: reversing }}
+          studentId={ledger.studentId}
+        />
+      ) : null}
     </div>
   );
 }
@@ -252,8 +282,11 @@ function TypedForNothing({ charge }: { charge: Charge }): ReactElement | null {
 }
 
 function PaidAccount({ charge }: { charge: Charge }): ReactElement {
-  const { methods, details } = useLedger();
+  const ledger = useLedger();
+  const { methods, details } = ledger;
   const { settled } = charge;
+  const { refunds } = accountOf(ledger, charge).history;
+  const partsOf = (id: string): typeof refunds => refunds.filter(({ sourceId }) => sourceId === id);
   const facts: [string, number][] = [
     [copyPt.ledgerCredit, creditOf(charge)],
     [copyPt.ledgerPunctualityTerm, settled?.punctual ?? 0],
@@ -281,8 +314,19 @@ function PaidAccount({ charge }: { charge: Charge }): ReactElement {
               copyPt.ledgerMethodMissing
             }`}
           >
-            {cents === 0 ? copyPt.ledgerAllGivenBack : money(cents)}
+            {cents === 0
+              ? copyPt.ledgerAllGivenBack
+              : money(partsOf(id).reduce((sum, { amountCents }) => sum + amountCents, cents))}
           </Line>
+          {cents > 0 &&
+            partsOf(id).map((back, index) => (
+              <Line
+                key={`${back.date}-${index}`}
+                label={formatMessage(copyPt.ledgerGivenBackOn, date(back.date))}
+              >
+                {`− ${money(back.amountCents)}`}
+              </Line>
+            ))}
           {details.payments[id] ? <ReceiptProofs payment={details.payments[id]} /> : null}
         </Fragment>
       ))}
