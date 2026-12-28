@@ -22,7 +22,7 @@ const stack = {
   appUrl: "https://lazuli.fisklagarto.com.br",
   currentMigrationImage: image,
 };
-const candidate = deployment(stack, image, undefined);
+const candidate = deployment(stack, image);
 const job = {
   template: { template: { containers: [{ image }] } },
   latestCreatedExecution: { name: "jobs/lazuli-prod-migrate/executions/lazuli-prod-migrate-abcde" },
@@ -48,7 +48,7 @@ const pool = {
 };
 
 const invalidTarget = /Expected enabled production VM and pinned production image/;
-const prepare = (change) => deployment({ ...stack, ...change }, image, undefined);
+const prepare = (change) => deployment({ ...stack, ...change }, image);
 const rollback = (ref) => deployment(stack, ref, "--rollback");
 
 test("reject disabled VM, wrong stack and unexpected migration", () => {
