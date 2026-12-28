@@ -1,0 +1,10 @@
+encryptionsalt: v1:v+roThqP/pe9tj7YkNwQ8A==:v1:J3t3/z5QnOaSrrno:KZhPFTYir3R1Du65oXdYd4hoQX66iA==
+config:
+  lazuli-gcp:certificates:
+    - staging
+    - prod
+  lazuli-gcp:routes:
+    - staging
+    - prod
+  lazuli-gcp:routeProductionVm: "true"
+  lazuli-gcp:prepareDirectHttps: "true"

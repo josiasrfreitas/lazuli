@@ -391,6 +391,54 @@ void test("gives shares only to one measure divided by a split", async () => {
   await drawn(chart({ by: "metodo", measure: "receita_reais" }, divided), grouped);
 });
 
+/** Two of the four seats are taken: each column adds up, and the second is inside the first. */
+const seats: Result = {
+  ...installments,
+  name: "lista_turmas",
+  columns: [
+    { name: "turma", type: "text" },
+    { name: "dia", type: "text" },
+    { name: "vagas", type: "number" },
+    { name: "ocupadas", type: "number" },
+  ],
+  measures: { vagas: "seats", ocupadas: "people" },
+  rows: [
+    { turma: "A", dia: "Segunda", vagas: 4, ocupadas: 2 },
+    { turma: "B", dia: "Terça", vagas: 4, ocupadas: 1 },
+  ],
+  total: 2,
+};
+const occupied = { by: "turma", measure: "ocupadas" };
+
+void test("never divides taken seats by the seats plus the taken ones", async () => {
+  const summed = await run(
+    "SELECT turma, SUM(ocupadas) AS ocupadas, SUM(vagas) AS vagas FROM r1 GROUP BY turma",
+    seats,
+  );
+  assert.deepEqual(summed.additive, ["ocupadas", "vagas"]);
+  const full = chart(occupied, { form: "stacked-100", extra: ["vagas"] });
+  for (const r1 of [seats, summed])
+    assert.match(await refused(full, { r1 }), /uma só medida por split/u);
+  // Side by side, the same two measures tell the truth.
+  const bars = await drawn(chart(occupied, { form: "bar", extra: ["vagas"] }), seats);
+  assert.equal(bars.type === "chart" && bars.form, "bar");
+});
+
+void test("finds no whole in overlapping measures turned into the values of a split", async () => {
+  const arms =
+    "SELECT turma, 'Vagas' AS tipo, vagas FROM r1 UNION ALL SELECT turma, 'Ocupadas', ocupadas FROM r1";
+  const by = { by: "turma", measure: "vagas" };
+  const full = chart(by, { form: "stacked-100", split: "tipo" });
+  const again = "SELECT turma, tipo, SUM(vagas) AS vagas FROM (" + arms + ") GROUP BY turma, tipo";
+  for (const query of [arms, again])
+    assert.match(await refused(full, { r1: await run(query, seats) }), /aditivas/u);
+  const regrouped = await run(
+    [{ op: "group", by: ["turma", "tipo"], metrics: { vagas: "sum:vagas" } }],
+    await run(arms, seats),
+  );
+  assert.match(await refused(full, { r1: regrouped }), /aditivas/u);
+});
+
 void test("piles up only what adds up, and still opens the piles answered before", async () => {
   const averages = await run([{ ...perGroup({ media: "avg:nota" }), by: ["metodo", "faixa"] }]);
   const piled = chart({ by: "metodo", measure: "media" }, { form: "stacked", split: "faixa" });

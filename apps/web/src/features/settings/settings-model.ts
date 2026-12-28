@@ -3,7 +3,7 @@ import type { RouterOutputs } from "@lazuli/api";
 import {
   financeSettingsInputSchema,
   tuitionFloorCents,
-  type FinanceSettingsInput,
+  type FinanceSettingsUpdate,
 } from "@lazuli/validators";
 
 import { INITIAL_MATERIAL_PRICING, materialFinalPriceQuote } from "@lazuli/domain";
@@ -14,7 +14,7 @@ const MONEY_DECIMAL_PLACES = 2;
 const PERCENT_DECIMAL_PLACES = 4;
 export type SettingsFields = Record<
   Exclude<
-    keyof FinanceSettingsInput,
+    keyof FinanceSettingsUpdate,
     | "materialPriceCents"
     | "childMaterialInstallments"
     | "childMaterialInstallmentCents"
@@ -64,6 +64,7 @@ function loadedFinanceFields(
   | "maximumDiscountPct"
   | "punctualityDiscountPct"
   | "interestRatePctMonthly"
+  | "fixedLateFeeCents"
   | "cancellationFeePct"
 > {
   return {
@@ -71,6 +72,7 @@ function loadedFinanceFields(
     maximumDiscountPct: number(row?.maximumDiscountPct),
     punctualityDiscountPct: number(row?.punctualityDiscountPct ?? 0),
     interestRatePctMonthly: number(row?.interestRatePctMonthly ?? 2),
+    fixedLateFeeCents: amount(row?.fixedLateFeeCents ?? 0),
     cancellationFeePct: number(row?.cancellationFeePct),
   };
 }
@@ -163,7 +165,7 @@ function amountError({
 
 export function validateSettings(
   fields: SettingsFields,
-): { success: true; values: FinanceSettingsInput } | { success: false; errors: SettingsErrors } {
+): { success: true; values: FinanceSettingsUpdate } | { success: false; errors: SettingsErrors } {
   const errors: SettingsErrors = {};
   for (const name of Object.keys(fields) as (keyof SettingsFields)[]) {
     const error = fieldError(name, fields[name]);
@@ -175,6 +177,7 @@ export function validateSettings(
     maximumDiscountPct: decimal(fields.maximumDiscountPct),
     punctualityDiscountPct: decimal(fields.punctualityDiscountPct),
     interestRatePctMonthly: decimal(fields.interestRatePctMonthly),
+    fixedLateFeeCents: Math.round(decimal(fields.fixedLateFeeCents) * CENTS_PER_REAL),
     cancellationFeePct: decimal(fields.cancellationFeePct),
     childMaterialCashPriceCents: Math.round(
       decimal(fields.childMaterialCashPriceCents) * CENTS_PER_REAL,

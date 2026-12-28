@@ -9,6 +9,7 @@ import {
   durationFromDates,
   type ContractFields,
 } from "~/features/contracts/contract-form-model";
+import { FirstDueNotice } from "~/features/contracts/first-due-notice";
 import { validatePrice } from "~/features/contracts/new-contract-state";
 import motion from "~/features/shared/form-motion.module.css";
 import { formatBRLFromCents as money } from "~/lib/format";
@@ -67,6 +68,7 @@ export function TermSection({ model, fold }: SectionProps): ReactElement {
         <DateField {...date("agreedOn")} label={copyPt.dateOfAgreement} />
         <DateField {...date("billingFirstDueDate")} label={copyPt.value1StDueDate} />
       </Row>
+      <FirstDueNotice due={fields.billingFirstDueDate} fields={fields} />
     </Section>
   );
 }
@@ -150,7 +152,7 @@ function CountField({ model }: { model: EnrollmentModel }): ReactElement {
       label={copyPt.installments}
       name="installmentCount"
       onChange={(value) => {
-        const next = boundedInstallmentInput(value, duration);
+        const next = boundedInstallmentInput(value);
         change("installmentCount", next);
         change("paymentPlan", next === standard ? "common" : "special");
       }}
@@ -161,14 +163,14 @@ function CountField({ model }: { model: EnrollmentModel }): ReactElement {
 }
 
 function AmountField({ model }: { model: EnrollmentModel }): ReactElement {
-  const { contract, offer } = model;
+  const { contract } = model;
   const amount = contract.fields.monthlyAmount.trim();
   return (
     <MoneyField
       error={contract.errors.monthlyAmount}
       label={copyPt.amount}
       name="monthlyAmount"
-      onBlur={() => validatePrice(contract, offer.data)}
+      onBlur={() => validatePrice(contract)}
       onChange={(cents) =>
         contract.change("monthlyAmount", cents === null ? "" : (cents / CENTS).toFixed(2))
       }

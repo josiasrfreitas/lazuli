@@ -1,5 +1,6 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
+import { financeLink } from "~/features/students/finance-link";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatBRLFromCents } from "~/lib/format";
 import {
@@ -357,7 +358,7 @@ const ROWS: Record<HomeGroup["kind"], RowBuilder> = {
   documents: documentRow,
   materials: plainRow(
     (item) => item.detail,
-    (item) => `/alunos/${item.id}?secao=financeiro&material=1`,
+    (item) => financeLink(item.id, { material: "1", voltar: "/" }),
   ),
   semester: plainRow((item) =>
     item.date ? formatMessage(copyPt.formatEntry, shortDate(item.date)) : copyPt.entryToBeDefined,
@@ -378,16 +379,19 @@ export function homeItemRow(kind: HomeGroup["kind"], input: RowInput): PendingRo
 
 export function overdueRow(contract: OverdueContract): PendingRow {
   return {
-    id: contract.contractId,
+    id: contract.contractId ?? contract.studentId,
     title: contract.studentName,
-    href: `/alunos/${contract.studentId}?secao=financeiro&voltar=%2F`,
+    href: financeLink(contract.studentId, {
+      ...(contract.contractId && { matricula: contract.contractId }),
+      voltar: "/",
+    }),
     fact: days(contract.overdueDays),
     tone: tier(contract.overdueDays, URGENCY_LIMITS.overdue),
     detail: plural(contract.installmentCount, [
       copyPt.installmentOverdue,
       copyPt.overdueInstallments,
     ]),
-    amount: money(contract.balanceCents),
+    amount: money(contract.owedTodayCents),
   };
 }
 
@@ -413,7 +417,7 @@ export function formationRow(
   return {
     id: plan.id,
     title: plan.name,
-    href: `/turmas/formacao?semestre=${semesterId}&turma=${plan.id}`,
+    href: `/turmas/formacao/turma/${plan.id}?semestre=${semesterId}`,
     fact: copyPt.belowTheMinimum,
     tone: "info",
     detail: copyPt.studentsExpectedBelowTheMinimum,

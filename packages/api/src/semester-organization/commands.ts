@@ -7,6 +7,7 @@ import {
   recordPlacementRevision,
   type OrganizationContext,
 } from "./data.js";
+import { endedPlacements, originEnded } from "./membership.js";
 import { savePlacement } from "./write.js";
 import { withdrawPlacement } from "./publish.js";
 import { badRequest, notFound } from "../trpc/errors.js";
@@ -57,13 +58,19 @@ async function moveWithinSemester(
   context: OrganizationContext,
   { input, selected }: { input: z.infer<typeof moveSchema>; selected: Selection },
 ): Promise<void> {
-  const row = await context.database.semesterPlacement.findFirst({
-    where: { id: selected.id, semesterId: input.semesterId, deletedAt: null },
+  const where = { id: selected.id, semesterId: input.semesterId, deletedAt: null };
+  const owner = await context.database.semesterPlacement.findFirst({
+    where,
+    select: { studentId: true },
   });
-  if (!row) throw notFound("Proposta não encontrada.");
-  await lockStudentEnrollment(context.database, row.studentId);
+  if (!owner) throw notFound("Proposta não encontrada.");
+  await lockStudentEnrollment(context.database, owner.studentId);
+  const row = await context.database.semesterPlacement.findFirstOrThrow({ where });
   assertVersion(row.version, selected.version);
-  const { current, sourceProgressId, stageId } = await sourceForMove(context, { row, input });
+  const { current, sourceProgressId, stageId, mode } = await sourceForMove(context, {
+    row,
+    input,
+  });
   await savePlacement(context, {
     id: current.id,
     version: current.version,
@@ -72,42 +79,55 @@ async function moveWithinSemester(
     planId: input.planId,
     stageId,
     sourceProgressId,
-    mode: sourceProgressId ? "CONTINUE" : "ENTRY",
+    mode,
     effectiveDate: input.effectiveDate,
     notes: input.reason || current.notes || "",
   });
 }
 
+/** An entry still scheduled is taken back first, so the move starts from a plain proposal. */
+async function withoutSchedule(
+  context: OrganizationContext,
+  { row, reason }: { row: Placement; reason: string | undefined },
+): Promise<Placement> {
+  if (!row.publishedAt || !row.entryActionId) return row;
+  const action = await context.database.enrollmentAction.findUniqueOrThrow({
+    where: { id: row.entryActionId },
+  });
+  if (action.status !== "SCHEDULED") return row;
+  await withdrawPlacement(context, {
+    id: row.id,
+    version: row.version,
+    reason: reason || "Revisão de destino pela coordenação",
+  });
+  return context.database.semesterPlacement.findUniqueOrThrow({ where: { id: row.id } });
+}
+
 async function sourceForMove(
   context: OrganizationContext,
   { row, input }: { row: Placement; input: z.infer<typeof moveSchema> },
-): Promise<{ current: Placement; sourceProgressId: string | null; stageId: string | null }> {
-  let current = row;
-  let sourceProgressId =
-    row.classClosurePending && row.mode === "ENTRY" ? null : row.sourceProgressId;
+): Promise<{
+  current: Placement;
+  sourceProgressId: string | null;
+  stageId: string | null;
+  mode: Placement["mode"];
+}> {
+  const current = await withoutSchedule(context, { row, reason: input.reason });
+  let sourceProgressId = await originToKeep(context, row);
   let stageId = row.stageId;
-  if (current.publishedAt && current.entryActionId) {
-    const action = await context.database.enrollmentAction.findUniqueOrThrow({
-      where: { id: current.entryActionId },
-    });
-    if (action.status === "SCHEDULED") {
-      await withdrawPlacement(context, {
-        id: current.id,
-        version: current.version,
-        reason: input.reason || "Revisão de destino pela coordenação",
-      });
-      current = await context.database.semesterPlacement.findUniqueOrThrow({
-        where: { id: current.id },
-      });
-    }
-  }
+  // Changing class keeps the step already proposed: advancing stays advancing.
+  let mode = sourceProgressId ? row.mode : "ENTRY";
   if (current.publishedAt) {
-    const progress = await context.database.pedagogicalProgress.findFirst({
-      where: { enrollmentId: current.enrollmentId ?? "", endDate: null, deletedAt: null },
-    });
-    if (!progress) throw badRequest("O vínculo mudou. Atualize a organização.");
+    const progress = await currentSourceProgress(context, current);
+    if (!progress) {
+      const ended = await endedPlacements(context, row);
+      if (!ended.has(row.id)) throw badRequest("O vínculo mudou. Atualize a organização.");
+      // Nothing to move from: saving the proposal starts it again.
+      return { current, sourceProgressId: null, stageId, mode: "ENTRY" };
+    }
     sourceProgressId = progress.id;
     stageId = progress.stageId;
+    mode = "CONTINUE";
     await context.database.semesterPlacement.update({
       where: { id: current.id },
       data: {
@@ -119,7 +139,7 @@ async function sourceForMove(
       },
     });
   }
-  return { current, sourceProgressId, stageId };
+  return { current, sourceProgressId, stageId, mode };
 }
 
 async function moveToSemester(
@@ -186,9 +206,7 @@ async function createPlacementInTarget(
   },
 ): Promise<void> {
   const current = await currentSourceProgress(context, source);
-  const sourceProgressId =
-    current?.id ??
-    (source.classClosurePending && source.mode === "ENTRY" ? null : source.sourceProgressId);
+  const sourceProgressId = current?.id ?? (await originToKeep(context, source));
   await savePlacement(context, {
     semesterId,
     studentId: source.studentId,
@@ -207,9 +225,32 @@ async function currentSourceProgress(
   source: Placement,
 ): Promise<Prisma.PedagogicalProgressGetPayload<Prisma.PedagogicalProgressDefaultArgs> | null> {
   if (!source.enrollmentId) return null;
-  return context.database.pedagogicalProgress.findFirst({
-    where: { enrollmentId: source.enrollmentId, deletedAt: null, endDate: null },
+  const open = { deletedAt: null, endDate: null };
+  return (
+    (await context.database.pedagogicalProgress.findFirst({
+      where: { ...open, enrollmentId: source.enrollmentId },
+    })) ??
+    // Transferred outside the formation: they attend another class of the same track.
+    (source.trackId
+      ? await context.database.pedagogicalProgress.findFirst({
+          where: {
+            ...open,
+            stage: { trackId: source.trackId },
+            enrollment: { studentId: source.studentId, deletedAt: null, exitDate: null },
+          },
+        })
+      : null)
+  );
+}
+
+/** The origin of the proposal, while that enrollment is still there to continue from. */
+async function originToKeep(context: OrganizationContext, row: Placement): Promise<string | null> {
+  if (!row.sourceProgressId || (row.classClosurePending && row.mode === "ENTRY")) return null;
+  const progress = await context.database.pedagogicalProgress.findUnique({
+    where: { id: row.sourceProgressId },
+    select: { enrollment: { select: { deletedAt: true, exitDate: true } } },
   });
+  return originEnded(progress?.enrollment ?? null, context.now) ? null : row.sourceProgressId;
 }
 
 export async function declinePlacements(

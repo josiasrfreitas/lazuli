@@ -38,15 +38,24 @@ export function sellingContract(summary: {
   return current ?? null;
 }
 
-export function contractById(summary: Summary, id: string): SaleContract | null {
-  return (
-    summary.contracts.flatMap((row) => saleContract(row)).find((contract) => contract.id === id) ??
-    null
-  );
+type Dated = { id: string; startsOn: string; endsOn: string };
+
+/** Any contract of the student takes a sale, finished ones too; only the due day needs tuition. */
+export function contractById(
+  contracts: readonly Dated[],
+  { summary, id }: { summary: Summary; id: string },
+): SaleContract | null {
+  const contract = contracts.find((row) => row.id === id);
+  if (!contract) return null;
+  const known = summary.contracts.find((row) => row.id === id);
+  const tuition = known?.schedules.find((schedule) => schedule.kind === "TUITION");
+  const { startsOn, endsOn } = contract;
+  return { id, startsOn, endsOn, firstDueDate: tuition?.firstDueDate ?? null };
 }
 
-/** The next monthly due date still inside the contract; today when there is none left. */
-export function firstDueSuggestion(contract: SaleContract, today: string): string {
+/** The next monthly due date of the contract; today without one, or once there is none left. */
+export function firstDueSuggestion(contract: SaleContract | null, today: string): string {
+  if (!contract) return today;
   const { firstDueDate, startsOn, endsOn } = contract;
   const earliest = today > startsOn ? today : startsOn;
   if (firstDueDate)
@@ -55,7 +64,7 @@ export function firstDueSuggestion(contract: SaleContract, today: string): strin
       if (due > endsOn) break;
       if (due >= earliest) return due;
     }
-  return earliest;
+  return earliest > endsOn ? today : earliest;
 }
 
 /** The contract row this sale fills, as the server picks it: the same book, else an open one. */

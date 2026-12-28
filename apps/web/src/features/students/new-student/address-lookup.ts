@@ -23,14 +23,15 @@ export type AddressLookup = {
   failed: boolean;
   resolving: boolean;
   message: string;
-  select: (placeId: string) => Promise<void>;
+  select: (placeId: string, label?: string) => Promise<void>;
   changeQuery: (text: string) => void;
   clearQuery: () => void;
 };
 
 type SelectionArgs = LookupArgs & {
   placeId: string;
-  resolve: (input: { placeId: string }) => Promise<AddressFields>;
+  label?: string | undefined;
+  resolve: (input: { placeId: string; label?: string | undefined }) => Promise<AddressFields>;
   setSearching: (value: boolean) => void;
   setMessage: (value: string) => void;
 };
@@ -63,14 +64,18 @@ async function selectAddress(args: SelectionArgs): Promise<void> {
   args.setMessage("");
   args.onBusyChange(true);
   try {
-    const result = await args.resolve({ placeId: args.placeId });
+    const result = await args.resolve({
+      placeId: args.placeId,
+      ...(args.label ? { label: args.label } : {}),
+    });
     if (request !== args.revision.current) return;
     args.onChange(result);
     args.setSearching(false);
+    const instruction = result.street
+      ? copyPt.pleaseCheckNumberAddAddIfAny
+      : copyPt.fillOutTheStreetOrAvenueAndTheNumber;
     args.setMessage(
-      result.street
-        ? copyPt.pleaseCheckNumberAddAddIfAny
-        : copyPt.fillOutTheStreetOrAvenueAndTheNumber,
+      args.label ? "Confira e corrija o endereço. Ao salvar, você confirma os dados." : instruction,
     );
     requestAnimationFrame(() =>
       args.root.current
@@ -137,7 +142,7 @@ function addressLookupActions(
   args: Omit<SelectionArgs, "placeId">,
 ): Pick<AddressLookup, "select" | "changeQuery" | "clearQuery"> {
   return {
-    select: (placeId) => selectAddress({ ...args, placeId }),
+    select: (placeId, label) => selectAddress({ ...args, placeId, label }),
     changeQuery: (text) => {
       args.revision.current += 1;
       args.setSearching(true);

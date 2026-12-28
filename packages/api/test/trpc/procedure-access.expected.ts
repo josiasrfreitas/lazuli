@@ -74,6 +74,8 @@ export const HANDLER_RULES = {
 /** The kinds of data the owner separates by profile. Everything else is `-`. */
 export const DATA_CLASSES = {
   "personal-notes": "personal notes, including family and health information",
+  "student-removal":
+    "deleting a student registered by mistake, with contracts, charges and enrollments, and restoring it",
   expenses: "expenses, payable installments, supplier payments and their proofs",
   "revenue-totals":
     "school-level billing: how much came in and how much is expected (finance analytics, receipts and forecast, contract closings by value, average ticket)",
@@ -96,6 +98,7 @@ export const CAPABILITY_HOLDERS = {
   "staff-records": ["SYSTEM_ADMIN", "ADMIN"],
   "teacher-performance": ["SYSTEM_ADMIN", "ADMIN"],
   "personal-notes": ["SYSTEM_ADMIN", "ADMIN"],
+  "student-removal": ["SYSTEM_ADMIN", "ADMIN"],
 } as const;
 
 export const PROCEDURE_ACCESS_TABLE = `
@@ -134,6 +137,7 @@ chat.readSettings                            query     -     yes           -    
 chat.saveSettings                            mutation  -     yes           -      -            -          -        -                    -
 chat.sessions                                query     -     yes           -      -            -          -        -                    -
 chat.setOwnVersion                           mutation  -     yes           -      -            -          -        -                    -
+chat.setPersonVersion                        mutation  -     yes           -      -            -          -        -                    -
 chat.status                                  query     -     yes           yes    yes          yes        yes      -                    -
 chat.usageByPerson                            query     -     yes           -      -            -          -        -                    -
 chat.usageByPersonDay                         query     -     yes           -      -            -          -        -                    -
@@ -197,36 +201,35 @@ semesterOrganization.caseHistory             query     -     yes           yes  
 semesterOrganization.caseFinance             query     -     yes           yes    yes          -          -        -                    contracts-receivables
 semesterOrganization.recordCase              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.postpone                mutation  -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.riskLimit               mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.undatedIntakes          query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.assignLeadInterest      mutation  -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.continuity              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.pendingLead             mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.dissolveClass           mutation  -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.mergeClass              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.planStatus              mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.studentIntent           query     -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.resetPreview            query     -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.reset                   mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.prepare                 mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.move                    mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.decline                 mutation  -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.leftOut                 query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.semesters               query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.board           query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 semesterOrganization.central.room            query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 semesterOrganization.central.person          query     -     yes           yes    yes          yes        -        capability-part      contracts-receivables
 semesterOrganization.central.preview         query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.checks          query     -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.central.locate          query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.decide          mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.check           mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.central.configure       mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.detail                  query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.students                query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.student                 query     -     yes           yes    yes          yes        -        -                    -
-semesterOrganization.history                 query     -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.savePlan                mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.savePlacement           mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.publish                 mutation  -     yes           yes    yes          yes        -        -                    -
 semesterOrganization.withdraw                mutation  -     yes           yes    yes          yes        -        -                    -
+semesterOrganization.withdrawPublication     mutation  -     yes           yes    yes          yes        -        -                    -
 
 health                                       query     yes   yes           yes    yes          yes        yes      -                    -
 
@@ -264,6 +267,9 @@ students.completeCreation                    mutation  -     yes           yes  
 students.updateContact                       mutation  -     yes           yes    yes          yes        -        -                    -
 students.updateNotes                         mutation  -     yes           yes    yes          yes        -        -                    -
 students.setStatus                           mutation  -     yes           yes    yes          yes        -        -                    -
+students.previewDeletion                     query     -     yes           yes    -            -          -        -                    contracts-receivables,student-removal
+students.delete                              mutation  -     yes           yes    -            -          -        -                    contracts-receivables,student-removal
+students.restore                             mutation  -     yes           yes    -            -          -        -                    contracts-receivables,student-removal
 
 classes.generation                           query     -     yes           yes    yes          yes        -        -                    -
 classes.sessions                             query     -     yes           yes    yes          yes        -        -                    -
@@ -350,6 +356,9 @@ enrollment.previewCorrection                 query     -     yes           yes  
 enrollment.applyCorrection                   mutation  -     yes           yes    yes          yes        -        -                    -
 enrollment.pausedSearch                      query     -     yes           yes    yes          yes        -        -                    -
 enrollment.transfer                          mutation  -     yes           yes    yes          yes        -        -                    -
+continuity.read                              query     -     yes           yes    yes          yes        -        -                    -
+continuity.save                              mutation  -     yes           yes    yes          yes        -        -                    -
+continuity.undo                              mutation  -     yes           yes    yes          yes        -        -                    -
 
 attendance.sessionRoster                     query     -     yes           yes    yes          yes        yes      own-class            -
 attendance.sessionRates                      query     -     yes           yes    yes          yes        yes      own-session          -
@@ -438,16 +447,34 @@ finance.createPaymentMethod                  mutation  -     yes           yes  
 finance.renegotiationOptions                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewRenegotiation                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmRenegotiation                 mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.contractTerms                        query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.contractRestructureSchedule          query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.previewContractRestructure           query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.confirmContractRestructure           mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.contractRestructureHistory           query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.undoContractRestructure              mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.setContractSignature                 mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.renewalTerms                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTermination                   query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmTermination                   mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.reviewTerminationUndo                query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.undoTermination                      mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.treatmentInstallments                query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.treatmentHistory                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.previewTreatment                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.confirmTreatment                     mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.treatmentUndoOptions                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.undoTreatment                        mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentBooks                         query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentMaterials                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.studentLedger                        query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.payerOpenCharges                     query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.studentLedgerCommand                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.payersWithDocument                   query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.previewStudentLedger                 query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.saveStudentLedger                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.revertStudentLedger                  mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.studentPeriods                       query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.studentSummary                       query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.analytics                            query     -     yes           yes    -            -          -        -                    revenue-totals
 finance.contractClosings                     query     -     yes           yes    -            -          -        -                    revenue-totals
@@ -462,11 +489,16 @@ finance.readContract                         query     -     yes           yes  
 finance.contractMaterialOptions              query     -     yes           yes    yes          yes        -        -                    -
 finance.planContractMaterials                mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.addContractMaterial                  mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.cancelMaterialOrder                  mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.setContractEnrollmentFee             mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.removePlannedBook                    mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.listContracts                        query     -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.listEnrollments                      query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.searchContractParties                query     -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.readContractOffer                    query     -     yes           yes    yes          yes        -        -                    -
 finance.createOrder                          mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.updateOrder                          mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
+finance.cancelCharge                         mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.registerPayment                      mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.reversePayment                       mutation  -     yes           yes    yes          -          -        -                    contracts-receivables
 finance.batchReconcile                       mutation  -     yes           yes    yes          -          -        -                    contracts-receivables

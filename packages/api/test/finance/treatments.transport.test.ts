@@ -35,13 +35,17 @@ void it("keeps every treatment endpoint administrative and rejects client-suppli
         path,
       );
     }
-    const write = await callHttpMutation({
-      path: "finance.confirmTreatment",
-      body: {},
+    const options = await callHttpQuery({
+      path: "finance.treatmentUndoOptions",
+      body: { installmentId: id },
       staffUser: scenario.staffUser,
     });
-    assert.equal(write.status, scenario.status);
-    assert.equal(((await write.json()) as ErrorPayload).error.json.data.code, scenario.code);
+    assert.equal(options.status, scenario.status);
+    for (const path of ["finance.confirmTreatment", "finance.undoTreatment"]) {
+      const write = await callHttpMutation({ path, body: {}, staffUser: scenario.staffUser });
+      assert.equal(write.status, scenario.status, path);
+      assert.equal(((await write.json()) as ErrorPayload).error.json.data.code, scenario.code);
+    }
   }
   const foreign = await callHttpMutation({
     path: "finance.confirmTreatment",

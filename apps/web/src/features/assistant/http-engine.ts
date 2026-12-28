@@ -47,10 +47,10 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<AnswerE
 export function httpEngine(url: string): AssistantEngine {
   let current: { local: string; id: string } | undefined;
   return {
-    async *answer({ conversation, turn, question }, signal) {
+    async *answer({ conversation, turn, question, model }, signal) {
       const id = current?.local === conversation ? current.id : undefined;
       const response = await post(url, {
-        data: { type: "answer", turn, question, conversation: id },
+        data: { type: "answer", turn, question, model, conversation: id },
         signal,
       });
       if (refused(response)) {

@@ -1,0 +1,65 @@
+name: Build GCP image
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        required: true
+        options: [staging, prod]
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency:
+  group: gcp-build-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    environment: app-${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require successful CI for this main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push" |
+            jq -e 'any(.workflow_runs[]; .head_branch == "main" and .conclusion == "success")'
+      - uses: docker/setup-docker-action@v5
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver: docker
+      - uses: google-github-actions/auth@v3
+        id: auth
+        with:
+          token_format: access_token
+          create_credentials_file: false
+          workload_identity_provider: projects/638318145145/locations/global/workloadIdentityPools/lazuli-${{ inputs.environment }}-build/providers/github
+          service_account: lazuli-${{ inputs.environment }}-build@united-bebop-515312-q5.iam.gserviceaccount.com
+      - uses: docker/login-action@v3
+        with:
+          registry: us-central1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      - name: Publish immutable image
+        env:
+          TARGET: ${{ inputs.environment }}
+          SENTRY_WEB_DSN: ${{ vars.SENTRY_WEB_DSN }}
+          SENTRY_AUTH_TOKEN: ${{ inputs.environment == 'prod' && secrets.SENTRY_AUTH_TOKEN || '' }}
+        run: |
+          set -euo pipefail
+          registry="us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-$TARGET"
+          bash infra/deploy/gcp/build.sh "$TARGET" "$registry" | tee "$RUNNER_TEMP/lazuli-build.log"
+          image=$(tail -n 1 "$RUNNER_TEMP/lazuli-build.log")
+          [[ "$image" == "$registry/lazuli@sha256:"* ]]
+          echo "$image" >> "$GITHUB_STEP_SUMMARY"

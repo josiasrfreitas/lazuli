@@ -291,6 +291,14 @@ function businessRuleErrors(message: string): NewStudentErrors {
   return {};
 }
 
+/** A refused field this form does not show is still named; anything else is a failure. */
+function refusalOf(error: ClientError): string {
+  const zodError = error.data?.zodError;
+  return zodError && Object.keys(zodError.fieldErrors).length > 0
+    ? error.message
+    : CREATE_FAILED_MESSAGE;
+}
+
 /**
  * Maps a `students.create` rejection to wizard fields: zod issues by field
  * name, the two guardian business rules by their exact messages, anything
@@ -299,7 +307,7 @@ function businessRuleErrors(message: string): NewStudentErrors {
 export function serverRejectionFor(error: ClientError): ServerRejection {
   const errors = { ...zodFieldErrors(error), ...businessRuleErrors(error.message) };
 
-  return { errors, formError: Object.keys(errors).length > 0 ? null : CREATE_FAILED_MESSAGE };
+  return { errors, formError: Object.keys(errors).length > 0 ? null : refusalOf(error) };
 }
 
 export type CreateStudentHandlers = {

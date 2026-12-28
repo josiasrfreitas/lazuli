@@ -27,6 +27,7 @@
     "@hatchet-dev/typescript-sdk": "1.37.0",
     "@lazuli/domain": "workspace:*",
     "@lazuli/job-contracts": "workspace:*",
+    "google-auth-library": "11.4.1",
     "nodemailer": "catalog:",
     "resend": "catalog:",
     "zod": "catalog:",

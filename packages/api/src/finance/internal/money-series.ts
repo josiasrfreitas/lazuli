@@ -1,25 +1,9 @@
 import { cashMovements } from "./cash-movements.js";
-import { Prisma } from "@lazuli/db/prisma";
+import { sql } from "kysely";
+import { forecastQuery } from "./installments-query.js";
 import { homePeriod } from "../../dashboard/home-insights.js";
 
 import type { FinanceDatabase } from "./shared.js";
-
-// Same live orders, payers, adjustments and waivers as the installment ledger.
-// Do not aggregate payment history to answer a forecast by due date.
-export const scheduledReceivables = Prisma.sql`
-  SELECT i.id,i.due_date,i.amount_cents+coalesce((
-    SELECT sum(adj.amount_cents) FROM "InstallmentAdjustment" adj
-    WHERE adj.installment_id=i.id AND adj.deleted_at IS NULL
-  ),0) AS expected
-  FROM "Installment" i
-  WHERE i.deleted_at IS NULL AND i.waived_at IS NULL
-    AND i.order_id NOT IN (
-      SELECT o.id FROM "Order" o
-      LEFT JOIN "Contract" c ON c.id=o.contract_id
-      LEFT JOIN "Payer" p ON p.id=coalesce(c.payer_id,o.payer_id)
-      WHERE o.deleted_at IS NOT NULL OR o.cancelled_at IS NOT NULL
-        OR p.id IS NULL OR p.deleted_at IS NOT NULL
-    )`;
 
 type CashDay = { day: string; received: number | null; paid: number | null };
 export async function dailyCash(
@@ -70,11 +54,21 @@ export async function moneySeries(
     previousMonth,
   } = homePeriod(now, { seriesMonths: months });
   const from = keys[0] + "-01";
-  const charges = await db.$queryRaw<{ dueDate: string; expectedCents: number }[]>`
-    SELECT due_date::text AS "dueDate",sum(expected)::float8 AS "expectedCents"
-    FROM (${scheduledReceivables}) charges
-    WHERE due_date>=${from}::date AND due_date<date_trunc('month',${through}::date)+interval '1 month'
-    GROUP BY due_date`;
+  const charges = await forecastQuery({
+    kysely: db.$kysely,
+    businessDate: through,
+    search: undefined,
+  })
+    .selectFrom("forecast")
+    .select(["dueDate", sql<number>`sum("forecastCents")::float8`.as("expectedCents")])
+    .where("dueDate", ">=", from)
+    .where(
+      "dueDate",
+      "<",
+      sql<string>`(date_trunc('month',${through}::date)+interval '1 month')::date::text`,
+    )
+    .groupBy("dueDate")
+    .execute();
   const cash = await dailyCash(db, { from, through });
   const expenses = await db.$queryRaw<{ month: string }[]>`
     SELECT DISTINCT to_char(i."dueDate",'YYYY-MM') AS month FROM "PayableInstallment" i

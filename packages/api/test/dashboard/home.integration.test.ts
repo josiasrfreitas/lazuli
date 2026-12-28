@@ -540,7 +540,7 @@ void it("keeps placements without a chosen class in their own queue, oldest firs
     assert.equal(oldest?.detail, `${TEST_PREFIX}2084.1 · ${stage.name}`);
     assert.deepEqual(oldest?.action, {
       kind: "link",
-      href: `/organizacao?semestre=${catalog.semesterId}&visao=review`,
+      href: `/turmas/formacao/pessoa/${placements[1]!}?semestre=${catalog.semesterId}`,
     });
     const filtered = await caller(ADMIN, NOW).students.list({
       search: "Home next class",

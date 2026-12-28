@@ -4,6 +4,7 @@ import {
   contractCoverageEnd,
   formationContractStatus,
   formationTeachingDay,
+  formationContractWarnings,
   formationPlacementBlockers,
 } from "../src/formation.js";
 import { followsOwnClass, periodConfirmation } from "../src/period-confirmation.js";
@@ -63,6 +64,10 @@ void it("marks only eligible placements as automatic and preserves the operator'
   assert.equal(periodConfirmation({ ...base, continuity: "STAY" }), "PENDING");
   assert.equal(periodConfirmation({ ...base, continuing: true }), "BLOCKED");
   assert.equal(periodConfirmation({ ...base, enrolled: true }), "CONFIRMED");
+  assert.equal(periodConfirmation({ ...base, enrolled: true, awaitingContract: true }), "PENDING");
+  const following = { ...base, ready: true, continuing: true };
+  assert.equal(periodConfirmation(following), "PRECONFIRMED");
+  assert.equal(periodConfirmation({ ...following, pending: true }), "PENDING");
   assert.equal(periodConfirmation({ ...base, ready: true, continuity: "CHANGE" }), "CHANGING");
   assert.equal(periodConfirmation({ ...base, ready: true, declined: true }), "LEAVING");
 });
@@ -78,7 +83,6 @@ void it("keeps academic and staff reasons independent from an active exit risk o
   const signals = {
     continuing: true,
     continuity: "STAY",
-    contractStatus: "COVERED" as const,
     materialMissing: false,
     grades: "NEEDS_SUPPORT",
     attendanceFlagged: false,
@@ -103,4 +107,23 @@ void it("keeps academic and staff reasons independent from an active exit risk o
     }),
     [],
   );
+});
+
+void it("warns of a missing or short contract and never holds the entry", () => {
+  const signals = {
+    continuing: true,
+    continuity: "UNDECIDED",
+    materialMissing: false,
+    grades: undefined,
+    attendanceFlagged: false,
+    staffImpediment: false,
+  };
+  const missing = { ...signals, contractStatus: "MISSING" as const };
+  const early = { ...signals, contractStatus: "EARLY_END" as const };
+  const label = "Contrato termina na primeira metade do período";
+  assert.deepEqual(formationContractWarnings(missing), ["Sem contrato vigente"]);
+  assert.deepEqual(formationContractWarnings(early), [label]);
+  assert.deepEqual(formationContractWarnings({ ...early, continuing: false }), []);
+  assert.deepEqual(formationPlacementBlockers(missing), []);
+  assert.deepEqual(formationPlacementBlockers(early), []);
 });

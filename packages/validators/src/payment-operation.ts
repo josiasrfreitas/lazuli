@@ -8,11 +8,45 @@ const MAX_CENTS = 2_147_483_647;
 export const MAX_THIRD_PARTY_NAME_LENGTH = 120;
 const money = z.number().int().positive().max(MAX_CENTS);
 const allocation = z.object({ installmentId: z.string().uuid(), amountCents: money }).strict();
+/** A ceiling well above any real fine or interest on one installment (R$ 100.000,00). */
+export const MAX_MANUAL_CHARGE_CENTS = 10_000_000;
+const MAX_INTEREST_PCT = 1000;
+const RATE_PRECISION = 10_000;
+const chargeCents = z.number().int().min(0).max(MAX_MANUAL_CHARGE_CENTS);
+/**
+ * Fine and interest typed by staff for one installment when registering its payment. A typed zero
+ * means none on this payment; an absent field leaves the contract's own rule.
+ */
+export const manualChargesSchema = z
+  .object({
+    lateFeeCents: chargeCents.optional(),
+    interestCents: chargeCents.optional(),
+    /** The percentage typed, when the interest came from one; kept next to its amount. */
+    interestPct: z
+      .number()
+      .min(0)
+      .max(MAX_INTEREST_PCT)
+      .refine((value) => Math.round(value * RATE_PRECISION) / RATE_PRECISION === value, {
+        message: "Use até quatro casas decimais nos juros.",
+      })
+      .optional(),
+    /** Opt-in: grant the contract's punctuality discount even when overdue or paid late. */
+    grantPunctualityDiscount: z.boolean().optional(),
+    /** Forgive every fine and interest open on this receipt, with or without the discount. */
+    forgiveCharges: z.boolean().optional(),
+  })
+  .strict();
+export type ManualCharges = z.infer<typeof manualChargesSchema>;
 export const paymentPreviewSchema = z
   .object({
     date: civilDateSchema,
     items: z
-      .array(allocation.extend({ amountCents: money.optional() }))
+      .array(
+        allocation.extend({
+          amountCents: money.optional(),
+          charges: manualChargesSchema.optional(),
+        }),
+      )
       .min(1)
       .max(MAX_ITEMS),
   })
@@ -49,7 +83,12 @@ export const paymentOperationSchema = z
             externalInstallments: z.number().int().min(1).max(MAX_CENTS).optional(),
             cardFee: cardFee.optional(),
             allocations: z
-              .array(allocation.extend({ version: z.string().min(1) }))
+              .array(
+                allocation.extend({
+                  version: z.string().min(1),
+                  charges: manualChargesSchema.optional(),
+                }),
+              )
               .min(1)
               .max(MAX_ITEMS),
           })

@@ -97,9 +97,10 @@ void it("preserves principal and remainder in the read-only special-plan preview
     preview?.installments.map((row) => row.amountCents),
     [33333, 33333, 33334],
   );
-  assert.equal(
-    studentContractPreview({ fields: { ...special, installmentCount: "5" }, student, offer }),
-    null,
+  const longer = { ...special, installmentCount: "5" };
+  assert.deepEqual(
+    studentContractPreview({ fields: longer, student, offer })?.warnings.map((row) => row.code),
+    ["INSTALLMENTS_EXCEED_DURATION"],
   );
   assert.equal(studentContractPreview({ fields: special, student, offer: null }), null);
   assert.equal(special.installmentCount, "3");

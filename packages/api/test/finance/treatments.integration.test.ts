@@ -203,3 +203,40 @@ void it("paginates scoped choices and finds initial selections outside the first
     nextCursor: null,
   });
 });
+void it("clears the agreed late fee only when asked, and undoing brings it back", async () => {
+  const item = await paymentFixture(PREFIX);
+  const { studentId } = await db.contract.update({
+    where: { id: item.contractId },
+    data: { fixedLateFeeCents: 500 },
+  });
+  const read = async (): Promise<{ balance: number | undefined; fee: number | undefined }> => {
+    const { rows } = await finance(db, ADMIN.id).treatmentInstallments({ studentId }, NOW);
+    return { balance: rows[0]?.balanceCents, fee: rows[0]?.agreedLateFeeCents };
+  };
+  assert.deepEqual(await read(), { balance: 100_667, fee: 500 });
+  const forgive = (reductionCents: number, forgiveLateFee: boolean): FinancialTreatmentPreview => ({
+    rows: [
+      {
+        installmentId: item.installmentId,
+        reductionCents,
+        forgiveCharges: false,
+        ...(forgiveLateFee && { forgiveLateFee }),
+      },
+    ],
+  });
+  await assert.rejects(agreement(forgive(1167, false)), /maior que os encargos/);
+  const command = await agreement(forgive(1167, true));
+  await confirm(command);
+  assert.deepEqual(await read(), { balance: 100_000, fee: 0 });
+  const [saved] = await finance(db, ADMIN.id).treatmentHistory(studentId);
+  assert.equal(saved?.reductionCents, 1167);
+  assert.equal(saved?.previousBalanceCents, 101_167);
+  assert.ok(saved);
+  await db.$transaction((transaction) =>
+    finance(transaction, ADMIN.id).undoTreatment(
+      { agreementId: saved.id, reason: "Combinado desfeito" },
+      { actorName: ADMIN.name, now: NOW },
+    ),
+  );
+  assert.deepEqual(await read(), { balance: 100_667, fee: 500 });
+});

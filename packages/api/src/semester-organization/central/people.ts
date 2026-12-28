@@ -1,4 +1,5 @@
 import type { FormationAcademics } from "@lazuli/db/formation";
+import type { ToldRisk } from "../risk-stories.js";
 import type { RenewalFinance } from "../../finance/index.js";
 import { dateOnly } from "../data.js";
 import type { Room } from "./rooms.js";
@@ -37,6 +38,7 @@ export type Person = Pick<
   Status &
   Academic & {
     name: string;
+    birthDate: string | null;
     stage: string | null;
     origin: string | null;
     roomId: string | null;
@@ -51,7 +53,8 @@ export type Person = Pick<
     hold: string[];
     warn: string[];
     riskActive: boolean;
-    teamRisk: Row["caseEvents"][number]["riskReason"];
+    /** Each with its period and its own reason: resolving one says which. */
+    risks: ToldRisk[];
     noteCount: number;
   };
 export function entryState(items: readonly (string | undefined)[]): Entry["state"] {
@@ -131,8 +134,7 @@ function renewalFor(
 }
 function placementGaps(row: Row, { rooms, roomId }: Situation): string[] {
   const gaps: string[] = [];
-  const [signal] = row.caseEvents;
-  if (row.exitRiskActive && !signal?.riskReason && !signal?.narrative.trim())
+  if (row.risks.some(({ reason, narrative }) => !reason && !narrative.trim()))
     gaps.push("Motivo do risco não informado");
   if (!row.stageId) gaps.push("Estágio a definir");
   if (roomId) return gaps;
@@ -148,7 +150,8 @@ function financialGaps({ authorized, current, finance, financeGap }: Situation):
   if (!authorized) return [];
   const gaps = financeGap ? [financeGap] : [];
   if (!current) {
-    if (!finance || finance.enrollment.state === "unknown") gaps.push("Matrícula sem informação");
+    if (!finance || finance.enrollment.state === "unknown")
+      gaps.push("Taxa de matrícula sem informação");
     if (!finance || finance.material.state === "unknown") gaps.push("Material sem informação");
     if (finance?.signature.state !== "signed") gaps.push("Assinatura sem informação");
   }
@@ -228,7 +231,7 @@ function proposalInfo(row: Row, resources: Resources): Omit<Situation, "roomId">
 function teamSignals(
   row: Row,
   info: Situation,
-): Pick<Person, "riskActive" | "teamRisk"> & {
+): Pick<Person, "riskActive" | "risks"> & {
   team: boolean;
   lateInstallment: boolean;
   materialOverdue: boolean;
@@ -236,7 +239,7 @@ function teamSignals(
   const { finance } = info;
   return {
     riskActive: row.exitRiskActive,
-    teamRisk: row.exitRiskActive ? (row.caseEvents[0]?.riskReason ?? null) : null,
+    risks: row.risks,
     team: row.exitRiskActive || row.continuity === "LEAVING",
     lateInstallment: finance?.lateInstallment === true,
     materialOverdue: finance?.material.state === "overdue",
@@ -250,6 +253,7 @@ function identity(
   | "version"
   | "studentId"
   | "name"
+  | "birthDate"
   | "stageId"
   | "stage"
   | "trackId"
@@ -261,6 +265,7 @@ function identity(
     version: row.version,
     studentId: row.studentId,
     name: row.student.fullName,
+    birthDate: row.student.birthDate && dateOnly(row.student.birthDate),
     stageId: row.stageId,
     stage: row.stage?.name ?? null,
     trackId: row.trackId,
@@ -291,7 +296,7 @@ export function peopleFor(rows: Row[], resources: Resources): Person[] {
       finishing,
       confirmation,
     } = info;
-    const { riskActive, teamRisk, ...signals } = teamSignals(row, info);
+    const { riskActive, risks, ...signals } = teamSignals(row, info);
     return {
       ...identity(row),
       origin,
@@ -310,7 +315,7 @@ export function peopleFor(rows: Row[], resources: Resources): Person[] {
       entry: current ? null : entryFor(finance),
       gaps: missingInfo(row, info),
       riskActive,
-      teamRisk,
+      risks,
       ...riskSignals({ ...signals, current, grade, attendance }, limits),
       noteCount: counts.get(row.studentId) ?? 0,
     };

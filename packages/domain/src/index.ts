@@ -58,6 +58,8 @@ export {
   FINANCE_DUE_DAY_TWENTY_FIFTH,
   FINANCE_DUE_DAYS,
   generateInstallments,
+  manyInstallments,
+  type ManyInstallments,
   InstallmentGenerationError,
   type DueDay,
   type GeneratedInstallment,
@@ -90,15 +92,19 @@ export { toWhatsAppUrl } from "./whatsapp-url.js";
 export {
   addCalendarMonths,
   nearestContractUnits,
+  monthlyDueDate,
   previewMonthlyContract,
+  shortenedDueDay,
   priceAfterDiscountCents,
   punctualityDiscountOnPayment,
 } from "./monthly-contract.js";
-export type { MonthlyContractTerms } from "./monthly-contract.js";
+export { splitPrincipal } from "./installment-amounts.js";
+export type { ContractWarning, MonthlyContractTerms } from "./monthly-contract.js";
 
 export {
   deriveContractFinancialSummary,
   deriveContractServiceStatus,
+  suggestContractForDate,
   type ContractFinancialStatus,
   type ContractFinancialSummary,
   type ContractServiceStatus,
@@ -107,8 +113,36 @@ export {
   quoteSettlement,
   settlementInterestDetails,
   type SettlementInput,
+  type SettlementPayment,
   type SettlementQuote,
 } from "./payment-settlement.js";
+export {
+  fitReceipt,
+  historyCorrections,
+  lastFactDate,
+  recordReceipt,
+  recordRefund,
+  settledFrom,
+  type FittedReceipt,
+  type LaterFacts,
+  type PricedReceipt,
+  type ReceiptChoice,
+  type ReceiptRefusal,
+  type ReceiptRequest,
+  type SettledParts,
+} from "./settlement-receipt.js";
+export {
+  completedDiscount,
+  settlementCorrections,
+  settlementKnownOn,
+  type SettlementCorrections,
+  type SettlementHistory,
+} from "./settlement-corrections.js";
+export {
+  manualInterestCents,
+  manualInterestRate,
+  type ManualInterestRate,
+} from "./manual-charges.js";
 export { CLASS_REFERENCE_CAPACITY, classOccupancyLevel } from "./class-occupancy.js";
 export {
   weekDates,
@@ -163,6 +197,7 @@ export {
 } from "./student-attendance.js";
 export * from "./compensated-attendance.js";
 export * from "./semester-organization.js";
+export * from "./continuity.js";
 export { type StudentSettlement } from "./student-finance.js";
 
 export { normalizeSearch } from "./search.js";
@@ -236,6 +271,7 @@ export {
   formationContractStatus,
   formationTeachingDay,
   formationPlacementBlockers,
+  formationContractWarnings,
   formationBlocker,
   hasFormationSignal,
   MISSING_ENTRY_CONTRACT,
@@ -245,6 +281,7 @@ export {
 export { bookPageRange } from "./book-page-range.js";
 
 export {
+  CONTRACT_PENDING,
   contractPreviewFingerprint,
   missingStudentContractFields,
   previewStudentContract,
@@ -259,3 +296,5 @@ export { planMetrics, atRisk, resolveSemesterId } from "./formation-risk.js";
 export * from "./pending-urgency.js";
 export * from "./notes.js";
 export { namesCrowd, sharesOneWhole } from "./chart-form.js";
+
+export { redistributePrincipal } from "./redistribute-principal.js";

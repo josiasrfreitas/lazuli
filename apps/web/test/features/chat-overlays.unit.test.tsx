@@ -90,8 +90,8 @@ function adminQueries(shared = false): QueryClient {
     version: "CURRENT",
   });
   client.setQueryData(getQueryKey(trpc.chat.people, undefined, "query"), [
-    { id: "person-1", name: "Ângela Exemplo", role: "ADMIN" },
-    { id: "person-2", name: "Bruno Exemplo", role: "SECRETARY" },
+    { id: "person-1", name: "Ângela Exemplo", role: "ADMIN", version: "CURRENT" },
+    { id: "person-2", name: "Bruno Exemplo", role: "SECRETARY", version: "CURRENT" },
   ]);
   client.setQueryData(getQueryKey(trpc.chat.status, undefined, "query"), {
     configured: false,
@@ -197,8 +197,18 @@ void it("shows the SYSTEM_ADMIN the loaded Lápis settings", async () => {
 
 void it("finds people by name in any word order and without accents", () => {
   const people = [
-    { id: "person-1", name: "Ângela Maria Exemplo", role: "ADMIN" as const },
-    { id: "person-2", name: "Bruno Exemplo", role: "SECRETARY" as const },
+    {
+      id: "person-1",
+      name: "Ângela Maria Exemplo",
+      role: "ADMIN" as const,
+      version: "CURRENT" as const,
+    },
+    {
+      id: "person-2",
+      name: "Bruno Exemplo",
+      role: "SECRETARY" as const,
+      version: "CURRENT" as const,
+    },
   ];
   const found = (query: string): string[] => matchPeople(people, query).map((person) => person.id);
   assert.deepEqual(found("exemplo angela"), ["person-1"]);
@@ -228,7 +238,7 @@ void it("lists the chosen people by name and removes one before saving", async (
 void it("opens the SYSTEM_ADMIN composer popover with the weekly cost", async () => {
   await openOverlay(<ChatUsageButton />, (dialog) => {
     assert.match(dialog.textContent ?? "", /0,0228 de .*2,1169/u);
-    assert.match(dialog.textContent ?? "", /SYSTEM_ADMIN/u);
+    assert.doesNotMatch(dialog.textContent ?? "", /SYSTEM_ADMIN/u);
   });
 });
 
@@ -837,4 +847,47 @@ void it("turns Lápis on for the own account, redraws the Início and goes back 
     assert.equal(ownSwitch().getAttribute("aria-checked"), "true");
     assert.equal(refreshes, before + 1);
   });
+});
+
+void it("turns Lápis on for one saved person at a time and goes back when not saved", async (testContext) => {
+  const sent: RequestInit["body"][] = [];
+  let refused = false;
+  testContext.mock.method(globalThis, "fetch", (url: string | URL, init?: RequestInit) => {
+    if (!String(url).includes("chat.setPersonVersion")) return Promise.reject(new Error("offline"));
+    sent.push(init?.body);
+    return Promise.resolve(
+      refused
+        ? new Response("", { status: 500 })
+        : Response.json([{ result: { data: { json: { userId: "person-1", version: "LAPIS" } } } }]),
+    );
+  });
+  await renderChat(
+    <PeopleAccess chosen={["person-1", "person-2"]} onChange={() => {}} saved={["person-1"]} />,
+    async (host) => {
+      const lapis = (name: string): HTMLElement => {
+        const control = host.querySelector<HTMLElement>(`[aria-label="Lápis para ${name}"]`);
+        assert.ok(control);
+        return control;
+      };
+      const press = async (expected: RegExp): Promise<void> => {
+        await act(() => Promise.resolve(lapis("Ângela Exemplo").click()));
+        for (let check = 0; check < 100 && !expected.test(host.textContent ?? ""); check++)
+          await act(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
+        assert.match(host.textContent ?? "", expected);
+      };
+      assert.equal(lapis("Ângela Exemplo").getAttribute("aria-checked"), "false");
+      // Chosen but not saved yet: the server would refuse, so there is nothing to press.
+      await act(() => Promise.resolve(lapis("Bruno Exemplo").click()));
+      assert.deepEqual(sent, []);
+      await press(/Lápis ligado para Ângela Exemplo/u);
+      assert.equal(lapis("Ângela Exemplo").getAttribute("aria-checked"), "true");
+      assert.equal(lapis("Bruno Exemplo").getAttribute("aria-checked"), "false");
+      assert.deepEqual(sent, [
+        JSON.stringify({ 0: { json: { userId: "person-1", version: "LAPIS" } } }),
+      ]);
+      refused = true;
+      await press(/Não foi possível mudar o Lápis de Ângela Exemplo/u);
+      assert.equal(lapis("Ângela Exemplo").getAttribute("aria-checked"), "true");
+    },
+  );
 });

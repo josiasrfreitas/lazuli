@@ -1,5 +1,6 @@
 "use client";
 
+import type { ChatModelId } from "@lazuli/api";
 import { Button } from "@lazuli/ui/components/button";
 import { cn } from "@lazuli/ui/lib/utils";
 import { ArrowUpRight, SquarePen } from "lucide-react";
@@ -71,6 +72,7 @@ export function AssistantHome({
   blocked = false,
   notice,
   options,
+  model,
   frame,
 }: {
   engine: AssistantEngine;
@@ -83,10 +85,12 @@ export function AssistantHome({
   notice?: ReactNode;
   /** What the composer shows beside its action. */
   options?: ReactNode;
+  /** Answers the next question; left out, the server uses its own. */
+  model?: ChatModelId | undefined;
   /** Draws the page around the conversation, with its own action. */
   frame: (input: { newConversation: ReactNode; body: ReactNode }) => ReactElement;
 }): ReactElement {
-  const assistant = useAssistant(engine);
+  const assistant = useAssistant(engine, model);
   const { conversation, turns, restart } = assistant;
   const source = useMemo(
     () => ({ engine, conversation, restart }),

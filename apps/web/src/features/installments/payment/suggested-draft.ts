@@ -1,8 +1,9 @@
 "use client";
 import { keepPreviousData } from "@tanstack/react-query";
+import { isSignedOut } from "~/features/shared/session-expired";
 import { parseDateBR } from "~/lib/masks";
 import { trpc, type QueryResult } from "~/lib/trpc";
-import type { PaymentDraft, PreviewRow } from "./draft";
+import { itemCharges, type PaymentDraft, type PreviewRow } from "./draft";
 import type { PaymentFormState } from "./logic";
 import type { PaymentProofDrafts } from "./payment-proof";
 import { suggestedDraft } from "./with-receipt-fields";
@@ -18,6 +19,7 @@ export function useSuggestedDraft(
   preview: PreviewRow[];
   loading: boolean;
   failed: boolean;
+  signedOut: boolean;
   /** What is on screen is what the server answered for it. */
   ready: boolean;
   retry: () => void;
@@ -35,6 +37,7 @@ export function useSuggestedDraft(
     preview: onTheSameTerms(query.data ?? [], terms.data ?? []),
     loading,
     failed,
+    signedOut: requests.some((request) => isSignedOut(request.error)),
     ready: !(loading || failed || requests.some((request) => request.isPlaceholderData)),
     retry: () => {
       for (const request of requests) void request.refetch();
@@ -60,10 +63,14 @@ function usePaymentPreview(draft: PaymentDraft): QueryResult<PreviewRow[]> {
   return trpc.finance.previewPayments.useQuery(
     {
       date: date ?? "",
-      items: draft.items.map((item) => ({
-        installmentId: item.row.installmentId,
-        ...(item.amount && item.amount > 0 ? { amountCents: item.amount } : {}),
-      })),
+      items: draft.items.map((item) => {
+        const charges = itemCharges(item);
+        return {
+          installmentId: item.row.installmentId,
+          ...(item.amount && item.amount > 0 ? { amountCents: item.amount } : {}),
+          ...(charges ? { charges } : {}),
+        };
+      }),
     },
     {
       enabled: date !== null && draft.items.length > 0,

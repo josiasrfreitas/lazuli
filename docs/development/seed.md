@@ -373,7 +373,7 @@ parcial. A reconstrução oficial de 11/10/2026 foi concluída no banco isolado 
 
 ## Current class organization
 
-The complete seed also loads the current period in `/organizacao`, through
+The complete seed also loads the current period in `/turmas/formacao`, through
 `scripts/seed/class-organization.ts`. Run the public `pnpm seed` from the worktree root;
 this recreates that worktree's database and fake-GCS bucket.
 

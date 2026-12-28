@@ -9,6 +9,8 @@ import {
 
 const MAX_SLOTS = 21;
 const MAX_PLACEMENTS = 100;
+/** A publication of the whole school is taken back at once, or not at all. */
+export const MAX_WITHDRAWN_PUBLICATION = 300;
 const MAX_LEADS = 100;
 const MAX_NOTES_LENGTH = 1200;
 const MIN_REASON_LENGTH = 8;
@@ -75,14 +77,12 @@ export const semesterPlacementSchema = semesterScopeSchema
     notes: z.string().trim().max(MAX_NOTES_LENGTH).default(""),
   })
   .strict();
+const selectedPlacement = z.object({ id, version: z.number().int().positive() }).strict();
 export const publishSemesterSchema = z
   .object({
     planId: id,
     version: z.number().int().positive(),
-    placements: z
-      .array(z.object({ id, version: z.number().int().positive() }).strict())
-      .min(1)
-      .max(MAX_PLACEMENTS),
+    placements: z.array(selectedPlacement).min(1).max(MAX_PLACEMENTS),
   })
   .strict()
   .refine(
@@ -96,6 +96,17 @@ export const withdrawSemesterSchema = z
     reason: z.string().trim().min(MIN_REASON_LENGTH).max(MAX_NOTES_LENGTH),
   })
   .strict();
+/** One publication taken back: everyone in it, or nobody. */
+export const withdrawPublicationSchema = semesterScopeSchema
+  .extend({
+    reason: withdrawSemesterSchema.shape.reason,
+    placements: z.array(selectedPlacement).min(1).max(MAX_WITHDRAWN_PUBLICATION),
+  })
+  .strict()
+  .refine(
+    (value) => new Set(value.placements.map((item) => item.id)).size === value.placements.length,
+    "Selecione cada aluno uma única vez.",
+  );
 export type SemesterPlanInput = z.infer<typeof semesterPlanSchema>;
 export type SemesterPlacementInput = z.infer<typeof semesterPlacementSchema>;
 export type PublishSemesterInput = z.infer<typeof publishSemesterSchema>;

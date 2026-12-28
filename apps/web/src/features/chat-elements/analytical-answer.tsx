@@ -38,7 +38,7 @@ function formulaLabel(name: string): string {
 }
 function title({ period }: OkResult, analysis: Analysis): string {
   const metrics = analysis.measures.map((field) =>
-    field.name === "parcela.previsto" ? "Receita prevista" : field.label,
+    field.name === "parcela.previsto" ? "Receita prevista com descontos" : field.label,
   );
   const axes = analysis.dimensions
     .map((field) => field.label.toLocaleLowerCase("pt-BR"))

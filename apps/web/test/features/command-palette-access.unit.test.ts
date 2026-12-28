@@ -41,7 +41,6 @@ void describe("command palette by profile", () => {
       "/professores",
       "/turmas",
       "/turmas/formacao",
-      "/turmas/rematricula",
       "/aulas",
       "/estagios",
       "/colaboradores",

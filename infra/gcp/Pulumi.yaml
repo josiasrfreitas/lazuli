@@ -1,0 +1,12 @@
+name: lazuli-gcp
+runtime:
+  name: nodejs
+  options:
+    packagemanager: pnpm
+backend:
+  url: gs://lazuli-gcp-state-638318145145
+config:
+  gcp:project:
+    value: united-bebop-515312-q5
+  gcp:region:
+    value: us-central1

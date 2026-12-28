@@ -34,15 +34,6 @@ function NavigationBreadcrumb({ role }: AppBreadcrumbInput): ReactNode {
     return null;
   }
 
-  if (parent && pathname === "/turmas/formacao")
-    return (
-      <div className="min-w-0">
-        <div id="formation-detail-breadcrumb" className="peer empty:hidden" />
-        <div className="peer-[:not(:empty)]:hidden">
-          <ReturnBreadcrumb parent={parent} page="Formação de turmas" />
-        </div>
-      </div>
-    );
   if (parent) return <ReturnBreadcrumb parent={parent} page="Detalhes" />;
   if (
     pathname === "/aulas" &&

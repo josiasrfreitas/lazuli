@@ -107,6 +107,8 @@ void it("keeps sessions, the daily allowance and the chat setting for SYSTEM_ADM
     await assert.rejects(caller.chat.saveSettings({ ...settings, updatedAt: null }), { code });
     await assert.rejects(caller.chat.ownVersion(), { code });
     await assert.rejects(caller.chat.setOwnVersion({ version: "LAPIS" }), { code });
+    const person = { userId: ADMIN_FIXTURE.id, version: "LAPIS" as const };
+    await assert.rejects(caller.chat.setPersonVersion(person), { code });
   }
   await assert.rejects(createCaller(contextFor(null)).chat.myUsage(), { code: "UNAUTHORIZED" });
 });
@@ -317,6 +319,10 @@ for (const role of ["ADMIN", "COORDINATOR", "SECRETARY", "SYSTEM_ADMIN", "TEACHE
     assert.equal(status.mayUse, allowed);
     // Which model answers is for the developer only.
     assert.equal("lapisModelId" in status, role === "SYSTEM_ADMIN");
+    assert.deepEqual(
+      status.lapisModels?.map(({ id }) => id),
+      role === "SYSTEM_ADMIN" ? ["gpt-6-luna", "gpt-6.1-terra"] : undefined,
+    );
     assert.equal(disabled.status, 403);
     store.settings.allowedUserIds = [];
     const afterRemoval = await caller.chat.status();

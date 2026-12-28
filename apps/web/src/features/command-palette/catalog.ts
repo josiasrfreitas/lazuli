@@ -14,8 +14,15 @@ const ALIASES: Record<string, string[]> = {
   "/professores": ["professor", "docentes", "equipe"],
   "/turmas": ["turma", "classes", "grupos"],
   "/aulas": ["aula", "calendario", "atendimentos", "agenda", "horarios"],
-  "/turmas/formacao": ["organizar semestre", "alocacao"],
-  "/turmas/rematricula": ["renovacao", "proximo semestre", "quem fica", "quem sai"],
+  "/turmas/formacao": [
+    "rematricula",
+    "organizar semestre",
+    "alocacao",
+    "renovacao",
+    "proximo semestre",
+    "quem fica",
+    "quem sai",
+  ],
   "/analytics": ["indicadores", "graficos", "relatorios"],
   "/analytics?modulo=alunos": ["permanencia", "idades", "evolucao de alunos"],
   "/analytics?modulo=turmas": ["espera", "ppt", "vagas", "lotacao"],
@@ -39,7 +46,13 @@ const ALIASES: Record<string, string[]> = {
     "dividas",
     "parcelas",
   ],
-  "/contratos": ["rematricula", "contrato", "contratos", "acordos", "matricula financeira"],
+  "/contratos": [
+    "rematricula de contrato",
+    "contrato",
+    "contratos",
+    "acordos",
+    "matricula financeira",
+  ],
   "/interessados": ["lead", "interessados", "comercial", "captacao", "prospectos"],
   "/atividades": ["historico", "auditoria", "log"],
   "/ajustes": [
@@ -75,8 +88,6 @@ function navigationCommands(role: StaffRole): Command[] {
   return navSectionsFor(role).flatMap((section) => {
     const pages: Pick<NavItem, "href" | "label" | "accessibleLabel">[] = section.items.flatMap(
       (item) => {
-        if (item.href === "/turmas")
-          return [item, { href: "/turmas/formacao", label: copyPt.classSetup }];
         // One Analytics page; the palette also opens each module the profile may open.
         if (item.href === "/analytics")
           return [

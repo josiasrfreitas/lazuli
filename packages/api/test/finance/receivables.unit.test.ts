@@ -71,17 +71,6 @@ function mockReceivables(): ReturnType<typeof finance> {
   );
 }
 
-void it("keeps multiple adjustments and payments scoped to their installment in snapshot totals", async () => {
-  const module = mockReceivables();
-
-  assert.deepEqual(await module.receivablesSnapshot(NOW), {
-    expectedThisMonthCents: 19_500,
-    receivedThisMonthCents: 3500,
-    overdueCents: 15_500,
-    ageBuckets: { days1To7Cents: 5500, days8To30Cents: 0, days30PlusCents: 10_000 },
-  });
-});
-
 void it("preserves per-installment balances, overdue status and exclusions for the shared overdue read", async () => {
   const module = mockReceivables();
   const { rows } = await module.overdueList(NOW);
@@ -125,12 +114,6 @@ void it("returns zero balances when there are no installments or financial entri
   });
   const module = finance(database, "receivables-test-admin");
 
-  assert.deepEqual(await module.receivablesSnapshot(NOW), {
-    expectedThisMonthCents: 0,
-    receivedThisMonthCents: 0,
-    overdueCents: 0,
-    ageBuckets: { days1To7Cents: 0, days8To30Cents: 0, days30PlusCents: 0 },
-  });
   assert.deepEqual(await module.overdueList(NOW), { rows: [] });
 });
 
@@ -155,28 +138,6 @@ function stubDatabase(input: {
   } as object as Parameters<typeof finance>[0];
 }
 
-void it("builds snapshot totals using only installment and entry facts, without payer/student relations", async () => {
-  const row = installment({ id: "minimal", dueDate: "2026-11-10" });
-  Object.defineProperty(row, "order", {
-    enumerable: false,
-    get() {
-      throw new Error("Snapshot must not materialize order parties");
-    },
-  });
-  const database = stubDatabase({
-    installments: [row],
-    adjustments: [],
-    paymentAllocation: { findMany: () => Promise.resolve([]) },
-  });
-
-  assert.deepEqual(await finance(database, "receivables-test-admin").receivablesSnapshot(NOW), {
-    expectedThisMonthCents: 10_000,
-    receivedThisMonthCents: 0,
-    overdueCents: 10_000,
-    ageBuckets: { days1To7Cents: 10_000, days8To30Cents: 0, days30PlusCents: 0 },
-  });
-});
-
 void it("associates financial entries with linear work as the installment list grows", async () => {
   const count = 100;
   let associationReads = 0;
@@ -198,9 +159,12 @@ void it("associates financial entries with linear work as the installment list g
     },
   });
 
-  const snapshot = await finance(database, "receivables-test-admin").receivablesSnapshot(NOW);
+  const { rows } = await finance(database, "receivables-test-admin").overdueList(NOW);
 
-  assert.equal(snapshot.overdueCents, 1_000_000);
+  assert.equal(
+    rows.reduce((sum, row) => sum + row.ledger.collectibleRemainingCents, 0),
+    1_000_000,
+  );
   // Count association work instead of asserting a machine-dependent wall-clock threshold.
   assert.ok(
     associationReads <= count * 10,

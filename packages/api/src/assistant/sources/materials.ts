@@ -1,5 +1,10 @@
 import { MaterialPayment, MaterialPriceCategory } from "@lazuli/db/prisma";
-import { purchasedBooks, studentMaterialSaleWhere } from "@lazuli/db/material-purchases";
+import {
+  materialSaleParties,
+  materialSalePartiesSelect,
+  purchasedBooks,
+  studentMaterialSaleWhere,
+} from "@lazuli/db/material-purchases";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { catalogLabels } from "./labels.js";
 import {
@@ -58,7 +63,12 @@ export const materials: Source = {
           {
             order: {
               createdAt: instantRange(context),
-              ...(payers && { contract: { payerId: { in: [...payers] } } }),
+              ...(payers && {
+                OR: [
+                  { contract: { payerId: { in: [...payers] } } },
+                  { payerId: { in: [...payers] } },
+                ],
+              }),
             },
           },
         ],
@@ -74,7 +84,7 @@ export const materials: Source = {
             id: true,
             createdAt: true,
             contractId: true,
-            contract: { select: { studentId: true, payerId: true } },
+            ...materialSalePartiesSelect,
           },
         },
       },
@@ -85,12 +95,13 @@ export const materials: Source = {
       const books = purchasedBooks(row.items, { stageId: row.stageId });
       const codes = books.map((book) => labels.stage(book.stageId));
       const { order } = row;
+      const { studentId, payerId } = materialSaleParties(order);
       return {
         ...calendarDate(saoPauloDateOnly(order.createdAt)),
         pedido: references.token(order.id),
         contrato: order.contractId ? references.token(order.contractId) : null,
-        pagador: order.contract ? references.token(order.contract.payerId) : null,
-        aluno: order.contract ? references.token(order.contract.studentId) : null,
+        pagador: payerId ? references.token(payerId) : null,
+        aluno: studentId ? references.token(studentId) : null,
         categoria: row.category,
         metodo: row.payment,
         livros: books.length,

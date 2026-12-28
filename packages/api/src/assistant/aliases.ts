@@ -172,7 +172,7 @@ export class Aliases implements References {
     this.indexDocuments();
     for (const [id, token] of book.ids) {
       if (token.startsWith("BUSCA_")) this.searches.set(token, id);
-      if (token.startsWith("PESSOA_") && id.startsWith("PESSOA_"))
+      if (/^(?:PESSOA|BUSCA)_/u.test(token) && /^(?:PESSOA|BUSCA)[_:]/u.test(id))
         this.literals.set(token, this.literals.get(token) ?? "esse nome");
       const entry = entries.get(id);
       if (entry) this.names.set(token, entry.maskOnly ? "Ex-colaborador" : entry.name);
@@ -299,7 +299,7 @@ export class Aliases implements References {
       kind + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
     this.book.ids.set(key, value);
     if (kind === "BUSCA") this.searches.set(value, key);
-    else this.literals.set(value, literal);
+    this.literals.set(value, literal);
     return value;
   }
   private choice(ids: Set<string>, mention: Mention): string {

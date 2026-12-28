@@ -10,7 +10,7 @@ import { SettingsPanel } from "../../src/features/settings/settings-panel.js";
 import type { SettingsRow } from "../../src/features/settings/settings-model.js";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
-const FIELD_COUNT = 19;
+const FIELD_COUNT = 20;
 
 function render(isPending = false): string {
   return renderToStaticMarkup(
@@ -29,6 +29,7 @@ const current: SettingsRow = {
   punctualityDiscountPct: 0,
   tuitionFloorCents: 20_000,
   interestRatePctMonthly: 2,
+  fixedLateFeeCents: 500,
   cancellationFeePct: 10,
   materialPriceCents: 12_050,
   childMaterialInstallments: 6,
@@ -79,6 +80,7 @@ void it("starts editing with the actual stored amounts and percentages", () => {
     "20",
     "0",
     "2",
+    "5,00",
     "10",
     "664,20",
     "734,40",
@@ -99,6 +101,7 @@ void it("offers named amount, percentage and installment controls with format hi
       "maximumDiscountPct",
       "punctualityDiscountPct",
       "interestRatePctMonthly",
+      "fixedLateFeeCents",
       "cancellationFeePct",
       "childMaterialCashPriceCents",
       "adultMaterialCashPriceCents",
@@ -115,10 +118,11 @@ void it("offers named amount, percentage and installment controls with format hi
       "decimal",
       "decimal",
       "decimal",
+      "decimal",
       ...Array.from({ length: 12 }, () => "decimal"),
     ],
   );
-  for (const input of inputs.slice(0, 7)) {
+  for (const input of inputs.slice(0, 8)) {
     assert.match(input, /type="text"/u);
 
     assert.match(input, /placeholder="Ex\.: [^"]+"/u);

@@ -30,7 +30,7 @@ export const monthlyRevenue = defineCatalogItem({
   population: "school",
   measures: {
     previsto: {
-      label: "Previsto",
+      label: "Previsto com descontos",
       humanDescription:
         "É o que está previsto para entrar no mês. Vale a data de vencimento, mesmo nas férias.",
       type: "money",

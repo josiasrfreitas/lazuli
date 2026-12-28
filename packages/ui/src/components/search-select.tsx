@@ -1,6 +1,13 @@
 "use client";
 import copyPt from "../i18n/pt.json";
-import { useMemo, useRef, useState, type ReactElement, type RefObject } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { Plus, Search } from "lucide-react";
 import { Input, type InputSize } from "./input";
@@ -22,6 +29,7 @@ export type SearchSelectProps = {
   name: string;
   placeholder: string;
   showSearchIcon?: boolean;
+  attribution?: ReactElement | undefined;
   value: SearchSelectOption | null;
   query: string;
   options: readonly SearchSelectOption[];
@@ -39,52 +47,93 @@ export type SearchSelectProps = {
   failed?: boolean;
   invalid?: boolean;
   disabled?: boolean;
+  /** For a field without a label of its own on the screen. */
+  label?: string;
+  /** The id a label outside points to. */
+  id?: string;
+  /** What an option shows, when a name and a description do not tell it from the others. */
+  renderOption?: (option: SearchSelectOption) => ReactNode;
+  /** The options need more room than the field has. */
+  wide?: boolean;
 };
 
 function SearchResults({
+  attribution,
   items,
   loading,
   failed,
   emptyMessage,
+  renderOption,
+  wide,
 }: SearchResultsInput): ReactElement | null {
-  if (!loading && !failed && items.length === 0 && emptyMessage === "") return null;
+  const empty = !loading && !failed && items.length === 0;
+  if (empty && emptyMessage === "") return null;
   return (
     <Combobox.Portal>
-      <Combobox.Positioner sideOffset={POPUP_OFFSET} className="z-50">
+      <Combobox.Positioner
+        align={wide ? "start" : "center"}
+        sideOffset={POPUP_OFFSET}
+        className="z-50"
+      >
         <Combobox.Popup
           className={cn(
-            "w-(--anchor-width) rounded-md border border-transparent teacher:border-border bg-popover p-1 text-popover-foreground shadow-md",
+            wide
+              ? "w-[max(var(--anchor-width),min(32rem,calc(100vw-1rem)))]"
+              : "w-(--anchor-width)",
+            "rounded-md border border-transparent teacher:border-border bg-popover p-1 text-popover-foreground shadow-md",
             anchoredMotion,
           )}
         >
-          {loading && (
-            <p role="status" className="p-2 text-caption">
-              {copyPt.searchingProgress}
-            </p>
-          )}
-          {failed && (
-            <p role="alert" className="p-2 text-caption text-destructive">
-              {copyPt.searchUnavailableTryAgain}
-            </p>
-          )}
-          {!loading && !failed && items.length === 0 && (
-            <p role="status" className="p-2 text-caption text-muted-foreground">
-              {emptyMessage}
-            </p>
-          )}
-          <SearchResultItems items={items} loading={loading} />
+          <SearchResultStatus
+            loading={loading}
+            failed={failed}
+            emptyMessage={empty ? emptyMessage : undefined}
+          />
+          <SearchResultItems items={items} loading={loading} renderOption={renderOption} />
+          {items.length > 0 && attribution}
         </Combobox.Popup>
       </Combobox.Positioner>
     </Combobox.Portal>
   );
 }
 
+function SearchResultStatus({
+  loading,
+  failed,
+  emptyMessage,
+}: Pick<SearchResultsInput, "loading" | "failed"> & {
+  /** Only when nothing was found. */
+  emptyMessage: string | undefined;
+}): ReactElement {
+  return (
+    <>
+      {loading && (
+        <p role="status" className="p-2 text-caption">
+          {copyPt.searchingProgress}
+        </p>
+      )}
+      {failed && (
+        <p role="alert" className="p-2 text-caption text-destructive">
+          {copyPt.searchUnavailableTryAgain}
+        </p>
+      )}
+      {emptyMessage !== undefined && (
+        <p role="status" className="p-2 text-caption text-muted-foreground">
+          {emptyMessage}
+        </p>
+      )}
+    </>
+  );
+}
+
 function SearchResultItems({
   items,
   loading,
+  renderOption,
 }: {
   items: readonly SearchItem[];
   loading: boolean;
+  renderOption: SearchSelectProps["renderOption"];
 }): ReactElement {
   return (
     <Combobox.List className="scrollbar-subtle max-h-60 overflow-y-auto">
@@ -96,16 +145,24 @@ function SearchResultItems({
           disabled={loading && item.kind === "option"}
           className="flex cursor-default flex-col rounded-sm px-2 py-2 text-control outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-disabled"
         >
-          <span className="flex items-center gap-2">
-            {item.kind === "create" && <Plus aria-hidden="true" className="size-4" />}
-            {item.label}
-          </span>
-          {item.description && (
-            <span className="text-caption text-muted-foreground">{item.description}</span>
-          )}
+          {renderOption && item.kind === "option" ? renderOption(item) : <OptionText item={item} />}
         </Combobox.Item>
       ))}
     </Combobox.List>
+  );
+}
+
+function OptionText({ item }: { item: SearchItem }): ReactElement {
+  return (
+    <>
+      <span className="flex items-center gap-2">
+        {item.kind === "create" && <Plus aria-hidden="true" className="size-4" />}
+        {item.label}
+      </span>
+      {item.description && (
+        <span className="text-caption text-muted-foreground">{item.description}</span>
+      )}
+    </>
   );
 }
 
@@ -126,6 +183,8 @@ function SearchInput({ props, open, close, highlighted }: SearchInputInput): Rea
         />
       )}
       <Combobox.Input
+        aria-label={props.label}
+        id={props.id}
         name={props.name}
         render={
           <Input
@@ -196,10 +255,13 @@ export function SearchSelect(props: SearchSelectProps): ReactElement {
         highlighted={highlighted}
       />
       <SearchResults
+        attribution={props.attribution}
         items={items}
         loading={loading}
         failed={failed}
         emptyMessage={props.emptyMessage ?? "Nenhum resultado encontrado."}
+        renderOption={props.renderOption}
+        wide={props.wide ?? false}
       />
     </Combobox.Root>
   );
@@ -240,10 +302,13 @@ function SelectedSearchValue(
 }
 
 type SearchResultsInput = {
+  attribution?: ReactElement | undefined;
   items: readonly SearchItem[];
   loading: boolean;
   failed: boolean;
   emptyMessage: string;
+  renderOption: SearchSelectProps["renderOption"];
+  wide: boolean;
 };
 type SearchInputInput = {
   props: SearchSelectProps;

@@ -9,13 +9,21 @@ import { readLimits } from "../chat/usage-state.js";
 import type { StaffUser } from "../trpc/context.js";
 import { AssistantError } from "./failure.js";
 import type { Reserve } from "./meter.js";
+import { defaultLapisModel, type LapisModelId } from "./models.js";
 import { cleanup, save } from "./persistence.js";
 import type { Session } from "./session.js";
 
-export const modelId = "gpt-6-luna";
+export const modelId = defaultLapisModel;
 const leaseMs = 150_000,
   maxRequests = 11; // Includes the tool-free alias correction.
-type Lease = { replay?: boolean; sessionId: string; messageId: string; started: Date };
+type Lease = {
+  replay?: boolean;
+  sessionId: string;
+  messageId: string;
+  started: Date;
+  /** The model of this turn. Its reservation, its price and its record all come from here. */
+  model: string;
+};
 type Reader = Pick<TransactionClient, "user" | "chatSettings">;
 export async function enabled(db: Reader, user: StaffUser): Promise<boolean> {
   const row = await db.user.findFirst({
@@ -62,7 +70,7 @@ async function claim(
   });
   if (!existing) throw new AssistantError("expired");
 }
-type Admission = { sessionId: string; fresh: boolean; turn?: string };
+type Admission = { sessionId: string; fresh: boolean; turn?: string; model?: LapisModelId };
 async function prior(
   tx: TransactionClient,
   { turn, sessionId, staffUser, now }: Admission & { staffUser: StaffUser; now: Date },
@@ -75,6 +83,7 @@ async function prior(
       staffUserId: true,
       createdAt: true,
       status: true,
+      modelId: true,
       session: { select: { version: true, role: true } },
     },
   });
@@ -89,11 +98,18 @@ async function prior(
   if (usage.status === "running" && now.getTime() - usage.createdAt.getTime() < leaseMs)
     throw new AssistantError("running");
   if (usage.status !== "finished") throw new AssistantError("gone");
-  return { sessionId, messageId: turn, started: usage.createdAt, replay: true };
+  return {
+    sessionId,
+    messageId: turn,
+    started: usage.createdAt,
+    replay: true,
+    model: usage.modelId,
+  };
 }
 export async function begin(session: Session, admission: Admission): Promise<Lease> {
   const staffUser = session.staffUser,
-    price = chatModelPrice(modelId);
+    model = admission.model ?? modelId,
+    price = chatModelPrice(model);
   if (!staffUser || !price) throw new Error("Unavailable");
   return session.db.$transaction(async (tx) => {
     await lockChatBudget(tx);
@@ -112,7 +128,7 @@ export async function begin(session: Session, admission: Admission): Promise<Lea
         messageId,
         sessionId,
         staffUserId: staffUser.id,
-        modelId,
+        modelId: model,
         createdAt: now,
         sharedTraffic: false,
         inputTokens: 0,
@@ -128,7 +144,7 @@ export async function begin(session: Session, admission: Admission): Promise<Lea
         outputUsdPerMillion: price.output,
       },
     });
-    return { sessionId, messageId, started: now };
+    return { sessionId, messageId, started: now, model };
   });
 }
 export class PeriodClosed extends AssistantError {
@@ -143,6 +159,10 @@ export function checkPeriod(start: Date, { now, exempt }: { now: Date; exempt: b
   if (exempt) return;
   const week = saoPauloWeekBounds(start);
   if (now < week.start || now >= week.end) throw new PeriodClosed();
+}
+/** The school's list says what the staff is offered; the developer's choice is not part of it. */
+function offered(settings: { offeredModelIds: readonly string[] }, model: string): boolean {
+  return model !== modelId || settings.offeredModelIds.includes(model);
 }
 // An in-flight request remains charged at its ceiling even after a process crash.
 // Reported usage replaces the hold in the same update as the token counters.
@@ -162,11 +182,11 @@ export function reserve(session: Session, lease: Lease): Reserve {
       checkPeriod(lease.started, { now, exempt: staffUser.role === "SYSTEM_ADMIN" });
       const settings = await readChatSettings(tx);
       const limits = await readLimits(
-        { store: usageReader(tx), staffUser, now, modelId },
+        { store: usageReader(tx), staffUser, now, modelId: lease.model },
         settings,
       );
       if (
-        !settings.offeredModelIds.includes(modelId) ||
+        !offered(settings, lease.model) ||
         !(amount > 0) ||
         !Number.isFinite(amount) ||
         admissionLimit(limits, amount)

@@ -1,0 +1,72 @@
+/* One surface per book that has no charge, above the table of charges. */
+.books {
+  display: grid;
+  gap: 0.5rem;
+}
+.book {
+  min-width: 0;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.bookRow {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding-inline-end: 1rem;
+}
+.bookFacts {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: 1rem minmax(9rem, 1.2fr) minmax(6rem, 1fr) auto;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  padding: 0.625rem 1rem;
+  font-size: var(--lz-text-control);
+}
+.bookIcon {
+  width: 1rem;
+  height: 1rem;
+  color: var(--icon);
+}
+.bookName {
+  display: grid;
+}
+.bookName strong,
+.bookPaid strong {
+  color: var(--heading);
+  font-weight: 600;
+}
+.bookPaid {
+  font-variant-numeric: tabular-nums;
+}
+.book small {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+.bookNext,
+.bookAction {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+@media (max-width: 639px) {
+  .bookRow {
+    flex-wrap: wrap;
+    padding-block-end: 0.75rem;
+  }
+  .bookFacts {
+    flex-basis: 100%;
+    grid-template-columns: 1rem minmax(0, 1fr);
+    padding-block-end: 0.25rem;
+  }
+  .bookPaid,
+  .bookNext {
+    grid-column: 2;
+  }
+  .bookAction {
+    padding-inline-start: 3.25rem;
+  }
+}

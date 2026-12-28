@@ -1,18 +1,30 @@
 import type { Prisma } from "@lazuli/db";
 import { createHash } from "node:crypto";
+import type { ManualCharges } from "@lazuli/validators";
 import {
+  fitReceipt,
+  manualInterestCents,
+  manualInterestRate,
   quoteSettlement,
+  settlementKnownOn,
   settlementInterestDetails,
   saoPauloDateOnly,
+  type LaterFacts,
+  type ReceiptChoice,
   type SettlementInput,
   type SettlementQuote,
 } from "@lazuli/domain";
 import { badRequest } from "../../trpc/errors.js";
+import { isPunctualityDiscount, settlementHistory, settlementTerms } from "./settlement-history.js";
+import { refusedPayment } from "./settlement-later.js";
 import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 const settlementInclude = {
   plannedPaymentMethod: { select: { allowsExternalInstallments: true } },
-  agreements: { orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }, { id: "asc" }] },
+  agreements: {
+    where: { deletedAt: null },
+    orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  },
   order: { include: { contract: true, material: true } },
   adjustments: { where: { deletedAt: null }, orderBy: { id: "asc" } },
   allocations: {
@@ -37,11 +49,37 @@ export async function loadSettlementItems(
     include: settlementInclude,
   });
 }
+/** What a typed fine and interest are measured against, before they are added. */
+export type ChargeBasis = {
+  /** Open balance on the payment date, before interest of this payment. */
+  basisCents: number;
+  overdueDays: number;
+  /** Contractual interest that typed interest replaces. */
+  contractInterestCents: number;
+  /** Punctuality discount staff may grant on this payment, whatever the date; 0 when none. */
+  punctualityDiscountCents?: number;
+};
+/** Fine and interest typed for this payment, as they will be recorded. */
+export type ManualChargeLine = {
+  lateFeeCents: number;
+  interestCents: number;
+  interestPct: number | null;
+  interestMonthlyPct: number | null;
+  replacedInterestCents: number;
+};
 export type SettlementLine = {
   installmentId: string;
   payerId: string;
   version: string;
   quote: SettlementQuote;
+  /** Always set by `settlementLine`; optional so hand-built lines in tests stay valid. */
+  chargeBasis?: ChargeBasis;
+  manualCharges?: ManualChargeLine;
+  /** Staff granted the punctuality discount outside its normal rule. */
+  punctualityGranted?: true;
+  /** Every fine and interest forgiven on this payment, with or without the discount. */
+  forgivenChargesCents?: number;
+  later?: LaterFacts;
   interestDetails?: ReturnType<typeof settlementInterestDetails>;
   materialReceipt?: {
     name: string;
@@ -54,51 +92,65 @@ export type SettlementLine = {
   };
 };
 
+/** To which registration it belongs changes nothing in the money, so it refuses no preview. */
+const versionOf = (item: SettlementItem, date: string): string =>
+  createHash("sha256")
+    .update(
+      JSON.stringify({ item, date }, (key, value: Prisma.JsonValue) =>
+        key === "registrationId" ? undefined : value,
+      ),
+    )
+    .digest("hex");
+
+const payerIdOf = ({ order }: SettlementItem): string =>
+  order.contract?.payerId ?? order.payerId ?? "";
+
 export function settlementLine(input: {
   item: SettlementItem;
   date: string;
   amountCents?: number | undefined;
+  charges?: ManualCharges | undefined;
   now: Date;
 }): SettlementLine {
   const { item, date } = input;
   validateSettlementItem(input);
-  const contract = item.order.kind === "TUITION" ? item.order.contract : null;
+  assertDiscountNotGranted(item, input.charges);
+  const history = settlementHistory(item);
   const calculation: SettlementInput = {
-    nominalCents: item.amountCents,
-    terms: settlementTerms(item),
-    payments: item.allocations.map((row) => ({
-      sourceId: row.id,
-      date: toDateOnlyString(row.paymentEntry.date),
-      amountCents:
-        row.amountCents -
-        row.reversals
-          .filter((line) => line.reversal.kind === "CANCELLATION")
-          .reduce((sum, line) => sum + line.amountCents, 0),
-      recordedAt: row.paymentEntry.createdAt.toISOString(),
-    })),
-    refunds: item.allocations.flatMap((row) =>
-      row.reversals
-        .filter((line) => line.reversal.kind === "REFUND")
-        .map((line) => ({
-          sourceId: row.id,
-          date: toDateOnlyString(line.reversal.occurredOn),
-          amountCents: line.amountCents,
-          recordedAt: line.reversal.createdAt.toISOString(),
-        })),
-    ),
-    ...settlementFacts(item),
-    postedInterestCents: item.adjustments
-      .filter((row) => contract && row.type === "INTEREST")
-      .reduce((sum, row) => sum + row.amountCents, 0),
-    effectiveDate: date,
+    ...settlementKnownOn(history, date),
     receivedCents: input.amountCents,
   };
-  const quote = quoteSettlement(calculation);
+  const baseline = quoteSettlement({ ...calculation, receivedCents: undefined });
+  const chargeBasis: ChargeBasis = {
+    basisCents: Math.max(0, baseline.balanceCents),
+    overdueDays: overdueDays(settlementTerms(item).dueDate, date),
+    contractInterestCents: baseline.newInterestCents,
+    punctualityDiscountCents: quoteSettlement({
+      ...calculation,
+      receivedCents: undefined,
+      grantDiscountAnyDate: true,
+    }).discountCents,
+  };
+  const manualCharges = manualChargeLine(input.charges, chargeBasis);
+  const { priced, refusal } = fitReceipt({
+    history,
+    date,
+    amountCents: input.amountCents,
+    choice: receiptChoice(input.charges, chargeBasis),
+    recordedAt: input.now.toISOString(),
+  });
+  if (refusal) throw refusedPayment({ item, date }, refusal);
+  const { quote, forgivenChargesCents, later } = priced;
   return {
     installmentId: item.id,
-    payerId: item.order.contract?.payerId ?? item.order.payerId ?? "",
-    version: createHash("sha256").update(JSON.stringify({ item, date })).digest("hex"),
+    payerId: payerIdOf(item),
+    version: versionOf(item, date),
     quote,
+    chargeBasis,
+    ...(manualCharges ? { manualCharges } : {}),
+    ...(input.charges?.grantPunctualityDiscount ? { punctualityGranted: true as const } : {}),
+    ...(forgivenChargesCents > 0 ? { forgivenChargesCents } : {}),
+    ...(later ? { later } : {}),
     ...(quote.newInterestCents > 0
       ? { interestDetails: settlementInterestDetails(calculation) }
       : {}),
@@ -106,47 +158,89 @@ export function settlementLine(input: {
   };
 }
 
-function settlementFacts(
-  item: SettlementItem,
-): Pick<
-  import("@lazuli/domain").SettlementInput,
-  "principalAdjustments" | "suspensions" | "chargeAdjustments"
-> {
-  const contract = item.order.kind === "TUITION" ? item.order.contract : null;
+function receiptChoice(
+  charges: ManualCharges | undefined,
+  basis: ChargeBasis,
+): ReceiptChoice | undefined {
+  if (!charges) return undefined;
   return {
-    principalAdjustments: item.adjustments
-      .filter((row) => row.type !== "INTEREST" && row.type !== "LATE_FEE" && !row.chargeOnly)
-      .map((row) => ({
-        date: row.effectiveDate
-          ? toDateOnlyString(row.effectiveDate)
-          : saoPauloDateOnly(row.createdAt),
-        amountCents: row.amountCents,
-        recordedAt: row.createdAt.toISOString(),
-      })),
-    suspensions: item.agreements.flatMap((row) =>
-      row.newDueDate === null
-        ? []
-        : [
-            {
-              date: toDateOnlyString(row.effectiveDate),
-              recordedAt: row.createdAt.toISOString(),
-              newDueDate: toDateOnlyString(row.newDueDate),
-            },
-          ],
-    ),
-    chargeAdjustments: item.adjustments
-      .filter(
-        (row) =>
-          row.chargeOnly || row.type === "LATE_FEE" || (!contract && row.type === "INTEREST"),
-      )
-      .map((row) => ({
-        date: row.effectiveDate
-          ? toDateOnlyString(row.effectiveDate)
-          : saoPauloDateOnly(row.createdAt),
-        amountCents: row.amountCents,
-        recordedAt: row.createdAt.toISOString(),
-      })),
+    lateFeeCents: charges.lateFeeCents,
+    interestCents: typedInterestCents(charges, basis) ?? undefined,
+    grantsPunctuality: charges.grantPunctualityDiscount,
+    forgivesCharges: charges.forgiveCharges,
   };
+}
+
+/** A punctuality discount already on the books, on time or granted, is never granted again. */
+function assertDiscountNotGranted(item: SettlementItem, charges: ManualCharges | undefined): void {
+  if (!charges?.grantPunctualityDiscount) return;
+  if (item.adjustments.some((row) => isPunctualityDiscount(row)))
+    throw badRequest(`Parcela ${item.sequenceNumber}: desconto de pontualidade já concedido.`);
+}
+
+const MILLISECONDS_PER_DAY = 86_400_000;
+function overdueDays(dueDate: string, date: string): number {
+  return Math.max(0, Math.round((Date.parse(date) - Date.parse(dueDate)) / MILLISECONDS_PER_DAY));
+}
+
+/**
+ * Typed interest replaces the contractual interest of this payment instead of adding to it, so a
+ * receipt never charges interest twice; a typed fine always adds.
+ */
+function manualChargeLine(
+  charges: ManualCharges | undefined,
+  basis: ChargeBasis,
+): ManualChargeLine | undefined {
+  if (!charges) return undefined;
+  const lateFeeCents = charges.lateFeeCents ?? 0;
+  const interestCents = typedInterestCents(charges, basis);
+  // Nothing typed keeps the contractual interest; a typed zero replaces it with none.
+  const replacedInterestCents = interestCents === null ? 0 : basis.contractInterestCents;
+  if (lateFeeCents === 0 && !interestCents && replacedInterestCents === 0) return undefined;
+  if (!interestCents)
+    return {
+      lateFeeCents,
+      interestCents: 0,
+      interestPct: null,
+      interestMonthlyPct: null,
+      replacedInterestCents,
+    };
+  return {
+    lateFeeCents,
+    interestCents,
+    ...typedInterestRate({ interestCents, typedPct: charges.interestPct, basis }),
+    replacedInterestCents,
+  };
+}
+
+/** The rate stored with typed interest: the one typed, or the one the amount stands for. */
+function typedInterestRate(input: {
+  interestCents: number;
+  typedPct: number | undefined;
+  basis: ChargeBasis;
+}): Pick<ManualChargeLine, "interestPct" | "interestMonthlyPct"> {
+  const rate = manualInterestRate({
+    interestCents: input.interestCents,
+    basisCents: input.basis.basisCents,
+    overdueDays: input.basis.overdueDays,
+  });
+  return {
+    interestPct: input.typedPct ?? rate?.pct ?? null,
+    interestMonthlyPct: rate?.monthlyPct ?? null,
+  };
+}
+
+/** A typed percentage becomes cents over the balance it is shown against; null when not typed. */
+function typedInterestCents(charges: ManualCharges, basis: ChargeBasis): number | null {
+  if (charges.interestCents !== undefined) return charges.interestCents;
+  if (charges.interestPct === undefined) return null;
+  return manualInterestCents({ pct: charges.interestPct, basisCents: basis.basisCents });
+}
+
+/** The negotiation in force that happened after a date, if any: the one staff may undo. */
+export function agreementAfter(item: SettlementItem, date: string): string | null {
+  const dates = item.agreements.map((row) => toDateOnlyString(row.effectiveDate));
+  return dates.findLast((agreed) => agreed > date) ?? null;
 }
 
 function validateSettlementItem(input: { item: SettlementItem; date: string; now: Date }): void {
@@ -154,58 +248,7 @@ function validateSettlementItem(input: { item: SettlementItem; date: string; now
   const invalid = item.deletedAt || item.waivedAt || item.order.cancelledAt || item.order.deletedAt;
   if (invalid) throw badRequest(`Parcela ${item.sequenceNumber}: indisponível para pagamento.`);
   if (date > saoPauloDateOnly(input.now)) throw badRequest("Data futura não é permitida.");
-  const laterPayment = item.allocations.some(
-    (row) => toDateOnlyString(row.paymentEntry.date) > date,
-  );
-  const laterRefund = item.allocations.some((row) =>
-    row.reversals.some(
-      (line) =>
-        line.reversal.kind === "REFUND" && toDateOnlyString(line.reversal.occurredOn) > date,
-    ),
-  );
-  const laterAdjustment = item.adjustments.some(
-    (row) =>
-      (row.effectiveDate ? toDateOnlyString(row.effectiveDate) : saoPauloDateOnly(row.createdAt)) >
-      date,
-  );
-  const laterAgreement = item.agreements.some((row) => toDateOnlyString(row.effectiveDate) > date);
-  if (laterPayment || laterRefund || laterAdjustment || laterAgreement)
-    throw badRequest(`Parcela ${item.sequenceNumber}: data anterior a fato já efetivado.`);
-  assertContractRates(item);
-}
-
-function assertContractRates(item: SettlementItem): void {
   if (item.order.contract?.deletedAt) throw badRequest("Contrato indisponível para pagamento.");
-  if (
-    item.order.contract &&
-    (item.order.contract.punctualityDiscountPct === null ||
-      item.order.contract.interestRatePctMonthly === null)
-  ) {
-    throw badRequest("Contrato sem condições de juros definidas.");
-  }
-}
-
-function settlementTerms(item: SettlementItem): {
-  dueDate: string;
-  monthlyPct: number;
-  discountPct: number;
-} {
-  const contract = item.order.kind === "TUITION" ? item.order.contract : null;
-  if (!contract)
-    return {
-      dueDate: toDateOnlyString(item.agreements[0]?.previousDueDate ?? item.dueDate),
-      monthlyPct: 0,
-      discountPct: 0,
-    };
-  return {
-    dueDate: toDateOnlyString(item.agreements[0]?.previousDueDate ?? item.dueDate),
-    monthlyPct: decimalRate(contract.interestRatePctMonthly),
-    discountPct: decimalRate(contract.punctualityDiscountPct),
-  };
-}
-
-function decimalRate(value: Prisma.Decimal | null): number {
-  return value?.toNumber() ?? 0;
 }
 
 function materialReceipt(item: SettlementItem): Pick<SettlementLine, "materialReceipt"> {

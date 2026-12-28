@@ -131,18 +131,19 @@ export async function readChatSettings(db: Db): Promise<ChatSettingsView> {
 }
 
 /** People a SYSTEM_ADMIN may choose: enabled staff, the same rule `saveChatSettings` validates. */
-export function chatPeople(
+export async function chatPeople(
   db: Pick<Context["db"], "user">,
-): Promise<{ id: string; name: string; role: UserRole }[]> {
-  return db.user.findMany({
+): Promise<{ id: string; name: string; role: UserRole; version: OwnVersion["version"] }[]> {
+  const people = await db.user.findMany({
     where: {
       role: { in: STAFF_ROLES.filter((role) => role !== "SYSTEM_ADMIN") },
       deletedAt: null,
       isEnabled: true,
     },
-    select: { id: true, name: true, role: true },
+    select: { id: true, name: true, role: true, chatVersion: true },
     orderBy: [{ name: "asc" }, { id: "asc" }],
   });
+  return people.map(({ chatVersion, ...person }) => ({ ...person, version: chatVersion }));
 }
 
 /** Read under the save lock, so an old form never restores an access that was taken away. */
@@ -267,4 +268,27 @@ export async function saveOwnVersion(
 ): Promise<OwnVersion> {
   await db.user.update({ where: { id: userId }, data: { chatVersion: version } });
   return { version };
+}
+
+export const personVersionInputSchema = ownVersionInputSchema
+  .extend({ userId: z.string().uuid() })
+  .strict();
+
+/** Read under the settings lock, so a person whose access is being taken away is refused. */
+export async function savePersonVersion(
+  db: Db & Pick<Context["db"], "user" | "$executeRaw">,
+  { userId, version }: z.infer<typeof personVersionInputSchema>,
+): Promise<OwnVersion & { userId: string; name: string; changed: boolean }> {
+  await lockChatBudget(db);
+  const person = await db.user.findFirst({
+    where: { id: userId, role: { in: STAFF_ROLES }, deletedAt: null, isEnabled: true },
+    select: { id: true, name: true, role: true, isEnabled: true, chatVersion: true },
+  });
+  if (!person || !mayUseChat(await readChatSettings(db), person))
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Selecione uma pessoa da administração que já pode usar o chat.",
+    });
+  await saveOwnVersion(db, { userId, version });
+  return { userId, version, name: person.name, changed: person.chatVersion !== version };
 }

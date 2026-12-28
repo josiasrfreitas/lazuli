@@ -4,12 +4,15 @@ import { toPublicRow } from "../installments-groups.js";
 import { readInstallmentReceipts } from "./installment-receipts.js";
 import { ledgerQuery } from "./installments-query.js";
 import type { FinanceDatabase } from "./shared.js";
+import { loadNamesakes, namedStudent } from "../../students/namesakes.js";
 import { readStudentMaterials } from "./student-materials.js";
 
 type Materials = Awaited<ReturnType<typeof readStudentMaterials>>;
 
 export type StudentBookGroup = {
   orderId: string;
+  /** The contract the sale belongs to; null for a sale outside a contract or an old charge. */
+  contractId: string | null;
   /** The books of one sale; null only in old charges that kept no book. */
   name: string | null;
   inUse: boolean;
@@ -36,8 +39,16 @@ export async function readStudentBooks(
 ): Promise<StudentBooks> {
   const materials = await readStudentMaterials(database, input);
   const rows = await bookRows(database, input);
+  const groups = groupBooks(materials, rows);
+  const orders = await database.order.findMany({
+    where: { id: { in: groups.map((group) => group.orderId) } },
+    select: { id: true, contractId: true },
+  });
+  const contractOf = new Map(orders.map((order) => [order.id, order.contractId]));
   return {
-    groups: groupBooks(materials, rows).toSorted(byUrgency),
+    groups: groups
+      .map((group) => ({ ...group, contractId: contractOf.get(group.orderId) ?? null }))
+      .toSorted(byUrgency),
     planned: materials.plannedBooks
       .filter((book) => !book.acquired && !book.awaitingPayment)
       .map(({ contractId, semester, stageId, name, acquisitionSemester, agreedPriceCents }) => ({
@@ -77,8 +88,11 @@ async function bookRows(
     where: { id: studentId },
     select: { fullName: true },
   });
+  const namesakes = await loadNamesakes(database, { studentIds: [studentId], now });
   const beneficiaries = {
-    byOrder: new Map(rows.map((row) => [row.orderId, [{ studentId, fullName }]])),
+    byOrder: new Map(
+      rows.map((row) => [row.orderId, [namedStudent({ studentId, fullName }, namesakes)]]),
+    ),
     ordered: [],
   };
   return rows.map((row) => ({
@@ -94,6 +108,7 @@ function groupBooks(materials: Materials, rows: FinanceInstallmentRow[]): Studen
       sale.id,
       {
         orderId: sale.id,
+        contractId: null,
         name: sale.books.map((book) => book.name).join(" + "),
         inUse: sale.books.some((book) => inUse.has(book.stageId)),
         soldOn: sale.acquiredOn,
@@ -104,6 +119,7 @@ function groupBooks(materials: Materials, rows: FinanceInstallmentRow[]): Studen
   for (const row of rows) {
     const group = groups.get(row.orderId) ?? {
       orderId: row.orderId,
+      contractId: null,
       name: row.material?.name ?? null,
       inUse: false,
       soldOn: null,

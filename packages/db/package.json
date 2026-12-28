@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./adjustment-links": "./src/adjustment-links.mjs",
     "./legacy-notes": "./src/legacy-notes.ts",
     "./student-health-batch": "./src/student-health-batch.ts",
     "./teacher-responsibility": "./src/teacher-responsibility.ts",
@@ -14,6 +15,9 @@
     "./enrollment-history": "./src/enrollment-history.ts",
     "./semester-placement-review": "./src/semester-placement-review.ts",
     "./formation": "./src/formation.ts",
+    "./registration-sync": "./src/registration-sync.ts",
+    "./registrations": "./src/registrations.ts",
+    "./placement-risk": "./src/placement-risk.ts",
     "./expense-recurrence": "./src/expense-recurrence.ts",
     "./prisma": "./src/generated/prisma/client.ts"
   },

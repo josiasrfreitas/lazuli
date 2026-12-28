@@ -14,7 +14,12 @@ export type Command = Decision extends infer D
     : never
   : never;
 /** What a failed call tells: a message, and the server's code when there is one. */
-export type Failure = { message: string; data?: { code?: string } | null | undefined };
+export type Failure = {
+  message: string;
+  /** Takes the place of "nothing was saved" when only a part was refused. */
+  title?: string;
+  data?: { code?: string } | null | undefined;
+};
 export const failureOf = (error: Error | null): Failure => error ?? { message: "" };
 export type Selection = { id: string; version: number }[];
 
@@ -29,13 +34,13 @@ export function useFailure(
     (error) => {
       const code = error.data?.code;
       if (code === "CONFLICT") {
-        void utils.semesterOrganization.central.invalidate();
+        void utils.semesterOrganization.invalidate();
         toastManager.add({ title: conflict, type: "error" });
         return;
       }
-      const { message } = error;
+      const { message, title = copyPt.renewalNotSaved } = error;
       toastManager.add({
-        title: copyPt.renewalNotSaved,
+        title,
         ...(message ? { description: message } : {}),
         type: "error",
       });
@@ -44,12 +49,19 @@ export function useFailure(
   );
 }
 
+const DONE = "job-success";
+
+/** Says that it worked. */
+export const say = (title: string): void => {
+  toastManager.add({ title, type: DONE });
+};
+
 /** Says what was done and offers the way back, with the versions the command gave. */
 export function offerUndo(title: string, undo: () => void): void {
   let used = false;
   const id = toastManager.add({
     title,
-    type: "job-success",
+    type: DONE,
     timeout: TOAST_MS,
     actionProps: {
       children: copyPt.undo,
@@ -82,12 +94,16 @@ export function useDecide(semesterId: string): Decide {
     async (command: Command, done: string): Promise<Selection | null> => {
       try {
         const changed = await mutateAsync({ ...command, semesterId });
-        void utils.semesterOrganization.central.invalidate();
+        const refresh = (): void => {
+          void utils.semesterOrganization.invalidate();
+          void utils.continuity.invalidate();
+        };
+        refresh();
         offerUndo(done, () => {
           mutateAsync({ semesterId, action: "undo", selection: changed })
             .then(() => {
-              void utils.semesterOrganization.central.invalidate();
-              toastManager.add({ title: copyPt.renewalUndone, type: "job-success" });
+              refresh();
+              toastManager.add({ title: copyPt.renewalUndone, type: DONE });
             })
             .catch((error: Error) => failure(error));
         });

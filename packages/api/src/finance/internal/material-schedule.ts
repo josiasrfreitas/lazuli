@@ -34,7 +34,7 @@ export function assertScheduleInPeriod(
   {
     firstDueDate,
     period,
-  }: { firstDueDate: string; period: { start: string; end: string } | undefined },
+  }: { firstDueDate: string; period: { start?: string; end?: string } | undefined },
 ): void {
   if (
     material.schedule &&
@@ -66,6 +66,13 @@ export async function scheduleMethods(
   });
 }
 
+export type PlannedTerms = {
+  plannedMethod?: string;
+  plannedExternalInstallments?: number;
+  plannedCardFeePct?: number;
+  plannedCardFeeCents?: number;
+};
+
 /** The method, card installments and fee agreed for one receivable, when it was planned. */
 export function plannedTerms(
   line: ScheduleLine | undefined,
@@ -74,12 +81,7 @@ export function plannedTerms(
     methods,
     rates,
   }: { amountCents: number; methods: ScheduleMethod[]; rates: Record<string, number> },
-): {
-  plannedMethod?: string;
-  plannedExternalInstallments?: number;
-  plannedCardFeePct?: number;
-  plannedCardFeeCents?: number;
-} {
+): PlannedTerms {
   if (!line) return {};
   // Without a method the line is only a due date and an amount: nothing is charged on top.
   if (!line.method)

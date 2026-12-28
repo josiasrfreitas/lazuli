@@ -13,6 +13,9 @@ import { IntentLink } from "~/components/intent-link";
 import { trpc } from "~/lib/trpc";
 import { useCentral, type Central } from "./data";
 import { LoadFailure } from "./empty";
+import { ConflictNotice } from "./conflict-notice";
+import { PersonStep } from "./contract-step";
+import { useFormation, type Placement } from "./formation";
 import { Frame, GRID } from "./frame";
 import { centralHref, personHref, roomHref, useLocation, type PersonList } from "./location";
 import { useKeptScroll } from "./memory";
@@ -23,7 +26,6 @@ import {
   roomStates,
   roomTitle,
   seatKind,
-  SETTLED,
   unplacedSeats,
   unplacedUnder,
   type Person,
@@ -34,8 +36,11 @@ import {
 } from "./model";
 import { ExitPopover, mayLeave } from "./exit-form";
 import { OwnerNotes } from "./owner-notes";
+import { riskKey, riskName } from "~/features/class-formation/risk-names";
 import { mayFlag, RiskFlag } from "./risk-flag";
 import { OtherRooms, PersonActions } from "./person-actions";
+import { PersonMenu } from "./person-menu";
+import type { Lacks } from "./person-enrollment";
 import { ExitFacts, Facts } from "./person-facts";
 import { SeatFace } from "./seat";
 import { Seats } from "./seats";
@@ -54,7 +59,7 @@ type PersonModel = {
 };
 
 function usePerson(id: string): PersonModel {
-  const central = useCentral();
+  const central = useCentral(id);
   const { board, semesterId } = central;
   const query = trpc.semesterOrganization.central.person.useQuery(
     { semesterId, id },
@@ -139,25 +144,44 @@ function StateBadge({ person, kind }: Seat): ReactElement {
   );
 }
 
-/** The reason the team gave says more than that there is one. */
+/** Each risk below says its own period and reason, so the sign alone adds nothing. */
 const TEAM_RISK = "Risco informado pela equipe";
 
 /** These have a fact of their own on the page, which says it is missing. */
 const TOLD = new Set([
   "Sem nota",
   "Sem frequência",
-  "Matrícula sem informação",
+  "Taxa de matrícula sem informação",
   "Material sem informação",
   "Assinatura sem informação",
   "Sem turma",
+  "Motivo do risco não informado",
 ]);
+
+/** Each open risk with its own reason and the period it is of. */
+function RiskPeriods({
+  risks,
+  settled,
+}: Pick<Person, "risks"> & { settled: boolean }): ReactElement[] {
+  if (settled) return [];
+  return risks.map((risk) => (
+    <span key={riskKey(risk)} className="flex flex-wrap items-center gap-2">
+      {risk.reason && <Badge>{riskLabel(risk.reason)}</Badge>}
+      <span className="text-caption text-muted-foreground">
+        {risk.reason ? riskName(risk) : formatMessage(copyPt.formatRiskNoReason, riskName(risk))}
+      </span>
+    </span>
+  ));
+}
 
 function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined }): ReactElement {
   const { person } = seat;
   const settled = person.exit !== null || person.finishing === "done";
   const signals = settled
     ? []
-    : [...person.hold, ...person.warn].filter((label) => !person.teamRisk || label !== TEAM_RISK);
+    : [...person.hold, ...person.warn].filter(
+        (label) => label !== TEAM_RISK || person.risks.length === 0,
+      );
   const untold = person.gaps.filter((gap) => !TOLD.has(gap) && gap !== person.financeGap);
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -166,7 +190,7 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
       {signals.map((label) => (
         <Badge key={label}>{label}</Badge>
       ))}
-      {person.teamRisk && !settled && <Badge>{riskLabel(person.teamRisk)}</Badge>}
+      <RiskPeriods risks={person.risks} settled={settled} />
       {untold.map((label) => (
         <Badge key={label}>{label}</Badge>
       ))}
@@ -181,8 +205,8 @@ function Signs({ seat, detail }: { seat: Seat; detail: PersonDetail | undefined 
 
 /** The profile's own way back leads here again, with the same list. */
 function useProfileHref({ id, studentId }: Person): string {
-  const { semester, filter, list } = useLocation();
-  const back = personHref(id, { semester, filter, list: list ?? undefined });
+  const { semester, filter, view, list } = useLocation();
+  const back = personHref(id, { semester, filter, view, list: list ?? undefined });
   return `/alunos/${studentId}?${new URLSearchParams({ voltar: back }).toString()}`;
 }
 
@@ -217,15 +241,16 @@ function Identity({
   );
 }
 
-/** "Falta" only when something is known to be owed, not when nothing is known. */
-function entryTitle({ enrollment, material, signature }: NonNullable<Person["entry"]>): string {
-  const owed = [enrollment, material, signature].some(
-    (item) => item && item.state !== "unknown" && !SETTLED.has(item.state),
-  );
-  return owed ? copyPt.renewalMissingToBecomeStudent : copyPt.renewalToBecomeStudent;
-}
+const lacksOf = (row: Placement | undefined): Lacks => ({
+  warnings: row?.warnings ?? [],
+  bookMissing: row?.attention.materialMissing ?? false,
+});
 
-function Summary({ person, detail }: Pick<PersonModel, "person" | "detail">): ReactElement {
+function Summary({
+  person,
+  detail,
+  row,
+}: Pick<PersonModel, "person" | "detail"> & { row: Placement | undefined }): ReactElement {
   return (
     <section aria-label={copyPt.status} className="grid gap-5 rounded-lg bg-card p-4">
       {person ? (
@@ -239,10 +264,12 @@ function Summary({ person, detail }: Pick<PersonModel, "person" | "detail">): Re
           </div>
         </div>
       )}
-      {person?.entry && !person.exit && (
-        <h2 className="-mb-2 text-h3 font-semibold">{entryTitle(person.entry)}</h2>
-      )}
-      <Facts person={person} />
+      <Facts
+        enrollment={detail?.enrollment}
+        lacks={{ ...lacksOf(row), stage: person?.stage ?? null }}
+        person={person}
+        step={person && <PersonStep key={person.id} part="contract" person={person} />}
+      />
       {person && <ExitFacts person={person} />}
     </section>
   );
@@ -258,7 +285,7 @@ function InRoom({
   central: Central;
 }): ReactElement {
   return (
-    <section aria-label={copyPt.inClass2} className="grid gap-3 rounded-lg bg-card p-4">
+    <section aria-label={copyPt.inClass2} className="grid grid-cols-1 gap-3 rounded-lg bg-card p-4">
       <p className="flex h-6 items-center justify-between gap-2">
         <Button
           className="min-h-0 text-foreground"
@@ -288,6 +315,8 @@ function leadText({ person, state }: PersonModel): ReactNode {
 
 function Content({ id, model }: { id: string; model: PersonModel }): ReactElement {
   const { central, person, detail, state } = model;
+  const formation = useFormation(central.semesterId);
+  const row = formation?.placements.find((item) => item.id === id);
   const box = useRef<HTMLDivElement>(null);
   const keep = useKeptScroll(box, { id: `person:${id}`, ready: person !== undefined });
   return (
@@ -298,10 +327,11 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
     >
       <div className={cn(GRID, "items-start")}>
         <div className="grid gap-4 sm:col-span-2 xl:col-span-3">
-          <Summary detail={detail} person={person} />
+          <Summary detail={detail} person={person} row={row} />
           {person && <OwnerNotes owner={{ studentId: person.studentId }} title={copyPt.notes} />}
         </div>
-        <aside className="grid gap-4 sm:col-span-2 lg:col-span-1">
+        <aside className="grid grid-cols-1 gap-4 sm:col-span-2 lg:col-span-1">
+          {row && formation && <ConflictNotice formation={formation} row={row} />}
           {state && <InRoom central={central} id={id} state={state} />}
           {person && central.board && (
             <OtherRooms
@@ -311,10 +341,21 @@ function Content({ id, model }: { id: string; model: PersonModel }): ReactElemen
               semesterId={central.semesterId}
             />
           )}
+          {person && <PersonStep key={person.id} part="class" person={person} />}
           {detail && <Track detail={detail} />}
         </aside>
       </div>
     </div>
+  );
+}
+
+type ExitProps = Omit<Parameters<typeof ExitPopover>[0], "people" | "existing">;
+function Exit({ person, ...rest }: ExitProps & { person: Person }): ReactElement | null {
+  if (mayLeave(person))
+    return <ExitPopover key={`exit-${person.id}`} people={[person]} {...rest} />;
+  if (!person.exit || person.exitFlow !== "central") return null;
+  return (
+    <ExitPopover key={`complete-${person.id}`} existing={person} people={[person]} {...rest} />
   );
 }
 
@@ -330,30 +371,31 @@ function Actions({
   const { ids, index, go } = useNeighbours(id, model);
   const next = index >= 0 && index < ids.length - 1 ? () => go(index + 1) : undefined;
   const { board, semesterId } = model.central;
+  const formation = useFormation(semesterId);
   const pool = board?.people ?? [];
-  const exit = mayLeave(person) ? (
-    <ExitPopover key={`exit-${person.id}`} people={[person]} pool={pool} semesterId={semesterId} />
-  ) : (
-    person.exit &&
-    person.exitFlow === "central" && (
-      <ExitPopover
-        key={`complete-${person.id}`}
-        existing={person}
-        people={[person]}
-        pool={pool}
-        semesterId={semesterId}
-      />
-    )
-  );
   const extra = (
     <>
+      <PersonMenu
+        key={`menu-${person.id}`}
+        formation={formation}
+        person={person}
+        today={board?.today}
+      />
       {mayFlag(person) && (
         <RiskFlag key={`risk-${person.id}`} person={person} semesterId={semesterId} />
       )}
-      {exit}
+      <Exit person={person} pool={pool} semesterId={semesterId} />
     </>
   );
-  return <PersonActions extra={extra} next={next} person={person} semesterId={semesterId} />;
+  return (
+    <PersonActions
+      extra={extra}
+      next={next}
+      person={person}
+      room={model.state && roomTitle(model.state.room)}
+      semesterId={semesterId}
+    />
+  );
 }
 
 /** Level 3: what is known about this person? */

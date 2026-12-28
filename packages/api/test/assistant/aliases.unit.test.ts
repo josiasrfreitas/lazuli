@@ -93,6 +93,22 @@ void it("returns only the typed fragment for local markers and refuses another c
   }
 });
 
+void it("gives back the surname the person searched for, and never keeps it", () => {
+  const entries = new Map([["a", { name: "Ana Teste", kind: "ALUNO" as const }]]);
+  const book = createAliasBook();
+  const local = new Aliases(book, entries);
+  const marker = local.mask("Quem tem sobrenome Teste?").match(/BUSCA_\d+/u)?.[0];
+  assert.ok(marker);
+  assert.deepEqual(local.deliver("Uma pessoa com sobrenome " + marker), {
+    text: "Uma pessoa com sobrenome Teste",
+    unknown: [],
+  });
+  assert.ok(!JSON.stringify([...book.ids]).includes("Teste"));
+  assert.deepEqual(new Aliases(book, entries).deliver(marker), { text: "esse nome", unknown: [] });
+  const other = new Aliases(createAliasBook(), entries);
+  assert.deepEqual(other.deliver(marker), { text: "", unknown: [marker] });
+});
+
 void it("uses only one matching option and preserves full names and unresolved choices", () => {
   const people = new Aliases(
     createAliasBook(),

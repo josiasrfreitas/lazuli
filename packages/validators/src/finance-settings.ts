@@ -5,7 +5,7 @@ const MAX_DATABASE_INTEGER = 2_147_483_647;
 const PERCENT_SCALE = 100;
 const PERCENT_DECIMAL_PLACES = 4;
 const ROUNDING_EPSILON = 1e-9;
-const percentage = z
+export const percentage = z
   .number()
   .finite()
   .min(0)
@@ -23,6 +23,7 @@ export const financeSettingsInputSchema = z
     maximumDiscountPct: percentage,
     punctualityDiscountPct: percentage.optional(),
     interestRatePctMonthly: percentage,
+    fixedLateFeeCents: z.number().int().nonnegative().max(MAX_DATABASE_INTEGER).optional(),
     cancellationFeePct: percentage,
     // Legacy clients may still submit the previous single-price field.
     materialPriceCents: z.number().int().nonnegative().optional(),
@@ -86,7 +87,9 @@ export const financeSettingsInputSchema = z
     }
   });
 
-export type FinanceSettingsInput = z.infer<typeof financeSettingsInputSchema>;
+export type FinanceSettingsUpdate = z.infer<typeof financeSettingsInputSchema>;
+/** Existing forms enumerate the original field set. The API also accepts the fixed late fee. */
+export type FinanceSettingsInput = Omit<FinanceSettingsUpdate, "fixedLateFeeCents">;
 
 /** The lowest permitted tuition, rounded toward the next whole cent. */
 export function tuitionFloorCents(ceilingCents: number, discountPct: number): number {

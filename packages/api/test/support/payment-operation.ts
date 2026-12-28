@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db, type PaymentEntry } from "@lazuli/db";
-import type { PaymentOperationInput } from "@lazuli/validators";
+import type { ManualCharges, PaymentOperationInput } from "@lazuli/validators";
 import { finance } from "../../src/finance/index.js";
 import {
   contractPayerFixture,
@@ -35,7 +35,9 @@ export async function paymentCommand(input: {
   payerId: string;
   date: string;
   amountCents?: number;
+  charges?: ManualCharges;
 }): Promise<PaymentOperationInput> {
+  const charges = input.charges ? { charges: input.charges } : {};
   const rows = await finance(db, ADMIN.id).previewPayments(
     {
       date: input.date,
@@ -43,6 +45,7 @@ export async function paymentCommand(input: {
         {
           installmentId: input.installmentId,
           ...(input.amountCents === undefined ? {} : { amountCents: input.amountCents }),
+          ...charges,
         },
       ],
     },
@@ -64,6 +67,7 @@ export async function paymentCommand(input: {
             installmentId: input.installmentId,
             amountCents: line.quote.receivedCents,
             version: line.version,
+            ...charges,
           },
         ],
       },

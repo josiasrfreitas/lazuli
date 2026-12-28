@@ -19,6 +19,8 @@ export type Turn = {
   asking: Asking;
   question: string;
   status: "running" | "done" | "stopped" | "failed";
+  /** The model that answered, when the server names it. */
+  model?: string;
   /** What is being done now; null while the answer itself is arriving. */
   progress: Progress | null;
   parts: readonly TurnPart[];
@@ -83,6 +85,10 @@ export function stopTurn(turn: Turn): Turn {
   return turn.status === "running" ? { ...turn, status: "stopped", progress: null } : turn;
 }
 
+function withModel(turn: Turn, model: string | undefined): Turn {
+  return model ? { ...turn, model } : turn;
+}
+
 /** An omitted position alone cannot complete a turn. */
 function finishTurn(turn: Turn): Turn {
   return hasText(turn) || turn.parts.some((part) => part.type !== "text" && part.type !== "omitted")
@@ -127,7 +133,7 @@ function applyKnown(turn: Turn, event: AnswerEvent): Turn | undefined {
       return withDetails(turn, event.details);
     }
     case "done": {
-      return finishTurn(turn);
+      return finishTurn(withModel(turn, event.model));
     }
   }
 }

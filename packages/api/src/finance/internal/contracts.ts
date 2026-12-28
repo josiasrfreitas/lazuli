@@ -1,5 +1,6 @@
+import { settleRegistrations } from "@lazuli/db/registrations";
+import { enrollmentFeeOrderData } from "./contract-enrollment-fee.js";
 import { materialOrderData, receiveNewMaterial } from "./contract-materials.js";
-import { readMaterialCoverage } from "@lazuli/db/material-purchases";
 import { assertBooksNotSold } from "./material-resale.js";
 import { searchIds } from "../../search.js";
 import { createHash } from "node:crypto";
@@ -15,9 +16,10 @@ import type { CreateMonthlyContractInput } from "@lazuli/validators";
 import { TRPCError } from "@trpc/server";
 
 import { contractSelect, toRow, type ContractListRow } from "./contracts-select.js";
-import { groupedContractPage } from "./grouped-contract-page.js";
 import { contractStatusPage } from "./contract-status-page.js";
+import { overdueTodayByContract } from "./overdue-contracts.js";
 import { createStudent } from "../../students/data.js";
+import { lockStudent } from "../../students/lock.js";
 import { createContractPayer } from "./payers.js";
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
 import { assertCreationCommandOwner, lockCreationCommand } from "../../creation-command.js";
@@ -50,17 +52,20 @@ export async function findCommandResult(
   return toRow(existing);
 }
 
+type PriorContract = Prisma.ContractGetPayload<Record<string, never>>;
+type AgreedTerm = "punctualityDiscountPct" | "fixedLateFeeCents";
+/** The school always has these terms; a contract may have been registered without them. */
+type ContractSettings = Omit<FinanceSettings, AgreedTerm> & Pick<PriorContract, AgreedTerm>;
 type ReadyTerms = {
-  settings: FinanceSettings;
-  punctualityDiscountPct: number;
+  settings: ContractSettings;
+  /** Books are priced by the school's settings of today, also in a renewal. */
+  school: FinanceSettings | null;
+  punctualityDiscountPct: number | null;
   preview: ReturnType<typeof previewMonthlyContract>;
 };
-type PriorContract = Prisma.ContractGetPayload<Record<string, never>>;
-type ReadySettings = FinanceSettings & {
+type ReadySettings = ContractSettings & {
   tuitionCeilingCents: number;
   maximumDiscountPct: NonNullable<FinanceSettings["maximumDiscountPct"]>;
-  interestRatePctMonthly: NonNullable<FinanceSettings["interestRatePctMonthly"]>;
-  cancellationFeePct: NonNullable<FinanceSettings["cancellationFeePct"]>;
 };
 
 async function assertContractParties(
@@ -95,25 +100,21 @@ async function readyTerms(input: {
     assertContractParties(database, values),
   ]);
   const prior = await renewalPrior(database, values);
-  if (!prior && !values.material && !values.books) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Inclua o material para criar um novo contrato.",
-    });
-  }
-  if (prior && (values.enrollmentFeeCents ?? 0) > 0) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "A rematrícula é gratuita." });
-  }
   const settings = priorSettings(schoolSettings, prior);
-  assertReadySettings(settings);
+  assertReadySettings(settings, prior !== null);
+  const standard = settings.punctualityDiscountPct;
+  // Null is an answer of its own: a contract without the term, not one with zero.
   const punctualityDiscountPct =
-    values.punctualityDiscountPct ?? Number(settings.punctualityDiscountPct);
+    values.punctualityDiscountPct === undefined
+      ? standard && Number(standard)
+      : values.punctualityDiscountPct;
   return {
     settings,
+    school: schoolSettings,
     punctualityDiscountPct,
     preview: monthlyPreview({
       ...values,
-      punctualityDiscountPct,
+      punctualityDiscountPct: punctualityDiscountPct ?? 0,
       tuitionCeilingCents: settings.tuitionCeilingCents,
       maximumDiscountPct: Number(settings.maximumDiscountPct),
     }),
@@ -171,28 +172,32 @@ function assertPriorCanRenew(
 function priorSettings(
   schoolSettings: FinanceSettings | null,
   prior: PriorContract | null,
-): FinanceSettings | null {
+): ContractSettings | null {
   return prior && schoolSettings
     ? {
         ...schoolSettings,
-        tuitionCeilingCents: prior.tuitionCeilingCents,
-        maximumDiscountPct: prior.maximumDiscountPct,
+        // Reference prices only warn; the terms below are the client's and go on as they are.
+        tuitionCeilingCents: prior.tuitionCeilingCents ?? schoolSettings.tuitionCeilingCents,
+        maximumDiscountPct: prior.maximumDiscountPct ?? schoolSettings.maximumDiscountPct,
         punctualityDiscountPct:
-          prior.standardPunctualityDiscountPct ?? prior.punctualityDiscountPct!,
+          prior.standardPunctualityDiscountPct ?? prior.punctualityDiscountPct,
+        fixedLateFeeCents: prior.fixedLateFeeCents,
         interestRatePctMonthly: prior.interestRatePctMonthly,
         cancellationFeePct: prior.cancellationFeePct,
       }
     : schoolSettings;
 }
 
-function assertReadySettings(settings: FinanceSettings | null): asserts settings is ReadySettings {
+function assertReadySettings(
+  settings: ContractSettings | null,
+  renewing: boolean,
+): asserts settings is ReadySettings {
   if (
     !settings ||
     settings.tuitionCeilingCents === null ||
     settings.maximumDiscountPct === null ||
-    settings.punctualityDiscountPct === null ||
-    settings.interestRatePctMonthly === null ||
-    settings.cancellationFeePct === null
+    (!renewing &&
+      (settings.interestRatePctMonthly === null || settings.cancellationFeePct === null))
   ) {
     throw new TRPCError({
       code: "PRECONDITION_FAILED",
@@ -207,7 +212,7 @@ function monthlyPreview(terms: MonthlyContractTerms): ReturnType<typeof previewM
   } catch {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Confira a mensalidade e a quantidade de parcelas autorizadas.",
+      message: "Confira a mensalidade, a bolsa e a quantidade de parcelas.",
     });
   }
 }
@@ -241,6 +246,42 @@ function plannedBooksData(
   };
 }
 
+function agreedLateTerms(
+  values: CreateMonthlyContractInput,
+  terms: ReadyTerms,
+): Pick<
+  Prisma.ContractUncheckedCreateInput,
+  | "punctualityDiscountPct"
+  | "standardPunctualityDiscountPct"
+  | "fixedLateFeeCents"
+  | "interestRatePctMonthly"
+> {
+  const { settings } = terms;
+  return {
+    punctualityDiscountPct:
+      (values.scholarshipPct ?? 0) > 0 && terms.punctualityDiscountPct !== null
+        ? 0
+        : terms.punctualityDiscountPct,
+    standardPunctualityDiscountPct: terms.punctualityDiscountPct,
+    // Fine and interest are agreed per contract; the prior terms only suggest them.
+    fixedLateFeeCents: values.fixedLateFeeCents ?? settings.fixedLateFeeCents,
+    interestRatePctMonthly:
+      values.interestRatePctMonthly === undefined
+        ? settings.interestRatePctMonthly
+        : values.interestRatePctMonthly,
+  };
+}
+
+/** A new contract goes to the registration that was waiting for it, or makes its own. */
+async function createLinked<Select extends Prisma.ContractSelect>(
+  database: FinanceDatabase,
+  input: { data: Prisma.ContractUncheckedCreateInput; select: Select },
+): Promise<Prisma.ContractGetPayload<{ select: Select }>> {
+  const contract = await database.contract.create(input);
+  await settleRegistrations(database, [input.data.studentId]);
+  return contract;
+}
+
 async function persistContract(input: PersistContractInput): Promise<ContractListRow> {
   const { database, values, terms } = input;
   const { settings, preview } = terms;
@@ -266,9 +307,7 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     scholarshipAgreement: normalizedAgreement(values.scholarshipAgreement),
     tuitionCeilingCents: settings.tuitionCeilingCents,
     maximumDiscountPct: settings.maximumDiscountPct,
-    punctualityDiscountPct: (values.scholarshipPct ?? 0) > 0 ? 0 : terms.punctualityDiscountPct,
-    standardPunctualityDiscountPct: terms.punctualityDiscountPct,
-    interestRatePctMonthly: settings.interestRatePctMonthly,
+    ...agreedLateTerms(values, terms),
     cancellationFeePct: settings.cancellationFeePct,
     ...plannedBooksData(values.books),
     orders: { create: orders },
@@ -277,8 +316,8 @@ async function persistContract(input: PersistContractInput): Promise<ContractLis
     book.acquisition?.receivedMethod ? [book.acquisition] : [],
   );
   if (received.length === 0)
-    return toRow(await database.contract.create({ data, select: contractSelect }));
-  const contract = await database.contract.create({ data, select: receivedMaterialSelect });
+    return toRow(await createLinked(database, { data, select: contractSelect }));
+  const contract = await createLinked(database, { data, select: receivedMaterialSelect });
   for (const material of received) {
     const order = contract.orders.find((row) => row.material?.stageId === material.stageIds[0]);
     if (!order) throw new Error("Cobrança do material não encontrada.");
@@ -324,10 +363,16 @@ async function contractOrders(
     database,
     values,
     staffUserId,
-    terms: { settings, preview },
+    terms: { school, preview },
   } = input;
   const enrollmentFee = values.enrollmentFeeCents
-    ? enrollmentFeeOrderData({ values, staffUserId })
+    ? enrollmentFeeOrderData({
+        fee: {
+          amountCents: values.enrollmentFeeCents,
+          dueDate: values.enrollmentFeeDueDate ?? values.agreedOn,
+        },
+        staffUserId,
+      })
     : null;
   const acquisitions = contractAcquisitions(values);
   const materials = [];
@@ -336,9 +381,10 @@ async function contractOrders(
       await materialOrderData({
         database,
         material,
-        settings,
+        settings: school,
         firstDueDate: material.firstDueDate ?? values.firstDueDate,
-        period: { start: values.startsOn, end: preview.endsOn },
+        // A date outside the term is a warning in the preview, not a refusal.
+        period: {},
         staffUserId,
       }),
     );
@@ -351,33 +397,6 @@ async function contractOrders(
   ];
 }
 
-function enrollmentFeeOrderData(input: {
-  values: CreateMonthlyContractInput;
-  staffUserId: string;
-}): Prisma.OrderCreateWithoutContractInput {
-  const { values, staffUserId } = input;
-  const dueDate = toDateOnly(values.agreedOn);
-  return {
-    kind: "ENROLLMENT_FEE",
-    principalAmountCents: values.enrollmentFeeCents!,
-    startDate: dueDate,
-    dueDay: Number(values.agreedOn.slice(DUE_DAY_START, DUE_DAY_END)),
-    firstDueDate: dueDate,
-    installmentCount: 1,
-    createdBy: { connect: { id: staffUserId } },
-    updatedBy: { connect: { id: staffUserId } },
-    installments: {
-      create: {
-        sequenceNumber: 1,
-        amountCents: values.enrollmentFeeCents!,
-        dueDate,
-        createdById: staffUserId,
-        updatedById: staffUserId,
-      },
-    },
-  };
-}
-
 function tuitionOrderData(input: {
   values: CreateMonthlyContractInput;
   preview: ReturnType<typeof previewMonthlyContract>;
@@ -388,7 +407,7 @@ function tuitionOrderData(input: {
     kind: "TUITION",
     principalAmountCents: preview.principalAmountCents,
     startDate: toDateOnly(values.startsOn),
-    dueDay: Number(values.firstDueDate.slice(DUE_DAY_START, DUE_DAY_END)),
+    dueDay: values.dueDay ?? Number(values.firstDueDate.slice(DUE_DAY_START, DUE_DAY_END)),
     firstDueDate: toDateOnly(values.firstDueDate),
     installmentCount: preview.installments.length,
     createdBy: { connect: { id: staffUserId } },
@@ -413,6 +432,8 @@ export async function createMonthlyContract(input: {
   await lockCreationCommand(input.database, input.values.commandId);
   const prior = await findCommandResult(input.database, input.values);
   if (prior) return prior;
+  // A student being deleted finishes first, and then is no longer found here.
+  if (input.values.studentId) await lockStudent(input.database, input.values.studentId);
   const terms = await readyTerms(input);
   let studentId = input.values.studentId!;
   if (input.values.newStudent) {
@@ -436,8 +457,6 @@ type ContractListOptions = {
   query?: string;
   payerId?: string | undefined;
   studentId?: string | undefined;
-  followUp?: boolean | undefined;
-  grouped?: boolean | undefined;
   materialState?: "ACQUIRED" | "PLANNED" | undefined;
   scheduleType?: "REGULAR" | "PERSONALIZED" | "VIP" | undefined;
   startsFrom?: string | undefined;
@@ -474,39 +493,6 @@ function contractListWhere(options: ContractListOptions): Prisma.ContractWhereIn
 
 const CONTRACT_PAGE_SIZE = 25;
 
-async function listGroupedContracts(
-  database: FinanceDatabase,
-  options: ContractListOptions & { now: Date },
-): ReturnType<typeof listContracts> {
-  const grouped = await groupedContractPage(database, options);
-  const contracts = await database.contract.findMany({
-    where: { id: { in: grouped.ids } },
-    select: contractSelect,
-  });
-  const byId = new Map(contracts.map((contract) => [contract.id, contract]));
-  const coverage = await readMaterialCoverage(database, [
-    ...new Set(contracts.map((row) => row.student.id)),
-  ]);
-  return {
-    rows: grouped.ids.flatMap((id) => {
-      const row = byId.get(id);
-      if (!row) return [];
-      const materials = grouped.materials.get(row.student.id) ?? [];
-      return [
-        {
-          ...toRow(row, { now: options.now, coverage: coverage.get(row.student.id) }),
-          renewalPending: grouped.renewals.has(id),
-          materialDue: materials.find((book) => book.status === "ACQUIRE")?.name ?? null,
-          materialOutlook: materials,
-        },
-      ];
-    }),
-    page: options.page,
-    pageSize: CONTRACT_PAGE_SIZE,
-    total: grouped.total,
-  };
-}
-
 export async function listContracts(
   database: FinanceDatabase,
   options: ContractListOptions,
@@ -518,9 +504,6 @@ export async function listContracts(
 }> {
   const { page, now = new Date() } = options;
   const pageSize = CONTRACT_PAGE_SIZE;
-  if (options.grouped) {
-    return listGroupedContracts(database, { ...options, now });
-  }
   const where = contractListWhere(options);
   if (options.query) {
     const [students, payers] = await Promise.all([
@@ -536,12 +519,13 @@ export async function listContracts(
       where: { id: { in: match.ids } },
       select: contractSelect,
     });
+    const overdue = await overdueTodayByContract(database, { contracts: selected, now });
     const byId = new Map(selected.map((row) => [row.id, row]));
     return {
       rows: match.ids.map((id) => {
         const row = byId.get(id);
         if (!row) throw new Error("Contrato filtrado não encontrado.");
-        return toRow(row, { now });
+        return { ...toRow(row, { now }), overdueTodayCents: overdue.get(id) ?? 0 };
       }),
       page,
       pageSize,
@@ -558,13 +542,23 @@ export async function listContracts(
       take: pageSize,
     }),
   ]);
-  return { rows: rows.map((row) => toRow(row, { now })), page, pageSize, total };
+  const overdue = await overdueTodayByContract(database, { contracts: rows, now });
+  return {
+    rows: rows.map((row) => ({
+      ...toRow(row, { now }),
+      overdueTodayCents: overdue.get(row.id) ?? 0,
+    })),
+    page,
+    pageSize,
+    total,
+  };
 }
 
 export async function readContractOffer(database: FinanceDatabase): Promise<{
   tuitionCeilingCents: number;
   maximumDiscountPct: number;
   punctualityDiscountPct: number;
+  fixedLateFeeCents?: number;
   interestRatePctMonthly: number;
   cancellationFeePct: number;
 } | null> {
@@ -581,6 +575,7 @@ export async function readContractOffer(database: FinanceDatabase): Promise<{
     tuitionCeilingCents: row.tuitionCeilingCents,
     maximumDiscountPct: Number(row.maximumDiscountPct),
     punctualityDiscountPct: Number(row.punctualityDiscountPct),
+    fixedLateFeeCents: row.fixedLateFeeCents,
     interestRatePctMonthly: Number(row.interestRatePctMonthly),
     cancellationFeePct: Number(row.cancellationFeePct),
   };

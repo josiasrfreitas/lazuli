@@ -15,30 +15,13 @@ import { Button, EmptyState } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { formationUrl } from "~/features/class-organization/links";
+import { academicPeriodsUrl } from "~/features/class-formation/links";
 import type { Central } from "./data";
+import { FormClass, NewClass } from "./form-class";
+import { queueOf, type OrganizationBoard } from "./formation";
+import { UndatedIntakes } from "./include-student";
 import { counted, type Board, type Filter } from "./model";
-
-export function FormationButton({
-  semesterId,
-  children,
-  primary = false,
-}: {
-  semesterId: string;
-  children: ReactNode;
-  primary?: boolean;
-}): ReactElement {
-  return (
-    <Button
-      nativeButton={false}
-      render={<Link href={formationUrl(semesterId ? { semestre: semesterId } : {})} />}
-      size="sm"
-      variant={primary ? "primary" : "secondary"}
-    >
-      {children}
-    </Button>
-  );
-}
+import { bringsFrom, preparable, PrepareButton } from "./prepare-button";
 
 /** Fills the page when there is nothing to list. */
 export function Blank({ children }: { children: ReactNode }): ReactElement {
@@ -88,17 +71,64 @@ const waitingText = ({ people, unprepared }: Board): string | undefined => {
     : counted(amount, [copyPt.renewalOneWaitsRoom, copyPt.renewalManyWaitRoom]);
 };
 
-/** Says which step before this one is missing, and leads to it. */
-export function MissingStep({ central }: { central: Central }): ReactElement {
-  const { board, semesterId } = central;
-  const waiting = board && waitingText(board);
+/** The first class of a semester: from the classes of today, from the queue, or from nothing. */
+function FirstRoom({
+  board,
+  central: { place, semesterId },
+  formation,
+}: {
+  board: Board;
+  central: Central;
+  formation: OrganizationBoard | undefined;
+}): ReactElement {
+  const queue = formation !== undefined && queueOf(formation).length > 0;
+  const prepare = preparable(board);
+  return (
+    <div className="flex flex-wrap justify-center gap-2">
+      <PrepareButton board={board} semesterId={semesterId} />
+      {queue && (
+        <FormClass
+          formation={formation}
+          place={place}
+          variant={prepare > 0 ? "secondary" : "primary"}
+        />
+      )}
+      <NewClass
+        place={place}
+        semesterId={semesterId}
+        variant={prepare > 0 || queue ? "secondary" : "primary"}
+      />
+    </div>
+  );
+}
+
+/** Says which step before this one is missing, and does it. */
+export function MissingStep({
+  central,
+  formation,
+}: {
+  central: Central;
+  formation: OrganizationBoard | undefined;
+}): ReactElement {
+  const { board } = central;
+  const source = bringsFrom(board);
+  const waiting = source
+    ? formatMessage(copyPt.renewalPrepareFrom, source)
+    : board && waitingText(board);
   return (
     <Blank>
       <EmptyState
         action={
-          <FormationButton primary semesterId={semesterId}>
-            {copyPt.prepareClasses}
-          </FormationButton>
+          board ? (
+            <FirstRoom board={board} central={central} formation={formation} />
+          ) : (
+            <div className="grid justify-items-center gap-3">
+              <Button nativeButton={false} render={<Link href={academicPeriodsUrl} />} size="sm">
+                {copyPt.renewalConfigureSemesters}
+              </Button>
+              <UndatedIntakes />
+            </div>
+          )
         }
         icon={board ? <Users /> : <CalendarPlus />}
         title={

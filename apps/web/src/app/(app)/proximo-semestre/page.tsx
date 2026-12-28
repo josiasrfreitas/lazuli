@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requirePageAccess } from "~/lib/require-access";
-import { formationUrl } from "~/features/class-organization/links";
+import { formationUrl } from "~/features/class-formation/links";
 
 export default async function Page({
   searchParams,

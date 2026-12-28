@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import type { FinanceSettingsInput } from "@lazuli/validators";
+import type { FinanceSettingsUpdate } from "@lazuli/validators";
 import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 
@@ -26,7 +26,7 @@ import page from "./settings-home.module.css";
 
 export type SettingsMutation = {
   isPending: boolean;
-  mutateAsync: (values: FinanceSettingsInput) => Promise<SettingsRow | null>;
+  mutateAsync: (values: FinanceSettingsUpdate) => Promise<SettingsRow | null>;
 };
 
 type SettingsFormProps = {

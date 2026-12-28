@@ -1,0 +1,18 @@
+encryptionsalt: v1:Lf4U8DM317SFU5tbf91K7g==:v1:458HzYLLqWXuBqML:alBXE8JYnwOl0t5hYkEckSEQjS23Fg==
+config:
+  lazuli-gcp:appUrl: https://lazuli.fisklagarto.com.br
+  lazuli-gcp:emailFrom: Lazuli <noreply@send.fisklagarto.com.br>
+  lazuli-gcp:legacyBuckets: lazuli-prod-private-files-dd8942f
+  lazuli-gcp:workerCount: "0"
+  lazuli-gcp:publicWeb: "true"
+  lazuli-gcp:optionalSecrets:
+    - OPENAI_API_KEY
+    - ANTHROPIC_API_KEY
+  lazuli-gcp:migrationImage: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-prod/lazuli@sha256:9607f4da3110c081c9c516fde8c3bf17407e3344075f920d6ff3822db5bee65f
+  lazuli-gcp:h2cImages:
+    - us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-prod/lazuli@sha256:2607b6ce32f744364621d0794c1923982d903e00839d4edb7c7617c2df7024fc
+  lazuli-gcp:image: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-prod/lazuli@sha256:2607b6ce32f744364621d0794c1923982d903e00839d4edb7c7617c2df7024fc
+  lazuli-gcp:notificationChannel: "3075001775135220725"
+  lazuli-gcp:productionVm: "true"
+  lazuli-gcp:monitorProductionVmLogin: "true"
+  lazuli-gcp:directHttpsIp: 35.193.46.17

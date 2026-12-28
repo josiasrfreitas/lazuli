@@ -1,0 +1,29 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+	grace_period 6s
+	servers {
+		protocols h1
+		# The load balancer appends the client and forwarding rule addresses.
+		# The host TLS proxy connects through the web bridge gateway.
+		trusted_proxies static 172.30.0.1/32 35.191.0.0/16 130.211.0.0/22 LOAD_BALANCER_IP/32
+		trusted_proxies_strict
+	}
+	log default {
+		output discard
+	}
+}
+
+http://lazuli.fisklagarto.com.br:8181 {
+	request_body {
+		max_size 72MiB
+	}
+	reverse_proxy 127.0.0.1:3000 {
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host lazuli.fisklagarto.com.br
+	}
+}

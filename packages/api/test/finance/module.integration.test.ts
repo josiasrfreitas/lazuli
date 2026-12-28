@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 import { FINANCE_DUE_DAY_FIFTH } from "@lazuli/domain";
@@ -48,6 +49,7 @@ function registerCompositionTest(): void {
     const student = await createStudent("batch-beneficiary", PREFIX);
     const created = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).createOrder({
+        commandId: randomUUID(),
         kind: "TUITION",
         beneficiaryStudentIds: [student.id],
         principalAmountCents: PRINCIPAL_CENTS,
@@ -67,6 +69,7 @@ function registerCompositionTest(): void {
 
     const result = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).batchReconcile({
+        commandId: randomUUID(),
         date: new Date(),
         method: "PIX",
         installmentIds,

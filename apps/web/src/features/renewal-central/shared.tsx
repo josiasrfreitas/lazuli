@@ -6,7 +6,7 @@ import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import type { Central } from "./data";
 import { centralHref } from "./location";
-import { roomSchedule, type Room } from "./model";
+import { roomSchedule, type Board, type Room } from "./model";
 
 export const isGone = (error: { data?: { code: string } | null | undefined } | null): boolean =>
   error?.data?.code === "NOT_FOUND";
@@ -18,11 +18,15 @@ export function roomSentence(room: Room): string {
     : `${when}, ${copyPt.teacherTbd2}`;
 }
 
+/** The one name of this screen, with the semester once it is known. */
+export const formationTitle = (board: Board | undefined): string =>
+  board ? formatMessage(copyPt.formationOf, board.semester.name) : copyPt.classSetup;
+
 export const homeItem = ({
   board,
   place,
 }: Central): { id: string; label: string; render: ReactElement } => ({
   id: "central",
-  label: board ? formatMessage(copyPt.renewalOf, board.semester.name) : copyPt.reEnrollment,
+  label: formationTitle(board),
   render: <Link href={centralHref(place)} />,
 });

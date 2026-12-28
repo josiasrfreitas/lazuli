@@ -7,8 +7,10 @@ import {
 import { isNegotiableInstallment, saoPauloDateOnly } from "@lazuli/domain";
 import { sql } from "kysely";
 import { badRequest } from "../../trpc/errors.js";
+import { chargeDescription } from "./charge-source.js";
+import { owedTodayByCharge } from "./installments-owed.js";
 import { ledgerQuery } from "./installments-query.js";
-import { loadSettlementItems, settlementLine } from "./settlement-data.js";
+import { loadSettlementItems, settlementLine, type SettlementItem } from "./settlement-data.js";
 import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 const MAX_SELECTION_SIZE = 100;
@@ -21,9 +23,13 @@ export type TreatmentRow = {
   scheduleTotal: number;
   material?: FinanceInstallmentRow["material"];
   origin: Order["kind"];
+  /** Always filled when the origin is OTHER. */
+  description: string | null;
   dueDate: string;
   balanceCents: number;
   chargesCents: number;
+  /** Agreed for paying late and not on the books yet: forgiven only when asked by name. */
+  agreedLateFeeCents: number;
   suspendedUntil: string | null;
 };
 
@@ -106,6 +112,35 @@ export function treatmentParty(parties: Map<string, TreatmentParty>, id: string)
   return party;
 }
 
+const studentOf = (party: TreatmentParty | undefined): string | null =>
+  !party || party.key.startsWith("payer:") ? null : (party.key.split(":")[0] ?? null);
+
+/** What each one asks for today beyond its balance: the late fee nobody charged yet. */
+export async function agreedLateFees(
+  database: FinanceDatabase,
+  {
+    items,
+    parties,
+    now,
+  }: { items: readonly SettlementItem[]; parties: Map<string, TreatmentParty>; now: Date },
+): Promise<Map<string, number>> {
+  const owed = await owedTodayByCharge(database, {
+    overdue: items.map(({ id }) => ({
+      id,
+      studentId: studentOf(parties.get(id)),
+      bookedCents: 0,
+    })),
+    now,
+  });
+  return new Map(
+    items.map((item) => {
+      const { quote } = settlementLine({ item, date: saoPauloDateOnly(now), now });
+      const balanceCents = quote.balanceCents + quote.newInterestCents;
+      return [item.id, Math.max(0, (owed.get(item.id) ?? 0) - balanceCents)];
+    }),
+  );
+}
+
 export async function treatmentInstallments(
   database: FinanceDatabase,
   input: { values: FinancialTreatmentInstallments; now: Date },
@@ -120,7 +155,7 @@ export async function treatmentInstallments(
     search: undefined,
   })
     .selectFrom("ledger")
-    .select(["installmentId", "scheduleTotal", "material"])
+    .select(["installmentId", "scheduleTotal", "material", "description"])
     .where("status", "=", "OVERDUE")
     .where("collectibleBalanceCents", ">", 0)
     .where(
@@ -137,11 +172,13 @@ export async function treatmentInstallments(
   const selected = [...described.keys()];
   const parties = await treatmentParties(database, { ids: selected, studentId: values.studentId });
   const items = await loadSettlementItems(database, selected);
+  const lateFees = await agreedLateFees(database, { items, parties, now });
   const rows = items
     .filter((item) => parties.has(item.id))
     .map((item) => {
       const { quote } = settlementLine({ item, date: saoPauloDateOnly(now), now });
       const ledger = described.get(item.id);
+      const balanceCents = quote.balanceCents + quote.newInterestCents;
       return {
         id: item.id,
         party: treatmentParty(parties, item.id),
@@ -149,9 +186,14 @@ export async function treatmentInstallments(
         scheduleTotal: ledger?.scheduleTotal ?? 1,
         ...(ledger?.material ? { material: ledger.material } : {}),
         origin: item.order.kind,
+        description: chargeDescription({
+          kind: item.order.kind,
+          description: ledger?.description ?? null,
+        }),
         dueDate: toDateOnlyString(item.dueDate),
-        balanceCents: quote.balanceCents + quote.newInterestCents,
+        balanceCents,
         chargesCents: quote.outstandingChargesCents,
+        agreedLateFeeCents: lateFees.get(item.id) ?? 0,
         suspendedUntil: item.suspendedUntil ? toDateOnlyString(item.suspendedUntil) : null,
       };
     })

@@ -1,9 +1,10 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Plus, Upload, UserRound } from "lucide-react";
 import {
+  Avatar,
   Button,
   Dialog,
   DialogBackdrop,
@@ -54,6 +55,7 @@ function PhotoTrigger({
   setOpen,
   onPhotoError,
 }: ProfilePhotoViewProps): ReactElement {
+  const [failed, setFailed] = useState<string | null>(null);
   return (
     <button
       type="button"
@@ -75,9 +77,18 @@ function PhotoTrigger({
       }}
     >
       <span className={styles.profilePhotoThumb}>
-        {photoUrl ? (
-          <img src={photoUrl} alt="" onError={onPhotoError} />
-        ) : (
+        {photoUrl && failed === photoUrl ? <Avatar aria-hidden="true" name={name} /> : null}
+        {photoUrl && failed !== photoUrl ? (
+          <img
+            src={photoUrl}
+            alt=""
+            onError={() => {
+              setFailed(photoUrl);
+              onPhotoError?.();
+            }}
+          />
+        ) : null}
+        {photoUrl ? null : (
           <>
             <UserRound aria-hidden="true" />
             <span className={styles.profilePhotoAdd}>

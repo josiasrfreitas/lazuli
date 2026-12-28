@@ -1,169 +1,173 @@
-# CI de infraestrutura e deploy
+# Entrega pelo Cloud Run
 
-## Fluxo
+A [CI](../../.github/workflows/ci.yml) valida a aplicação e a infraestrutura como código.
+Os testes de compatibilidade S3 usam um emulador local. O [teste de imagem](../../.github/workflows/gcp-image-check.yml)
+compila Linux amd64 e testa a web, o worker simulado, a proteção do Job de migração
+e as transferências HTTP/2 com valores sintéticos.
 
-- `Infrastructure preview`: PR interno para `main` com alterações em infra, workflow ou
-  dependências executa `pulumi preview` nas stacks `shared`, `staging`, `prod`, `billing`
-  e `automation`. Resultado no resumo de cada job. Forks e Dependabot não recebem segredos.
-- `Infrastructure apply`: gera um plano novo e aplica esse mesmo plano e revisão. O
-  acionamento manual em `main` continua disponível para `staging`, `prod`, `shared` e
-  `billing`. A stack `automation` é operada localmente.
-- `Deployment image`: PR compila a imagem ARM completa sem credenciais AWS.
-- `Deploy application`: automático após a CI aprovar um push em `main`, somente quando
-  `CD_TARGET_ENVIRONMENT` no repositório for `prod` (ou `staging` durante o teste do CD).
-  Sem essa variável, não há apply ou deploy automático. O fluxo automático aplica a
-  stack selecionada no environment GitHub `infra-apply` e, após o sucesso, implanta a
-  aplicação da mesma revisão aprovada pela CI. O acionamento manual em `main` continua disponível:
-  escolhe `staging`/`prod`, `smoke`/`application` e opcionalmente um SHA completo. O SHA
-  precisa pertencer a `main` e ter a CI aprovada. Para experimentos, o workflow manual
-  também pode rodar numa branch `staging/*` e publicar somente em staging, sem exigir CI.
-  O build ARM acontece no GitHub; o environment e a role AWS continuam limitados a staging.
-  Produção mantém a regra de revisão de `main` aprovada pela CI. O apply e o deploy
-  automáticos conferem se a revisão ainda é a ponta de `main` antes de assumir suas
-  roles AWS.
+## Publicar e implantar
 
-Para publicar um experimento após enviar uma branch `staging/*` ao GitHub:
+1. Conferir o SHA aprovado na CI de `main`. Executar o workflow
+   [Build GCP image](../../.github/workflows/gcp-build.yml) para o ambiente desejado.
+   A autenticação do job usa a identidade federada e o ambiente GitHub correspondente.
+2. Conferir o digest publicado no resumo da execução e no Artifact Registry. A publicação
+   da imagem termina aqui. A implantação exige uma operação separada.
+3. Seguir o [procedimento GCP](gcp/README.md) e conferir o preview das [stacks Pulumi](../gcp/README.md).
+   O Job de migração precisa terminar com sucesso antes de atualizar a web e o worker.
+   Validar o ambiente e as filas antes de liberar tráfego.
 
-```sh
-gh workflow run deploy.yml --ref staging/perf-227 -f environment=staging -f mode=application
-```
+## Encerramento da origem
 
-O resumo do job registra o SHA exato selecionado. Esse caminho não usa Colima nem faz
-build na máquina local; ainda aplica as migrações da imagem selecionada e verifica web/worker.
+Os workflows e a ação de preparação da AWS foram retirados. O código de operação
+manual da origem e as ferramentas de cópia servem à transição. Antes de o proprietário
+desligar a AWS, concluir os [critérios de validação e recuperação](../../docs/work-items/migracao-aws-google-cloud.md).
+Preservar os ambientes GitHub usados pelo GCP. A retirada de acessos antigos é uma
+operação administrativa separada. Depois do corte definitivo, recuperar a aplicação
+com digests aprovados e backups testados no Google Cloud.
 
-Para validar o CD sem afetar produção, definir temporariamente
-`gh variable set CD_TARGET_ENVIRONMENT --body staging`, integrar uma mudança pequena em
-`main` e conferir o deploy completo. Remover a variável após o teste com
-`gh variable delete CD_TARGET_ENVIRONMENT`. Quando domínio/remetente Resend, stack e
-primeiro deploy manual de produção estiverem validados, definir a variável como `prod`.
-O Pulumi avalia o estado desejado completo do alvo em cada execução automática.
-Se um push for substituído, o próximo push aprovado reaplica o estado desejado da revisão
-mais recente. Mudanças em `shared` e `billing` continuam no fluxo manual. Aplique as
-mudanças em `shared` antes de depender de suas saídas em `staging` ou `prod`.
+## Publicação do financeiro por matrícula
 
-Os workflows de escrita compartilham o grupo de concorrência `aws-operations`. O
-fluxo automático mantém a exclusão mútua do apply até o fim do deploy. A fila comporta
-até 100 execuções pendentes sem interromper a execução atual. Não iniciar uma operação
-local enquanto houver uma aplicação pela CI.
-O plano de um PR é informativo: não é reaproveitado após merge porque código e estado
-podem mudar. Planos podem conter informações sensíveis e não são publicados como artifact.
+Os dois scripts abaixo completam dados gravados por versões anteriores. Eles rodam no Job de
+migração já existente, com a mesma imagem, identidade e usuário owner, trocando apenas os argumentos
+daquela execução. Não pedem mudança de infraestrutura. Detalhes em
+[scripts de dados](gcp/README.md#scripts-de-dados-de-uma-publicação).
 
-## Bootstrap do acesso GitHub → AWS
+> **Um só operador, um comando por vez.** Esperar cada comando terminar antes do próximo, inclusive
+> Pulumi. Os scripts recusam começar com outra execução do Job em andamento, mas não impedem duas
+> chamadas ao mesmo tempo.
 
-Autenticação OIDC, sem access keys permanentes. `automation.ts` define:
+Ordem em produção, na [VM](gcp/README.md#vm-de-produção-atrás-do-balanceador). A escola fica avisada
+para não usar o sistema até o último passo:
 
-- `lazuli-github-preview`: leitura de recursos/estado e escrita somente dos locks do backend.
-- `lazuli-github-infra-apply`: provisionamento dos serviços utilizados, limitado a Ohio para
-  EC2/RDS e aos nomes de recursos Lazuli nos serviços que permitem esse escopo. Esta role
-  tem poderes amplos de EC2/RDS na conta dedicada; não é a role de deploy da aplicação.
-- `lazuli-github-deploy-staging`/`prod`: ECR do ambiente, SSM nas EC2 com tags correspondentes,
-  leitura da URL de migração daquele ambiente e túnel privado para o RDS.
+1. Anotar o digest que está no ar, para poder voltar:
 
-`automation` é aplicada pelo operador local. As roles da CI não podem editar o próprio
-trust, outras roles da organização ou o checkpoint da stack `automation`.
-PRs internos são código confiável: o programa Pulumi precisa da passphrase para avaliar
-configuração criptografada. Não trazer código externo para uma branch interna sem revisão.
+   ```sh
+   zone=$(pulumi -C infra/gcp stack output productionVmZone --stack prod)
+   image_anterior=$(gcloud compute ssh lazuli-prod-vm --zone "$zone" \
+     --project united-bebop-515312-q5 --tunnel-through-iap \
+     --command 'sudo -n jq -er .image /opt/lazuli/config.json')
+   echo "$image_anterior"
+   ```
 
-O proprietário ativou “Advanced features” em 23/10/2026. A leitura de provedores
-OIDC passou, e a stack `automation` criou o provedor GitHub e as quatro roles.
-Os environments `infra-apply`, `app-staging` e `app-prod` foram configurados no GitHub
-com acesso restrito à branch `main`. Os previews do PR, o apply sem mudanças e o
-smoke em staging passaram no GitHub. A [AWS descreve os efeitos da ativação](https://docs.aws.amazon.com/accounts/latest/reference/activate-advanced-features.html),
-inclusive a remoção de spend limits; o budget de alertas continua ativo.
+   Conferir que saiu uma referência completa, com `@sha256:`, e guardar também fora do terminal.
 
-Para retomar ou atualizar o bootstrap OIDC:
+2. Conferir que não há tarefa em andamento no Hatchet e desligar a web e o worker na VM, com
+   `sudo systemctl disable --now lazuli.service`. O worker tem até 340 segundos para terminar. Só
+   seguir com o serviço `inactive`, nenhum contêiner e nenhum worker conectado.
+3. Fazer um backup sob demanda e provar que ele serve. **Nunca restaurar por cima da instância**, que
+   também guarda o banco de staging. Usar a
+   [recuperação independente](../migration/postgres/README.md#recuperação-independente-no-google-cloud),
+   sem apagar a cópia antes de a publicação ser dada por certa.
+4. Migrar: `node infra/deploy/gcp/deploy.mjs prod "$image" --migration-only`
+5. Ligar a web nova, sem worker: `node infra/deploy/gcp/deploy-vm.mjs "$image"`
+6. Ligar os lançamentos: `node infra/deploy/gcp/run-script.mjs prod link-adjustments`
+7. Simular as matrículas: `node infra/deploy/gcp/run-script.mjs prod create-registrations`
+8. Conferir a simulação e a lista de revisão. A gravação é o mesmo comando com `--write` e **só pode
+   rodar em produção com autorização do dono para aquela publicação**. Guardar o número da rodada
+   (`run`), impresso na primeira linha. Repetir a simulação, que deve mostrar zero mudanças.
+9. Conferir, sem gravar, alguns alunos na página do financeiro, a Central e a Formação. Voltar sem
+   perda só é possível até a primeira gravação de uma pessoa na versão nova.
+10. Ligar o worker novo: `node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain`. Só então
+    liberar o uso. O worker antigo nunca fica ligado com a web nova.
 
-```sh
-export AWS_PROFILE=lazuli AWS_REGION=us-east-2
-export PULUMI_CONFIG_PASSPHRASE_FILE="$HOME/.config/lazuli/pulumi-passphrase"
-cd infra/pulumi
-# Apenas na primeira vez; use stack select se ela já existir.
-pulumi stack init automation
-pulumi preview --stack automation
-pulumi up --stack automation
-cd ../..
-node infra/deploy/configure-github.mjs
-```
+O `run-script.mjs` imprime a imagem e a execução iniciada. Conferir as duas com a publicação.
 
-Se já houver um provedor GitHub na conta, informar seu ARN com
-`pulumi config set githubOidcProviderArn ... --stack automation`, sem duplicá-lo.
-O bootstrap GitHub cria environments `infra-apply`, `app-staging`, `app-prod`, restritos
-à branch `main`; preserva regras preexistentes e exige que elas restrinjam as execuções à branch main. Ele grava
-as variáveis de roles, `PULUMI_CONFIG_PASSPHRASE` e `PULUMI_BILLING_CONFIG` usando stdin,
-sem imprimir seus valores. Pode ser repetido quando os ambientes existentes mantêm essa restrição.
-
-## Validar em etapas pequenas
-
-1. Aplicar o suporte ECR/SSM em staging. Confirmar `pulumi preview --expect-no-changes`.
-2. Executar `Infrastructure apply` em staging sem mudanças e conferir o resumo.
-3. Configurar `running=true` em staging e aplicar sua stack.
-4. Executar `Deploy application`, ambiente staging, modo **smoke** (padrão). A imagem
-   mínima responde `first` e depois `second`, acessível apenas em `127.0.0.1:18080`.
-   O script confere ambas as respostas e remove o container mesmo em caso de falha.
-   Não lê segredos da aplicação, não migra o banco e não altera web/worker.
-5. Somente após esses checks, configurar runtime/domínio e executar **application**.
-
-O smoke também pode ser executado com credenciais locais:
-construir `Smoke.Dockerfile`, publicar em `lazuli/staging`, obter seu digest e executar
-`AWS_PROFILE=lazuli node infra/deploy/run.mjs smoke staging <imagem@sha256:...>`.
-Essa execução local valida ECR, SSM, Docker e HTTP. O
-[smoke executado pelo GitHub](https://github.com/josiasrfreitas/lazuli/actions/runs/39997327526)
-também comprovou a autenticação OIDC.
-
-## Deploy da aplicação
-
-A imagem ARM contém web, worker, Prisma e dependências de execução TypeScript; o worker
-ainda executa com `tsx`. A imagem mantém as dependências de desenvolvimento necessárias
-a esse formato inicial. Segredos e arquivos `.env*` ficam fora do contexto Docker.
-ECR usa tags imutáveis; o deploy seleciona sempre o digest, nunca `latest`.
-
-Antes do primeiro deploy, configurar por stack:
+**Para voltar**, com o digest do passo 1 em `image_anterior`. Em outro terminal, definir a
+variável de novo com o valor guardado:
 
 ```sh
-pulumi config set appUrl https://SEU-DOMINIO --stack staging
-pulumi config set emailFrom 'Lazuli <noreply@SEU-DOMINIO>' --stack staging
-# Para entregar mensagens reais em staging, verificar o domínio do remetente
-# e configurar uma chave Resend própria, limitada a esse domínio.
-pulumi config set --secret resendApiKey --stack staging
-# Em prod, verificar send.fisklagarto.com.br e usar outro remetente/chave Resend.
-# O remetente previsto é Lazuli <noreply@send.fisklagarto.com.br>.
-pulumi config set --secret resendApiKey --stack prod
+node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --rollback
 ```
 
-Aplicar a stack após configurar. `appUrl` habilita entrada 80/443, e o DNS deve apontar
-para o Elastic IP correto. Caddy obtém/renova TLS; banco e SSH continuam privados.
-Staging usa Resend quando sua chave está configurada; sem ela, usa o Mailpit privado.
-Produção exige Resend. Tokens Hatchet já estão no SSM por ambiente.
+- **A volta não desfaz a migração nem o que os scripts gravaram.** Para desfazer as matrículas, usar
+  `--undo` enquanto a versão nova está no ar, antes da volta. Para voltar o schema, só copiando de
+  volta o banco provado no passo 3.
+- Se a web nova ainda não foi ligada, religar a anterior na VM com
+  `sudo systemctl enable --now lazuli.service`. O `--rollback` aponta para a publicação anterior.
+- A volta não confere o Job. Antes dela, confirmar que nenhuma execução está em andamento.
+- **A volta deixa o worker desligado.** Para religar na versão anterior, confirmar que ela funciona com
+  o schema atual e que nenhum outro worker está conectado no Hatchet, e então rodar:
 
-Ordem do deploy:
+  ```sh
+  node infra/deploy/gcp/deploy.mjs prod "$image_anterior" --migration-only
+  node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --worker-after-drain
+  ```
 
-1. EC2 ligada e acessível via SSM; baixar imagem e gerar arquivo de ambiente privado.
-2. Preflight remoto: recusa URL HTTPS e segredos necessários ausentes antes de qualquer migração.
-3. Runner abre túnel SSM para RDS e executa Prisma usando a role SQL **owner**. No Linux da CI,
-   o hostname do certificado é preservado; a resolução para localhost ocorre só no container de
-   migração. A credencial temporária fica em arquivo 0600 no runner, removido ao encerrar. No Mac,
-   a migração usa o Node local pelo mesmo túnel, com CA verificada e destino fixado pelo SSM;
-   a credencial fica apenas no ambiente do processo filho. A EC2 não recebe acesso ao parâmetro
-   de migração. Nenhum seed é executado.
-4. Revogar acesso do runtime a `_prisma_migrations`, conferir TLS e conexão do runtime.
-5. Parar web/worker antigos, guardar containers anteriores e iniciar os novos.
-6. Conferir `/login`, registro inicial do worker no Hatchet e HTTPS público.
+  O primeiro comando volta a imagem do Job e registra uma migração dela, que o segundo exige. Ele não
+  volta o schema.
 
-Há breve indisponibilidade durante a troca. Em falha de startup/healthcheck, o script
-restaura os containers anteriores. **Não desfaz migrações:** elas precisam ser compatíveis
-com a versão anterior. Falhas de migração param o deploy antes da troca de containers.
-Antes de baixar uma imagem nova, o host remove imagens Docker sem contêineres associados;
-as imagens da versão ativa e do contêiner anterior reservado para rollback permanecem.
-O marcador do worker comprova registro inicial; não substitui um job real nem monitoramento
-contínuo de conexão. Smoke funcional de negócio e teste de restauração continuam separados.
+Em staging, o `deploy.mjs` sem opção migra e troca a web e o worker do Cloud Run. Depois valem os
+passos 6 a 9 com `staging`.
 
-Staging não é iniciado automaticamente pelo deploy: ligar pela stack e, ao terminar os
-testes, voltar `running=false` e aplicar. Esse estado deve ser versionado para evitar drift.
-Disco e Elastic IP continuam cobrados enquanto a EC2 estiver desligada. Imagens ECR também
-ocupam armazenamento; não há expiração automática que possa apagar uma imagem de rollback.
+Os dois scripts dão a mesma resposta: `PASS` (código 0), `REVIEW` (código 3, há casos para uma
+pessoa) ou erro (código 1). A saída traz só contagens, motivos e identificadores.
 
-## Evidência desta implementação
+### Matrículas dos alunos que já estão no sistema
 
-Ver `../HANDOFF.md` para resultados reais e pendências. O apply sem mudanças e o smoke
-em staging passaram no GitHub. O deploy completo ainda depende de domínio,
-OAuth/decisão de autenticação e Resend, além de validar migração e execução real de web/worker.
+`create-registrations.mjs` cria uma matrícula por contrato, com o id do contrato, e uma para cada
+turma sem contrato, com o id da entrada na turma. Usa a mesma função que o sistema chama ao gravar um
+contrato ou uma turma, então a página do aluno mostra o mesmo antes e depois. Cada aluno é uma
+transação curta. Se alguém estiver usando o aluno, o script cede e ele sai como `IN_USE`. Repetir o
+comando grava só o que falta.
+
+A simulação lista cada mudança em uma linha `would …`, com o aluno, e a gravação soma as mesmas. Além
+de criar e ligar, o script corrige o que ficou para trás em matrículas automáticas: põe o contrato na
+matrícula que já existia, limpa as datas dela, que passam a vir do contrato, refaz ligações e leva o
+risco de saída da proposta para a matrícula. O que uma pessoa combinou ou ligou à mão não muda.
+
+`--undo <rodada>` simula e, com `--write`, devolve cada aluno ao que era antes daquela rodada,
+inclusive datas, ligações e riscos. É tudo ou nada por aluno: se algo que a rodada deixou mudou
+depois, por uma pessoa, pelo sistema ou por outra rodada, o aluno fica como está e sai como
+`CHANGED_AFTERWARDS`. Com mais de uma rodada, desfazer da última para a primeira. Os valores de antes
+ficam em linhas ocultas de `ActivityEvent`, com a chave `registrations-backfill:<rodada>:<aluno>`. Não
+apagar essas linhas até a publicação ser dada por certa.
+
+| Motivo em `REVIEW`           | O que aconteceu                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `SIMULTANEOUS_CONTRACTS`     | Dois contratos dividem mais de um dia: a turma pode ser de qualquer um.                                   |
+| `CONTRACT_WITHOUT_DATES`     | O aluno tem contrato sem início ou fim, que pode ser o da turma.                                          |
+| `CONTRACT_DATES_REVERSED`    | O contrato termina antes de começar.                                                                      |
+| `REGISTRATION_WAITING`       | Há matrícula combinada à mão no mesmo período, com outras datas. Uma pessoa decide se é a deste contrato. |
+| `REGISTRATION_WITHOUT_CLASS` | Já há uma matrícula sem turma nem contrato no mesmo período.                                              |
+| `REGISTRATION_DELETED`       | A matrícula daquele contrato ou turma foi excluída por alguém.                                            |
+| `DATES_REVERSED`             | A saída da turma é anterior à entrada.                                                                    |
+| `IN_USE`                     | O aluno estava sendo alterado. Repetir o comando.                                                         |
+| `CHANGED_AFTERWARDS`         | Ao desfazer: o aluno mudou depois da rodada e fica como está.                                             |
+
+Enquanto o caso não é resolvido, a página do aluno mostra a pendência com o mesmo motivo.
+
+### Lançamentos antigos e recebimentos
+
+O script liga os lançamentos antigos, e os que a versão anterior gravou depois da migração, ao
+recebimento ou à negociação que os criou. Só preenche vínculos vazios, em lotes curtos, e pode ser
+repetido a qualquer momento. Se houver rollback, repetir depois da nova troca.
+
+Não é preciso pedir à escola que espere: antes de estornar, devolver ou desfazer uma negociação, a
+versão nova liga os lançamentos daquela parcela na mesma transação, com a mesma regra do script
+(`packages/db/src/adjustment-links.mjs`).
+
+Em `REVIEW`, `tied` indica mais de um recebimento ou negociação possível, com o mesmo horário, e
+`without a source` indica que nenhum foi encontrado. A saída traz só contagens e o identificador da
+parcela. Repetir o script não resolve essas pendências: elas ficam como foram gravadas, à espera de
+conferência. Nessas parcelas o estorno continua funcionando. Se dois recebimentos podem ter criado
+uma multa, juros informados ou um perdão, o valor permanece até que os dois sejam estornados; sem
+nenhum candidato, permanece sempre. Desfazer uma negociação ambígua é recusado, sem alterar nada.
+
+## Primeira versão com venda de livro sem contrato
+
+Na versão com a migração `20261226190000_book_without_contract`, pausar as gravações do financeiro e
+não vender livro sem contrato antes de a web e o worker antigos saírem do ar. A versão antiga não
+enxerga essas vendas e pode trocar o valor delas pelo editor de cobranças. Depois da primeira venda
+desse tipo, não voltar para a versão antiga sem manter as gravações pausadas.
+
+## Primeira versão que grava pela página do aluno
+
+A migração `20261227000000_student_ledger_writes` acrescenta valores a listas do banco, como a forma
+de pagamento não informada e o desconto fixo. A versão antiga lê essas linhas sem dar erro, mas pode
+mostrar e cobrar valores errados: ela ignora o desconto fixo e os termos próprios de uma parcela, e
+conta como válida uma negociação que foi desfeita.
+
+1. Pausar as gravações e fazer o backup do banco.
+2. Tirar do ar a web e o worker antigos antes de liberar a versão nova.
+3. Depois da primeira gravação pela página do aluno, voltar para a versão antiga exige copiar de
+   volta o banco do backup, nunca restaurar por cima da instância. O que foi gravado depois dele se perde e precisa ser lançado de novo.

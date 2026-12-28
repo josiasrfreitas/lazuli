@@ -1,15 +1,25 @@
+import { createHash } from "node:crypto";
 import type { financeBatchReconcileInputSchema, z } from "@lazuli/validators";
 
 import {
   calculateRemainingBalanceCents,
   loadInstallments,
   lockInstallments,
+  paymentAllocationSelect,
+  paymentEntrySelect,
   persistPayment,
   type LoadedInstallment,
   type PaymentAllocationSummary,
   type PaymentEntrySummary,
 } from "./payment-store.js";
-import { sortStrings, type FinanceDatabase } from "./shared.js";
+import { lockCreationCommand } from "../../creation-command.js";
+import { badRequest } from "../../trpc/errors.js";
+import {
+  PAYMENT_COMMAND_CONFLICT_MESSAGE,
+  sortStrings,
+  toDateOnlyString,
+  type FinanceDatabase,
+} from "./shared.js";
 
 export type BatchReconcileInput = z.infer<typeof financeBatchReconcileInputSchema>;
 
@@ -70,6 +80,9 @@ export async function batchReconcile(input: {
   values: BatchReconcileInput;
   staffUserId: string;
 }): Promise<BatchReconcileResult> {
+  await lockCreationCommand(input.database, input.values.commandId);
+  const existing = await findBatchCommand(input.database, input.values);
+  if (existing) return existing;
   const validation = await validateBatch(input.database, input.values.installmentIds);
 
   if (validation.invalidRows.length > 0) {
@@ -86,6 +99,63 @@ export async function batchReconcile(input: {
     staffUserId: input.staffUserId,
     validRows: validation.validRows,
   });
+}
+
+/** One batch writes a receipt per payer: the first holds the command, all share this value. */
+function batchFingerprint({ date, ...values }: BatchReconcileInput): string {
+  return createHash("sha256")
+    .update(JSON.stringify({ ...values, date: toDateOnlyString(date) }))
+    .digest("hex");
+}
+
+/** A rejected batch wrote nothing, so only an applied one is found here. */
+async function findBatchCommand(
+  database: FinanceDatabase,
+  values: BatchReconcileInput,
+): Promise<BatchReconcileResult | null> {
+  const first = await database.paymentEntry.findUnique({
+    where: { commandId: values.commandId },
+    select: { commandFingerprint: true },
+  });
+  if (!first) return null;
+  const commandFingerprint = batchFingerprint(values);
+  if (first.commandFingerprint !== commandFingerprint)
+    throw badRequest(PAYMENT_COMMAND_CONFLICT_MESSAGE);
+  const entries = await database.paymentEntry.findMany({
+    where: {
+      commandFingerprint,
+      allocations: { some: { installmentId: { in: values.installmentIds } } },
+    },
+    orderBy: { payerId: "asc" },
+    select: { ...paymentEntrySelect, allocations: { select: paymentAllocationSelect } },
+  });
+  const rowsByInputIndex = new Map<number, BatchReconcileRow>();
+  for (const { allocations, ...paymentEntry } of entries)
+    indexAppliedRows(rowsByInputIndex, {
+      paymentEntry,
+      allocations,
+      payerRows: allocations.map(({ installmentId, amountCents }) => ({
+        inputIndex: values.installmentIds.indexOf(installmentId),
+        installmentId,
+        payerId: paymentEntry.payerId,
+        amountCents,
+      })),
+    });
+  return {
+    ok: true,
+    paymentEntries: entries.map(({ allocations: _allocations, ...entry }) => entry),
+    allocations: entries.flatMap((entry) => entry.allocations),
+    rows: appliedRows(values, rowsByInputIndex),
+  };
+}
+
+function appliedRows(
+  { installmentIds }: BatchReconcileInput,
+  rowsByInputIndex: Map<number, BatchReconcileRow>,
+): BatchReconcileRow[] {
+  return installmentIds.map(
+    (_installmentId, index) => rowsByInputIndex.get(index) ?? missingAppliedRow(index),
+  );
 }
 
 async function validateBatch(
@@ -119,10 +189,11 @@ async function applyValidBatch(input: {
   const paymentEntries: PaymentEntrySummary[] = [];
   const allocations: PaymentAllocationSummary[] = [];
 
-  for (const payerId of payerIds) {
+  for (const [index, payerId] of payerIds.entries()) {
     const persisted = await persistPayerPayment({
       ...input,
       payerId,
+      first: index === 0,
     });
     paymentEntries.push(persisted.paymentEntry);
     allocations.push(...persisted.allocations);
@@ -133,9 +204,7 @@ async function applyValidBatch(input: {
     ok: true,
     paymentEntries,
     allocations,
-    rows: input.values.installmentIds.map(
-      (_installmentId, index) => rowsByInputIndex.get(index) ?? missingAppliedRow(index),
-    ),
+    rows: appliedRows(input.values, rowsByInputIndex),
   };
 }
 
@@ -145,12 +214,15 @@ async function persistPayerPayment(input: {
   staffUserId: string;
   validRows: ValidBatchRow[];
   payerId: string;
+  first: boolean;
 }): Promise<PersistedPayerPayment> {
   const payerRows = input.validRows.filter((row) => row.payerId === input.payerId);
   const amountCents = payerRows.reduce((total, row) => total + row.amountCents, 0);
   const persisted = await persistPayment({
     database: input.database,
     values: {
+      commandId: input.first ? input.values.commandId : undefined,
+      commandFingerprint: batchFingerprint(input.values),
       payerId: input.payerId,
       date: input.values.date,
       amountCents,

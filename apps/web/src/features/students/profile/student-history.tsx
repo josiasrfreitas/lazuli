@@ -9,7 +9,6 @@ import type { StudentEnrollment } from "./logic";
 import { AttendanceHistoryDialog } from "./attendance-history-dialog";
 const EXIT_LABELS = {
   COMPLETED: copyPt.completedFeminine,
-  TRANSFERRED: copyPt.transfer,
   DROPPED: copyPt.withdrawal,
   SUSPENDED: copyPt.onHold,
   CORRECTION: copyPt.correction,
@@ -141,5 +140,12 @@ function HistoryClass({
 
 function historyStatus(row: StudentEnrollment, today: string): string {
   if (row.entryDate > today) return copyPt.scheduledFeminine;
+  if (row.exitReason === "TRANSFERRED") {
+    // The stage left behind tells how the student went on to the next class.
+    const ended = row.progress[0]?.endReason;
+    if (ended === "ADVANCED") return copyPt.continuityAdvanced;
+    if (ended === "COMPLETED") return copyPt.continuityRepeated;
+    return copyPt.continuityChangedClass;
+  }
   return row.exitReason ? EXIT_LABELS[row.exitReason] : copyPt.closed;
 }

@@ -7,7 +7,7 @@ import {
   GraduationCap,
   HandCoins,
   Layers,
-  Puzzle,
+  Blocks,
   Receipt,
   UserPlus,
   Users,
@@ -73,7 +73,7 @@ const ALL: Readonly<Record<string, Shortcut>> = {
     href: "/turmas/formacao",
     label: copyPt.classSetup,
     hint: copyPt.homeShortcutFormationHint,
-    icon: Puzzle,
+    icon: Blocks,
   },
   despesas: {
     href: "/despesas",

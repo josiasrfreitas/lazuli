@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 import { cn, CurrencyInput } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import type { PaymentFormState } from "./logic";
-import type { PaymentLine } from "./payment-lines";
+import { chargedInterestCents, type PaymentLine } from "./payment-lines";
 import { Value } from "./payment-parts";
 import styles from "./payment.module.css";
 
@@ -77,6 +77,8 @@ export function AmountEffect({
         {loading ? copyPt.calculating : copyPt.unavailablePreview}
       </span>
     );
+  if (quote.settlementCents === 0)
+    return <Value className="text-destructive">{copyPt.payAlreadySettled}</Value>;
   if (invalid)
     return (
       <Value className="text-destructive">
@@ -92,6 +94,19 @@ export function AmountEffect({
   return null;
 }
 
+/** Late fee and interest in one amount, named by what is in it. */
+function rowCharges({
+  interestCents,
+  lateFeeCents,
+}: {
+  interestCents: number;
+  lateFeeCents: number;
+}): string {
+  if (lateFeeCents <= 0) return formatMessage(copyPt.formatPayRowInterest, money(interestCents));
+  if (interestCents <= 0) return formatMessage(copyPt.formatPayLateFeePart, money(lateFeeCents));
+  return formatMessage(copyPt.formatPayRowFees, money(interestCents + lateFeeCents));
+}
+
 /** The one fact that explains a row's amount: what is missing, the interest or the discount. */
 export function RowExtra({
   line,
@@ -101,12 +116,14 @@ export function RowExtra({
   loading: boolean;
 }): ReactElement | null {
   const { quote, invalid } = line;
-  if (!quote || invalid || quote.remainingCents > 0)
+  if (!quote || invalid || quote.settlementCents === 0 || quote.remainingCents > 0)
     return <AmountEffect line={line} loading={loading} />;
-  if (quote.newInterestCents > 0)
-    return (
-      <Value>{formatMessage(copyPt.formatPayRowInterest, money(quote.newInterestCents))}</Value>
-    );
+  if (line.forgivenCents > 0)
+    return <Value>{formatMessage(copyPt.formatPayForgivenPart, money(line.forgivenCents))}</Value>;
+  const interestCents = chargedInterestCents({ ...line, quote });
+  const lateFeeCents = line.manual?.lateFeeCents ?? 0;
+  if (interestCents + lateFeeCents > 0)
+    return <Value>{rowCharges({ interestCents, lateFeeCents })}</Value>;
   if (quote.discountCents > 0)
     return (
       <Value className="text-success">
@@ -116,13 +133,34 @@ export function RowExtra({
   return null;
 }
 
+type CompositionInput = Pick<
+  PaymentLine,
+  "manual" | "basis" | "punctualityGranted" | "forgivenCents"
+> & { quote: NonNullable<PaymentLine["quote"]> };
+
+/** Typed fine and interest are shown over the balance they were measured against. */
+function composedBalanceCents({
+  quote,
+  manual,
+  basis,
+  punctualityGranted,
+  forgivenCents,
+}: CompositionInput): number {
+  const typed = manual !== undefined || punctualityGranted || forgivenCents > 0;
+  return typed && basis ? basis.basisCents : quote.balanceCents;
+}
+
 /** How the amount is made up, in words; zero parts are left out. */
-export function Composition({ quote }: { quote: NonNullable<PaymentLine["quote"]> }): ReactElement {
+export function Composition({ line }: { line: CompositionInput }): ReactElement {
+  const { quote, manual, forgivenCents } = line;
+  const interestCents = chargedInterestCents(line);
+  const lateFeeCents = manual?.lateFeeCents ?? 0;
   return (
     <span className="font-numeric">
-      {money(quote.balanceCents)}
-      {quote.newInterestCents > 0 &&
-        ` ${formatMessage(copyPt.formatPayInterestPart, money(quote.newInterestCents))}`}
+      {money(composedBalanceCents(line))}
+      {interestCents > 0 && ` ${formatMessage(copyPt.formatPayInterestPart, money(interestCents))}`}
+      {lateFeeCents > 0 && ` ${formatMessage(copyPt.formatPayLateFeePart, money(lateFeeCents))}`}
+      {forgivenCents > 0 && ` ${formatMessage(copyPt.formatPayForgivenPart, money(forgivenCents))}`}
       {quote.discountCents > 0 && (
         <span className="text-success">
           {" "}

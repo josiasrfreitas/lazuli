@@ -1,6 +1,6 @@
 import type { RouterOutputs } from "@lazuli/api";
 
-import { compactSchedule, dateOnly } from "~/features/class-organization/shared";
+import { compactSchedule, dateOnly } from "~/features/class-formation/shared";
 import { formatDateOnlyBR } from "~/lib/format";
 import { formatMessage } from "../../../../i18n/format-message";
 import copyPt from "../../../../i18n/pt";

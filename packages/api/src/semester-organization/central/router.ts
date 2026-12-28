@@ -95,6 +95,15 @@ export const centralRouter = router({
       },
     }),
   ),
+  /** The semester of a class or of a proposal opened by a link that does not say it. */
+  locate: app.input(z.object({ id: z.string().uuid() })).query(async ({ ctx, input }) => {
+    const where = { id: input.id, deletedAt: null, semester: { deletedAt: null } };
+    const select = { semesterId: true };
+    const found =
+      (await ctx.db.semesterClassPlan.findFirst({ where, select })) ??
+      (await ctx.db.semesterPlacement.findFirst({ where, select }));
+    return { semesterId: found?.semesterId ?? null };
+  }),
   person: personDetail,
   decide: app
     .input(decision)

@@ -3,7 +3,7 @@ import { exitRiskReasonLabels } from "@lazuli/validators";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { compactSchedule } from "~/features/class-organization/shared";
+import { compactSchedule } from "~/features/class-formation/shared";
 import { formatScheduleType } from "~/features/classes/labels";
 import { pptTeacherLabel } from "~/lib/format";
 
@@ -131,6 +131,10 @@ export function matchesFilter(filter: Filter, state: RoomState): boolean {
   return state.seats.some((seat) => ABOUT[filter]?.(seat));
 }
 
+/** A semester that ended is only read. */
+export const isOver = ({ today, semester }: Pick<Board, "today" | "semester">): boolean =>
+  today > semester.end;
+
 /** Who has no room, under the same filter. */
 export function unplacedUnder(filter: Filter, seats: readonly Seat[]): Seat[] {
   if (filter === "prontas") return [];
@@ -196,13 +200,13 @@ export const riskLabel = (reason: string): string => RISK_LABELS.get(reason) ?? 
 
 /** In the order someone new goes through them. */
 const ENTRY: readonly { label: string; missing: string }[] = [
-  { label: copyPt.enrollment, missing: copyPt.renewalMissingEnrollment },
+  { label: copyPt.enrollmentFee, missing: copyPt.renewalMissingEnrollment },
   { label: copyPt.materials, missing: copyPt.renewalMissingMaterial },
   { label: copyPt.contract, missing: copyPt.renewalMissingSignature },
 ];
 
 type Owed = { state: string; date: string | null } | null;
-export const SETTLED = new Set(["paid", "waived", "signed"]);
+const SETTLED = new Set(["paid", "waived", "signed"]);
 
 function owedNote(item: Owed, { label, missing }: { label: string; missing: string }): string {
   if (!item || item.state === "unknown") return copyPt.renewalEntryUnknown;
@@ -269,25 +273,44 @@ export function seatStory(seat: Seat): string {
 }
 
 /** What a command accepts, read from the state the server gave. The server still decides. */
-const open = (person: Person): boolean =>
-  !person.exit && person.finishing !== "done" && person.exitFlow === "central";
+const open = (person: Person): boolean => !person.exit && person.finishing !== "done";
 export const mayConfirm = (person: Person): boolean =>
   !person.entry && !person.confirmation && !person.exit && person.finishing === null;
 export const mayUnconfirm = (person: Person): boolean =>
   person.confirmation !== null && !person.exit;
-export const mayMove = (person: Person): boolean => open(person) && person.stageId !== null;
-export const mayFinish = (person: Person): boolean => open(person) && person.finishing === "open";
+/** Also with the semester under way: whoever was not published has no enrollment in it yet. */
+export const mayMove = (person: Person): boolean =>
+  open(person) && !person.publishedAt && person.stageId !== null;
+export const mayFinish = (person: Person): boolean =>
+  open(person) && person.exitFlow === "central" && person.finishing === "open";
 
-/** Rooms that could take this person: the same stage, or a personal one, with a seat left. */
+/** Seats are a reference, so a full room still takes people. Only a VIP room holds one alone. */
+export const takes = (room: Room, amount: number): boolean =>
+  room.scheduleType !== "VIP" || room.vacant >= amount;
+
+/** The first choices are the rooms with a seat for everyone. */
+export const seatedFirst = (rooms: readonly Room[], amount: number): Room[] =>
+  rooms.toSorted((one, other) => Number(other.vacant >= amount) - Number(one.vacant >= amount));
+
+/** How full the room is, saying it when these people would go over. */
+export const occupancy = ({ taken, capacity, vacant }: Room, amount: number): string =>
+  vacant >= amount
+    ? `${taken}/${capacity}`
+    : formatMessage(copyPt.renewalRoomOver, taken, capacity);
+
+/** Rooms that could take this person: the same stage, or a personal one. */
 export const roomsFor = (
   rooms: readonly Room[],
   { person, amount = 1 }: { person: Person; amount?: number },
 ): Room[] =>
-  rooms.filter(
-    (room) =>
-      room.id !== person.roomId &&
-      room.vacant >= amount &&
-      (room.scheduleType === "PERSONALIZED" || room.stageId === person.stageId),
+  seatedFirst(
+    rooms.filter(
+      (room) =>
+        room.id !== person.roomId &&
+        takes(room, amount) &&
+        (room.scheduleType === "PERSONALIZED" || room.stageId === person.stageId),
+    ),
+    amount,
   );
 
 /** The reason from the list, then what was written about it. */

@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "@lazuli/validators";
 import {
   searchAddresses,
+  googleMapsEnabled,
   resolveAddress,
   resolveAddressLocation,
 } from "@lazuli/integrations/address-search";
@@ -52,7 +53,10 @@ async function lookup<T>(options: {
         duration_ms: Math.round(performance.now() - started),
         status: "error",
         ...failure.details,
-        diagnostic_state: { integration: "Amazon Location Places", operation: options.resource },
+        diagnostic_state: {
+          integration: googleMapsEnabled() ? "Google Maps" : "Amazon Location Places",
+          operation: options.resource,
+        },
       },
       failure.message,
     );
@@ -86,21 +90,28 @@ export const addressesRouter = router({
       lookup({
         context: ctx,
         resource: "addresses.search",
-        start: "Searching Amazon Location for address suggestions",
+        start: "Searching for address suggestions",
         complete: "Address suggestions received",
         action: () => searchAddresses(input.query),
         facts: (result) => ({ suggestions: result.length }),
       }),
     ),
   resolve: adminProcedure
-    .input(z.object({ placeId: z.string().min(1).max(MAX_PLACE_ID_LENGTH) }).strict())
+    .input(
+      z
+        .object({
+          placeId: z.string().min(1).max(MAX_PLACE_ID_LENGTH),
+          label: z.string().trim().min(1).max(MAX_PLACE_ID_LENGTH).optional(),
+        })
+        .strict(),
+    )
     .mutation(({ ctx, input }) =>
       lookup({
         context: ctx,
         resource: "addresses.resolve",
         start: "Resolving selected address details",
         complete: "Selected address resolved",
-        action: () => resolveAddress(input.placeId),
+        action: () => resolveAddress(input.placeId, input.label),
         facts: (result) => ({
           street_found: Boolean(result.street),
           postal_code_found: Boolean(result.postalCode),

@@ -1,18 +1,16 @@
 import type { ReactElement, ReactNode } from "react";
 
-import Link from "next/link";
-
-import { Badge, Button } from "@lazuli/ui";
+import { Button, cn } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { formationUrl } from "~/features/class-organization/links";
 import { useDecide } from "./commands";
 import { FinishChoice } from "./finish-choice";
 import {
   mayConfirm,
   mayMove,
   mayUnconfirm,
+  occupancy,
   roomsFor,
   roomSchedule,
   roomTitle,
@@ -21,40 +19,6 @@ import {
   type PersonDetail,
 } from "./model";
 
-/** Published, the proposal only changes in the class setup; once it starts, in the enrollment. */
-function Elsewhere({
-  person,
-  semesterId,
-}: {
-  person: Person;
-  semesterId: string;
-}): ReactElement | null {
-  if (person.exitFlow === "enrollment")
-    return (
-      <Button
-        nativeButton={false}
-        render={<Link href={`/alunos/${person.studentId}`} />}
-        size="sm"
-        variant="secondary"
-      >
-        {copyPt.renewalExitInEnrollment}
-      </Button>
-    );
-  if (person.exitFlow !== "formation") return null;
-  const href = formationUrl({
-    semestre: semesterId,
-    ...(person.roomId ? { turma: person.roomId } : {}),
-  });
-  return (
-    <>
-      <Badge>{copyPt.published}</Badge>
-      <Button nativeButton={false} render={<Link href={href} />} size="sm" variant="secondary">
-        {copyPt.renewalOpenSetup}
-      </Button>
-    </>
-  );
-}
-
 /**
  * What can be done with this person, the main thing last. `extra` holds the actions of other
  * steps (exit, risk), which sit before the main one.
@@ -62,6 +26,8 @@ function Elsewhere({
 type Props = {
   person: Person;
   semesterId: string;
+  /** The class of the next semester that confirming accepts. */
+  room?: string | undefined;
   extra?: ReactNode;
   /** Going to the next person of the list, when there is one. */
   next?: (() => void) | undefined;
@@ -103,7 +69,7 @@ function Undoing({ person, semesterId }: Props): ReactElement {
 }
 
 /** The main thing: confirming, or going on to the next person once there is nothing to confirm. */
-function Main({ person, semesterId, next }: Props): ReactElement | null {
+function Main({ person, semesterId, room, next }: Props): ReactElement | null {
   const { run, busy } = useDecide(semesterId);
   const selection = [{ id: person.id, version: person.version }];
   if (mayConfirm(person))
@@ -115,7 +81,7 @@ function Main({ person, semesterId, next }: Props): ReactElement | null {
         }
         size="sm"
       >
-        {copyPt.confirm}
+        {room ? formatMessage(copyPt.formatConfirmIn, room) : copyPt.confirm}
       </Button>
     );
   if (!next) return null;
@@ -134,7 +100,6 @@ export function PersonActions(props: Props): ReactElement {
   const { person, semesterId, extra } = props;
   return (
     <>
-      <Elsewhere person={person} semesterId={semesterId} />
       {extra}
       {mayDecideEnd(person) && <FinishChoice person={person} semesterId={semesterId} />}
       <Undoing {...props} />
@@ -144,6 +109,25 @@ export function PersonActions(props: Props): ReactElement {
 }
 
 type Stage = PersonDetail["stages"][number];
+
+/** The stages of their track, or of every track for who comes in without one. */
+export function stageChoices(
+  stages: readonly Stage[],
+  trackId: string | null,
+): { track: string; stages: Stage[] }[] {
+  const groups = new Map<string, { track: string; stages: Stage[] }>();
+  for (const stage of stages) {
+    if (trackId && stage.trackId !== trackId) continue;
+    const group = groups.get(stage.trackId) ?? { track: stage.track.name, stages: [] };
+    group.stages.push(stage);
+    groups.set(stage.trackId, group);
+  }
+  return [...groups.values()];
+}
+
+/** At the end of the track the question is what comes next, not the stage. */
+export const mayChooseStage = (person: Pick<Person, "stageId" | "lastStage">): boolean =>
+  !person.stageId && !person.lastStage;
 
 /** Without a stage no room can be offered, so the stage is the question. */
 function ChooseStage({
@@ -156,34 +140,39 @@ function ChooseStage({
   semesterId: string;
 }): ReactElement {
   const { run, busy } = useDecide(semesterId);
-  const own = stages.filter((stage) => !person.trackId || stage.trackId === person.trackId);
+  const groups = stageChoices(stages, person.trackId);
   return (
     <section className="lz-arrive grid content-start gap-3 rounded-lg bg-card p-4">
       <h2 className="text-h3 font-semibold">{copyPt.renewalDefineStage}</h2>
-      <div className="grid grid-cols-2 gap-2">
-        {own.map((stage) => (
-          <Button
-            key={stage.id}
-            className="px-2"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                {
-                  action: "stage",
-                  stageId: stage.id,
-                  selection: [{ id: person.id, version: person.version }],
-                },
-                copyPt.setStage,
-              )
-            }
-            size="sm"
-            title={stage.track.name}
-            variant="secondary"
-          >
-            <span className="truncate">{stage.name}</span>
-          </Button>
-        ))}
-      </div>
+      {groups.map((group) => (
+        <div key={group.track} className="grid grid-cols-2 gap-2">
+          {groups.length > 1 && (
+            <h3 className="col-span-2 text-caption text-muted-foreground">{group.track}</h3>
+          )}
+          {group.stages.map((stage) => (
+            <Button
+              key={stage.id}
+              className="px-2"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  {
+                    action: "stage",
+                    stageId: stage.id,
+                    selection: [{ id: person.id, version: person.version }],
+                  },
+                  copyPt.setStage,
+                )
+              }
+              size="sm"
+              title={stage.track.name}
+              variant="secondary"
+            >
+              <span className="truncate">{stage.name}</span>
+            </Button>
+          ))}
+        </div>
+      ))}
     </section>
   );
 }
@@ -201,9 +190,9 @@ export function OtherRooms({
   semesterId: string;
 }): ReactElement | null {
   const { run, busy } = useDecide(semesterId);
-  if (person.exitFlow !== "central" || person.exit || person.finishing) return null;
+  if (person.publishedAt || person.exit || person.finishing) return null;
   if (!person.stageId)
-    return detail && person.lastStage === false ? (
+    return detail && mayChooseStage(person) ? (
       <ChooseStage person={person} semesterId={semesterId} stages={detail.stages} />
     ) : null;
   if (!mayMove(person)) return null;
@@ -224,8 +213,13 @@ export function OtherRooms({
             <li key={room.id} className="lz-arrive flex h-12 items-center gap-2">
               <span className="grid min-w-0 flex-1">
                 <span className="truncate text-control">{roomSchedule(room)}</span>
-                <span className="text-caption tabular-nums text-muted-foreground">
-                  {room.taken}/{room.capacity}
+                <span
+                  className={cn(
+                    "text-caption tabular-nums",
+                    room.vacant > 0 ? "text-muted-foreground" : "text-warning",
+                  )}
+                >
+                  {occupancy(room, 1)}
                 </span>
               </span>
               <Button

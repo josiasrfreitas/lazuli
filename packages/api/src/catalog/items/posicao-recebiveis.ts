@@ -16,7 +16,7 @@ export const posicaoRecebiveis = defineCatalogItem({
   population: "school",
   measures: {
     previsto: {
-      label: "Previsto",
+      label: "Previsto com descontos",
       humanDescription: "É o valor previsto para entrar neste mês, pela data de vencimento.",
       type: "money",
     },
@@ -28,7 +28,8 @@ export const posicaoRecebiveis = defineCatalogItem({
     },
     vencido: {
       label: "Vencido",
-      humanDescription: "É o que continua em atraso hoje. Entram vencimentos de qualquer ano.",
+      humanDescription:
+        "É o que continua em atraso hoje, sem multa nem juros. Entram vencimentos de qualquer ano.",
       type: "money",
     },
     dias_1_7: {

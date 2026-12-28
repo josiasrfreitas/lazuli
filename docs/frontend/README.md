@@ -199,9 +199,8 @@ The module pass is done. What remains:
   card, dialog or popover (list items, proposals, notices, summaries), where tone alone does not
   separate them from their parent, so the rule stays, as `surface.css` keeps it inside overlays.
   The rest are modules shared with the teacher area (`stage-planning`,
-  `pedagogical-follow-up`) and the `follow-up-workshop` prototypes, which keep their rules. Two
-  are not nested and were not reviewed: `.panel` in `class-organization/formation.module.css` and
-  the floating `.rail` in `components/record-tabs-rail.module.css`.
+  `pedagogical-follow-up`) and the `follow-up-workshop` prototypes, which keep their rules. One
+  is not nested and was not reviewed: the floating `.rail` in `components/record-tabs-rail.module.css`.
 - About 100 focus rules in `apps/web/src` CSS modules draw `outline: 2px solid var(--ring)` with
   offsets from -2px to 4px. The 3px and 4px ones were not normalized to 2px, because some of those
   modules are shared with the teacher area.

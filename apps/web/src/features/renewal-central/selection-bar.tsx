@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 
 import {
   Button,
+  cn,
   FloatingToolbar,
   Popover,
   PopoverContent,
@@ -19,6 +20,7 @@ import {
   mayConfirm,
   mayMove,
   mayUnconfirm,
+  occupancy,
   roomsFor,
   roomSchedule,
   roomTitle,
@@ -29,7 +31,7 @@ import {
 const versions = (people: readonly Person[]): Selection =>
   people.map(({ id, version }) => ({ id, version }));
 
-/** Rooms that take everyone picked: they must share a stage, and there must be a seat for each. */
+/** Rooms that take everyone picked: they must share a stage. Those with a seat for each come first. */
 function sharedRooms(rooms: readonly Room[], people: readonly Person[]): Room[] {
   const [first] = people;
   if (!first || !people.every((person) => mayMove(person) && person.stageId === first.stageId))
@@ -62,8 +64,18 @@ function MoveButton({
       <PopoverContent className="grid grid-cols-[minmax(0,1fr)] gap-2" side="top">
         <PopoverTitle>{copyPt.renewalChangeTo}</PopoverTitle>
         {options.map((room) => (
-          <div key={room.id} className="flex h-10 items-center gap-2">
-            <span className="min-w-0 flex-1 truncate text-control">{roomSchedule(room)}</span>
+          <div key={room.id} className="flex h-12 items-center gap-2">
+            <span className="grid min-w-0 flex-1">
+              <span className="truncate text-control">{roomSchedule(room)}</span>
+              <span
+                className={cn(
+                  "text-caption tabular-nums",
+                  room.vacant >= people.length ? "text-muted-foreground" : "text-warning",
+                )}
+              >
+                {occupancy(room, people.length)}
+              </span>
+            </span>
             <Button
               aria-label={formatMessage(copyPt.renewalMoveTo, roomSchedule(room))}
               disabled={busy}

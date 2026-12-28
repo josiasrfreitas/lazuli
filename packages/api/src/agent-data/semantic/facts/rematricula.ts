@@ -1,8 +1,14 @@
 import { lastDay } from "../period.js";
+import { awaitsContract } from "../../../semester-organization/awaiting-contract.js";
 import { sql, type AliasedExpression } from "kysely";
 import type { Event, FactScope } from "./types.js";
 import { campaignWindow, measure, terms } from "../definitions.js";
 import { renewalDimensions } from "../dimensions.js";
+
+const awaiting = awaitsContract({
+  studentId: sql.ref("cohort.student_id"),
+  semesterId: sql.ref("cohort.id"),
+});
 
 // Build the campaign from active memberships, independently of proposals.
 function semesterRenewals({ today, request }: FactScope): AliasedExpression<Event, "event"> {
@@ -48,7 +54,8 @@ function semesterRenewals({ today, request }: FactScope): AliasedExpression<Even
         case when count(distinct st.id)>1 then 'Vários estágios'
           else coalesce(min(st.internal_code),'Sem estágio') end estagio_destino,
         min((f.published_at at time zone 'America/Sao_Paulo')::date)
-          filter(where (f.published_at at time zone 'America/Sao_Paulo')::date<=${cut}) confirmed_on,
+          filter(where (f.published_at at time zone 'America/Sao_Paulo')::date<=${cut}
+            and not ${awaiting}) confirmed_on,
         min((f.declined_at at time zone 'America/Sao_Paulo')::date)
           filter(where (f.declined_at at time zone 'America/Sao_Paulo')::date<=${cut}) declined_on
       from "SemesterPlacement" f left join "Stage" st on st.id=f.stage_id and st.deleted_at is null
@@ -58,6 +65,7 @@ function semesterRenewals({ today, request }: FactScope): AliasedExpression<Even
       join "Class" c on c.id=e.class_id and c.deleted_at is null
       where e.student_id=cohort.student_id and c.semester_id=cohort.id
         and e.deleted_at is null and e.entry_date<=${cut} and e.exit_reason is distinct from 'CORRECTION'
+        and not ${awaiting}
     ) outcome
     )
   `.as("event");

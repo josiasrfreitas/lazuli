@@ -101,12 +101,20 @@ export function DetailFacts({
 export function DetailFact({
   label,
   children,
+  wide = false,
 }: {
   label: string;
   children: ReactNode;
+  /** Two columns, for a fact told in a line. */
+  wide?: boolean;
 }): ReactElement {
   return (
-    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 group-data-[layout=columns]/detail-facts:flex-col group-data-[layout=columns]/detail-facts:gap-y-1">
+    <div
+      className={cn(
+        "flex min-w-0 flex-wrap items-baseline gap-x-2 group-data-[layout=columns]/detail-facts:flex-col group-data-[layout=columns]/detail-facts:gap-y-1",
+        wide && "sm:group-data-[layout=columns]/detail-facts:col-span-2",
+      )}
+    >
       <dt className="text-caption text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-base group-data-[layout=columns]/detail-facts:flex group-data-[layout=columns]/detail-facts:min-h-control-sm group-data-[layout=columns]/detail-facts:items-center sm:text-sm">
         {children}

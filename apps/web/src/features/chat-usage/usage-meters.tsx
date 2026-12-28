@@ -199,7 +199,6 @@ export function ChatUsageDetails(props: UsageProps): ReactElement {
       ) : (
         <SingleWeek {...props} />
       )}
-      {amounts ? <p>{chatUsageCopy.exempt}</p> : null}
     </div>
   );
 }

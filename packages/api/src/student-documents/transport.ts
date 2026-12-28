@@ -194,7 +194,10 @@ export async function downloadStudentDocument(ctx: Context, id: string): Promise
     where: {
       id,
       deletedAt: null,
-      session: { OR: [{ createdById: ctx.staffUser.id }, { studentId: { not: null } }] },
+      session: {
+        deletedAt: null,
+        OR: [{ createdById: ctx.staffUser.id }, { studentId: { not: null } }],
+      },
     },
   });
   if (!row) return json({ code: "NOT_FOUND" }, HTTP.notFound);

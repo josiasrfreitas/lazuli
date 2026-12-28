@@ -4,7 +4,6 @@ import type { ReactElement } from "react";
 import { useArrival } from "@lazuli/ui";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import type { StudentFinanceSummary } from "@lazuli/domain";
-import { TweenedValue } from "~/features/analytics/card-frame";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { ProfileError } from "./profile-shared";
 import type { StudentFinanceState } from "./finance-logic";
@@ -102,13 +101,9 @@ function FinanceEssentials({
   );
 }
 
-/** A balance glides to its new value after a payment, instead of jumping. */
+/** Never tweened: every step of a count-up reads as a real amount the student owes. */
 function Money({ cents }: { cents: number }): ReactElement {
-  return (
-    <b className={styles.money}>
-      <TweenedValue value={cents} format={(value) => money(Math.round(value))} />
-    </b>
-  );
+  return <b className={styles.money}>{money(cents)}</b>;
 }
 
 function FinanceBalanceHeading({

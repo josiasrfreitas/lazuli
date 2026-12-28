@@ -1,0 +1,29 @@
+{
+	admin off
+	persist_config off
+	servers {
+		protocols h1 h2
+	}
+	log default {
+		output discard
+	}
+}
+
+http://{$DOMAIN} {
+	route {
+		respond /healthz 200
+		redir https://{$DOMAIN}{uri} 308
+	}
+}
+
+https://{$DOMAIN} {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+	request_body {
+		max_size 72MiB
+	}
+	import {$STAGE}.caddy
+}

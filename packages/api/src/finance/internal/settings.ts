@@ -1,5 +1,5 @@
 import { materialFinalPriceVersion, materialPriceVersion } from "./material-price-version.js";
-import type { FinanceSettingsInput } from "@lazuli/validators";
+import type { FinanceSettingsUpdate } from "@lazuli/validators";
 import { tuitionFloorCents } from "@lazuli/validators";
 
 import { materialPriceQuote } from "@lazuli/domain";
@@ -11,6 +11,7 @@ export type FinanceSettingsView = {
   maximumDiscountPct: number | null;
   punctualityDiscountPct: number;
   tuitionFloorCents: number | null;
+  fixedLateFeeCents?: number;
   interestRatePctMonthly: number | null;
   cancellationFeePct: number | null;
   materialPriceCents: number | null;
@@ -40,6 +41,7 @@ export async function readSettings(database: FinanceDatabase): Promise<FinanceSe
       row.tuitionCeilingCents === null || row.maximumDiscountPct === null
         ? null
         : tuitionFloorCents(row.tuitionCeilingCents, Number(row.maximumDiscountPct)),
+    fixedLateFeeCents: row.fixedLateFeeCents,
     interestRatePctMonthly:
       row.interestRatePctMonthly === null ? null : Number(row.interestRatePctMonthly),
     cancellationFeePct: row.cancellationFeePct === null ? null : Number(row.cancellationFeePct),
@@ -73,7 +75,7 @@ export async function readSettings(database: FinanceDatabase): Promise<FinanceSe
 export async function saveSettings(input: {
   database: FinanceDatabase;
   staffUserId: string;
-  values: FinanceSettingsInput;
+  values: FinanceSettingsUpdate;
 }): Promise<FinanceSettingsView | null> {
   const { database, staffUserId, values } = input;
   const { punctualityDiscountPct, ...otherValues } = values;
@@ -81,7 +83,7 @@ export async function saveSettings(input: {
     Object.entries({ ...otherValues, punctualityDiscountPct }).filter(
       ([, value]) => value !== undefined,
     ),
-  ) as { [Key in keyof FinanceSettingsInput]: Exclude<FinanceSettingsInput[Key], undefined> };
+  ) as { [Key in keyof FinanceSettingsUpdate]: Exclude<FinanceSettingsUpdate[Key], undefined> };
   await database.financeSettings.upsert({
     where: { id: "singleton" },
     create: { id: "singleton", ...data, updatedById: staffUserId },

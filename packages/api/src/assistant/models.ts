@@ -1,0 +1,18 @@
+import type { StaffUser } from "../trpc/context.js";
+import { chatModelOptions, type ChatModelOption } from "../chat/models.js";
+
+/** The models Lápis answers with; the first one answers whenever nobody chose. */
+export const lapisModelIds = ["gpt-6-luna", "gpt-6.1-terra"] as const;
+export type LapisModelId = (typeof lapisModelIds)[number];
+export const defaultLapisModel: LapisModelId = lapisModelIds[0];
+
+/** Choosing the model is for the developer only, whatever the model. */
+export function mayChooseModel({ role }: Pick<StaffUser, "role">): boolean {
+  return role === "SYSTEM_ADMIN";
+}
+
+/** The choices with their prices, in the order above. */
+export function lapisModelOptions(): ChatModelOption[] {
+  const options = chatModelOptions();
+  return lapisModelIds.flatMap((id) => options.filter((option) => option.id === id));
+}

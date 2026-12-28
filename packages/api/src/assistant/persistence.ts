@@ -11,12 +11,14 @@ import {
   type Session,
 } from "./session.js";
 import { AssistantError } from "./failure.js";
+import { defaultLapisModel } from "./models.js";
 
 import { lifetime, maxBytes } from "./retention.js";
 const cleanupBatch = 32;
 type Payload = {
   snapshot: ConversationSnapshot;
   messages: History["messages"];
+  model?: string;
   archive: (Omit<Exchange, "calls"> & { calls: [string, Input][] })[];
 };
 export type Active = { local: string; history: History; ordinal: number };
@@ -47,7 +49,12 @@ export async function restore(session: Session, sessionId?: string): Promise<Act
     select: { ordinal: true, payload: true },
   });
   if (!row) throw new AssistantError("expired");
-  const { snapshot, messages, archive } = row.payload as typeof row.payload & Payload;
+  const {
+    snapshot,
+    messages,
+    archive,
+    model = defaultLapisModel,
+  } = row.payload as typeof row.payload & Payload;
   // Imports are isolated even from simultaneous window reads on this replica.
   const local = await importConversation(session, { ...snapshot, conversationId: randomUUID() });
   return {
@@ -55,6 +62,7 @@ export async function restore(session: Session, sessionId?: string): Promise<Act
     ordinal: row.ordinal + 1,
     history: {
       messages,
+      model,
       archive: archive.map((entry) => ({ ...entry, calls: new Map(entry.calls) })),
     },
   };
@@ -63,6 +71,7 @@ export async function serialize(session: Session, { local, history }: Active): P
   const payload: Payload = {
     snapshot: await exportConversation(session, local),
     messages: history.messages,
+    ...(history.model ? { model: history.model } : {}),
     archive: history.archive.map((entry) => ({ ...entry, calls: [...entry.calls] })),
   };
   const value = JSON.stringify(payload);

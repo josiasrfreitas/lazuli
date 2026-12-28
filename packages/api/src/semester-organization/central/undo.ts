@@ -12,7 +12,7 @@ const date = z
   .datetime()
   .transform((value) => new Date(value))
   .nullable();
-const state = z.object({
+const base = z.object({
   planId: id,
   trackId: id,
   stageId: id,
@@ -29,6 +29,11 @@ const state = z.object({
   exitSigned: z.boolean().nullable(),
   exitInformedBy: z.string().nullable(),
 });
+// Revisions written before these fields existed leave them as they are.
+const state = z.union([
+  base.extend({ effectiveDate: date, sourceEnrollmentId: id, sourceProgressId: id }),
+  base,
+]);
 export function priorState(row: Row): z.input<typeof state> {
   return {
     planId: row.planId,
@@ -46,6 +51,9 @@ export function priorState(row: Row): z.input<typeof state> {
     exitPending: row.exitPending,
     exitSigned: row.exitSigned,
     exitInformedBy: row.exitInformedBy,
+    effectiveDate: row.effectiveDate?.toISOString() ?? null,
+    sourceEnrollmentId: row.sourceEnrollmentId,
+    sourceProgressId: row.sourceProgressId,
   };
 }
 const snapshot = z.object({ previous: state });

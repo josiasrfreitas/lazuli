@@ -41,20 +41,38 @@ function withCurrentSales(
   const { planned, sales } = input;
   const current = { ...unknown, materialInstallmentsCents: cents };
   if (planned.length === 0) return current;
-  const sold = (plan: DraftInput["planned"][number]): boolean =>
-    sales.some((book) => book.stageId === plan.stageId);
-  const remaining = planned.filter((plan) => !sold(plan));
-  const covered = planned.filter((plan) => sold(plan));
+  const copiesOf = (stageId: string | null): number =>
+    sales.filter((book) => book.stageId === stageId).length;
+  const remaining = planned.filter((plan) => copiesOf(plan.stageId) === 0);
+  const covered = planned.filter((plan) => copiesOf(plan.stageId) > 0);
+  const isMissing = covered.some(
+    (plan) =>
+      copiesOf(plan.stageId) < covered.filter(({ stageId }) => stageId === plan.stageId).length,
+  );
   const unplanned = sales.some((book) => !planned.some((plan) => plan.stageId === book.stageId));
-  if (unplanned || sales.length !== covered.length) return unknown;
-  if (remaining.length === 0) return current;
+  if (unplanned || isMissing) return unknown;
+  const stages = withCopies(covered, copiesOf);
+  if (remaining.length === 0) return { ...current, stages };
   const prior = previouslyPaid({ ...input, planned: remaining }, unknown);
   if (prior.materialInstallmentsCents === null) return unknown;
   return {
-    stages: covered.map((plan) => plan.stage?.internalCode ?? ""),
+    stages,
     materialInstallmentsCents: cents,
     priorMaterialPayments: prior.priorMaterialPayments,
   };
+}
+
+/** A book is planned once, and named as many times as it was sold. */
+function withCopies(
+  planned: DraftInput["planned"],
+  copiesOf: (stageId: string | null) => number,
+): string[] {
+  const named = new Set<string | null>();
+  return planned.flatMap(({ stageId, stage }) => {
+    if (named.has(stageId)) return [];
+    named.add(stageId);
+    return Array.from({ length: copiesOf(stageId) }, () => stage?.internalCode ?? "");
+  });
 }
 
 function previouslyPaid(

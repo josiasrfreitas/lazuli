@@ -37,6 +37,7 @@ export const PAYMENT_PREVIEW: PreviewRow[] = [
       installmentId: PAYMENT_ROW.installmentId,
       payerId: PAYMENT_ROW.payer.id,
       version: "version-one",
+      chargeBasis: { basisCents: 25_000, overdueDays: 0, contractInterestCents: 0 },
       quote: {
         balanceCents: 25_000,
         newInterestCents: 0,

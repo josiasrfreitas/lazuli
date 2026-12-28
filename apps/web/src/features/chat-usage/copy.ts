@@ -21,7 +21,6 @@ export const chatUsageCopy = {
   minutes: "min",
   lessThanAMinute: copyPt.chatUsageRenewsSoon,
   failed: "Não foi possível carregar seus limites.",
-  exempt: copyPt.chatUsageExempt,
   of: "de",
 
   estimated: copyPt.chatUsageEstimated,

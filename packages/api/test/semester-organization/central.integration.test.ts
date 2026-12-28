@@ -13,6 +13,7 @@ void test("entry requires both payments and signature", () => {
   assert.equal(entryState(["overdue", "paid", "unknown"]), "overdue");
 });
 const now = new Date("2097-04-15T15:00:00Z");
+const ONE_MINUTE_MS = 60_000;
 const day = (month: string): Date => new Date("2097-" + month + "T00:00:00Z");
 const key = randomUUID();
 const actor = {
@@ -350,10 +351,18 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     assert.equal(overdue.gaps.includes("Sem resposta da escola"), false);
     const overdueDetail = await api.person({ ...scope, id: overdue.id });
     assert.equal(overdueDetail.awaitingSchoolResponse, true);
+    // The same enrollment the student's own page reads, and nothing for who may not see contracts.
+    const ledger = await createCaller({ db, staffUser: actor, now }).finance.studentLedger({
+      studentId: overdue.studentId,
+    });
+    const told = overdueDetail.enrollment;
+    assert.ok(ledger.enrollments.some(({ id }) => id === (told?.current ?? told?.last)?.id));
+    const hidden = await caller("SECRETARY").person({ ...scope, id: overdue.id });
+    assert.equal(hidden.enrollment, null);
     const personDetail = await api.person({ ...scope, id: person.id });
     assert.equal(personDetail.awaitingSchoolResponse, false);
     const signature = {
-      contractId: overdue.finance.contractId,
+      contractId: overdue.finance.contractId!,
       version: 0,
       signedOn: "2097-04-14",
     };
@@ -471,6 +480,18 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
   await context.test("moves and exits", async () => {
     await assert.rejects(api.decide(move), { code: "BAD_REQUEST" });
     await assert.rejects(api.decide({ ...move, planId: roomIds[59]! }), { code: "BAD_REQUEST" });
+    // Rooms hold twelve people each, and 25 seats are a reference, not a block.
+    const crowd = ids.filter(({ index }) => index < 690 && [10, 11].includes(index % 58));
+    const over = await api.decide({
+      ...move,
+      planId: roomIds[12]!,
+      selection: crowd.map(({ index }) => selected(index)),
+    });
+    const { rooms } = await api.board(scope);
+    const crowded = rooms.find(({ id }) => id === roomIds[12]);
+    assert.ok(crowded && crowded.taken > crowded.capacity);
+    assert.equal(crowded.vacant, 0);
+    await api.decide({ ...scope, action: "undoMove", selection: over });
     const changed = await api.decide({ ...move, planId: roomIds[5]! });
     const outgoing = await api.preview({
       ...scope,
@@ -533,11 +554,18 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
       version: flagged.version,
     };
     await assert.rejects(organization.recordCase({ ...resolve, version: 1 }), { code: "CONFLICT" });
-    await organization.recordCase(resolve);
+    // The resolution comes after the risk; the same instant would leave their order to the IDs.
+    const later = new Date(now.getTime() + ONE_MINUTE_MS);
+    await createCaller({ db, staffUser: actor, now: later }).semesterOrganization.recordCase(
+      resolve,
+    );
     const resolvedDetail = await api.person({ ...scope, id: risk.id });
     assert.equal(resolvedDetail.person.riskActive, false);
     const history = await organization.caseHistory({ id: risk.id });
-    assert.equal(history.length, 2);
+    assert.deepEqual(
+      history.filter(({ kind }) => ["RISK", "REVIEW"].includes(kind)).map(({ id }) => id),
+      [resolve.eventId, risk.eventId],
+    );
     assert.equal(history.find((event) => event.id === risk.eventId)?.narrative, risk.narrative);
     assert.equal(history.find((event) => event.id === risk.eventId)?.verbalReport, null);
     assert.equal(history.find((event) => event.id === resolve.eventId)?.reassessment, "RESOLVED");
@@ -726,9 +754,10 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     await api.decide({ ...change, stageId: destination.id });
     const detail = await api.person({ ...scope, id: selected(21).id });
     assert.equal(detail.person.lastStage, false);
-    assert.equal(detail.history[0]?.changeTrack, true);
-    assert.equal(detail.history[0]?.recordedBy?.name, actor.name);
-    assert.equal(detail.history[0]?.placed, detail.person.roomId !== null);
+    const [latest] = await organization.caseHistory({ id: selected(21).id });
+    assert.equal(latest?.proposal?.changeTrack, true);
+    assert.equal(latest.recordedBy?.name, actor.name);
+    assert.equal(latest.proposal.placed, detail.person.roomId !== null);
     await db.stage.updateMany({ where: { trackId }, data: { status: "LEGACY" } });
     const retired = await api.board(scope);
     assert.equal(

@@ -10,23 +10,30 @@ export {
 export { chatQuestionSchema, MAX_QUESTION_LENGTH, normalizeChatQuestion } from "./chat-question.js";
 export { catalogFilterSchema, filterCatalogRows, type CatalogWhere } from "./catalog-filter.js";
 export { civilDateSchema } from "./civil-date.js";
+export { continuitySaveInputSchema, continuityUndoInputSchema } from "./continuity.js";
+export type { ContinuitySaveInput, ContinuityMoveInput } from "./continuity.js";
 export { studentCompletionInputSchema, studentPedagogyIntakeSchema } from "./student-completion.js";
 export type { StudentCompletionInput, StudentPedagogyIntake } from "./student-completion.js";
 export {
   createMonthlyContractInputSchema,
   listContractsInputSchema,
+  listEnrollmentsInputSchema,
   contractPartySearchInputSchema,
 } from "./contracts.js";
 export {
   contractMaterialInputSchema,
   addContractMaterialInputSchema,
+  contractBookDueDates,
   materialDueDatesInPeriod,
 } from "./contracts.js";
 export type { ContractMaterialInput, AddContractMaterialInput } from "./contracts.js";
 export type { CreateMonthlyContractInput } from "./contracts.js";
 export { financeSettingsInputSchema, tuitionFloorCents } from "./finance-settings.js";
+export type { FinanceSettingsUpdate } from "./finance-settings.js";
 export type { FinanceSettingsInput } from "./finance-settings.js";
+export type { FinanceCancelMaterialOrderInput, FinanceRemovePlannedBookInput } from "./finance.js";
 export { STUDENT_FILTER_OPTION_SEARCH_MAX_LENGTH } from "./student-list.js";
+export { namesakeSchema, type Namesake } from "./namesake.js";
 /** Zod schemas shared by API, workers, and scripts (§2.1). */
 export { z } from "zod";
 export {
@@ -136,6 +143,7 @@ export {
   makeupScheduleInputSchema,
 } from "./makeup.js";
 export {
+  contractEnrollmentFeeInputSchema,
   dueDaySchema,
   FINANCE_INSTALLMENTS_PAGE_SIZE,
   FINANCE_INSTALLMENTS_PAGE_SIZE_OPTIONS,
@@ -146,6 +154,8 @@ export {
   financeOverduePayerGroupSchema,
   financeInstallmentCountsSchema,
   financeInstallmentRowSchema,
+  chargeSourceSchema,
+  type ChargeSource,
   financeInstallmentsInputSchema,
   financeStudentSummaryInputSchema,
   financeInstallmentsOutputSchema,
@@ -157,6 +167,10 @@ export {
   financeReversePaymentInputSchema,
   financeUpdateOrderInputSchema,
   financeWaiveInstallmentInputSchema,
+  financeCancelMaterialOrderInputSchema,
+  financeCancelChargeInputSchema,
+  type FinanceCancelChargeInput,
+  financeRemovePlannedBookInputSchema,
   installmentAdjustmentTypeSchema,
   orderKindSchema,
   payerCreateInputSchema,
@@ -167,6 +181,7 @@ export {
   MAX_PAYMENT_METHOD_NAME_LENGTH,
 } from "./finance.js";
 export type {
+  ContractEnrollmentFeeInput,
   FinanceOverduePayerGroup,
   FinancePayerGroup,
   FinanceInstallmentRow,
@@ -193,6 +208,9 @@ export {
   MAX_THIRD_PARTY_NAME_LENGTH,
   paymentPreviewSchema,
   paymentOperationSchema,
+  MAX_MANUAL_CHARGE_CENTS,
+  manualChargesSchema,
+  type ManualCharges,
   type PaymentPreviewInput,
   type PaymentCardFee,
   type PaymentOperationInput,
@@ -217,11 +235,14 @@ export {
   financialTreatmentInstallmentsSchema,
   financialTreatmentPreviewSchema,
   financialTreatmentConfirmSchema,
+  financialTreatmentUndoOptionsSchema,
+  financialTreatmentUndoSchema,
 } from "./financial-treatments.js";
 export type {
   FinancialTreatmentInstallments,
   FinancialTreatmentPreview,
   FinancialTreatmentConfirm,
+  FinancialTreatmentUndo,
 } from "./financial-treatments.js";
 
 export * from "./stage-planning.js";
@@ -307,6 +328,7 @@ export * from "./appointments.js";
 export * from "./semester-organization.js";
 
 export * from "./contract-termination.js";
+export * from "./student-deletion.js";
 export * from "./contract-renegotiation.js";
 export * from "./payment-proof.js";
 export { teachingProgramImportSchema, trackAgeGroupSchema } from "./teaching-program.js";
@@ -318,3 +340,35 @@ export {
   contractPreviewSnapshotSchema,
 } from "./contract-preview.js";
 export { noteBodySchema } from "./notes.js";
+
+export * from "./contract-restructure.js";
+export {
+  LEDGER_CLOSING_REASONS,
+  ledgerChargeSchema,
+  ledgerClosingSchema,
+  ledgerEnrollmentSchema,
+  payerOpenChargesInputSchema,
+  payersWithDocumentInputSchema,
+  payerOpenChargesSchema,
+  revertStudentLedgerInputSchema,
+  saveStudentLedgerInputSchema,
+  studentLedgerCommandInputSchema,
+  studentLedgerInputSchema,
+  studentLedgerSchema,
+  ledgerSheetSchema,
+} from "./student-ledger.js";
+export type {
+  StudentLedgerCommandInput,
+  LedgerChange,
+  LedgerCharge,
+  LedgerClosing,
+  LedgerEnrollment,
+  PayerOpenCharge,
+  PayerOpenChargesInput,
+  RevertStudentLedgerInput,
+  SaveStudentLedgerInput,
+  SignedPlan,
+  SignedPlanNow,
+  StudentLedger,
+  LedgerSheet,
+} from "./student-ledger.js";

@@ -11,6 +11,10 @@ import {
   type ContractBook,
 } from "~/features/contracts/book-rows/book-rows-model";
 import type { BookCatalog } from "~/features/contracts/book-rows/contract-books";
+import {
+  contractConfirmation,
+  type ContractConfirmation,
+} from "~/features/contracts/contract-confirmation";
 import type { FormProps } from "~/features/contracts/contract-form-fields";
 import type { ContractFields } from "~/features/contracts/contract-form-model";
 import { setupTuitionPreview, setupValidation } from "~/features/contracts/contract-setup-model";
@@ -149,6 +153,8 @@ export type ContractDraft = {
   setBooks: (books: ContractBook[]) => void;
   period: BookPeriod;
   preview: FormProps["preview"];
+  /** Values outside the school limits, to confirm before finishing. */
+  confirmation: ContractConfirmation | null;
   tuitionCents: number;
   totalCents: number;
   folded: readonly ContractGroup[];
@@ -184,6 +190,7 @@ export function useContractDraft(model: EnrollmentModel): ContractDraft {
     setBooks: (next) => change("materialBooks", JSON.stringify(next)),
     period,
     preview,
+    confirmation: contractConfirmation(draftInput(model), model.offer.data),
     tuitionCents,
     totalCents: tuitionCents + booksTotal(books, catalog.prices),
     folded,
@@ -209,19 +216,25 @@ function bookPeriod(fields: ContractFields): BookPeriod {
   };
 }
 
-function contractErrors(
-  model: EnrollmentModel,
-  { books, catalog, period }: Pick<ContractDraft, "books" | "catalog" | "period">,
-): FormProps["errors"] {
-  const { contract, offer, state, existingStudentId } = model;
-  const parsed = intakeContract({
+/** The contract as the registration sends it; none when the student already has one. */
+function draftInput(model: EnrollmentModel): ReturnType<typeof intakeContract> {
+  const { contract, state, existingStudentId, existingContract } = model;
+  return intakeContract({
     withContract: true,
-    existingContract: false,
+    existingContract: Boolean(existingContract),
     existingStudentId,
     fields: contract.fields,
     student: state.fields,
     commandId: contract.commandId.current,
   });
+}
+
+function contractErrors(
+  model: EnrollmentModel,
+  { books, catalog, period }: Pick<ContractDraft, "books" | "catalog" | "period">,
+): FormProps["errors"] {
+  const { contract, offer } = model;
+  const parsed = draftInput(model);
   const errors = setupValidation({
     fields: { ...contract.fields, studentMode: "create" },
     commandId: contract.commandId.current,

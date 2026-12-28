@@ -122,7 +122,7 @@ function useConfirm(
   return async (selection: Selection): Promise<boolean> => {
     try {
       const { changes } = await check.mutateAsync({ ...scope, selection });
-      void utils.semesterOrganization.central.invalidate();
+      void utils.semesterOrganization.invalidate();
       offerUndo(
         changes.length > 0
           ? counted(changes.length, [copyPt.renewalOneConfirmed, copyPt.renewalManyConfirmed])
@@ -131,7 +131,7 @@ function useConfirm(
           void undo
             .mutateAsync({ semesterId, action: "undo", selection: changes })
             .then(() => {
-              void utils.semesterOrganization.central.invalidate();
+              void utils.semesterOrganization.invalidate();
               toastManager.add({ title: copyPt.renewalUndone, type: "job-success" });
             })
             .catch((error: Error) => failure(error)),

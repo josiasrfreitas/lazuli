@@ -1,7 +1,9 @@
 import type { InstallmentAgreement, Order } from "@lazuli/db";
 import type { FinancialTreatmentConfirm } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
+import { chargeDescription } from "./charge-source.js";
 import { lockInstallments } from "./payment-store.js";
+import { CLEARED_LATE_FEE } from "./settlement-history.js";
 import { previewTreatment, treatmentHash, type TreatmentLine } from "./treatment-preview.js";
 import { treatmentScope } from "./treatment-data.js";
 import { type FinanceDatabase, toDateOnly } from "./shared.js";
@@ -43,14 +45,29 @@ export async function confirmTreatment(input: ConfirmInput): Promise<{ count: nu
   return { count: changed.length };
 }
 
-async function persistTreatmentLine(
-  input: ConfirmInput,
-  context: { line: TreatmentLine; today: string; fingerprint: string },
+type PersistInput = Omit<ConfirmInput, "values"> & {
+  values: Pick<FinancialTreatmentConfirm, "commandId" | "reason">;
+};
+type PersistedLine = Pick<
+  TreatmentLine,
+  | "installmentId"
+  | "previousDueDate"
+  | "newDueDate"
+  | "chargesCents"
+  | "lateFeeCents"
+  | "reductionCents"
+  | "balanceCents"
+  | "newInterestCents"
+>;
+
+/** Writes one negotiation: its record, its entries and the new date. */
+export async function persistTreatmentLine(
+  input: PersistInput,
+  context: { line: PersistedLine; today: string; fingerprint: string },
 ): Promise<void> {
   const { database, values, actor } = input;
   const { line, today, fingerprint } = context;
-  await treatmentAdjustments(input, { line, today });
-  await database.installmentAgreement.create({
+  const agreement = await database.installmentAgreement.create({
     data: {
       commandId: values.commandId,
       commandFingerprint: fingerprint,
@@ -58,14 +75,16 @@ async function persistTreatmentLine(
       effectiveDate: toDateOnly(today),
       previousDueDate: toDateOnly(line.previousDueDate),
       newDueDate: line.newDueDate ? toDateOnly(line.newDueDate) : null,
-      previousChargesCents: line.chargesCents,
+      previousChargesCents: line.chargesCents + line.lateFeeCents,
       reductionCents: line.reductionCents,
-      previousBalanceCents: line.balanceCents,
+      previousBalanceCents: line.balanceCents + line.lateFeeCents,
       reason: values.reason,
       actorId: actor.id,
       actorName: actor.name,
     },
+    select: { id: true },
   });
+  await treatmentAdjustments(input, { line, today, agreementId: agreement.id });
   if (line.newDueDate)
     await database.installment.update({
       where: { id: line.installmentId },
@@ -79,21 +98,31 @@ async function persistTreatmentLine(
 }
 
 async function treatmentAdjustments(
-  input: ConfirmInput,
-  context: { line: TreatmentLine; today: string },
+  input: PersistInput,
+  context: { line: PersistedLine; today: string; agreementId: string },
 ): Promise<void> {
   const { database, values, actor } = input;
-  const { line, today } = context;
+  const { line, today, agreementId } = context;
   for (const adjustment of [
     {
       type: "INTEREST" as const,
+      role: "AGREEMENT_INTEREST" as const,
       amountCents: line.newInterestCents,
       chargeOnly: false,
       reason: "Juros apurados na tratativa",
     },
+    // The late fee is charged once: entered and taken back, no later receipt suggests it again.
+    ...(["LATE_FEE", "CORRECTION"] as const).map((type) => ({
+      type,
+      role: "AGREEMENT_FORGIVENESS" as const,
+      amountCents: type === "LATE_FEE" ? line.lateFeeCents : -line.lateFeeCents,
+      chargeOnly: true,
+      reason: CLEARED_LATE_FEE,
+    })),
     {
       type: "CORRECTION" as const,
-      amountCents: -line.reductionCents,
+      role: "AGREEMENT_FORGIVENESS" as const,
+      amountCents: line.lateFeeCents - line.reductionCents,
       chargeOnly: true,
       reason: values.reason,
     },
@@ -102,6 +131,7 @@ async function treatmentAdjustments(
     await database.installmentAdjustment.create({
       data: {
         ...adjustment,
+        agreementId,
         installmentId: line.installmentId,
         effectiveDate: toDateOnly(today),
         createdById: actor.id,
@@ -112,19 +142,29 @@ async function treatmentAdjustments(
 }
 
 type TreatmentHistoryRow = InstallmentAgreement & {
-  installment: { sequenceNumber: number; order: { kind: Order["kind"] } };
+  installment: { sequenceNumber: number; order: Pick<Order, "kind" | "description"> };
 };
 
+/** Every negotiation, undone ones included. */
 export async function treatmentHistory(
   database: FinanceDatabase,
   studentId: string,
 ): Promise<TreatmentHistoryRow[]> {
-  return database.installmentAgreement.findMany({
+  const rows = await database.installmentAgreement.findMany({
     where: { installment: treatmentScope(studentId) },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 100,
     include: {
-      installment: { select: { sequenceNumber: true, order: { select: { kind: true } } } },
+      installment: {
+        select: { sequenceNumber: true, order: { select: { kind: true, description: true } } },
+      },
     },
   });
+  return rows.map((row) => ({
+    ...row,
+    installment: {
+      ...row.installment,
+      order: { ...row.installment.order, description: chargeDescription(row.installment.order) },
+    },
+  }));
 }

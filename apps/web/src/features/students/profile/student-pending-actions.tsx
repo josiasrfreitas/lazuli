@@ -16,6 +16,7 @@ import type { LucideIcon } from "lucide-react";
 import type { RouterOutputs } from "@lazuli/api";
 import { Button, InlineSkeleton, cn, useArrival } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
+import { placementHref } from "../../continuity/class-links";
 import { NewStudentDialog, type IntakeStep } from "../new-student/new-student-dialog";
 import type { useStudentPedagogy } from "./logic";
 import styles from "./student-pending.module.css";
@@ -142,6 +143,8 @@ function pendingContent({
     ({ semester, placement }) =>
       !placement.declinedAt &&
       placement.plan &&
+      // The next class of who already studies here is on the enrollment card once it is agreed.
+      !(placement.sourceEnrollmentId && placement.confirmedAt) &&
       (!placement.publishedAt ||
         (today && semester.startDate.toISOString().slice(0, DATE_ONLY_LENGTH) > today)),
   );
@@ -208,10 +211,14 @@ function PendingActionList({
         >
           <WorkRow
             icon={UsersRound}
-            title={placement.publishedAt ? copyPt.newClassConfirmed : copyPt.confirmProposedClass}
+            title={
+              placement.publishedAt || placement.confirmedAt
+                ? copyPt.newClassConfirmed
+                : copyPt.confirmProposedClass
+            }
             detail={`${placement.plan?.name} · ${semester.name}`}
             action={placement.publishedAt ? copyPt.viewClass : copyPt.viewProposal}
-            href={`/turmas/formacao?semestre=${semester.id}`}
+            href={placementHref({ id: placement.id, semesterId: semester.id })}
           />
         </li>
       ))}

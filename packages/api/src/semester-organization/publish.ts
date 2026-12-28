@@ -1,10 +1,15 @@
-import type { PublishSemesterInput, z, withdrawSemesterSchema } from "@lazuli/validators";
+import type {
+  PublishSemesterInput,
+  z,
+  withdrawPublicationSchema,
+  withdrawSemesterSchema,
+} from "@lazuli/validators";
 import type { Prisma, Period } from "@lazuli/db";
-import { saoPauloDateOnly } from "@lazuli/domain";
+import { placementProgressEnd, saoPauloDateOnly } from "@lazuli/domain";
 import { createClass } from "../classes/data.js";
 import {
   lockStudentEnrollment,
-  activateEnteringStudent,
+  activateEnrolledStudent,
   openEnrollmentAtStage,
   closeActiveEnrollment,
 } from "../enrollment/data.js";
@@ -17,9 +22,7 @@ import {
 import { requestSessionGeneration } from "../session-generation/requests.js";
 import { recordActivity } from "../activity/record.js";
 import { badRequest, notFound } from "../trpc/errors.js";
-import { lockCandidate, readCandidate } from "../admissions/candidates.js";
-import { assertPlacementReady } from "../admissions/placement.js";
-import { requireLeadGuardian } from "../admissions/guardian.js";
+import { lockCandidate } from "../admissions/candidates.js";
 import {
   lockSemester,
   assertVersion,
@@ -30,25 +33,31 @@ import {
 import { readSemester, type PlacementRow } from "./queries.js";
 
 type Plan = Prisma.SemesterClassPlanGetPayload<Prisma.SemesterClassPlanDefaultArgs>;
-type Lead = Prisma.AdmissionCandidateGetPayload<Prisma.AdmissionCandidateDefaultArgs>;
 type CurrentPlan = Awaited<ReturnType<typeof readSemester>>["plans"][number];
 type BoardPlacement = Awaited<ReturnType<typeof readSemester>>["placements"][number];
 const PLAN_NOT_FOUND = "Turma planejada não encontrada.";
 const PLACEMENT_NOT_FOUND = "Proposta não encontrada.";
 const TEACHER_REQUIRED = "Defina um docente em atuação na data de entrada.";
 
+/** Who was published and has not entered yet, with the version that takes the publication back. */
+type ScheduledEntry = { id: string; version: number };
+
 export async function publishPlacements(
   context: OrganizationContext,
   input: PublishSemesterInput,
-): Promise<{ classId: string; count: number; generationRequestId: string | null }> {
+): Promise<{
+  classId: string;
+  count: number;
+  scheduled: ScheduledEntry[];
+  generationRequestId: string | null;
+}> {
   const plan = await context.database.semesterClassPlan.findUnique({ where: { id: input.planId } });
   if (!plan) throw notFound(PLAN_NOT_FOUND);
   const semester = await lockSemester(context, plan.semesterId);
   await lockTeacher(context.database, plan.teacherId ?? "");
-  const leads = await lockPublicationTargets(context, { plan, semester, input });
+  await lockPublicationTargets(context, { plan, semester, input });
   const board = await readSemester(context, semester.id);
   const { current, selected } = selectPublication(context, { board, plan, semester, input });
-  await assertPublicationLeads(context, { leads, selected });
   await assertPublicationTeacher(context, { current, selected, semester });
   const { classId, generationRequestId } = await publicationClass(context, {
     current,
@@ -72,13 +81,18 @@ export async function publishPlacements(
       description: `${selected.length} aluno(s) com entrada programada em ${dateOnly(semester.startDate).split("-").toReversed().join("/")}.`,
     },
   });
-  return { classId, count: selected.length, generationRequestId };
+  const scheduled = await context.database.semesterPlacement.findMany({
+    where: { id: { in: selected.map((row) => row.id) }, entryAction: { status: "SCHEDULED" } },
+    select: { id: true, version: true },
+    orderBy: { id: "asc" },
+  });
+  return { classId, count: selected.length, scheduled, generationRequestId };
 }
 
 async function lockPublicationTargets(
   context: OrganizationContext,
   { plan, semester, input }: { plan: Plan; semester: Period; input: PublishSemesterInput },
-): Promise<Lead[]> {
+): Promise<void> {
   const targets = await context.database.semesterPlacement.findMany({
     where: {
       id: { in: input.placements.map((row) => row.id) },
@@ -100,7 +114,6 @@ async function lockPublicationTargets(
   for (const lead of leads) await lockCandidate(context.database, lead.id);
   for (const studentId of [...new Set(targets.map((row) => row.studentId))].toSorted())
     await lockStudentEnrollment(context.database, studentId);
-  return leads;
 }
 
 function selectPublication(
@@ -154,31 +167,6 @@ function selectedPlacement(
   if (row.publishedAt) throw badRequest("Um dos alunos já foi publicado. Atualize a página.");
   if (row.blockers.length > 0) throw badRequest(`${row.studentName}: ${row.blockers.join("; ")}.`);
   return row;
-}
-
-async function assertPublicationLeads(
-  context: OrganizationContext,
-  { leads, selected }: { leads: Lead[]; selected: BoardPlacement[] },
-): Promise<void> {
-  for (const lead of leads) {
-    const candidate = await readCandidate(context.database, lead.id);
-    const row = selected.find((item) => item.studentId === candidate.studentId);
-    if (!row) continue;
-    if (
-      !candidate.stageId ||
-      candidate.stageId !== row.stageId ||
-      candidate.englishExperience === "UNKNOWN"
-    )
-      throw badRequest(
-        `${candidate.fullName}: confirme a experiência e o estágio no cadastro do lead.`,
-      );
-    if (candidate.englishExperience === "SOME")
-      await assertPlacementReady(context.database, candidate);
-    await requireLeadGuardian(context.database, {
-      candidate,
-      student: { mode: "existing", id: row.studentId },
-    });
-  }
 }
 
 async function assertPublicationTeacher(
@@ -346,6 +334,7 @@ async function markPlacementPublished(
         assessmentId: row.assessmentId,
         stagePlanId: row.stagePlanId,
         assessmentVersion: row.assessmentVersion,
+        contractStatus: row.attention.contractStatus,
         continuityAssumedWithoutRecords: row.continuityAssumed,
       },
     },
@@ -402,6 +391,7 @@ async function scheduleSourceExit(
       enrollmentId: row.sourceEnrollmentId,
       effectiveDate: entryDate,
       reason: "TRANSFERRED",
+      progressReason: placementProgressEnd(row.mode),
     });
   return sourceExitAction.id;
 }
@@ -427,6 +417,8 @@ async function openPublishedStudent(
     entryDate,
     stageId: row.stageId!,
     capacityOverrideReason: undefined,
+    // The board warned and keeps it pending: the contract does not hold the entry.
+    contractPending: row.attention.contractStatus === "MISSING",
     ...(row.mode === "CONTINUE"
       ? { assessmentId: row.assessmentId, stagePlanId: row.stagePlanId }
       : {}),
@@ -441,7 +433,7 @@ async function openPublishedStudent(
       ...(row.sourceEnrollmentId ? { sourceEnrollmentId: row.sourceEnrollmentId } : {}),
     },
   });
-  if (immediate) await activateEnteringStudent(context.database, row.studentId);
+  if (immediate) await activateEnrolledStudent(context.database, row.studentId);
   return { enrollmentId: created.enrollment.id, entryActionId: entry.id };
 }
 export async function withdrawPlacement(
@@ -486,6 +478,24 @@ export async function withdrawPlacement(
   });
   await recordWithdrawalActivity(context, { studentId: current.studentId, reason: input.reason });
   return { id: current.id };
+}
+
+/** In the caller's transaction: one refusal leaves the whole publication as it was. */
+export async function withdrawPublication(
+  context: OrganizationContext,
+  { semesterId, placements, reason }: z.infer<typeof withdrawPublicationSchema>,
+): Promise<{ count: number }> {
+  await lockSemester(context, semesterId);
+  const rows = await context.database.semesterPlacement.findMany({
+    where: { id: { in: placements.map((item) => item.id) }, semesterId },
+    select: { id: true, studentId: true },
+  });
+  if (rows.length !== placements.length) throw notFound(PLACEMENT_NOT_FOUND);
+  const versions = new Map(placements.map((item) => [item.id, item.version]));
+  // The same order as the publication takes the students' locks.
+  for (const { id } of rows.toSorted((one, other) => one.studentId.localeCompare(other.studentId)))
+    await withdrawPlacement(context, { id, version: versions.get(id)!, reason });
+  return { count: rows.length };
 }
 
 async function recordWithdrawalActivity(

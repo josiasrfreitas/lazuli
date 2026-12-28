@@ -393,7 +393,7 @@ export const PARITY_CASES: Readonly<Record<string, readonly ParityCase[]>> = {
         return [
           {
             elegiveis: data.renewal.eligible,
-            matriculados: data.renewal.renewed,
+            matriculados: data.renewal.enrolled,
             recusas: data.renewal.declined,
             corte: data.cutoff,
           },

@@ -54,7 +54,7 @@ void describe("soft-delete read filter", () => {
   });
 });
 
-void it("does not inject soft deletion into immutable financial treatment history", async () => {
+void it("keeps undone negotiations readable in the financial treatment history", async () => {
   for (const operation of ["findMany", "findFirst", "count"] as const) {
     const args = { where: { installmentId: "installment-id" } };
     const result = await softDeleteExtension.query.$allModels.$allOperations({

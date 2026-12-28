@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
-import { db } from "@lazuli/db";
+import { db, type Prisma } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 
 import { finance } from "../../src/finance/index.js";
-import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
+import { ADMIN, caller, ensureAdminUser } from "../support/finance-test-support.js";
 import {
   cleanContractMaterialFixture,
   contractMaterialFixture,
@@ -24,6 +24,7 @@ const settings = {
   tuitionCeilingCents: 25_000,
   maximumDiscountPct: MAXIMUM_DISCOUNT_PCT,
   punctualityDiscountPct: MAXIMUM_DISCOUNT_PCT,
+  fixedLateFeeCents: 500,
   interestRatePctMonthly: 2,
   cancellationFeePct: 10,
   materialPriceCents: 0,
@@ -118,7 +119,7 @@ async function creationIsAtomicAndStable(): Promise<void> {
   );
   await db.financeSettings.update({
     where: { id: "singleton" },
-    data: { interestRatePctMonthly: 5, maximumDiscountPct: 10 },
+    data: { interestRatePctMonthly: 5, maximumDiscountPct: 10, fixedLateFeeCents: 1000 },
   });
   const replay = await db.$transaction((transaction) =>
     finance(transaction, ADMIN.id).createMonthlyContract(values),
@@ -137,6 +138,7 @@ async function creationIsAtomicAndStable(): Promise<void> {
   const persisted = await db.contract.findUniqueOrThrow({ where: { id: created.id } });
   assert.equal(Number(persisted.interestRatePctMonthly), 2);
   assert.equal(Number(persisted.maximumDiscountPct), MAXIMUM_DISCOUNT_PCT);
+  assert.equal(persisted.fixedLateFeeCents, 500);
 }
 
 async function listingSearchAndStatus(): Promise<void> {
@@ -423,8 +425,48 @@ void describe("special contract plan persistence", { concurrency: 1 }, () => {
   });
 });
 
+type RenewedTerms = {
+  offered: (number | null)[];
+  renewed: (number | null)[];
+  standard: number | null;
+  cancellation: number | null;
+};
+/** Renews a contract registered with these terms, and reads what both sides hold. */
+async function renewTerms(
+  registered: Prisma.ContractUncheckedUpdateInput,
+  typed: Partial<CreateMonthlyContractInput> = {},
+): Promise<RenewedTerms> {
+  const { values } = await fixture();
+  const original = await db.$transaction((tx) =>
+    finance(tx, ADMIN.id).createMonthlyContract(values),
+  );
+  await db.contract.update({ where: { id: original.id }, data: registered });
+  const offered = await caller().finance.renewalTerms({ contractId: original.id });
+  const created = await db.$transaction((tx) =>
+    finance(tx, ADMIN.id).createMonthlyContract({
+      ...values,
+      material: undefined,
+      commandId: randomUUID(),
+      renewedFromId: original.id,
+      agreedOn: "2027-03-16",
+      startsOn: "2027-03-16",
+      firstDueDate: "2027-03-31",
+      punctualityDiscountPct: undefined,
+      ...typed,
+    }),
+  );
+  const row = await db.contract.findUniqueOrThrow({ where: { id: created.id } });
+  const number = (value: Prisma.Decimal | null): number | null => value && Number(value);
+  return {
+    offered: [offered.offer.punctualityDiscountPct, offered.offer.interestRatePctMonthly],
+    renewed: [number(row.punctualityDiscountPct), number(row.interestRatePctMonthly)],
+    standard: number(row.standardPunctualityDiscountPct),
+    cancellation: number(row.cancellationFeePct),
+  };
+}
+
 void describe("monthly contract creation", { concurrency: 1 }, () => {
-  void it("renews the same student's contract without an enrollment fee", async () => {
+  void it("renews the same student's contract with an optional enrollment fee on its own date", async () => {
     const { values } = await fixture();
     const original = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).createMonthlyContract({ ...values, enrollmentFeeCents: 12_500 }),
@@ -438,26 +480,90 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
       startsOn: "2027-03-16",
       firstDueDate: "2027-03-31",
     };
-    await assert.rejects(
-      db.$transaction((tx) =>
-        finance(tx, ADMIN.id).createMonthlyContract({ ...renewal, enrollmentFeeCents: 12_500 }),
-      ),
-      /rematrícula é gratuita/u,
-    );
     const created = await db.$transaction((tx) =>
-      finance(tx, ADMIN.id).createMonthlyContract(renewal),
+      finance(tx, ADMIN.id).createMonthlyContract({
+        ...renewal,
+        enrollmentFeeCents: 12_500,
+        enrollmentFeeDueDate: "2027-02-17",
+      }),
     );
     const persisted = await db.contract.findUniqueOrThrow({
       where: { id: created.id },
-      include: { orders: true },
+      include: { orders: { include: { installments: true } } },
     });
     assert.equal(persisted.studentId, values.studentId);
     assert.equal(persisted.renewedFromId, original.id);
     assert.equal(Number(persisted.interestRatePctMonthly), 2);
-    assert.deepEqual(
-      persisted.orders.map((order) => order.kind),
-      ["TUITION"],
+    assert.deepEqual(persisted.orders.map((order) => order.kind).toSorted(), [
+      "ENROLLMENT_FEE",
+      "TUITION",
+    ]);
+    const fee = persisted.orders.find((order) => order.kind === "ENROLLMENT_FEE");
+    assert.equal(fee?.installments[0]?.amountCents, 12_500);
+    assert.equal(fee?.installments[0]?.dueDate.toISOString().slice(0, 10), "2027-02-17");
+  });
+  const withoutPunctuality = {
+    punctualityDiscountPct: null,
+    standardPunctualityDiscountPct: null,
+  };
+
+  void it("renews a contract registered without terms, and keeps it without them", async () => {
+    // As an imported contract is: it was not created on this screen.
+    const none = await renewTerms({
+      commandId: null,
+      commandFingerprint: null,
+      ...withoutPunctuality,
+      interestRatePctMonthly: null,
+      cancellationFeePct: null,
+      tuitionCeilingCents: null,
+      maximumDiscountPct: null,
+    });
+    assert.deepEqual(none.offered, [null, null]);
+    assert.deepEqual(none.renewed, [null, null]);
+    assert.equal(none.standard, null);
+    assert.equal(none.cancellation, null);
+  });
+  void it("carries a single missing term beside the ones registered", async () => {
+    const interest = await renewTerms({ interestRatePctMonthly: null });
+    assert.equal(interest.renewed[1], null);
+    assert.notEqual(interest.renewed[0], null);
+    const punctuality = await renewTerms(withoutPunctuality);
+    assert.deepEqual(punctuality.renewed, [null, 2]);
+  });
+  void it("keeps terms agreed as zero as zero", async () => {
+    const zero = await renewTerms({
+      punctualityDiscountPct: 0,
+      standardPunctualityDiscountPct: 0,
+      interestRatePctMonthly: 0,
+    });
+    assert.deepEqual(zero.offered, [0, 0]);
+    assert.deepEqual(zero.renewed, [0, 0]);
+  });
+  void it("takes the terms filled in, or left out, during the renewal", async () => {
+    const filled = await renewTerms(
+      { ...withoutPunctuality, interestRatePctMonthly: null },
+      { punctualityDiscountPct: 4, interestRatePctMonthly: 1.5 },
     );
+    assert.deepEqual(filled.renewed, [4, 1.5]);
+    const cleared = await renewTerms(
+      {},
+      { punctualityDiscountPct: null, interestRatePctMonthly: null },
+    );
+    assert.deepEqual(cleared.renewed, [null, null]);
+  });
+  void it("accepts more installments than months and a price below the discount floor", async () => {
+    const { values } = await fixture();
+    const created = await db.$transaction((tx) =>
+      finance(tx, ADMIN.id).createMonthlyContract({
+        ...values,
+        durationMonths: 2,
+        installmentCount: 5,
+        monthlyAmountCents: 10_000,
+      }),
+    );
+    assert.equal(created.installmentCount, 5);
+    assert.equal(created.principalAmountCents, 20_000);
+    assert.equal(created.uniformInstallmentAmountCents, 4000);
   });
   void it("creates one enrollment fee charge due on the agreement date", async () => {
     const { values } = await fixture();
@@ -521,6 +627,7 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
     const installmentId = order.installments[0].id;
     const batch = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).batchReconcile({
+        commandId: randomUUID(),
         date: new Date("2026-03-31T00:00:00Z"),
         method: "PIX",
         installmentIds: [installmentId],
@@ -545,12 +652,6 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
       amountCents: 13_000,
       allocations: [{ installmentId, amountCents: 13_000 }],
     };
-    await assert.rejects(
-      db.$transaction((tx) =>
-        finance(tx, ADMIN.id).registerPayment({ ...first, commandId: undefined }),
-      ),
-      /identificador da operacao/,
-    );
     await assert.rejects(
       db.$transaction(async (tx) => {
         await finance(tx, ADMIN.id).registerPayment({
@@ -612,5 +713,29 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
       /Identificador de pagamento ja usado/,
     );
     assert.equal(await db.installmentAdjustment.count({ where: { installmentId } }), 1);
+  });
+
+  void it("stores the agreed day 31 when the first due date is 28/02", async () => {
+    const { values } = await fixture();
+    const created = await db.$transaction((transaction) =>
+      finance(transaction, ADMIN.id).createMonthlyContract({
+        ...values,
+        startsOn: "2027-02-01",
+        firstDueDate: "2027-02-28",
+        dueDay: 31,
+        material: undefined,
+      }),
+    );
+    const order = await db.order.findFirstOrThrow({
+      where: { contractId: created.id, kind: "TUITION" },
+      include: { installments: { orderBy: { sequenceNumber: "asc" } } },
+    });
+    assert.equal(order.dueDay, 31);
+    assert.deepEqual(
+      order.installments
+        .slice(0, DUE_SAMPLE_COUNT)
+        .map((row) => row.dueDate.toISOString().split("T")[0]),
+      ["2027-02-28", "2027-03-31", "2027-04-30"],
+    );
   });
 });

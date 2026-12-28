@@ -18,7 +18,7 @@ export const receitaAnual = defineCatalogItem({
       type: "date",
     },
     previsto: {
-      label: "Previsto",
+      label: "Previsto com descontos",
       humanDescription:
         "É a soma das cobranças com vencimento no ano. Entram também as que ainda vão vencer.",
       type: "money",

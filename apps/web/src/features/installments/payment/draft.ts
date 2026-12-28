@@ -2,7 +2,11 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { CardFeeBearer } from "@lazuli/domain";
 import type { RouterOutputs } from "@lazuli/api";
-import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
+import type {
+  FinanceInstallmentRow,
+  ManualCharges,
+  PaymentOperationInput,
+} from "@lazuli/validators";
 import { formatDateOnlyBR } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
 import { receiptFee } from "./card-fee";
@@ -10,10 +14,24 @@ import { receiptFee } from "./card-fee";
 const MAX_DATABASE_INSTALLMENTS = 2_147_483_647;
 
 export type PreviewRow = RouterOutputs["finance"]["previewPayments"][number];
+/**
+ * Fine and interest typed for one charge; interest comes either in reais or as a percentage. A
+ * typed zero charges none on this payment; an empty field leaves the contract's rule.
+ */
+export type DraftCharges = {
+  lateFeeCents?: number | null;
+  interestCents?: number | null;
+  interestPct?: string;
+  /** Opt-in: the punctuality discount whatever the date. */
+  grantPunctualityDiscount?: boolean;
+  /** Forgives every fine and interest, with or without the discount. */
+  forgiveCharges?: boolean;
+};
 export type DraftItem = {
   row: FinanceInstallmentRow;
   receiptId: string;
   amount: number | null | undefined;
+  charges?: DraftCharges;
 };
 export type PaymentDraft = {
   date: string;
@@ -31,9 +49,11 @@ export type PaymentDraft = {
   /** Totals read from card slips, for the receipts whose amount came from one. */
   slipCents?: Record<string, number>;
 };
+type ChargesAction = { type: "charges"; id: string; value: DraftCharges };
 type FeeAction =
   | { type: "cardFee"; id: string; pct: string | null }
   | { type: "feeBearer"; id: string; value: CardFeeBearer };
+type DueDateAction = { type: "dueDate"; id: string; value: string };
 export type DraftAction =
   | { type: "add"; row: FinanceInstallmentRow; receiptId: string }
   | { type: "remove"; id: string }
@@ -43,19 +63,32 @@ export type DraftAction =
   | { type: "thirdPartyName"; id: string; value: string }
   | { type: "externalInstallments"; id: string; value: string }
   | FeeAction
+  | ChargesAction
   | { type: "date"; value: string }
+  /** The due date valid again after a negotiation was undone. */
+  | DueDateAction
   | { type: "method"; value: PaymentDraft["method"]; externalFinancing?: boolean };
 
 export function paymentDraftReducer(state: PaymentDraft, action: DraftAction): PaymentDraft {
   if (action.type === "add") return addDraftItem(state, action);
+  if (action.type === "dueDate") return changeDueDate(state, action);
+  if (action.type === "charges")
+    return updateDraftItem(state, { id: action.id, changes: { charges: action.value } });
   if (action.type === "cardFee" || action.type === "feeBearer")
     return { ...state, cardFees: changeFee(state.cardFees, action) };
   return updateDraft(state, action);
 }
 
+function changeDueDate(state: PaymentDraft, action: DueDateAction): PaymentDraft {
+  const item = state.items.find((entry) => entry.row.installmentId === action.id);
+  if (!item) return state;
+  const row = { ...item.row, dueDate: action.value };
+  return updateDraftItem(state, { id: action.id, changes: { row } });
+}
+
 function updateDraft(
   state: PaymentDraft,
-  action: Exclude<DraftAction, FeeAction | { type: "add" }>,
+  action: Exclude<DraftAction, FeeAction | ChargesAction | DueDateAction | { type: "add" }>,
 ): PaymentDraft {
   switch (action.type) {
     case "date": {
@@ -115,7 +148,10 @@ function changeFee(fees: PaymentDraft["cardFees"], action: FeeAction): PaymentDr
 }
 function updateDraftItem(
   state: PaymentDraft,
-  input: { id: string; changes: Partial<Pick<DraftItem, "amount" | "receiptId">> },
+  input: {
+    id: string;
+    changes: Partial<Pick<DraftItem, "amount" | "receiptId" | "charges" | "row">>;
+  },
 ): PaymentDraft {
   return {
     ...state,
@@ -166,14 +202,9 @@ export function draftReceipts(
       amountCents: 0,
       allocations: [],
     };
-    const amountCents =
-      item.amount === undefined ? (line?.quote.receivedCents ?? 0) : (item.amount ?? 0);
-    receipt.allocations.push({
-      installmentId: item.row.installmentId,
-      amountCents,
-      version: line?.version ?? "",
-    });
-    receipt.amountCents += amountCents;
+    const allocation = draftAllocation(item, line);
+    receipt.allocations.push(allocation);
+    receipt.amountCents += allocation.amountCents;
     receipts.set(item.receiptId, receipt);
   }
   return [...receipts.values()].map((receipt) => {
@@ -193,6 +224,56 @@ export function draftReceipts(
     };
   });
 }
+type DraftAllocation = PaymentOperationInput["receipts"][number]["allocations"][number];
+function draftAllocation(item: DraftItem, line: PreviewRow["line"] | undefined): DraftAllocation {
+  const amountCents =
+    item.amount === undefined ? (line?.quote.receivedCents ?? 0) : (item.amount ?? 0);
+  const charges = withQuotedInterest(itemCharges(item), line?.manualCharges?.interestCents);
+  return {
+    installmentId: item.row.installmentId,
+    amountCents,
+    version: line?.version ?? "",
+    ...(charges ? { charges } : {}),
+  };
+}
+
+const PCT_DECIMALS = 10_000;
+/** A percentage typed with a comma or a dot; null when it is not a usable number. */
+export function parsePct(value: string | undefined): number | null {
+  if (!value?.trim()) return null;
+  const pct = Number(value.replace(",", "."));
+  if (!Number.isFinite(pct) || pct < 0) return null;
+  return Math.round(pct * PCT_DECIMALS) / PCT_DECIMALS;
+}
+
+/** What goes to the server: only what was typed, zero included, interest in the unit it came in. */
+export function itemCharges(item: DraftItem): ManualCharges | undefined {
+  const lateFeeCents = item.charges?.lateFeeCents ?? null;
+  const charges: ManualCharges = {
+    ...(lateFeeCents === null ? {} : { lateFeeCents }),
+    ...typedInterest(item.charges),
+    ...(item.charges?.grantPunctualityDiscount ? { grantPunctualityDiscount: true } : {}),
+    ...(item.charges?.forgiveCharges ? { forgiveCharges: true } : {}),
+  };
+  return Object.keys(charges).length > 0 ? charges : undefined;
+}
+
+function typedInterest(charges: DraftCharges | undefined): ManualCharges {
+  const interestCents = charges?.interestCents ?? null;
+  if (interestCents !== null) return { interestCents };
+  const interestPct = parsePct(charges?.interestPct);
+  return interestPct === null ? {} : { interestPct };
+}
+
+/** A typed percentage goes with the amount the preview worked out for it, so both are recorded. */
+function withQuotedInterest(
+  charges: ManualCharges | undefined,
+  quotedCents: number | undefined,
+): ManualCharges | undefined {
+  if (!charges?.interestPct || charges.interestCents !== undefined || !quotedCents) return charges;
+  return { ...charges, interestCents: quotedCents };
+}
+
 export function paymentDraftError(draft: PaymentDraft, preview: PreviewRow[]): string | null {
   if (!parseDateBR(draft.date)) return copyPt.enterAValidDate;
   if (draft.items.length === 0) return copyPt.addAtLeastOneReceiver;

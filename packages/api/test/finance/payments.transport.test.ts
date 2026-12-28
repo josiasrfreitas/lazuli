@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
@@ -56,6 +57,7 @@ function registerFinancePaymentBehaviorHappyPath(): void {
       path: "finance.createOrder",
       body: {
         ...DEFAULT_ORDER_INPUT,
+        commandId: randomUUID(),
         payer: { mode: "existing", payerId: payer.id },
         beneficiaryStudentIds: [student.id],
       },
@@ -68,6 +70,7 @@ function registerFinancePaymentBehaviorHappyPath(): void {
     const response = await callHttpMutation({
       path: "finance.registerPayment",
       body: {
+        commandId: randomUUID(),
         payerId: payer.id,
         date: "2026-04-10",
         amountCents: HTTP_PAYMENT_AMOUNT_CENTS,

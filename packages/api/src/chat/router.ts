@@ -3,6 +3,7 @@ import { z } from "@lazuli/validators";
 
 import { activityTransaction } from "../activity/record.js";
 import { modelId as lapisModelId } from "../assistant/ledger.js";
+import { lapisModelOptions } from "../assistant/models.js";
 import { staffProcedure, router, systemAdminProcedure } from "../trpc/init.js";
 import { readDailyAllowance } from "./allowance.js";
 import { chatUsageByPerson, chatUsageByPersonDay } from "./ledger.js";
@@ -14,9 +15,11 @@ import {
   chatSettingsInputSchema,
   readChatSettings,
   ownVersionInputSchema,
+  personVersionInputSchema,
   readOwnVersion,
   saveChatSettings,
   saveOwnVersion,
+  savePersonVersion,
 } from "./settings.js";
 import { configuredModel } from "./provider.js";
 import { prismaChatStore } from "./store.js";
@@ -78,6 +81,8 @@ export const chatRouter = router({
       configured: systemAdmin ? configured : available,
       available,
       ...(systemAdmin ? { blockedBy: limits?.blockedBy ?? null, lapisModelId } : {}),
+      // Who may choose the model of Lápis, and only they, receives the choices.
+      ...(systemAdmin ? { lapisModels: lapisModelOptions() } : {}),
       systemAdmin,
       defaultModelId: ctx.showModels ? ctx.picker.defaultModelId : ctx.savedDefault,
       unavailableModelIds: ctx.showModels ? ctx.picker.unavailable : [],
@@ -154,6 +159,23 @@ export const chatRouter = router({
       describe: () => ({ subject: { type: "school", name: "Versão do chat" } }),
     }),
   ),
+  /** Which chat the Início of someone already allowed to use it opens. It grants nothing. */
+  setPersonVersion: systemAdminProcedure
+    .input(personVersionInputSchema)
+    .mutation(async ({ ctx, input }) => {
+      const { userId, version } = await activityTransaction(ctx, {
+        action: "chat.setPersonVersion",
+        work: (tx) => savePersonVersion(tx, input),
+        describe: ({ changed, ...person }) =>
+          changed
+            ? {
+                subject: { type: "employee", id: person.userId, name: person.name },
+                description: person.version === "LAPIS" ? "Lápis ligado" : "Lápis desligado",
+              }
+            : null,
+      });
+      return { userId, version };
+    }),
   saveSettings: systemAdminProcedure.input(chatSettingsInputSchema).mutation(({ ctx, input }) =>
     activityTransaction(ctx, {
       action: "chat.saveSettings",

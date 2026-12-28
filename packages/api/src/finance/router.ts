@@ -5,8 +5,14 @@ import { upcoming } from "./internal/upcoming.js";
 import { moneySeries } from "./internal/money-series.js";
 import { TRPCError } from "@trpc/server";
 import { assertCapability } from "../trpc/rbac.js";
-import { activityMoney } from "../activity/format.js";
-import { payerSubject, orderSubject, installmentSubject } from "../activity/subjects.js";
+import {
+  activityMoney,
+  manualChargesDescription,
+  terminationDescription,
+  endedContractReversalText,
+  terminationUndoDescription,
+} from "../activity/format.js";
+import { payerSubject, installmentSubject } from "../activity/subjects.js";
 import { activityTransaction } from "../activity/record.js";
 import { createServiceLogger, logDevelopmentProcess } from "@lazuli/logging";
 import {
@@ -24,13 +30,13 @@ import {
   z,
   contractTerminationPreviewSchema,
   contractTerminationConfirmSchema,
+  contractTerminationUndoSchema,
   contractRenegotiationPreviewSchema,
   contractRenegotiationConfirmSchema,
   paymentPreviewSchema,
   paymentOperationSchema,
   financeAddInstallmentAdjustmentInputSchema,
   financeBatchReconcileInputSchema,
-  financeCreateOrderInputSchema,
   financeInstallmentsInputSchema,
   financeStudentSummaryInputSchema,
   financeInstallmentsOutputSchema,
@@ -38,12 +44,11 @@ import {
   financeReversePaymentInputSchema,
   financeCreatePaymentMethodInputSchema,
   financeSettingsInputSchema,
-  financeUpdateOrderInputSchema,
   financeWaiveInstallmentInputSchema,
   payerCreateProcedureInputSchema,
   createMonthlyContractInputSchema,
-  addContractMaterialInputSchema,
   listContractsInputSchema,
+  listEnrollmentsInputSchema,
   contractPartySearchInputSchema,
 } from "@lazuli/validators";
 
@@ -54,17 +59,20 @@ import {
   requestContractPreviewPdf,
   contractPreviewPdfStatus,
 } from "./contract-preview-pdf.js";
+import { ledgerProcedures } from "./ledger-procedures.js";
+import { restructureProcedures } from "./restructure-procedures.js";
+import { chargeProcedures } from "./charge-procedures.js";
 import { finance } from "./index.js";
 import { installmentPayments, studentPayments } from "./payment-proofs.js";
 import { createPaymentMethod } from "./payment-methods.js";
 import { treatmentProcedures } from "./treatment-procedures.js";
+import { contractMaterialProcedures } from "./contract-material-procedures.js";
+import { enrollmentFeeProcedures } from "./enrollment-fee-procedures.js";
 import { renewalTerms } from "./internal/renewal.js";
 
 const AGREEMENT_TRANSACTION_TIMEOUT_MS = 30_000;
 const INSTALLMENTS_TRANSACTION_TIMEOUT_MS = 15_000;
 /** Ten years of monthly receivables is far beyond any material plan. */
-const MAX_PLANNED_MATERIAL_LINES = 120;
-const CREATE_ORDER_ACTION = "finance.createOrder";
 const processLogger = createServiceLogger("web");
 const expensesProcedure = capabilityProcedure("expenses");
 const ONE_YEAR = 12;
@@ -81,6 +89,8 @@ const contractsProcedure = capabilityProcedure("contracts-receivables");
 const totalsProcedure = capabilityProcedure("revenue-totals");
 
 export const financeRouter = router({
+  ...restructureProcedures,
+  ...ledgerProcedures,
   requestContractPreviewDocx,
   contractPreviewDocxStatus,
   requestContractPreviewPdf,
@@ -281,14 +291,15 @@ export const financeRouter = router({
     )
     .mutation(({ ctx, input }) => {
       const { signedOn, contractId } = input;
-      if (signedOn && signedOn > saoPauloDateOnly(ctx.now ?? new Date()))
+      const today = saoPauloDateOnly(ctx.now ?? new Date());
+      if (signedOn && signedOn > today)
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "A assinatura não pode ter data futura.",
         });
       return activityTransaction(ctx, {
         action: signedOn ? "finance.recordSignature" : "finance.undoSignature",
-        work: (db) => saveSignature(db, { ...input, actorId: ctx.staffUser.id }),
+        work: (db) => saveSignature(db, { ...input, today, actorId: ctx.staffUser.id }),
         describe: async (_signature, db) => {
           const contract = await db.contract.findUniqueOrThrow({
             where: { id: contractId },
@@ -319,7 +330,7 @@ export const financeRouter = router({
     .input(contractTerminationConfirmSchema)
     .mutation(({ ctx, input }) =>
       activityTransaction(ctx, {
-        action: "finance.terminateContract",
+        action: input.kind === "PAUSE" ? "finance.pauseContract" : "finance.terminateContract",
         work: (tx) =>
           finance(tx, ctx.staffUser.id).confirmTermination(input, ctx.now ?? new Date()),
         describe: async (result, db) => {
@@ -333,10 +344,35 @@ export const financeRouter = router({
               id: result.contractId,
               name: student.fullName,
             },
-            description: `Multa negociada: ${input.feePct}%. Encargos mantidos: ${activityMoney(input.retainedChargesCents)}. ${input.enrollmentIds.length} matrícula(s) encerrada(s). ${input.reason}`,
+            description: result.outcome ? terminationDescription(input, result.outcome) : undefined,
             deduplicationKey: `finance.terminateContract:${input.commandId}`,
           };
         },
+        options: { timeout: 30_000 },
+      }),
+    ),
+  reviewTerminationUndo: contractsProcedure
+    .input(contractTerminationPreviewSchema)
+    .query(({ ctx, input }) =>
+      ctx.db.$transaction(
+        (tx) =>
+          finance(tx, ctx.staffUser.id).reviewTerminationUndo(
+            input.contractId,
+            ctx.now ?? new Date(),
+          ),
+        { isolationLevel: "RepeatableRead" },
+      ),
+    ),
+  undoTermination: contractsProcedure
+    .input(contractTerminationUndoSchema)
+    .mutation(({ ctx, input }) =>
+      activityTransaction(ctx, {
+        action: "finance.undoTermination",
+        work: (tx) => finance(tx, ctx.staffUser.id).undoTermination(input, ctx.now ?? new Date()),
+        describe: (review) => ({
+          subject: { type: "contract", id: review.contractId, name: review.studentName },
+          description: terminationUndoDescription(review, input.reason),
+        }),
         options: { timeout: 30_000 },
       }),
     ),
@@ -359,6 +395,14 @@ export const financeRouter = router({
       { isolationLevel: "RepeatableRead" },
     ),
   ),
+  studentPeriods: contractsProcedure
+    .input(financeStudentSummaryInputSchema)
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).studentPeriods({
+        studentId: input.studentId,
+        now: ctx.now ?? new Date(),
+      }),
+    ),
   studentSummary: contractsProcedure
     .input(financeStudentSummaryInputSchema)
     .query(({ ctx, input }) =>
@@ -403,7 +447,7 @@ export const financeRouter = router({
           result.length === 1
             ? await payerSubject(database, result[0]!.payerId)
             : { type: "receivable", name: `${result.length} recebimentos` },
-        description: `Total recebido: ${activityMoney(result.reduce((sum, row) => sum + row.amountCents, 0))}.`,
+        description: `Total recebido: ${activityMoney(result.reduce((sum, row) => sum + row.amountCents, 0))}.${manualChargesDescription(input)}`,
         deduplicationKey: `finance.confirmPayments:${input.operationId}`,
       }),
     }),
@@ -460,58 +504,17 @@ export const financeRouter = router({
   contractMaterialOptions: adminProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).contractMaterialOptions(),
   ),
-  planContractMaterials: contractsProcedure
-    .input(
-      z
-        .array(addContractMaterialInputSchema)
-        .min(1)
-        .max(MAX_PLANNED_MATERIAL_LINES)
-        .refine(
-          (rows) =>
-            rows.every(
-              (row) =>
-                row.contractId === rows[0]?.contractId &&
-                row.material.schedule &&
-                !row.material.receivedMethod,
-            ),
-          "Confira os recebíveis do contrato.",
-        ),
-    )
-    .mutation(({ ctx, input }) =>
-      activityTransaction(ctx, {
-        action: CREATE_ORDER_ACTION,
-        work: async (tx) => {
-          const service = finance(tx, ctx.staffUser.id);
-          const orders = [];
-          for (const line of input) orders.push(await service.addContractMaterial(line));
-          return orders;
-        },
-        describe: async (orders, database) => ({
-          subject: await orderSubject(database, orders[0]!.orderId),
-          description: "Planejamento de cobrança de material registrado.",
-          deduplicationKey: `finance.createOrder:${orders[0]!.orderId}`,
-        }),
-      }),
-    ),
-  addContractMaterial: contractsProcedure
-    .input(addContractMaterialInputSchema)
-    .mutation(({ ctx, input }) =>
-      activityTransaction(ctx, {
-        action: input.material.receivedMethod ? "finance.registerPayment" : CREATE_ORDER_ACTION,
-        work: (tx) => finance(tx, ctx.staffUser.id).addContractMaterial(input),
-        describe: async (result, database) => ({
-          subject: await orderSubject(database, result.orderId),
-          description: input.material.receivedMethod
-            ? "Pagamento de material registrado."
-            : "Aquisição de material vinculada ao contrato.",
-          deduplicationKey: `finance.createOrder:${result.orderId}`,
-        }),
-      }),
-    ),
+  ...contractMaterialProcedures,
+  ...enrollmentFeeProcedures,
   listContracts: contractsProcedure
     .input(listContractsInputSchema)
     .query(({ ctx, input }) =>
       finance(ctx.db, ctx.staffUser.id).listContracts({ ...input, now: ctx.now ?? new Date() }),
+    ),
+  listEnrollments: contractsProcedure
+    .input(listEnrollmentsInputSchema)
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).listEnrollments({ ...input, now: ctx.now ?? new Date() }),
     ),
   searchContractParties: contractsProcedure
     .input(contractPartySearchInputSchema)
@@ -532,27 +535,7 @@ export const financeRouter = router({
   readContractOffer: adminProcedure.query(({ ctx }) =>
     finance(ctx.db, ctx.staffUser.id).readContractOffer(),
   ),
-  createOrder: contractsProcedure.input(financeCreateOrderInputSchema).mutation(({ ctx, input }) =>
-    activityTransaction(ctx, {
-      action: CREATE_ORDER_ACTION,
-      work: (tx) => finance(tx, ctx.staffUser.id).createOrder(input),
-      describe: async (result, database) => ({
-        subject: await orderSubject(database, result.order.id),
-        description: `Valor: ${activityMoney(result.order.principalAmountCents)}.`,
-        deduplicationKey: `finance.createOrder:${result.order.id}`,
-      }),
-    }),
-  ),
-  updateOrder: contractsProcedure.input(financeUpdateOrderInputSchema).mutation(({ ctx, input }) =>
-    activityTransaction(ctx, {
-      action: "finance.updateOrder",
-      work: (tx) => finance(tx, ctx.staffUser.id).updateOrder(input),
-      describe: async (result, database) => ({
-        subject: await orderSubject(database, result.order.id),
-        description: `Valor: ${activityMoney(result.order.principalAmountCents)}.`,
-      }),
-    }),
-  ),
+  ...chargeProcedures,
   registerPayment: contractsProcedure
     .input(financeRegisterPaymentInputSchema)
     .mutation(async ({ ctx, input }) => {
@@ -586,7 +569,7 @@ export const financeRouter = router({
           });
           return {
             subject: await payerSubject(database, payment.payerId),
-            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Valor estornado"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}`,
+            description: `${input.kind === "CANCELLATION" ? "Recebimento cancelado" : "Dinheiro devolvido"}: ${activityMoney(result.amountCents)}${input.reason ? `. ${input.reason}` : "."}${endedContractReversalText(result.endedContract)}`,
             deduplicationKey: `finance.reversePayment:${result.id}`,
           };
         },
@@ -647,7 +630,7 @@ export const financeRouter = router({
     .query(({ ctx, input }) => {
       const now = ctx.now ?? new Date();
       return ctx.db.$transaction(
-        (transaction) => finance(transaction, ctx.staffUser.id).installments(input, now),
+        (transaction) => finance(transaction, ctx.staffUser.id).installmentsToday(input, now),
         { isolationLevel: "RepeatableRead", timeout: INSTALLMENTS_TRANSACTION_TIMEOUT_MS },
       );
     }),
