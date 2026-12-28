@@ -195,7 +195,12 @@ export async function readCentral(ctx: Context, semesterId: string): Promise<Boa
   const studentIds = [...new Set(rows.map((row) => row.studentId))];
   const authorized = holdsCapability(staffUser, "contracts-receivables");
   const financial = authorized
-    ? await renewalFinance(db, { ids: studentIds, today, start: target.startDate })
+    ? await renewalFinance(db, {
+        ids: studentIds,
+        today,
+        start: target.startDate,
+        end: target.endDate,
+      })
     : null;
 
   const counts = await noteCounts(ctx, { rooms, studentIds });
