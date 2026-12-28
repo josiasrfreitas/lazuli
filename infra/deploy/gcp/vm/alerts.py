@@ -5,6 +5,7 @@ from pathlib import Path
 
 from broker import host_token, request
 
+LOG = 'lazuli-vm-worker'
 FAILED = 'Worker job failed'
 UNAVAILABLE = 'Worker unavailable'
 
@@ -13,7 +14,7 @@ def report(project, status):
     if status not in (FAILED, UNAVAILABLE):
         raise ValueError('Invalid status')
     body = {
-        'logName': f'projects/{project}/logs/lazuli-vm-worker',
+        'logName': f'projects/{project}/logs/{LOG}',
         'resource': {'type': 'global', 'labels': {'project_id': project}},
         'entries': [{'severity': 'ERROR', 'textPayload': status}],
     }
@@ -37,6 +38,8 @@ def watch(project, stream):
 
 if __name__ == '__main__':
     config = json.loads(Path('config.json').read_text())
+    if config.get('environment') == 'staging':
+        LOG = 'lazuli-staging-vm-worker'
     if config.get('enableWorker') is True:
         if sys.argv[1:] == ['unavailable']:
             report(config['project'], UNAVAILABLE)

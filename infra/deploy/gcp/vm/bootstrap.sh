@@ -3,6 +3,24 @@
 set -euo pipefail
 cd /opt/lazuli
 image=$(python3 -B prepare.py image)
+# On the 1 GiB staging VM, compress cold pages in RAM, never on the boot disk.
+if jq -e '.environment == "staging"' config.json >/dev/null; then
+  cat >/etc/systemd/system/lazuli-zram.service <<'UNIT'
+[Unit]
+Before=lazuli.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/sbin/modprobe zram
+ExecStart=/usr/sbin/zramctl /dev/zram0 --size 512M
+ExecStart=/sbin/mkswap /dev/zram0
+ExecStart=/sbin/swapon /dev/zram0
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now lazuli-zram.service
+fi
 export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d /run/lazuli-pull.XXXXXX)
 trap 'rm -rf "$DOCKER_CONFIG"' EXIT

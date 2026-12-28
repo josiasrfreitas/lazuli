@@ -261,3 +261,34 @@ Lite e armazenamento simulado. Interrompe o worker de teste depois do upload e a
 da confirmação no banco. Antecipa a expiração apenas no banco descartável e reenvia
 a tarefa explicitamente. Verifica a falha segura da exportação, a exclusão do objeto
 órfão e a publicação única de uma nova solicitação. Não habilita retentativas em produção.
+
+## Worker de staging na VM
+
+A stack staging com `stagingWorkerVm=true` prepara o host. A VM aceita SSH por
+IAP, sem entrada HTTP. A conta do host pode obter credenciais temporárias apenas
+do worker de staging. O pool do Cloud Run fica em zero sem o token do Hatchet.
+O deploy habitual de staging executa o Job, aplica a imagem da web e atualiza o
+worker via IAP com o mesmo digest quando a saída `stagingWorkerVm.active` é
+verdadeira. Executar a partir da revisão git desejada, com o acesso IAP e OS
+Login do operador. Uma falha após a promoção da web exige conferir a versão do
+worker antes de liberar novas tarefas.
+
+Para a primeira ativação ou retorno à VM, pausar novos despachos, confirmar a fila
+vazia e aplicar a stack staging com `workerCount=0` após conferir o preview. Exigir
+zero consumidores ativos no tenant antes de iniciar o processo. O comando valida
+a escala do pool, a ausência do token e a última execução do Job de migração.
+
+```sh
+image=$(pulumi -C infra/gcp stack output currentImage --stack staging)
+node infra/deploy/gcp/deploy-vm.mjs "$image" --staging-worker-after-drain
+```
+
+Verificar um único consumidor, ações e agendamentos no Hatchet. Conferir
+`systemctl is-active lazuli.service`, `docker stats --no-stream` e `zramctl`
+via IAP. O alerta de erros usa o log `lazuli-staging-vm-worker`. Se o host
+inteiro parar, ele não consegue enviar o alerta.
+
+Para voltar ao Cloud Run, interromper promoções, drenar o worker, executar
+`sudo systemctl disable --now lazuli.service` no host de staging, confirmar
+zero consumidores no Hatchet e só então aplicar `workerCount=1` em staging.
+Confirmar um consumidor com heartbeat recente. A web e a rota não mudam.

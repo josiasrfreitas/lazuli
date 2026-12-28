@@ -50,7 +50,11 @@ stop_failed_release() {
 trap stop_failed_release ERR
 link_release "$next" "$current"
 bash "$current/bootstrap.sh"
-curl --fail --silent --show-error --max-time 15 -H "Host: $domain" \
-  http://127.0.0.1:8181/login -o /dev/null
+if jq -e '.environment == "staging"' "$next/config.json" >/dev/null; then
+  docker exec lazuli-worker-1 test -f /tmp/lazuli-worker-ready
+else
+  curl --fail --silent --show-error --max-time 15 -H "Host: $domain" \
+    http://127.0.0.1:8181/login -o /dev/null
+fi
 touch "$next/activated"
 trap - ERR

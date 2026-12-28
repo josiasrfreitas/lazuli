@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-import { amd64Image, deployment, verifyRelease } from "../../infra/deploy/gcp/deploy-vm.mjs";
+import {
+  amd64Image,
+  deployment,
+  stagingWorkerDeployment,
+  verifyRelease,
+} from "../../infra/deploy/gcp/deploy-vm.mjs";
 
 const project = "united-bebop-515312-q5";
 const registry = `us-central1-docker.pkg.dev/${project}/lazuli-prod`;
@@ -118,4 +123,49 @@ test("verify the exact Linux amd64 manifest selected by the migration Job", asyn
     { ...candidate, image: index },
     (ref) => amd64Image(ref, bytes),
   );
+});
+
+test("staging consumer requires matching releases, an isolated host and a drained staging pool", async () => {
+  const digest = image.replace("prod", "staging");
+  const staging = {
+    ...stack,
+    environment: "staging",
+    registry: registry.replace("prod", "staging"),
+    stagingWorkerVm: { name: "lazuli-staging-vm", zone: "us-central1-a", active: true },
+    currentImage: digest,
+    currentMigrationImage: digest,
+    appUrl: "https://staging.lazuli.fisklagarto.com.br",
+  };
+  assert.throws(() => stagingWorkerDeployment(stack, image), /staging worker VM/);
+  assert.throws(
+    () => stagingWorkerDeployment({ ...staging, currentMigrationImage: image }, digest),
+    /matching/,
+  );
+  const config = stagingWorkerDeployment(staging, digest);
+  assert.equal(config.enableWorker, true);
+  assert.equal(config.webAccount, undefined);
+  const resources = new Map([
+    [
+      "jobs/lazuli-staging-migrate",
+      {
+        latestCreatedExecution: {
+          ...job.latestCreatedExecution,
+          name: "lazuli-staging-migrate-abc",
+        },
+        template: { template: { containers: [{ image: digest }] } },
+      },
+    ],
+    [
+      "jobs/lazuli-staging-migrate/executions/lazuli-staging-migrate-abc",
+      { template: { containers: [{ image: digest }] } },
+    ],
+    ["workerPools/lazuli-staging-worker", pool],
+  ]);
+  const read = (key) => resources.get(key);
+  await verifyRelease(read, config);
+  resources.set("workerPools/lazuli-staging-worker", {
+    ...pool,
+    scaling: { manualInstanceCount: 1 },
+  });
+  await assert.rejects(verifyRelease(read, config), /pool/);
 });

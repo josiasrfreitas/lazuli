@@ -38,8 +38,16 @@ export const webService = deployed?.webService ?? "";
 export const workerPool = deployed?.workerPool ?? "";
 export const workerAccount = deployed?.workerAccount ?? "";
 export const dnsRecords = environment === "edge" ? edge(region) : {};
-export const productionVmName = deployed?.vm?.name ?? "";
-export const productionVmZone = deployed?.vm?.zone ?? "";
+export const stagingWorkerVm =
+  environment === "staging" && deployed?.vm
+    ? {
+        name: deployed.vm.name,
+        zone: deployed.vm.zone,
+        active: new pulumi.Config().getNumber("workerCount") === 0,
+      }
+    : "";
+export const productionVmName = environment === "prod" ? (deployed?.vm?.name ?? "") : "";
+export const productionVmZone = environment === "prod" ? (deployed?.vm?.zone ?? "") : "";
 export const productionVmBackend = deployed?.vm?.backend ?? "";
 export const appUrl = deployed?.vm?.appUrl ?? "";
 export const emailFrom = deployed?.vm?.emailFrom ?? "";

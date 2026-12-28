@@ -53,6 +53,7 @@ For parallel lint agents in one worktree or a context-compaction handoff, load
 - Student records and file metadata stay in PostgreSQL; files remain private. For storage and
   managed infrastructure, follow [ADR 0035](docs/decisions/0035-migrar-infraestrutura-para-google-cloud.md)
   and [ADR 0036](docs/decisions/0036-vm-unica-em-producao.md) for production compute.
+  See [ADR 0037](docs/decisions/0037-worker-staging-vm.md) for the staging worker.
   Hatchet payloads contain minimal identifiers/status, and worker logs contain no student PII.
 - UI labels are Portuguese-BR; business time is `America/Sao_Paulo`.
 - Do not edit applied migrations, generated files, fixture/test identifiers, or historical

@@ -41,7 +41,7 @@ install -d -m 0755 /var/lib/lazuli
 touch /var/lib/lazuli/host-ready
 `;
 
-export function productionVm({
+export function applicationVm({
   environment,
   project,
   region,
@@ -51,27 +51,35 @@ export function productionVm({
   consumer,
 }: Inputs) {
   const config = new pulumi.Config();
-  if (!config.getBoolean("productionVm")) return;
-  if (environment !== "prod") throw new Error("productionVm requires the prod stack.");
+  const workerOnly = config.getBoolean("stagingWorkerVm") ?? false;
+  if (workerOnly && (environment !== "staging" || config.getBoolean("productionVm")))
+    throw new Error("stagingWorkerVm requires the staging stack without productionVm.");
+  if (!workerOnly && !config.getBoolean("productionVm")) return;
+  if (!workerOnly && environment !== "prod")
+    throw new Error("productionVm requires the prod stack.");
   const appUrl = config.require("appUrl");
-  if (appUrl !== "https://lazuli.fisklagarto.com.br") throw new Error("Unexpected VM origin.");
+  if (
+    appUrl !==
+    (workerOnly ? "https://staging.lazuli.fisklagarto.com.br" : "https://lazuli.fisklagarto.com.br")
+  )
+    throw new Error("Unexpected VM origin.");
 
   const domain = new URL(appUrl).hostname;
   const channel = config.get("notificationChannel");
-  if (channel) monitorVm(project, domain, channel);
+  if (channel) monitorVm(project, domain, channel, workerOnly);
 
-  const name = "lazuli-prod-vm";
+  const name = "lazuli-" + environment + "-vm";
   const host = new gcp.serviceaccount.Account("vm-host", { accountId: name });
   const token = new gcp.projects.IAMCustomRole("vm-token", {
     project,
-    roleId: "lazuli_prod_vm_token",
-    title: "Lazuli production VM access token",
+    roleId: "lazuli_" + environment + "_vm_token",
+    title: (workerOnly ? "Lazuli staging" : "Lazuli production") + " VM access token",
     permissions: ["iam.serviceAccounts.getAccessToken"],
   });
   const logWriter = new gcp.projects.IAMCustomRole("vm-logs", {
     project,
-    roleId: "lazuli_prod_vm_logs",
-    title: "Lazuli production VM write logs",
+    roleId: "lazuli_" + environment + "_vm_logs",
+    title: (workerOnly ? "Lazuli staging" : "Lazuli production") + " VM write logs",
     permissions: ["logging.logEntries.create"],
   });
   const permissions = [
@@ -86,7 +94,7 @@ export function productionVm({
       member: host.member,
       role: "roles/artifactregistry.reader",
     }),
-    ...Object.entries({ web: app, worker: consumer }).map(
+    ...Object.entries(workerOnly ? { worker: consumer } : { web: app, worker: consumer }).map(
       ([role, account]) =>
         new gcp.serviceaccount.IAMMember("vm-token-" + role, {
           serviceAccountId: account.name,
@@ -104,13 +112,17 @@ export function productionVm({
       sourceRanges: ["35.235.240.0/20"],
       allows: [{ protocol: "tcp", ports: ["22"] }],
     }),
-    new gcp.compute.Firewall("vm-web", {
-      ...target,
-      name: name + "-web",
-      priority: 900,
-      sourceRanges: ["35.191.0.0/16", "130.211.0.0/22"],
-      allows: [{ protocol: "tcp", ports: ["8181"] }],
-    }),
+    ...(workerOnly
+      ? []
+      : [
+          new gcp.compute.Firewall("vm-web", {
+            ...target,
+            name: name + "-web",
+            priority: 900,
+            sourceRanges: ["35.191.0.0/16", "130.211.0.0/22"],
+            allows: [{ protocol: "tcp", ports: ["8181"] }],
+          }),
+        ]),
     new gcp.compute.Firewall("vm-deny", {
       ...target,
       name: name + "-deny",
@@ -124,12 +136,12 @@ export function productionVm({
     {
       name,
       zone: region + "-a",
-      machineType: "e2-medium",
+      machineType: workerOnly ? "e2-micro" : "e2-medium",
       deletionProtection: true,
       bootDisk: {
         initializeParams: {
           image: "ubuntu-os-cloud/ubuntu-2404-lts-amd64",
-          type: "pd-balanced",
+          type: workerOnly ? "pd-standard" : "pd-balanced",
           size: 30,
         },
       },
@@ -149,6 +161,15 @@ export function productionVm({
     },
     { protect: true, dependsOn: [...permissions, ...firewall] },
   );
+  const outputs = {
+    name: vm.name,
+    zone: vm.zone,
+    appUrl,
+    emailFrom: config.require("emailFrom"),
+    optionalSecrets: config.getObject<string[]>("optionalSecrets") ?? [],
+    legacyBuckets: config.get("legacyBuckets") ?? "",
+  };
+  if (workerOnly) return { ...outputs, backend: undefined };
   const group = new gcp.compute.InstanceGroup("vm", {
     name,
     zone: vm.zone,
@@ -174,20 +195,15 @@ export function productionVm({
     backends: [{ group: group.selfLink }],
     healthChecks: health.id,
   });
-  return {
-    name: vm.name,
-    zone: vm.zone,
-    backend: backend.id,
-    appUrl,
-    emailFrom: config.require("emailFrom"),
-    optionalSecrets: config.getObject<string[]>("optionalSecrets") ?? [],
-    legacyBuckets: config.get("legacyBuckets") ?? "",
-  };
+  return { ...outputs, backend: backend.id };
 }
 
-function monitorVm(project: string, host: string, channel: string) {
+function monitorVm(project: string, host: string, channel: string, workerOnly: boolean) {
   const notificationChannels = [`projects/${project}/notificationChannels/${channel}`];
-  const workerAlert = "Lazuli prod · Worker da VM indisponível ou tarefa com falha";
+  const log = workerOnly ? "lazuli-staging-vm-worker" : "lazuli-vm-worker";
+  const workerAlert =
+    (workerOnly ? "Lazuli staging" : "Lazuli prod") +
+    " · Worker da VM indisponível ou tarefa com falha";
   new gcp.monitoring.AlertPolicy("vm-worker", {
     displayName: workerAlert,
     notificationChannels,
@@ -197,14 +213,14 @@ function monitorVm(project: string, host: string, channel: string) {
       {
         displayName: workerAlert,
         conditionMatchedLog: {
-          filter: `resource.type="global" AND logName="projects/${project}/logs/lazuli-vm-worker" AND severity=ERROR`,
+          filter: `resource.type="global" AND logName="projects/${project}/logs/${log}" AND severity=ERROR`,
         },
       },
     ],
   });
 
   // The public endpoint still points to Cloud Run during an isolated rehearsal.
-  if (!new pulumi.Config().getBoolean("monitorProductionVmLogin")) return;
+  if (workerOnly || !new pulumi.Config().getBoolean("monitorProductionVmLogin")) return;
   const displayName = "Lazuli prod · Login HTTPS indisponível";
   const check = new gcp.monitoring.UptimeCheckConfig("prod-login", {
     displayName,
