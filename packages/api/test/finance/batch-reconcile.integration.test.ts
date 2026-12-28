@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 import { db, InstallmentAdjustmentType } from "@lazuli/db";
@@ -50,16 +51,21 @@ function registerBatchReconcileHappyPath(): void {
   void it("creates one payment entry per payer and full remaining allocations", async () => {
     const fixture = await createHappyPathFixture();
 
-    const result = await caller().finance.batchReconcile({
+    const batch = {
+      commandId: randomUUID(),
       date: RECONCILE_DATE,
       method: "PIX",
       externalReference: HAPPY_PATH_EXTERNAL_REFERENCE,
       installmentIds: [fixture.fullInstallmentId, fixture.discountedInstallmentId],
-    });
+    };
+    const result = await caller().finance.batchReconcile(batch);
 
     assert.equal(result.ok, true);
     assertHappyPathResponse(result, fixture);
+    // A retry answers with the same receipts, for both payers.
+    assert.deepEqual(await caller().finance.batchReconcile(batch), result);
     await assertHappyPathStoredEntries();
+    await assert.rejects(caller().finance.batchReconcile({ ...batch, method: "CASH" }), /ja usado/);
   });
 }
 
@@ -172,6 +178,7 @@ function registerBatchReconcileAtomicFailure(): void {
     const validInstallmentId = order.installmentIds[0] ?? "";
 
     const result = await caller().finance.batchReconcile({
+      commandId: randomUUID(),
       date: RECONCILE_DATE,
       method: "PIX",
       externalReference: "GRE-46-ATOMIC",
@@ -212,8 +219,16 @@ function registerBatchReconcileConcurrency(): void {
     };
 
     const results = await Promise.all([
-      caller().finance.batchReconcile({ ...input, externalReference: "GRE-46-CONCURRENT-1" }),
-      caller().finance.batchReconcile({ ...input, externalReference: "GRE-46-CONCURRENT-2" }),
+      caller().finance.batchReconcile({
+        ...input,
+        commandId: randomUUID(),
+        externalReference: "GRE-46-CONCURRENT-1",
+      }),
+      caller().finance.batchReconcile({
+        ...input,
+        commandId: randomUUID(),
+        externalReference: "GRE-46-CONCURRENT-2",
+      }),
     ]);
 
     assert.equal(results.filter((result) => result.ok).length, 1);
@@ -241,6 +256,7 @@ function registerBatchReconcileDuplicateFailure(): void {
     const installmentId = order.installmentIds[0] ?? "";
 
     const result = await caller().finance.batchReconcile({
+      commandId: randomUUID(),
       date: RECONCILE_DATE,
       method: "PIX",
       externalReference: "GRE-46-DUPLICATE",
@@ -271,6 +287,7 @@ async function createOrderFixture(input: {
   const student = await createStudent(input.studentSuffix, BATCH_TEST_PREFIX);
   const result = await caller().finance.createOrder({
     ...DEFAULT_ORDER_INPUT,
+    commandId: randomUUID(),
     payer: { mode: "existing", payerId: input.payerId },
     beneficiaryStudentIds: [student.id],
     principalAmountCents: ORDER_PRINCIPAL_CENTS,

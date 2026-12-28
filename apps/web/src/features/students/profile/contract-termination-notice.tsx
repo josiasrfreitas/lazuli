@@ -1,12 +1,19 @@
 import copyPt from "../../../i18n/pt";
-import type { JSX as ReactJSX } from "react";
+import { useState, type JSX as ReactJSX } from "react";
 import Link from "next/link";
-import { FileX2 } from "lucide-react";
+import { FileX2, Undo2 } from "lucide-react";
 import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle, Button } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
 import { formatDateOnlyBR } from "~/lib/format";
+import { UndoTerminationDialog } from "./undo-termination-dialog";
 
 type Termination = RouterOutputs["finance"]["studentSummary"]["latestTermination"];
+
+const NOTICE_TITLES = {
+  PAUSE: copyPt.terminationNoticePause,
+  COMPLETION: copyPt.terminationNoticeCompletion,
+  WITHDRAWAL: copyPt.contractTerminated,
+};
 
 export function ContractTerminationNotice({
   termination,
@@ -26,14 +33,11 @@ export function ContractTerminationNotice({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div>
             <AlertTitle>
-              {copyPt.contractTerminated} {formatDateOnlyBR(termination.date)}
+              {NOTICE_TITLES[termination.kind]} {formatDateOnlyBR(termination.date)}
             </AlertTitle>
-            <AlertDescription>
-              {studentId
-                ? copyPt.theAcademicHistoryHasBeenPreservedSeeCorrectFinancial
-                : copyPt.terminationDoesNotGiveUpOutstandingCollectionsPaymentsReceived}
-            </AlertDescription>
+            <AlertDescription>{noticeText(termination, studentId !== undefined)}</AlertDescription>
           </div>
+          {!studentId && <UndoTermination termination={termination} />}
           {studentId && (
             <Button
               variant="link"
@@ -48,4 +52,36 @@ export function ContractTerminationNotice({
       </AlertContent>
     </Alert>
   );
+}
+
+const UNDO_LABELS = {
+  PAUSE: copyPt.undoPause,
+  COMPLETION: copyPt.renewalUndoFinish,
+  WITHDRAWAL: copyPt.undoTermination,
+};
+
+/** The way back from an ending recorded by mistake, beside what it says. */
+function UndoTermination({
+  termination,
+}: {
+  termination: NonNullable<Termination>;
+}): ReactJSX.Element {
+  const [open, setOpen] = useState(false);
+  const { contractId, kind } = termination;
+  return (
+    <>
+      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+        <Undo2 aria-hidden="true" />
+        {UNDO_LABELS[kind]}
+      </Button>
+      {open && <UndoTerminationDialog {...{ contractId, kind }} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function noticeText(termination: NonNullable<Termination>, academic: boolean): string {
+  if (academic) return copyPt.theAcademicHistoryHasBeenPreservedSeeCorrectFinancial;
+  return termination.hasSettlement
+    ? copyPt.terminationNoticeSettlement
+    : copyPt.terminationNoticeNoSettlement;
 }

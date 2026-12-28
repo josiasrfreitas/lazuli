@@ -12,5 +12,5 @@ export function isRealCivilDate(value: string): boolean {
 
 export const civilDateSchema = z
   .string()
-  .regex(CIVIL_DATE_PATTERN)
+  .regex(CIVIL_DATE_PATTERN, "Data inválida.")
   .refine(isRealCivilDate, "Data inválida.");

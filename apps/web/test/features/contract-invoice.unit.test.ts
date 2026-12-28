@@ -160,3 +160,35 @@ void it("includes tuition before the scholarship and separates that discount fro
     },
   );
 });
+
+void it("gives no scholarship discount to tuition posted on its own", () => {
+  const collection = {
+    receivedCents: 0,
+    balanceCents: 25_000,
+    paidCount: 0,
+    waivedCount: 0,
+    overdueCount: 0,
+    count: 1,
+  };
+  const agreed = schedule({
+    chargeSource: "CONTRACT",
+    totalCents: 25_000,
+    installmentCount: 1,
+    collection,
+  });
+  const loose = schedule({
+    id: "loose",
+    chargeSource: "LINKED",
+    totalCents: 10_000,
+    installmentCount: 1,
+    collection: { ...collection, balanceCents: 10_000 },
+  });
+  const terms = {
+    baseMonthlyAmountCents: 50_000,
+    monthlyAmountCents: 25_000,
+    scholarshipPct: 50,
+  };
+  const totals = invoiceTotals([agreed, loose], terms);
+  assert.deepEqual([totals.subtotal, totals.discounts, totals.balance], [60_000, 25_000, 35_000]);
+  assert.equal(invoiceTotals([loose], terms).discounts, 0);
+});

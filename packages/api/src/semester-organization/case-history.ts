@@ -1,3 +1,4 @@
+import { registrationPeriods, type ShownRisk } from "@lazuli/db/placement-risk";
 import { visibleNotes } from "../notes/scope.js";
 import type { Prisma } from "@lazuli/db";
 import { z } from "@lazuli/validators";
@@ -13,6 +14,9 @@ const snapshot = z.object({
   finishingDecision: z.string().nullish(),
   mode: z.enum(["ENTRY", "CONTINUE", "ADVANCE", "REPEAT"]).optional(),
   notes: z.string().nullish(),
+  risk: z
+    .object({ eventId: z.string().uuid(), about: z.array(z.string().uuid().nullable()) })
+    .optional(),
 });
 
 type HistoryEvent = Omit<
@@ -21,6 +25,8 @@ type HistoryEvent = Omit<
 > & {
   recordedBy: { name: string } | null;
   narrative: string | null;
+  /** The risks a signal or a review speaks of, with their periods. */
+  risks: ShownRisk[];
   /** What the revision left on the proposal; null for what the team wrote about the case. */
   proposal: {
     /** Being in the proposal is not being in a class yet. */
@@ -100,7 +106,24 @@ const NOTHING_RECORDED = {
   reassessment: null,
   renegotiationId: null,
   renewalId: null,
+  risks: [],
 };
+
+/** By record, the registrations it speaks of; one that gave place to another has no period. */
+async function risksOf(
+  { database }: OrganizationContext,
+  revisions: { snapshot: Prisma.JsonValue }[],
+): Promise<Map<string, ShownRisk[]>> {
+  const records = revisions.flatMap((item) => snapshot.safeParse(item.snapshot).data?.risk ?? []);
+  const ids = [...new Set(records.flatMap(({ about }) => about))].filter((id) => id !== null);
+  const periods = await registrationPeriods(database, ids);
+  return new Map(
+    records.map(({ eventId, about }) => [
+      eventId,
+      about.flatMap((id) => (id === null ? [] : (periods.get(id) ?? []))),
+    ]),
+  );
+}
 
 /**
  * Everything that happened to a proposal, newest first, once each. What the team records about a
@@ -165,8 +188,10 @@ export async function caseHistory(
         })
       : [];
   const visible = new Set(notes.map((note) => note.id));
+  const about = await risksOf(context, row.revisions);
   const events = row.caseEvents.map((event) => ({
     ...event,
+    risks: about.get(event.id) ?? [],
     ...(event.noteId && visible.has(event.noteId) ? {} : { noteId: null, noteVersion: null }),
     proposal: null,
   }));

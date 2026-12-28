@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { authClient } from "~/lib/auth-client";
 import { clearChatSessions } from "~/lib/chat-session-storage";
+import { clearTypedDrafts } from "~/lib/typed-drafts";
 
 /** Clear the client document after logout, while retaining a retry on failure. */
 export function useSignOut(): { pending: boolean; failed: boolean; signOut: () => Promise<void> } {
@@ -21,6 +22,7 @@ export function useSignOut(): { pending: boolean; failed: boolean; signOut: () =
         return;
       }
       clearChatSessions();
+      clearTypedDrafts();
       globalThis.location.replace("/login");
     } catch {
       setFailed(true);

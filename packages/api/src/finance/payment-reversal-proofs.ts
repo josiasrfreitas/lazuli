@@ -16,7 +16,11 @@ export async function savePaymentReversalProof(
     where: { id: input.paymentReversalId, deletedAt: null, kind: "REFUND" },
     select: { id: true, paymentEntry: { select: { payerId: true } } },
   });
-  if (!reversal) throw new TRPCError({ code: "NOT_FOUND", message: "Estorno não encontrado." });
+  if (!reversal)
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Cancelamento ou devolução não encontrado.",
+    });
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const existing = await ctx.db.paymentReversalProof.findUnique({ where: { id: input.id } });
   if (existing) {

@@ -1,13 +1,15 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
+import { identifiedName } from "~/features/shared/namesake";
 import { parseDateBR } from "~/lib/masks";
-import { originLabel } from "../view-model";
+import { chargeLabel } from "../view-model";
 import { receiptFee, type ReceiptFee } from "./card-fee";
 import { draftReceipts, type DraftItem, type PaymentDraft, type PreviewRow } from "./draft";
 import type { PaymentFormState } from "./logic";
 
 const MILLISECONDS_PER_DAY = 86_400_000;
+export type GuidedReceipt = NonNullable<PreviewRow["guidance"]>["receipts"][number];
 type PreviewLine = NonNullable<PreviewRow["line"]>;
 
 /** One charge as the form shows it: what was typed over what the server quoted. */
@@ -22,11 +24,18 @@ export type PaymentLine = {
   basis: PreviewLine["chargeBasis"] | undefined;
   /** Fine and interest typed for this charge, as the server will record them. */
   manual: PreviewLine["manualCharges"] | undefined;
-  /** Punctuality discount granted outside its rule, and the charges forgiven with it. */
-  punctuality: PreviewLine["punctuality"] | undefined;
+  /** Punctuality discount granted outside its rule. */
+  punctualityGranted: boolean;
+  /** Every fine and interest forgiven on this payment. */
+  forgivenCents: number;
+  /** Date of a negotiation in force that came after the payment. */
+  agreementDate: string | undefined;
+  later: PreviewLine["later"];
   amount: number | null;
   invalid: boolean;
   error: string | null;
+  /** What the refusal asks to cancel before this payment fits. */
+  toCancel: GuidedReceipt[];
   overdueDays: number;
 };
 export type PaymentReceipt = ReturnType<typeof draftReceipts>[number] & {
@@ -39,16 +48,31 @@ export type PaymentReceipt = ReturnType<typeof draftReceipts>[number] & {
 
 type LabelledCharge = Pick<
   FinanceInstallmentRow,
-  "material" | "origin" | "scheduleTotal" | "sequenceNumber"
+  "description" | "material" | "origin" | "scheduleTotal" | "sequenceNumber" | "terminationRole"
 >;
-export function chargeLabel(row: LabelledCharge): string {
+export function positionedChargeLabel(row: LabelledCharge): string {
   const position = row.scheduleTotal > 1 ? `${row.sequenceNumber}/${row.scheduleTotal}` : "";
-  if (row.material) return [row.material.name, position].filter(Boolean).join(" · ");
-  return [originLabel(row.origin), position].filter(Boolean).join(" ");
+  const name = row.material?.name ?? chargeLabel(row);
+  const separator = row.material || row.description ? " · " : " ";
+  return [name, position].filter(Boolean).join(separator);
 }
 
+/** Full names, with class and responsible where another student has the same one. */
 export function studentNames(row: FinanceInstallmentRow): string {
-  return row.beneficiaries.map((person) => person.fullName).join(", ") || row.payer.name;
+  return row.beneficiaries.map(identifiedName).join(", ") || row.payer.name;
+}
+
+/** Interest this payment really charges: typed interest, zero included, replaces the contract's. */
+export function chargedInterestCents(
+  line: Pick<PaymentLine, "manual"> & {
+    quote: Pick<NonNullable<PaymentLine["quote"]>, "newInterestCents">;
+  },
+): number {
+  const { manual, quote } = line;
+  if (!manual) return quote.newInterestCents;
+  return manual.interestCents > 0 || manual.replacedInterestCents > 0
+    ? manual.interestCents
+    : quote.newInterestCents;
 }
 
 /** Whole days past the due date on a given date; none without a valid date. */
@@ -64,17 +88,32 @@ function paymentLine(item: DraftItem, state: PaymentFormState): PaymentLine {
   return {
     item,
     row: item.row,
-    label: chargeLabel(item.row),
+    label: positionedChargeLabel(item.row),
     student: studentNames(item.row),
     quote,
+    ...quotedCharges(line),
+    agreementDate: preview?.agreementDate,
+    ...typedAmount(item, quote),
+    error: lineError(item, { preview, error: state.error }),
+    toCancel: preview?.guidance?.code === "CANCEL_RECEIPTS" ? preview.guidance.receipts : [],
+    // On the date of receipt, like the interest, not on the day of registration.
+    overdueDays: overdueOn(item.row.dueDate, parseDateBR(state.draft.date)),
+  };
+}
+
+function quotedCharges(
+  line: PreviewRow["line"] | undefined,
+): Pick<
+  PaymentLine,
+  "interest" | "basis" | "manual" | "punctualityGranted" | "forgivenCents" | "later"
+> {
+  return {
     interest: line?.interestDetails,
     basis: line?.chargeBasis,
     manual: line?.manualCharges,
-    punctuality: line?.punctuality,
-    ...typedAmount(item, quote),
-    error: lineError(item, { preview, error: state.error }),
-    // On the date of receipt, like the interest, not on the day of registration.
-    overdueDays: overdueOn(item.row.dueDate, parseDateBR(state.draft.date)),
+    punctualityGranted: line?.punctualityGranted ?? false,
+    forgivenCents: line?.forgivenChargesCents ?? 0,
+    later: line?.later,
   };
 }
 
@@ -95,9 +134,12 @@ function lineError(
   input: { preview: PreviewRow | undefined; error: string | null },
 ): string | null {
   if (input.preview?.error) return input.preview.error;
-  return input.error?.includes(item.row.installmentId)
-    ? copyPt.reviewThisBillAndUpdateThePreview
-    : null;
+  // The server names the charge as the form does: "Mensalidade 4/12 de Ana Lima".
+  const { row } = item;
+  const named =
+    input.error?.startsWith(`${chargeLabel(row)} de `) &&
+    row.beneficiaries.every((person) => input.error?.includes(person.fullName));
+  return named ? copyPt.reviewThisBillAndUpdateThePreview : null;
 }
 
 export function paymentReceipts(state: PaymentFormState): PaymentReceipt[] {

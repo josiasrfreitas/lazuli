@@ -589,3 +589,21 @@
     animation: none;
   }
 }
+.reviewTotal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--border);
+}
+.reviewTotal strong {
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-h3);
+  font-weight: 500;
+  color: var(--heading);
+}
+.totalsGrand[data-compact] {
+  padding-top: 0;
+  border-top: 0;
+}

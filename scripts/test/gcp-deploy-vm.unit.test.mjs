@@ -26,12 +26,20 @@ const ip = "192.0.2.1";
 const candidate = deployment(stack, image, undefined, ip);
 const job = {
   template: { template: { containers: [{ image }] } },
-  latestCreatedExecution: {
-    name: "jobs/lazuli-prod-migrate/executions/lazuli-prod-migrate-abcde",
-    completionStatus: "EXECUTION_SUCCEEDED",
-  },
+  latestCreatedExecution: { name: "jobs/lazuli-prod-migrate/executions/lazuli-prod-migrate-abcde" },
 };
-const execution = { template: { containers: [{ image }] } };
+/** The letter of the id also says the day. */
+const ran = (command, { id = "abcde", failed = false, ref = image, ...rest } = {}) => ({
+  name: `jobs/lazuli-prod-migrate/executions/lazuli-prod-migrate-${id}`,
+  createTime: `2026-12-${10 + id.codePointAt(0) - "a".codePointAt(0)}T00:00:00Z`,
+  completionTime: "2026-12-27T00:00:00Z",
+  ...(failed ? { failedCount: 1 } : { succeededCount: 1 }),
+  template: {
+    containers: [{ image: ref, args: ["infra/deploy/gcp/start.sh", ...command.split(" ")] }],
+  },
+  ...rest,
+});
+const execution = { executions: [ran("migrate")] };
 const pool = {
   generation: "42",
   observedGeneration: "42",
@@ -71,7 +79,7 @@ test("require the successful execution's actual image, not just the Job configur
     verifyRelease(() => ({}), candidate),
     /migration/,
   );
-  const reads = [job, { template: { containers: [{ image: "other" }] } }];
+  const reads = [job, { executions: [ran("migrate", { ref: "other" })] }];
   await assert.rejects(
     verifyRelease(
       () => reads.shift(),
@@ -116,7 +124,7 @@ test("verify the exact Linux amd64 manifest selected by the migration Job", asyn
   assert.equal(amd64Image(index, bytes), child);
   const reads = [
     { ...job, template: { template: { containers: [{ image: index }] } } },
-    { template: { containers: [{ image: child }] } },
+    { executions: [ran("migrate", { ref: child })] },
   ];
   await verifyRelease(
     () => reads.shift(),
@@ -156,8 +164,8 @@ test("staging consumer requires matching releases, an isolated host and a draine
       },
     ],
     [
-      "jobs/lazuli-staging-migrate/executions/lazuli-staging-migrate-abc",
-      { template: { containers: [{ image: digest }] } },
+      "jobs/lazuli-staging-migrate/executions?pageSize=100",
+      { executions: [ran("migrate", { ref: digest, name: "lazuli-staging-migrate-abc" })] },
     ],
     ["workerPools/lazuli-staging-worker", pool],
   ]);
@@ -168,4 +176,106 @@ test("staging consumer requires matching releases, an isolated host and a draine
     scaling: { manualInstanceCount: 1 },
   });
   await assert.rejects(verifyRelease(read, config), /pool/);
+});
+
+const verifyExecutions = async (...pages) => {
+  const newest = pages
+    .flat()
+    .toSorted((left, right) => right.createTime.localeCompare(left.createTime))[0];
+  const reads = [
+    { ...job, latestCreatedExecution: { name: newest.name } },
+    ...pages.map((executions, index) => ({
+      executions,
+      ...(index < pages.length - 1 && { nextPageToken: "next page" }),
+    })),
+  ];
+  const asked = [];
+  await verifyRelease(
+    (resource) => {
+      asked.push(resource);
+      return reads.shift();
+    },
+    candidate,
+    () => image,
+  );
+  return asked;
+};
+const notMigrated = /Last production migration did not succeed/;
+const script = "create-registrations --write";
+
+test("a data script that failed does not undo the migration before it", async () => {
+  await verifyExecutions([ran(script, { id: "b", failed: true }), ran("migrate", { id: "a" })]);
+  const asked = await verifyExecutions(
+    [ran("link-adjustments", { id: "c" }), ran(script, { id: "b" })],
+    [ran("migrate", { id: "a" })],
+  );
+  assert.match(asked.at(-1), /pageToken=next%20page$/);
+});
+
+test("a data script that worked is never the proof of a migration", async () => {
+  const good = ran(script, { id: "c" });
+  const older = ran("migrate", { id: "a" });
+  await assert.rejects(
+    verifyExecutions([good, ran("migrate", { id: "b", failed: true }), older]),
+    notMigrated,
+  );
+  await assert.rejects(verifyExecutions([good]), notMigrated);
+});
+
+const unfinished = /has not finished: lazuli-prod-migrate-/;
+const running = (command, id) =>
+  ran(command, { id, completionTime: undefined, succeededCount: undefined });
+
+test("anything still running stops it, wherever it is and however old", async () => {
+  const migrated = ran("migrate", { id: "c" });
+  for (const command of [script, "migrate", "something-else"]) {
+    const older = running(command, "a");
+    await assert.rejects(verifyExecutions([running(command, "d"), migrated]), unfinished);
+    await assert.rejects(verifyExecutions([migrated, older]), unfinished);
+    await assert.rejects(verifyExecutions([migrated], [older]), unfinished);
+    await assert.rejects(
+      verifyExecutions([migrated], [ran(script, { id: "b" })], [older]),
+      unfinished,
+    );
+  }
+});
+
+test("the last migration is the one of the latest date, in any order", async () => {
+  const good = ran("migrate", { id: "a" });
+  const bad = ran("migrate", { id: "b", failed: true });
+  const fixed = ran("migrate", { id: "c" });
+  await assert.rejects(verifyExecutions([good, bad]), notMigrated);
+  await assert.rejects(verifyExecutions([good], [bad]), notMigrated);
+  await verifyExecutions([bad, good], [fixed]);
+  await assert.rejects(verifyExecutions([good, { ...bad, createTime: "" }]), notMigrated);
+  await assert.rejects(
+    verifyExecutions([good, { ...bad, createTime: good.createTime }]),
+    notMigrated,
+  );
+});
+
+test("a list without an end is refused instead of cut short", async () => {
+  let asked = 0;
+  const endless = (resource) => {
+    if (!resource.includes("?")) return job;
+    asked += 1;
+    return { executions: [ran("migrate")], nextPageToken: "more" };
+  };
+  await assert.rejects(verifyRelease(endless, candidate), /Too many executions/);
+  assert.equal(asked, 100);
+});
+
+test("anything unknown or not listed yet stops the deployment", async () => {
+  const migrated = ran("migrate", { id: "a" });
+  for (const newest of [
+    ran("something-else", { id: "b" }),
+    ran("migrate --other", { id: "b" }),
+    { ...ran("migrate", { id: "b" }), template: { containers: [{ image }] } },
+  ])
+    await assert.rejects(verifyExecutions([newest, migrated]), notMigrated);
+  const stale = [job, { executions: [ran("migrate", { id: "older" })] }];
+  await assert.rejects(
+    verifyRelease(() => stale.shift(), candidate),
+    notMigrated,
+  );
 });

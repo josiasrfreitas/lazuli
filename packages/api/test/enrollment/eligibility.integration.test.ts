@@ -77,7 +77,7 @@ void it("offers active students without a conflicting enrollment in the target t
   const sameClass = await createStudent({ suffix: "Eligibility Same Class" });
   const sameTrack = await createStudent({ suffix: "Eligibility Same Track" });
   const otherTrack = await createStudent({ suffix: "Eligibility Other Track" });
-  await createStudent({ suffix: "Eligibility Inactive", status: "INACTIVE" });
+  const inactive = await createStudent({ suffix: "Eligibility Inactive", status: "INACTIVE" });
   const currentStage = await db.stage.findUniqueOrThrow({
     where: { id: catalog.activeStageId },
     include: { track: true },
@@ -108,11 +108,14 @@ void it("offers active students without a conflicting enrollment in the target t
     classId: target.id,
     query: "Eligibility",
   });
-  assert.deepEqual(new Set(results.map((row) => row.id)), new Set([free.id, otherTrack.id]));
+  assert.deepEqual(
+    new Set(results.map((row) => row.id)),
+    new Set([free.id, inactive.id, otherTrack.id]),
+  );
   const initialResults = await caller().enrollment.searchCandidates({ classId: target.id });
   assert.deepEqual(
     initialResults.map((row) => row.id),
-    [free.id, otherTrack.id],
+    [free.id, inactive.id, otherTrack.id],
   );
   const personalized = await caller().enrollment.searchCandidates({
     classId: source.id,
@@ -121,7 +124,7 @@ void it("offers active students without a conflicting enrollment in the target t
   });
   assert.deepEqual(
     personalized.map((row) => row.id),
-    [free.id],
+    [free.id, inactive.id],
   );
 });
 

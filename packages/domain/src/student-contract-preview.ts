@@ -16,6 +16,12 @@ type MaterialOffer = {
   installmentAmountsCents: readonly number[];
 };
 
+/** One sale of books and what is paid for it; the day is unknown for a card's installments. */
+type MaterialSale = {
+  books: readonly string[];
+  payments: readonly { dueDate: string | null; cents: number }[];
+};
+
 export type StudentContractPreviewInput = {
   student: ContractParty;
   contractingParty: (ContractParty & { rg: string | null }) | null;
@@ -27,8 +33,18 @@ export type StudentContractPreviewInput = {
   firstTuitionDueDate: string | null;
   nominalMonthlyCents: number | null;
   onTimeMonthlyCents: number | null;
+  /** Taken off every monthly payment whatever the day it is paid, before the on-time discount. */
+  fixedDiscountCents?: number | undefined;
+  /** Some installment has a fixed discount of its own, so no single amount is true for the clause. */
+  fixedDiscountVaries?: boolean | undefined;
+  /** A scholarship of 100%: no tuition is charged, and this is what it would cost. */
+  fullScholarship?: { monthlyCents: number | null } | undefined;
   /** An empty list denotes confirmed zero charge. Null denotes unknown terms. */
   materialInstallmentsCents: readonly number[] | null;
+  /** Each sale apart, when there is more than one. */
+  materialSales?: readonly MaterialSale[] | undefined;
+  /** The contract was agreed with no book at all, so there is no stage to review. */
+  withoutMaterial?: boolean | undefined;
   materialOffers: readonly MaterialOffer[];
   priorMaterialPayments: readonly { books: readonly string[]; paidOn: string }[];
   contractualObservations: string;
@@ -66,6 +82,10 @@ export type StudentContractPreview = {
   firstTuitionDueDate: string | null;
   nominalMonthly: string | null;
   onTimeMonthly: string | null;
+  /** The clause of the monthly amount, only when a fixed discount changes how it is said. */
+  monthlyClause?: string;
+  /** The scholarship and the fixed discount, printed with the observations. */
+  priceConditions: string[];
   clauseReview: string[];
   materialConditions: string[];
   observations: string;
@@ -191,6 +211,7 @@ function missingContractingParty(input: StudentContractPreviewInput): string[] {
 }
 
 function stagesNeedReview(input: StudentContractPreviewInput): boolean {
+  if (input.withoutMaterial && input.stages.length === 0) return false;
   // EX3 records previously paid books without a new material purchase.
   const alreadyPaid =
     input.materialInstallmentsCents?.length === 0 &&
@@ -199,16 +220,31 @@ function stagesNeedReview(input: StudentContractPreviewInput): boolean {
   return (input.stages.length === 0 && !alreadyPaid) || input.stages.some(absent);
 }
 
+/** What the enrollment of the contract completes, by the name it has among the missing fields. */
+export const CONTRACT_PENDING = {
+  classLabel: "Turma",
+  stages: "Conferir estágios",
+  tuition: "Lançar as mensalidades deste contrato no Financeiro",
+  material: "Conferir parcelas do material",
+  firstDueDate: "Vencimento do curso",
+  nominal: "Mensalidade nominal",
+  onTime: "Mensalidade com pontualidade",
+} as const;
+
+const tuitionPending = ({ tuitionInstallmentsCents }: StudentContractPreviewInput): string =>
+  tuitionInstallmentsCents ? CONTRACT_PENDING.tuition : "Conferir parcelas do curso";
+
 export function missingStudentContractFields(input: StudentContractPreviewInput): string[] {
+  const charged = Boolean(input.tuitionInstallmentsCents?.length);
   const checks: [boolean, string][] = [
-    [isMissing(input.classLabel), "Turma"],
-    [stagesNeedReview(input), "Conferir estágios"],
-    [!input.tuitionInstallmentsCents?.length, "Conferir parcelas do curso"],
-    [!input.materialInstallmentsCents, "Conferir parcelas do material"],
+    [isMissing(input.classLabel), CONTRACT_PENDING.classLabel],
+    [stagesNeedReview(input), CONTRACT_PENDING.stages],
+    [!charged && !input.fullScholarship, tuitionPending(input)],
+    [!input.materialInstallmentsCents, CONTRACT_PENDING.material],
     [isMissing(input.enrollmentFeeCents), "Valor da (re)matrícula"],
-    [isMissing(input.firstTuitionDueDate), "Vencimento do curso"],
-    [isMissing(input.nominalMonthlyCents), "Mensalidade nominal"],
-    [isMissing(input.onTimeMonthlyCents), "Mensalidade com pontualidade"],
+    [charged && isMissing(input.firstTuitionDueDate), CONTRACT_PENDING.firstDueDate],
+    [isMissing(input.nominalMonthlyCents), CONTRACT_PENDING.nominal],
+    [isMissing(input.onTimeMonthlyCents), CONTRACT_PENDING.onTime],
     [isMissing(input.imageClause), "Conferir variante da cláusula de imagem e voz"],
     [isMissing(input.issuedOn), "Data de emissão"],
   ];
@@ -243,16 +279,88 @@ function materialConditions(input: StudentContractPreviewInput): string[] {
   return conditions;
 }
 
+function fixedDiscount(input: StudentContractPreviewInput): string | null {
+  const { nominalMonthlyCents: nominal, onTimeMonthlyCents: onTime, fixedDiscountCents } = input;
+  if (!fixedDiscountCents || !nominal) return null;
+  const net = Math.max(0, nominal - fixedDiscountCents);
+  const text = `Desconto fixo de ${money(fixedDiscountCents)} em cada mensalidade, qualquer que seja o dia do pagamento: de ${money(nominal)} por ${money(net)}.`;
+  return onTime === null || onTime === net
+    ? text
+    : `${text} Com o desconto de pontualidade, de mais ${money(net - onTime)}, a mensalidade fica em ${money(onTime)}.`;
+}
+
+/**
+ * Clause II, §3º, of a contract with a fixed discount: who pays late loses only the on-time one.
+ * Without a fixed discount, or when it is not the same in every installment, the draft's own stays.
+ */
+function monthlyClause(input: StudentContractPreviewInput): string | null {
+  const { nominalMonthlyCents: nominal, onTimeMonthlyCents: onTime, fixedDiscountCents } = input;
+  if (!fixedDiscountCents || !nominal || onTime === null) return null;
+  if (input.fixedDiscountVaries || input.fullScholarship) return null;
+  const net = Math.max(0, nominal - fixedDiscountCents);
+  const isPunctual = onTime < net;
+  return [
+    `§3º - O valor mensal do curso é de ${money(nominal)}, com desconto fixo de ${money(fixedDiscountCents)}, ficando em ${money(net)}.`,
+    ...(isPunctual
+      ? [
+          `Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados antes da data do vencimento, reduzindo o valor da mensalidade para ${money(onTime)}.`,
+        ]
+      : []),
+    `Em caso de atraso, ${isPunctual ? "além da perda do desconto de pontualidade, " : ""}incidem multa moratória de 2%, juros de 1% ao mês e correção monetária pelo IPC.`,
+  ].join(" ");
+}
+
+function priceConditions(input: StudentContractPreviewInput): string[] {
+  const { fullScholarship } = input;
+  const discount = fixedDiscount(input);
+  if (!fullScholarship) return discount ? [discount] : [];
+  const { monthlyCents } = fullScholarship;
+  const price = monthlyCents ? ` de ${money(monthlyCents)}` : "";
+  return [`Bolsa de 100%: a mensalidade${price} não é cobrada neste contrato.`];
+}
+
+const NOT_CHARGED = "SEM COBRANÇA (BOLSA DE 100%)";
+function tuitionTerms(input: StudentContractPreviewInput): PaymentTerms | null {
+  if (input.tuitionInstallmentsCents?.length) return paymentTerms(input.tuitionInstallmentsCents);
+  return input.fullScholarship ? { total: money(0), payment: NOT_CHARGED } : null;
+}
+
+const scheduleOf = ({ payments }: MaterialSale): string =>
+  payments.map(({ dueDate, cents }) => `${dueDate}:${cents}`).join("|");
+function salePayment({ books, payments }: MaterialSale): string {
+  const { payment } = paymentTerms(payments.map(({ cents }) => cents))!;
+  const from = payments[0]?.dueDate;
+  if (!from) return `${books.join(" / ")}: ${payment}`;
+  return `${books.join(" / ")}: ${payment} ${payments.length > 1 ? "a partir de" : "em"} ${civilDate(from)}`;
+}
+
+/** Books paid on the same days are one payment a month; any other is told apart. */
+function materialTerms(input: StudentContractPreviewInput): PaymentTerms | null {
+  const terms = paymentTerms(input.materialInstallmentsCents);
+  const sales = input.materialSales ?? [];
+  const [first] = sales;
+  if (!terms || !first || sales.length === 1) return terms;
+  const together =
+    first.payments.every(({ dueDate }) => dueDate !== null) &&
+    sales.every((sale) => scheduleOf(sale) === scheduleOf(first));
+  if (!together) return { ...terms, payment: sales.map((sale) => salePayment(sale)).join("; ") };
+  const { payment } = paymentTerms(first.payments.map(({ cents }) => cents * sales.length))!;
+  return {
+    ...terms,
+    payment: `${payment} (${sales.flatMap(({ books }) => books).join(" / ")})`,
+  };
+}
+
 function optionalMoney(cents: number | null): string | null {
   return cents === null ? null : money(cents);
 }
 
 /** Read-only projection of one contract into the fields of the Fisk draft. */
 export function previewStudentContract(input: StudentContractPreviewInput): StudentContractPreview {
-  const tuition = input.tuitionInstallmentsCents?.length
-    ? paymentTerms(input.tuitionInstallmentsCents)
-    : null;
+  const tuition = tuitionTerms(input);
   const conditions = materialConditions(input);
+  const prices = priceConditions(input);
+  const clause = monthlyClause(input);
   const party = input.contractingParty;
   return {
     student: partyFields(input.student),
@@ -261,13 +369,18 @@ export function previewStudentContract(input: StudentContractPreviewInput): Stud
     stages: input.stages.join(" / "),
     enrollmentFee: optionalMoney(input.enrollmentFeeCents),
     tuition,
-    material: paymentTerms(input.materialInstallmentsCents),
-    firstTuitionDueDate: optionalDate(input.firstTuitionDueDate),
+    material: materialTerms(input),
+    firstTuitionDueDate:
+      optionalDate(input.firstTuitionDueDate) ?? (input.fullScholarship ? NOT_CHARGED : null),
     nominalMonthly: optionalMoney(input.nominalMonthlyCents),
     onTimeMonthly: optionalMoney(input.onTimeMonthlyCents),
+    ...(clause && { monthlyClause: clause }),
+    priceConditions: prices,
     clauseReview: clauseReview(input),
     materialConditions: conditions,
-    observations: [...conditions, input.contractualObservations].filter(Boolean).join("\n"),
+    observations: [...prices, ...conditions, input.contractualObservations]
+      .filter(Boolean)
+      .join("\n"),
     imageClause: input.imageClause,
     issuedOn: optionalDate(input.issuedOn, true),
     pending: missingStudentContractFields(input),

@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 
 import { loadSettlementItems, settlementLine, type SettlementLine } from "./settlement-data.js";
-import { assertReceivablePayment, persistSettlementAdjustments } from "./settlement-write.js";
+import {
+  isReceivablePayment,
+  persistSettlementAdjustments,
+  unreceivablePayment,
+} from "./settlement-write.js";
 import type { financeRegisterPaymentInputSchema, PaymentCardFee, z } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
 
@@ -16,7 +20,6 @@ import {
   type PaymentEntrySummary,
 } from "./payment-store.js";
 import {
-  CONTRACT_PAYMENT_COMMAND_REQUIRED_MESSAGE,
   ENTRY_OVER_ALLOCATION_MESSAGE,
   INSTALLMENT_NOT_FOUND_MESSAGE,
   INSTALLMENT_OVER_ALLOCATION_MESSAGE,
@@ -85,7 +88,7 @@ export async function registerPayment(input: {
     database: input.database,
     values: {
       ...input.values,
-      commandFingerprint: input.values.commandId ? fingerprint(input.values) : undefined,
+      commandFingerprint: fingerprint(input.values),
     },
     allocationRows,
     staffUserId: input.staffUserId,
@@ -109,7 +112,6 @@ async function prepareContractPayment(input: {
   );
   const contractual = items.filter((item) => item.order.contract !== null);
   if (contractual.length === 0) return [];
-  if (!input.values.commandId) throw badRequest(CONTRACT_PAYMENT_COMMAND_REQUIRED_MESSAGE);
   const allocated = input.values.allocations.reduce((sum, row) => sum + row.amountCents, 0);
   if (allocated !== input.values.amountCents)
     throw badRequest("Total recebido deve coincidir com as alocações.");
@@ -123,7 +125,7 @@ async function prepareContractPayment(input: {
       amountCents,
       now: input.now,
     });
-    assertReceivablePayment(line);
+    if (!isReceivablePayment(line)) throw unreceivablePayment(`Parcela ${item.sequenceNumber}`);
     return line;
   });
 }
@@ -154,7 +156,6 @@ export async function findPaymentCommand(
   database: FinanceDatabase,
   values: RegisterPaymentInput,
 ): Promise<RegisterPaymentResult | null> {
-  if (!values.commandId) return null;
   const row = await database.paymentEntry.findUnique({
     where: { commandId: values.commandId },
     include: { allocations: true },

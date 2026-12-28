@@ -6,6 +6,7 @@ import {
   previewMonthlyContract,
   priceAfterDiscountCents,
   punctualityDiscountOnPayment,
+  shortenedDueDay,
 } from "../src/monthly-contract.js";
 
 const TERM_MONTHS = 12;
@@ -88,13 +89,23 @@ void describe("monthly contract", () => {
     const preview = previewMonthlyContract(terms);
     assert.equal(preview.floorCents, 20_000);
     assert.equal(preview.onTimeMonthlyCents, 18_400);
-    assert.throws(
-      () => previewMonthlyContract({ ...terms, monthlyAmountCents: 19_999 }),
-      /abaixo do mínimo/,
+    assert.deepEqual(preview.warnings, []);
+    const codes = (bookDueDates: string[]): string[] =>
+      previewMonthlyContract({ ...terms, bookDueDates }).warnings.map((warning) => warning.code);
+    assert.deepEqual(codes(["2026-03-15", "2026-04-15"]), []);
+    assert.deepEqual(codes(["2026-03-14"]), ["BOOK_DUE_OUTSIDE_TERM"]);
+    assert.deepEqual(codes(["2026-04-16"]), ["BOOK_DUE_OUTSIDE_TERM"]);
+    const below = previewMonthlyContract({ ...terms, monthlyAmountCents: 19_999 });
+    assert.equal(below.chargedMonthlyCents, 19_999);
+    assert.deepEqual(
+      below.warnings.map((warning) => warning.code),
+      ["BELOW_DISCOUNT_FLOOR"],
     );
-    assert.equal(
-      previewMonthlyContract({ ...terms, monthlyAmountCents: 25_001 }).chargedMonthlyCents,
-      25_001,
+    const above = previewMonthlyContract({ ...terms, monthlyAmountCents: 25_001 });
+    assert.equal(above.chargedMonthlyCents, 25_001);
+    assert.deepEqual(
+      above.warnings.map((warning) => warning.code),
+      ["ABOVE_PRICE_CEILING"],
     );
   });
 });
@@ -204,7 +215,52 @@ void describe("special contract installments", () => {
       /total do contrato/,
     );
   });
-  for (const count of [0, -1, 1.5, 13, Number.NaN, Number.POSITIVE_INFINITY]) {
+  void it("warns about more installments than months and still splits the whole principal", () => {
+    const preview = previewMonthlyContract({ ...terms, installmentCount: 13 });
+    assert.deepEqual(
+      preview.warnings.map((warning) => warning.code),
+      ["INSTALLMENTS_EXCEED_DURATION"],
+    );
+    assert.equal(preview.installments.length, 13);
+    assert.equal(preview.installments.at(-1)?.dueDate, "2027-01-31");
+    assert.equal(
+      preview.installments.reduce((sum, row) => sum + row.amountCents, 0),
+      300_000,
+    );
+  });
+  void it("goes back to the agreed day after a month too short for it", () => {
+    const { installments } = previewMonthlyContract({
+      ...terms,
+      startsOn: "2027-02-01",
+      firstDueDate: "2027-02-28",
+      dueDay: 31,
+    });
+    assert.deepEqual(
+      installments.slice(0, 4).map((row) => row.dueDate),
+      ["2027-02-28", "2027-03-31", "2027-04-30", "2027-05-31"],
+    );
+    assert.equal(installments.at(-1)?.dueDate, "2028-01-31");
+  });
+  void it("keeps the agreed day only when the first due date is the end of a shorter month", () => {
+    assert.equal(shortenedDueDay("2027-02-28", 31), 31);
+    assert.equal(shortenedDueDay("2027-04-30", 31), 31);
+    assert.equal(shortenedDueDay("2027-02-27", 31), undefined);
+    assert.equal(shortenedDueDay("2027-03-31", 31), undefined);
+    assert.equal(shortenedDueDay("2027-02-28", 10), undefined);
+  });
+  void it("refuses installments that would be worth less than one cent", () => {
+    assert.throws(
+      () =>
+        previewMonthlyContract({
+          ...terms,
+          durationMonths: 1,
+          monthlyAmountCents: 2,
+          installmentCount: 3,
+        }),
+      /um centavo/,
+    );
+  });
+  for (const count of [0, -1, 1.5, 121, Number.NaN, Number.POSITIVE_INFINITY]) {
     void it(`rejects an invalid installment count of ${count}`, () => {
       assert.throws(
         () => previewMonthlyContract({ ...terms, installmentCount: count }),

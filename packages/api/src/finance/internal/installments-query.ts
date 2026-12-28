@@ -1,9 +1,13 @@
 import type { DatabaseClient, KyselyDatabase } from "@lazuli/db";
 import {
   FINANCE_OVERDUE_PAYERS_PAGE_SIZE,
+  type ChargeSource,
   type FinanceInstallmentRow,
   type FinanceInstallmentsInput,
 } from "@lazuli/validators";
+import { normalizeSearch } from "@lazuli/domain";
+import { searchMatchKysely } from "../../search.js";
+import { punctualityPctSql } from "./installment-terms.js";
 import { type QueryCreator, type RawBuilder, type SelectExpression, sql } from "kysely";
 
 type QueryInput = {
@@ -26,14 +30,23 @@ type QueryInput = {
   | "amountToCents"
 >;
 type AggregateDatabase = KyselyDatabase & {
-  adjustment_totals: { installment_id: string; amount_cents: number };
+  adjustment_totals: {
+    installment_id: string;
+    amount_cents: number;
+    charges: number;
+    has_charges: boolean;
+    fixed_discount: number;
+  };
   allocation_totals: { installment_id: string; amount_cents: number };
   schedule_totals: { order_id: string; installment_count: number };
 };
-type LedgerDatabase = KyselyDatabase & { ledger: InstallmentQueryRow };
+type LedgerDatabase = KyselyDatabase & { ledger: InstallmentQueryRow & { chargeCents: number } };
+type ForecastDatabase = LedgerDatabase & {
+  forecast: LedgerDatabase["ledger"] & { forecastCents: number };
+};
 type OverdueDatabase = LedgerDatabase & {
   qualified_payers: { payerId: string };
-  overdue: InstallmentQueryRow;
+  overdue: LedgerDatabase["ledger"];
 };
 type PayerSummary = {
   payerId: string;
@@ -47,7 +60,7 @@ export type OverdueQueryRow = InstallmentQueryRow &
   Pick<PayerSummary, "installmentCount" | "groupBalanceCents" | "maxOverdueDays">;
 type GroupedDatabase = LedgerDatabase & {
   qualified_payers: { payerId: string };
-  grouped: InstallmentQueryRow;
+  grouped: LedgerDatabase["ledger"];
 };
 type GroupedSummary = PayerSummary & { groupPaidCents: number };
 type GroupedSummaryDatabase = GroupedDatabase & { payer_summaries: GroupedSummary };
@@ -56,7 +69,6 @@ export type GroupedQueryRow = InstallmentQueryRow &
     GroupedSummary,
     "installmentCount" | "groupBalanceCents" | "groupPaidCents" | "maxOverdueDays"
   >;
-const BACKSLASH_CODE_POINT = 92;
 const PAYER_ID_FIELD = "payerId";
 const PAYER_NAME_FIELD = "payerName";
 const SELECTED_PAYER_ID = "selected_payers.payerId";
@@ -75,12 +87,18 @@ export type InstallmentQueryRow = Omit<
   FinanceInstallmentRow,
   | "payer"
   | "beneficiaries"
+  | "owedTodayCents"
   | "suspendedUntil"
+  | "terminationRole"
   | "material"
   | "paidOn"
   | "paymentMethodNames"
   | "hasProof"
+  | "description"
+  | "chargeSource"
 > & {
+  description: string | null;
+  chargeSource: ChargeSource;
   paidOn: string | null;
   material: NonNullable<FinanceInstallmentRow["material"]> | null;
   suspendedUntil: string | null;
@@ -110,10 +128,18 @@ export async function loadInstallmentCounts(input: QueryInput): Promise<{
 
 export async function loadInstallmentPage(
   input: QueryInput & { view: "all" | "paid"; page: number; pageSize: number },
-): Promise<InstallmentQueryRow[]> {
+): Promise<Array<InstallmentQueryRow & { forecastCents: number; forecastBalanceCents: number }>> {
   let query = ledgerQuery(input)
     .selectFrom("ledger")
     .selectAll()
+    .select([
+      sql<number>`case when status = 'WAIVED' then 0 else ${forecastAmount} end`.as(
+        "forecastCents",
+      ),
+      sql<number>`case when status = 'WAIVED' then 0 else ${forecastAmount} - "paidAmountCents" end`.as(
+        "forecastBalanceCents",
+      ),
+    ])
     .where(matchesSearch(input.search))
     .where(matchesFilters(input))
     .$if(input.view === "paid", (builder) => builder.where("status", "=", "PAID"));
@@ -154,7 +180,9 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
       .innerJoin("Payer", (join) =>
         join.on(sql<boolean>`"Payer".id = coalesce("Contract".payer_id, "Order".payer_id)`),
       )
-      .innerJoin("schedule_totals", "schedule_totals.order_id", "Order.id")
+      // Each active installment guarantees a schedule row. A left join lets
+      // PostgreSQL skip this count entirely when a report omits scheduleTotal.
+      .leftJoin("schedule_totals", "schedule_totals.order_id", "Order.id")
       .leftJoin("adjustment_totals", "adjustment_totals.installment_id", "Installment.id")
       .leftJoin("allocation_totals", "allocation_totals.installment_id", "Installment.id")
       .select(
@@ -164,6 +192,8 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
       .where("Order.deleted_at", "is", null)
       .where("Order.cancelled_at", "is", null)
       .where("Payer.deleted_at", "is", null)
+      .where("Contract.deleted_at", "is", null)
+      .where(studentNotDeleted())
       .where(matchesStudent(input.studentId))
       .where(
         input.installmentIds
@@ -180,19 +210,39 @@ export function ledgerQuery(input: QueryInput): QueryCreator<LedgerDatabase> {
           ? sql<boolean>`true`
           : sql<boolean>`"Payer".id = ${input.payerId}::uuid`,
       )
-      .where(
-        input.contractId === undefined
-          ? sql<boolean>`true`
-          : sql<boolean>`"Order".contract_id = ${input.contractId}::uuid`,
-      );
+      .where(input.contractId === undefined ? sql<boolean>`true` : ofContract(input.contractId));
     return query;
   }) as object as QueryCreator<LedgerDatabase>;
+}
+
+/** The settlement of an ended contract belongs to it, although the order carries only its payer. */
+function ofContract(contractId: string): RawBuilder<boolean> {
+  return sql<boolean>`
+    ("Order".contract_id = ${contractId}::uuid or "Order".id::text = (
+      select ended.termination_snapshot->>'settlementOrderId' from "Contract" ended
+      where ended.id = ${contractId}::uuid
+    ))
+  `;
+}
+
+/** A charge of a deleted student is not collected, whoever its payer is. */
+function studentNotDeleted(): RawBuilder<boolean> {
+  return sql<boolean>`
+    not exists (
+        select 1 from "Student" owner
+        where owner.id = "Contract".student_id and owner.deleted_at is not null
+      ) and not exists (
+        select 1 from "OrderBeneficiary" link join "Student" owner on owner.id = link.student_id
+        where link.order_id = "Order".id and link.deleted_at is null
+          and owner.deleted_at is not null
+      )
+  `;
 }
 
 function matchesStudent(studentId: string | undefined): RawBuilder<boolean> {
   if (studentId === undefined) return sql<boolean>`true`;
   return sql<boolean>`
-    "Contract".deleted_at is null and exists (
+    exists (
         select 1 from "Student" student
         where student.id = ${studentId}::uuid and student.deleted_at is null
           and ("Contract".student_id = student.id or exists (
@@ -214,6 +264,17 @@ function aggregateQuery(
         .selectFrom("InstallmentAdjustment")
         .select("installment_id")
         .select(sql<number>`sum(amount_cents)::integer`.as("amount_cents"))
+        .select(
+          sql<number>`sum(case when charge_only or type in ('INTEREST','LATE_FEE') then amount_cents else 0 end)::integer`.as(
+            "charges",
+          ),
+        )
+        .select(sql<boolean>`bool_or(charge_only or type = 'LATE_FEE')`.as("has_charges"))
+        .select(
+          sql<number>`coalesce(sum(amount_cents) filter (where role = 'FIXED_DISCOUNT'), 0)::integer`.as(
+            "fixed_discount",
+          ),
+        )
         .where("deleted_at", "is", null)
         .groupBy("installment_id"),
     )
@@ -243,7 +304,10 @@ function aggregateQuery(
       database
         .selectFrom("Installment")
         .select("order_id")
-        .select(sql<number>`count(*)::integer`.as("installment_count"))
+        // Older changes removed rows without renumbering the rest: never "7 de 6".
+        .select(
+          sql<number>`greatest(count(*), max(sequence_number))::integer`.as("installment_count"),
+        )
         .where("deleted_at", "is", null)
         .groupBy("order_id"),
     );
@@ -259,6 +323,27 @@ function installmentStatus(input: {
     FinanceInstallmentRow["status"]
   >`case when "Installment".waived_at is not null then 'WAIVED' when ${input.paid} >= ${input.expected} then 'PAID' when ${input.overdue} > 0 then 'OVERDUE' when date_trunc('month', "Installment".due_date) = date_trunc('month', ${input.businessDate}::date) then 'DUE_THIS_MONTH' else 'UPCOMING' end`;
 }
+
+const onTimePrice = sql<number>`round(("Installment".amount_cents + coalesce(adjustment_totals.fixed_discount, 0)) * (1 - (${punctualityPctSql}) / 100))::integer`;
+
+// Keep booked balances intact for collection. Receipts cover charges first, but
+// uncollected charges are never projected. Eligibility follows quoteSettlement.
+const forecastAmount = sql<number>`
+  coalesce("onTimeAmountCents",
+    greatest("paidAmountCents", "expectedAmountCents" - greatest(0,"chargeCents" - "paidAmountCents")))
+`;
+
+export function forecastQuery(input: QueryInput): QueryCreator<ForecastDatabase> {
+  return ledgerQuery(input).with("forecast", (db) =>
+    db
+      .selectFrom("ledger")
+      .selectAll()
+      .select(forecastAmount.as("forecastCents"))
+      .where("status", "!=", "WAIVED"),
+  );
+}
+
+export const forecastBalance = sql<number>`("forecastCents" - "paidAmountCents")`;
 
 function ledgerSelection(input: {
   expected: RawBuilder<number>;
@@ -306,31 +391,54 @@ function ledgerSelection(input: {
     sql<number>`case when "Installment".waived_at is not null then 0 else greatest(${input.expected} - ${input.paid}, 0) end`.as(
       "collectibleBalanceCents",
     ),
-    sql<
-      number | null
-    >`case when "Order".kind = 'TUITION' and not exists (select 1 from "InstallmentAgreement" agreement where agreement.installment_id = "Installment".id) and "Contract".punctuality_discount_pct is not null and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date and ${input.paid} <= round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer and ${input.paid} < ${input.expected} then round("Installment".amount_cents * (1 - "Contract".punctuality_discount_pct / 100))::integer else null end`.as(
-      "onTimeAmountCents",
+    "Order.description as description",
+    sql<ChargeSource>`case when "Order".contract_id is null then 'STANDALONE' when "Order".command_id is null then 'CONTRACT' else 'LINKED' end`.as(
+      "chargeSource",
     ),
+    sql<number>`coalesce(adjustment_totals.charges,0)`.as("chargeCents"),
+    sql<number | null>`
+      case when "Order".kind = 'TUITION'
+        and (${punctualityPctSql}) is not null
+        and "Installment".waived_at is null and "Installment".due_date >= ${input.businessDate}::date
+        and coalesce(adjustment_totals.amount_cents,0) = coalesce(adjustment_totals.fixed_discount,0)
+        and not coalesce(adjustment_totals.has_charges,false)
+        and ${input.paid} < ${onTimePrice}
+        and not exists (select 1 from "InstallmentAgreement" agreement
+          where agreement.installment_id = "Installment".id and agreement.deleted_at is null
+          and agreement.new_due_date is not null)
+        then ${onTimePrice} end
+    `.as("onTimeAmountCents"),
     input.status.as("status"),
     input.overdue.as("overdueDays"),
     sql<string | null>`to_char("Installment".suspended_until, 'YYYY-MM-DD')`.as("suspendedUntil"),
   ] as const;
 }
 
+/** Nothing but signs has no spelling to compare, so it is looked for as typed. */
+function nameMatches(
+  column: "Student.full_name" | "Payer.name",
+  search: string,
+): RawBuilder<boolean> {
+  return normalizeSearch(search)
+    ? searchMatchKysely(sql.ref(column), search)
+    : sql<boolean>`strpos(${sql.ref(column)}, ${search}) > 0`;
+}
+
+/** The names are read once for the whole list, spelled without accents like in every search. */
 function matchesSearch(search: string | undefined): RawBuilder<boolean> {
   if (search === undefined) return sql<boolean>`true`;
-  const pattern = `%${escapeLikePattern(search)}%`;
+  const student = nameMatches("Student.full_name", search);
   return sql<boolean>`
-    ("payerName" ilike ${pattern} escape '\\' or exists (
-        select 1 from "OrderBeneficiary" join "Student" on "Student".id = "OrderBeneficiary".student_id
-        where "OrderBeneficiary".order_id = ledger."orderId"
-          and "OrderBeneficiary".deleted_at is null and "Student".deleted_at is null
-          and "Student".full_name ilike ${pattern} escape '\\'
-      ) or exists (
-        select 1 from "Order" join "Contract" on "Contract".id = "Order".contract_id
+    ("payerId" in (
+        select "Payer".id from "Payer" where ${nameMatches("Payer.name", search)}
+      ) or "orderId" in (
+        select "OrderBeneficiary".order_id
+        from "OrderBeneficiary" join "Student" on "Student".id = "OrderBeneficiary".student_id
+        where "OrderBeneficiary".deleted_at is null and "Student".deleted_at is null and ${student}
+        union all
+        select "Order".id from "Order" join "Contract" on "Contract".id = "Order".contract_id
         join "Student" on "Student".id = "Contract".student_id
-        where "Order".id = ledger."orderId" and "Student".deleted_at is null
-          and "Student".full_name ilike ${pattern} escape '\\'
+        where "Student".deleted_at is null and ${student}
       ))
   `;
 }
@@ -504,12 +612,4 @@ export async function loadGroupedPage(
     .orderBy("grouped.dueDate", "asc")
     .orderBy("grouped.installmentId", "asc")
     .execute();
-}
-
-function escapeLikePattern(value: string): string {
-  const escape = String.fromCodePoint(BACKSLASH_CODE_POINT);
-  return value
-    .replaceAll(escape, escape.repeat(2))
-    .replaceAll("%", `${escape}%`)
-    .replaceAll("_", `${escape}_`);
 }

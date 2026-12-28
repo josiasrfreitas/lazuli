@@ -126,7 +126,7 @@ function useCompletionHandlers(
   const created = (id: string): void => {
     void utils.students.list.invalidate();
     void utils.semesterOrganization.invalidate();
-    void utils.finance.listContracts.invalidate();
+    void utils.finance.listEnrollments.invalidate();
     void utils.finance.searchContractParties.invalidate();
     input.submitting.current = false;
     input.reset();

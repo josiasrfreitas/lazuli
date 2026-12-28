@@ -4,7 +4,7 @@ export const saldoVencido = defineCatalogItem({
   key: "saldo_vencido",
   title: "Saldo vencido hoje",
   description:
-    "Saldo vencido em R$ e pagadores distintos em atraso hoje, considerando todos os anos.",
+    "Saldo vencido em R$, sem multa nem juros, e pagadores distintos em atraso hoje, considerando todos os anos.",
   provenance: { kind: "mirrors", read: "finance.analytics" },
   requires: ["revenue-totals"],
   period: "none",
@@ -14,7 +14,8 @@ export const saldoVencido = defineCatalogItem({
   measures: {
     saldo: {
       label: "Saldo",
-      humanDescription: "É o que ainda falta receber das parcelas em atraso hoje, de qualquer ano.",
+      humanDescription:
+        "É o que ainda falta receber das parcelas em atraso hoje, de qualquer ano, sem multa nem juros.",
       type: "money",
     },
     pagadores: {

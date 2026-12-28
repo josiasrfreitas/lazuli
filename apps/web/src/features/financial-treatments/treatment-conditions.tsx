@@ -8,7 +8,7 @@ import { formatBRLFromCents as money } from "~/lib/format";
 import { maskDateBR } from "~/lib/masks";
 import { Reveal, Value } from "~/features/installments/payment/payment-parts";
 import shared from "~/features/installments/payment/payment.module.css";
-import type { TreatmentMode } from "./treatment-request";
+import { MIN_REASON_LENGTH, type TreatmentMode } from "./treatment-request";
 import type { TreatmentState } from "./use-treatment";
 import styles from "./treatment.module.css";
 
@@ -28,12 +28,14 @@ export function SectionTitle({
   );
 }
 
-/** Three explicit answers, each with what the family ends up owing beside it. */
+type Option = { mode: TreatmentMode; title: string; note: string; result: number | null };
+/** Explicit answers, each with what the family ends up owing beside it. */
 export function ChargesChoice({ state }: StateProps): ReactElement {
   const before = state.balance;
   const reducing = state.mode === "reduce";
-  const options: { mode: TreatmentMode; title: string; note: string; result: number | null }[] = [
-    { mode: "keep", title: copyPt.treatmentKeep, note: copyPt.treatmentKeepNote, result: before },
+  const { charges, lateFee } = state;
+  const all = charges + lateFee;
+  const someForgiven = (): Option[] => [
     {
       mode: "reduce",
       title: copyPt.treatmentReduce,
@@ -45,15 +47,29 @@ export function ChargesChoice({ state }: StateProps): ReactElement {
     },
     {
       mode: "forgive",
-      title: copyPt.treatmentForgiveAll,
-      note: formatMessage(copyPt.formatTreatmentForgives, money(state.charges)),
-      result: before - state.charges,
+      title: formatMessage(copyPt.formatTreatmentForgive, money(charges)),
+      note: lateFee > 0 ? formatMessage(copyPt.formatTreatmentKeepsFee, money(lateFee)) : "",
+      result: before - charges,
     },
+  ];
+  const options: Option[] = [
+    { mode: "keep", title: copyPt.treatmentKeep, note: copyPt.treatmentKeepNote, result: before },
+    ...(charges > 0 ? someForgiven() : []),
+    ...(lateFee > 0
+      ? [
+          {
+            mode: "clear" as const,
+            title: formatMessage(copyPt.formatTreatmentForgive, money(all)),
+            note: charges > 0 ? copyPt.treatmentClearsFeeToo : copyPt.treatmentClearsFee,
+            result: before - all,
+          },
+        ]
+      : []),
   ];
   return (
     <fieldset className={cn(styles.choice, shared.enter)}>
       <legend>
-        {copyPt.treatmentUnpaidCharges} <Value>{money(state.charges)}</Value>
+        {copyPt.treatmentUnpaidCharges} <Value>{money(all)}</Value>
       </legend>
       <div className={styles.options}>
         {options.map((option) => (
@@ -126,6 +142,8 @@ export function NewDueDate({ state }: StateProps): ReactElement {
 }
 
 export function Reason({ state }: StateProps): ReactElement {
+  const written = state.reason.trim().length >= MIN_REASON_LENGTH;
+  const missing = state.acts && !written && !state.errors.reason && !state.uncertain;
   return (
     <FormSection
       title={<SectionTitle icon={FileText}>{copyPt.reasonForTheAgreement}</SectionTitle>}
@@ -146,6 +164,11 @@ export function Reason({ state }: StateProps): ReactElement {
           onChange={(event) => state.changeReason(event.target.value)}
         />
         {state.errors.reason && <FieldError match>{state.errors.reason}</FieldError>}
+        {missing && (
+          <p className="text-caption text-warning" role="status">
+            {copyPt.treatmentReasonMissing}
+          </p>
+        )}
       </Field>
     </FormSection>
   );

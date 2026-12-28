@@ -192,7 +192,7 @@ function createLifecycleEnrollment(config: EnrollmentSuiteConfig): LifecycleEnro
 
 async function assertEnrollmentClosed(input: {
   enrollmentId: string;
-  exitReason: "TRANSFERRED" | "DROPPED" | "SUSPENDED";
+  exitReason: "TRANSFERRED" | "DROPPED" | "SUSPENDED" | "COMPLETED";
 }): Promise<void> {
   const enrollment = await db.enrollment.findUniqueOrThrow({
     where: { id: input.enrollmentId },

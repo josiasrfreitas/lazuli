@@ -101,7 +101,7 @@ function registerSchemaTest2(database: DatabaseClient): void {
     const observedConstraint3 = await expectConstraintRejection(
       database.order.create({
         data: {
-          dueDay: 7,
+          dueDay: 32,
           kind: OrderKind.TUITION,
           payerId: fixture.payerId,
           principalAmountCents: 1000,

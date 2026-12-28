@@ -5,9 +5,12 @@ import { useEffect, useId, useRef, useState, type ReactElement, type RefObject }
 import { Button, InlineSkeleton, SegmentedControl, SegmentedControlItem } from "@lazuli/ui";
 import motion from "~/features/catalog-blocks/motion.module.css";
 import { DiscardRegistrationDialog } from "~/features/shared/discard-registration-dialog";
+import { formatDateOnlyBR as date } from "~/lib/format";
 import { useScrollToError } from "~/lib/scroll-to-error";
+import { signedPlanWords } from "../../shared/signed-plan";
 import { ContractConditions, type FinanceContract } from "./contract-conditions";
 import { ContractFileActions } from "./contract-file-actions";
+import type { ContractPlace } from "./contract-file-pending";
 import { useContractFile, type Terms } from "./contract-file-model";
 import { ContractSigning } from "./contract-signing";
 import { ContractWording } from "./contract-wording";
@@ -30,6 +33,10 @@ type Contents = {
   profile: StudentProfile | undefined;
   summary: StudentFinanceState["summary"];
   onFinance: () => void;
+  /** Where the enrollment of a contract completes what its file lacks. */
+  onPlace: (contractId: string, place: ContractPlace) => void;
+  /** The one of an enrollment; without it, the ones in force. */
+  contractId: string | null;
 };
 
 /** Opens from any section: the conditions on top, the file to sign below, with no second step. */
@@ -39,12 +46,13 @@ export function StudentContractDialog({
   ...contents
 }: Contents & { open: boolean; onClose: () => void }): ReactElement {
   const work = useRef(new Map<string, Work>());
-  const [leaving, setLeaving] = useState(false);
-  function requestClose(): void {
+  /** What to do once out of here, held while someone decides about what was typed. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  function leave(next: () => void): void {
     const items = [...work.current.values()];
     if (items.some((item) => item.checking)) return;
-    if (items.some((item) => item.dirty)) setLeaving(true);
-    else onClose();
+    if (items.some((item) => item.dirty)) setLeaving(() => next);
+    else next();
   }
   return (
     <RecordDialog
@@ -52,16 +60,21 @@ export function StudentContractDialog({
       open={open}
       title={copyPt.contract}
       description={contents.profile?.contact.fullName ?? <InlineSkeleton className="w-40" />}
-      finalFocus={contractReturnFocus}
-      onClose={requestClose}
+      // Opened from an enrollment, the focus goes back to it.
+      {...(!contents.contractId && { finalFocus: contractReturnFocus })}
+      onClose={() => leave(onClose)}
     >
-      <ContractContents {...contents} work={work} />
+      <ContractContents
+        {...contents}
+        onPlace={(id, place) => leave(() => contents.onPlace(id, place))}
+        work={work}
+      />
       {leaving && (
         <DiscardRegistrationDialog
-          onKeep={() => setLeaving(false)}
+          onKeep={() => setLeaving(null)}
           onDiscard={() => {
-            setLeaving(false);
-            onClose();
+            setLeaving(null);
+            leaving();
           }}
           copy={{
             title: copyPt.leaveContractFile,
@@ -78,10 +91,17 @@ export function StudentContractDialog({
 
 type WorkRegistry = RefObject<Map<string, Work>>;
 
+function NotThere({ loading }: { loading: boolean }): ReactElement {
+  if (loading) return <ContractLoading />;
+  return <p className="text-sm text-muted-foreground">{copyPt.contractNotFoundOrTerminated}</p>;
+}
+
 function ContractContents({
   profile,
   summary,
   onFinance,
+  onPlace,
+  contractId,
   work,
 }: Contents & { work: WorkRegistry }): ReactElement {
   const [chosen, setChosen] = useState("");
@@ -101,7 +121,15 @@ function ContractContents({
         <ContractLoading />
       </RecordDialogBody>
     );
-  const contracts = visibleFinanceContracts(summary.data);
+  const own = summary.data.contracts.find(({ id }) => id === contractId);
+  // Another contract never stands in for the one asked for, whose file would be the wrong one.
+  if (contractId && !own)
+    return (
+      <RecordDialogBody>
+        <NotThere loading={summary.isFetching} />
+      </RecordDialogBody>
+    );
+  const contracts = own ? [own] : visibleFinanceContracts(summary.data);
   const selected = contracts.find((item) => item.id === chosen) ?? contracts[0];
   if (!selected)
     return (
@@ -125,7 +153,7 @@ function ContractContents({
         <div key={contract.id} className={contract === selected ? "contents" : "hidden"}>
           {contract.draftTerms ? (
             <ContractPanel
-              {...{ contract, profile, choice, work }}
+              {...{ contract, profile, choice, work, onPlace }}
               terms={contract.draftTerms}
               today={summary.data.asOf}
             />
@@ -148,7 +176,8 @@ function ContractPanel({
   today,
   choice,
   work,
-}: {
+  onPlace,
+}: Pick<Contents, "onPlace"> & {
   contract: FinanceContract;
   profile: StudentProfile;
   terms: Terms;
@@ -184,7 +213,19 @@ function ContractPanel({
         </div>
       </RecordDialogBody>
       <RecordDialogFooter>
-        <ContractFileActions file={file} />
+        {contract.signature?.date && contract.signature.signedPlan ? (
+          <p className="text-caption text-muted-foreground" role="status">
+            {contract.signature.signedPlan === "unknown"
+              ? copyPt.ledgerFileIsToday
+              : formatMessage(copyPt.ledgerDraftIsToday, date(contract.signature.date))}{" "}
+            {signedPlanWords(contract.signature.signedPlan)}
+          </p>
+        ) : null}
+        <ContractFileActions
+          contract={contract}
+          file={file}
+          onPlace={(place) => onPlace(contract.id, place)}
+        />
       </RecordDialogFooter>
     </>
   );

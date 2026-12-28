@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 import { db, InstallmentAdjustmentType } from "@lazuli/db";
@@ -77,6 +78,7 @@ function registerPaymentHappyPath(): void {
     });
 
     const result = await caller().finance.registerPayment({
+      commandId: randomUUID(),
       payerId: payer.id,
       date: PAYMENT_DATE,
       amountCents: PAYMENT_ENTRY_AMOUNT_CENTS,
@@ -122,6 +124,7 @@ function registerMissingPayerError(): void {
     assert.equal(
       await rejectionMessage(
         caller().finance.registerPayment({
+          commandId: randomUUID(),
           payerId: MISSING_ENTITY_ID,
           date: PAYMENT_DATE,
           amountCents: SMALL_PAYMENT_CENTS,
@@ -143,6 +146,7 @@ function registerMissingInstallmentError(): void {
     assert.equal(
       await rejectionMessage(
         caller().finance.registerPayment({
+          commandId: randomUUID(),
           payerId: payer.id,
           date: PAYMENT_DATE,
           amountCents: SMALL_PAYMENT_CENTS,
@@ -167,6 +171,7 @@ function registerCrossPayerError(): void {
     assert.equal(
       await rejectionMessage(
         caller().finance.registerPayment({
+          commandId: randomUUID(),
           payerId: payer.id,
           date: PAYMENT_DATE,
           amountCents: SMALL_PAYMENT_CENTS,
@@ -192,6 +197,7 @@ function registerEntryOverAllocationError(): void {
     assert.equal(
       await rejectionMessage(
         caller().finance.registerPayment({
+          commandId: randomUUID(),
           payerId: payer.id,
           date: PAYMENT_DATE,
           amountCents: SMALL_PAYMENT_CENTS,
@@ -244,6 +250,7 @@ function registerInstallmentOverAllocationError(): void {
     assert.equal(
       await rejectionMessage(
         caller().finance.registerPayment({
+          commandId: randomUUID(),
           payerId: payer.id,
           date: PAYMENT_DATE,
           amountCents: BALANCE_PLUS_ONE_CENTS,
@@ -269,6 +276,7 @@ function registerWaivedInstallmentError(): void {
     assert.equal(
       await rejectionMessage(
         caller().finance.registerPayment({
+          commandId: randomUUID(),
           payerId: payer.id,
           date: PAYMENT_DATE,
           amountCents: SMALL_PAYMENT_CENTS,
@@ -298,14 +306,22 @@ function registerConcurrentAllocationBehavior(): void {
     };
 
     const outcomes = await Promise.allSettled([
-      caller().finance.registerPayment({ ...input, externalReference: "GRE-44-CONCURRENT-1" }),
-      caller().finance.registerPayment({ ...input, externalReference: "GRE-44-CONCURRENT-2" }),
+      caller().finance.registerPayment({
+        ...input,
+        commandId: randomUUID(),
+        externalReference: "GRE-44-CONCURRENT-1",
+      }),
+      caller().finance.registerPayment({
+        ...input,
+        commandId: randomUUID(),
+        externalReference: "GRE-44-CONCURRENT-2",
+      }),
     ]);
 
     assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 1);
     assert.equal(outcomes.filter((outcome) => outcome.status === "rejected").length, 1);
     const rejected = outcomes.find((outcome) => outcome.status === "rejected");
-    assert.ok(rejected?.status === "rejected");
+    assert.strictEqual(rejected?.status, "rejected");
     assert.ok(rejected.reason instanceof Error);
     assert.ok(rejected.reason.message.includes(INSTALLMENT_OVER_ALLOCATION_MESSAGE));
 
@@ -322,6 +338,7 @@ async function createOrderFixture(input: {
   const student = await createStudent(input.studentSuffix, PAYMENT_TEST_PREFIX);
   const result = await caller().finance.createOrder({
     ...DEFAULT_ORDER_INPUT,
+    commandId: randomUUID(),
     payer: { mode: "existing", payerId: input.payerId },
     beneficiaryStudentIds: [student.id],
     principalAmountCents: ORDER_PRINCIPAL_CENTS,

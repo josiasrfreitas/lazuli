@@ -97,6 +97,26 @@ export function SemesterBooks({
   );
 }
 
+/** Prices the suggested books before their step is opened, so the total is right from the start. */
+export function usePricedBooks({
+  enabled,
+  fields,
+  change,
+  material,
+  contractId,
+}: Pick<FormProps, "fields" | "change"> & {
+  enabled: boolean;
+  material: SetupMaterial;
+  contractId: string | undefined;
+}): void {
+  const priced = enabled
+    ? JSON.stringify(draftBooks({ fields, material, planOnly: true, contractId }))
+    : fields.materialBooks;
+  useEffect(() => {
+    if (priced !== undefined && fields.materialBooks !== priced) change("materialBooks", priced);
+  }, [change, fields.materialBooks, priced]);
+}
+
 /** Books of the draft; the first visit seeds them from the stage suggestions and the price table. */
 function draftBooks({
   fields,

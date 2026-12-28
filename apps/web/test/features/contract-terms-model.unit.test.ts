@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 
 import {
+  reachText,
+  scopedPatch,
+  shareCents,
+  shareText,
+  withShare,
+  withTerm,
   termChanges,
   termForm,
   termsPatch,
@@ -54,6 +60,18 @@ void it("keeps a term the contract never had empty, but never clears one it has"
   assert.deepEqual(termsPatch(terms, { ...termForm(terms), maximumDiscountPct: "" }).patch, {});
 });
 
+void it("empties interest or punctuality into no terms, shown apart from 0%", () => {
+  const form = { ...termForm(terms), interestRatePctMonthly: "" };
+  assert.deepEqual(termsPatch(terms, form), {
+    patch: { interestRatePctMonthly: null },
+    errors: {},
+  });
+  const [cleared] = termChanges(terms, { ...terms, interestRatePctMonthly: null });
+  assert.equal(cleared?.after, "Sem termos");
+  const [zero] = termChanges(terms, { ...terms, interestRatePctMonthly: 0 });
+  assert.equal(zero?.after, "0%");
+});
+
 void it("rejects what the server would reject before asking for a preview", () => {
   const form = {
     ...termForm(terms),
@@ -83,8 +101,88 @@ void it("lists each changed term with its unit, before and after", () => {
     ]),
     [
       ["scholarshipPct", "0%", "50%"],
-      ["monthlyAmountCents", "R$ 250,00", "R$ 125,00"],
       ["fixedLateFeeCents", "R$ 0,00", "R$ 7,50"],
+      ["monthlyAmountCents", "R$ 250,00", "R$ 125,00"],
     ],
   );
+});
+
+void it("extends today's terms to the whole contract without a change to type", () => {
+  const nothing = { before: terms, patch: {} };
+  assert.deepEqual(scopedPatch(nothing, "UPCOMING"), {});
+  assert.deepEqual(scopedPatch(nothing, "ALL"), { interestRatePctMonthly: 2 });
+  const patch = { fixedLateFeeCents: 500 };
+  assert.deepEqual(scopedPatch({ before: terms, patch }, "ALL"), patch);
+});
+
+void it("says what happens to overdue tuition", () => {
+  const none = { count: 0, beforeCents: 0, afterCents: 0 };
+  const reach = { scope: "UPCOMING" as const, keepingOldTerms: 2, overdue: none };
+  assert.match(reachText(reach)!, /continuam como estavam: 2/);
+  assert.equal(reachText({ ...reach, keepingOldTerms: 0 }), null);
+  const overdue = { count: 1, beforeCents: 51_000, afterCents: 52_000 };
+  assert.match(reachText({ scope: "ALL", keepingOldTerms: 0, overdue })!, /510,00 para .*520,00/);
+});
+
+void it("takes interest and discounts in reais and keeps the percentage the contract needs", () => {
+  const form = termForm(terms);
+  assert.equal(shareCents(form, { name: "interestRatePctMonthly", fixedDiscountCents: null }), 500);
+  assert.equal(shareText(form, "interestRatePctMonthly"), "2%");
+  const typed = withShare(form, {
+    name: "punctualityDiscountPct",
+    cents: 2500,
+    fixedDiscountCents: null,
+  });
+  assert.equal(shareText(typed, "punctualityDiscountPct"), "10%");
+  assert.deepEqual(termsPatch(terms, typed).patch, { punctualityDiscountPct: 10 });
+  const none = withShare(form, {
+    name: "interestRatePctMonthly",
+    cents: null,
+    fixedDiscountCents: null,
+  });
+  const zero = withShare(form, {
+    name: "interestRatePctMonthly",
+    cents: 0,
+    fixedDiscountCents: null,
+  });
+  assert.equal(shareText(none, "interestRatePctMonthly"), "Sem termos");
+  assert.equal(shareText(zero, "interestRatePctMonthly"), "0%");
+  assert.deepEqual(termsPatch(terms, none).patch, { interestRatePctMonthly: null });
+  assert.deepEqual(termsPatch(terms, zero).patch, { interestRatePctMonthly: 0 });
+});
+
+void it("gives back every cent typed, whatever the tuition", () => {
+  for (const monthlyAmountCents of [9990, 33_333, 25_000, 128_750])
+    for (const cents of [1, 99, 733, 2250]) {
+      const form = termForm({ ...terms, monthlyAmountCents });
+      const typed = withShare(form, {
+        name: "interestRatePctMonthly",
+        cents,
+        fixedDiscountCents: null,
+      });
+      assert.equal(
+        shareCents(typed, { name: "interestRatePctMonthly", fixedDiscountCents: null }),
+        cents,
+      );
+    }
+});
+
+void it("works out the tuition charged from the scholarship and sends only what was typed", () => {
+  const half = withShare(termForm(terms), {
+    name: "scholarshipPct",
+    cents: 12_500,
+    fixedDiscountCents: null,
+  });
+  assert.equal(half.monthlyAmountCents, "125,00");
+  assert.deepEqual(termsPatch(terms, half).patch, { scholarshipPct: 50 });
+  const raised = withTerm(termForm(terms), { name: "baseMonthlyAmountCents", value: 30_000 });
+  assert.equal(raised.monthlyAmountCents, "300,00");
+});
+
+void it("a share in reais is taken from the tuition already without the fixed discount", () => {
+  const form = { ...termForm(terms), monthlyAmountCents: "250,00" };
+  const share = { name: "punctualityDiscountPct", fixedDiscountCents: 1000 } as const;
+  const typed = withShare(form, { ...share, cents: 2400 });
+  assert.equal(typed.punctualityDiscountPct, "10");
+  assert.equal(shareCents(typed, share), 2400);
 });

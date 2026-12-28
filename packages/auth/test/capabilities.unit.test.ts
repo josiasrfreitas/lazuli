@@ -29,6 +29,7 @@ const DECIDED_HOLDERS: Record<Capability, readonly StaffRole[]> = {
   "staff-records": ["SYSTEM_ADMIN", "ADMIN"],
   "teacher-performance": ["SYSTEM_ADMIN", "ADMIN"],
   "personal-notes": ["SYSTEM_ADMIN", "ADMIN"],
+  "student-removal": ["SYSTEM_ADMIN", "ADMIN"],
 };
 
 void describe("profile capabilities", () => {

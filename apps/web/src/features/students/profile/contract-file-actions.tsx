@@ -4,7 +4,9 @@ import { Check, Download, Printer } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import motion from "~/features/catalog-blocks/motion.module.css";
 import type { DownloadKind } from "./contract-download-logic";
+import type { FinanceContract } from "./contract-conditions";
 import type { ContractFile } from "./contract-file-model";
+import { ContractFilePending, type ContractPlace } from "./contract-file-pending";
 import styles from "./contract-file.module.css";
 
 const DONE: Record<DownloadKind, string> = {
@@ -13,7 +15,15 @@ const DONE: Record<DownloadKind, string> = {
   print: copyPt.contractPrintOpened,
 };
 
-export function ContractFileActions({ file }: { file: ContractFile }): ReactElement {
+export function ContractFileActions({
+  file,
+  contract,
+  onPlace,
+}: {
+  file: ContractFile;
+  contract: FinanceContract;
+  onPlace: (place: ContractPlace) => void;
+}): ReactElement {
   const { kind, state } = file.download;
   const working = file.checking || state === "pending";
   function start(next: DownloadKind): () => void {
@@ -21,7 +31,11 @@ export function ContractFileActions({ file }: { file: ContractFile }): ReactElem
   }
   return (
     <div className={styles.files}>
-      <FileStatus file={file} working={working} />
+      {!file.persistence.error && file.issues.length > 0 ? (
+        <ContractFilePending contract={contract} issues={file.issues} onPlace={onPlace} />
+      ) : (
+        <FileStatus file={file} working={working} />
+      )}
       <Button
         variant="ghost"
         disabled={working}
@@ -77,9 +91,8 @@ function FileStatus({ file, working }: { file: ContractFile; working: boolean })
   );
 }
 
-function fileProblem({ persistence, issues, download }: ContractFile): string | null {
+function fileProblem({ persistence, download }: ContractFile): string | null {
   if (persistence.error) return persistence.error;
-  if (issues.length > 0) return `${copyPt.reviewToContinue} ${issues.join(" · ")}`;
   if (download.state === "conflict") return copyPt.contractFileConflict;
   return download.state === "failed" ? copyPt.contractFileFailed : null;
 }

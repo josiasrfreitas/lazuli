@@ -100,6 +100,11 @@ export const classTickets = capabilityProcedure("revenue-totals")
     return { date, rows };
   });
 
+/**
+ * `renewal` counts who has a seat, not who re-enrolled: of the students proposed from the year
+ * before, how many entered a class this year. Someone who entered without a contract studies, so
+ * counts here while the re-enrollment campaign still has them as Pendente (`awaitsContract`).
+ */
 export const schoolRetention = adminProcedure
   .input(
     yearInput.extend({
@@ -120,7 +125,7 @@ export const schoolRetention = adminProcedure
       AND p.start_date>=${start}::date AND p.start_date<${end}::date AND extract(year FROM prev.start_date)=${input.year - 1}
     ORDER BY name,c.id`;
     const [renewal] = await ctx.db.$queryRaw<
-      { eligible: number; renewed: number; declined: number }[]
+      { eligible: number; enrolled: number; declined: number }[]
     >`
     WITH cohort AS (
       SELECT f.student_id, bool_and(f.declined_at IS NOT NULL AND (f.declined_at AT TIME ZONE 'America/Sao_Paulo')::date <= ${cutoff}::date) AS declined
@@ -138,9 +143,9 @@ export const schoolRetention = adminProcedure
         JOIN "Semester" p ON p.id=c.semester_id WHERE e.student_id=cohort.student_id
         AND e.deleted_at IS NULL AND c.deleted_at IS NULL AND p.deleted_at IS NULL
         AND p.start_date >= ${start}::date AND p.start_date < ${end}::date AND e.entry_date <= ${cutoff}::date
-        AND e.exit_reason IS DISTINCT FROM 'CORRECTION') AS renewed FROM cohort
-    ) SELECT count(*)::int AS eligible, count(*) FILTER (WHERE renewed)::int AS renewed,
-      count(*) FILTER (WHERE declined AND NOT renewed)::int AS declined FROM outcomes`;
+        AND e.exit_reason IS DISTINCT FROM 'CORRECTION') AS enrolled FROM cohort
+    ) SELECT count(*)::int AS eligible, count(*) FILTER (WHERE enrolled)::int AS enrolled,
+      count(*) FILTER (WHERE declined AND NOT enrolled)::int AS declined FROM outcomes`;
     const periods = await ctx.db.$queryRaw<
       { id: string; name: string; base: number; lost: number }[]
     >`

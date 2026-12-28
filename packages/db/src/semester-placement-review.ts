@@ -1,12 +1,26 @@
+import { settleRegistrations } from "./registrations.js";
 import type { TransactionClient } from "./client.js";
 import type { Prisma } from "./generated/prisma/client.js";
+
+/** Only what this module writes, so narrower module databases satisfy it. */
+export type PlacementReviewDatabase = Pick<
+  TransactionClient,
+  | "$queryRaw"
+  | "activityEvent"
+  | "admissionCandidate"
+  | "enrollment"
+  | "enrollmentAction"
+  | "pedagogicalProgress"
+  | "semesterPlacement"
+  | "semesterPlacementRevision"
+>;
 
 type Placement = Prisma.SemesterPlacementGetPayload<{
   include: { student: { select: { fullName: true } } };
 }>;
 
 export async function returnSemesterPlacementToReview(
-  database: TransactionClient,
+  database: PlacementReviewDatabase,
   input: { row: Placement; reason: string; now: Date },
 ): Promise<void> {
   const { row, reason, now } = input;
@@ -52,7 +66,7 @@ export async function returnSemesterPlacementToReview(
 }
 
 async function revokeEnrollment(
-  database: TransactionClient,
+  database: PlacementReviewDatabase,
   { row, reason, now }: { row: Placement; reason: string; now: Date },
 ): Promise<void> {
   if (row.enrollmentId) {
@@ -71,10 +85,11 @@ async function revokeEnrollment(
       data: { deletedAt: now },
     });
     await database.enrollment.update({ where: { id: row.enrollmentId }, data: { deletedAt: now } });
+    await settleRegistrations(database, [row.studentId]);
   }
 }
 async function recordRevision(
-  database: TransactionClient,
+  database: PlacementReviewDatabase,
   { row, reason, now }: { row: Placement; reason: string; now: Date },
 ): Promise<void> {
   await database.semesterPlacementRevision.create({

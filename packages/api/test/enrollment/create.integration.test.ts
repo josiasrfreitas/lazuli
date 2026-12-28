@@ -8,7 +8,6 @@ import {
   CLASS_ARCHIVED_MESSAGE,
   DUPLICATE_ACTIVE_ENROLLMENT_MESSAGE,
   PERSONALIZED_REQUIRES_STAGE_MESSAGE,
-  STUDENT_NOT_ACTIVE_MESSAGE,
 } from "../../src/enrollment/errors.js";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { gre30Enrollment, type CatalogFixture } from "../support/enrollment.js";
@@ -45,7 +44,7 @@ void describe("enrollment.create", () => {
   registerPersonalizedHappyPath();
   registerPersonalizedRequiresStage();
   registerCapacityInformative();
-  registerInactiveStudentRejected();
+  registerFormerStudentReturns();
   registerStudentNotFound();
   registerArchivedClassRejected();
   registerDuplicateRejected();
@@ -167,26 +166,40 @@ function registerCapacityInformative(): void {
   });
 }
 
-function registerInactiveStudentRejected(): void {
-  void it("rejects enrolling a non-ACTIVE student", async () => {
-    const catalog = await setupCatalog();
-    const classRow = await createPersonalizedClass({
-      code: "inactive",
-      semesterId: catalog.semesterId,
-    });
-    const student = await createStudent({ suffix: "Dropped Student", status: "DROPPED" });
+async function statusOf(id: string): Promise<string> {
+  const student = await db.student.findUniqueOrThrow({ where: { id } });
+  return student.status;
+}
 
-    assert.equal(
-      await rejectionMessage(
-        caller().enrollment.create({
-          studentId: student.id,
-          classId: classRow.id,
-          stageId: catalog.activeStageId,
-        }),
-      ),
-      STUDENT_NOT_ACTIVE_MESSAGE,
-    );
-  });
+function registerFormerStudentReturns(): void {
+  for (const status of ["INACTIVE", "SUSPENDED", "DROPPED", "COMPLETED"] as const)
+    void it(`makes a ${status} student active when the enrollment takes effect, not before`, async () => {
+      const catalog = await setupCatalog();
+      const classRow = await createPersonalizedClass({
+        code: `return-${status.toLowerCase()}`,
+        semesterId: catalog.semesterId,
+      });
+      const today = createStudent({ suffix: `${status} Today`, status });
+      const later = createStudent({ suffix: `${status} Later`, status });
+      const values = { classId: classRow.id, stageId: catalog.activeStageId };
+      const { id: todayId } = await today;
+      const { id: laterId } = await later;
+
+      await caller().enrollment.create({ ...values, studentId: todayId });
+      await caller().enrollment.create({
+        ...values,
+        studentId: laterId,
+        entryDate: new Date(Date.now() + 7 * 86_400_000),
+      });
+
+      assert.equal(await statusOf(todayId), "ACTIVE");
+      assert.equal(await statusOf(laterId), status);
+      const entry = await db.enrollmentAction.findFirstOrThrow({
+        where: { enrollment: { studentId: laterId } },
+      });
+      const left = status === "DROPPED" || status === "COMPLETED";
+      assert.equal(entry.justification !== null, left);
+    });
 }
 
 function registerArchivedClassRejected(): void {

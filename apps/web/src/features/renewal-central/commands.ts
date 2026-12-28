@@ -94,11 +94,15 @@ export function useDecide(semesterId: string): Decide {
     async (command: Command, done: string): Promise<Selection | null> => {
       try {
         const changed = await mutateAsync({ ...command, semesterId });
-        void utils.semesterOrganization.invalidate();
+        const refresh = (): void => {
+          void utils.semesterOrganization.invalidate();
+          void utils.continuity.invalidate();
+        };
+        refresh();
         offerUndo(done, () => {
           mutateAsync({ semesterId, action: "undo", selection: changed })
             .then(() => {
-              void utils.semesterOrganization.invalidate();
+              refresh();
               toastManager.add({ title: copyPt.renewalUndone, type: DONE });
             })
             .catch((error: Error) => failure(error));

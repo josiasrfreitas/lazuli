@@ -1,5 +1,7 @@
+import { withRisk } from "@lazuli/db/placement-risk";
 import type { Prisma } from "@lazuli/db";
 import { readNextActiveStageIds } from "@lazuli/db/formation";
+import { withStories, type ToldRisk } from "../risk-stories.js";
 import type { OrganizationContext as Context } from "../data.js";
 const stageSelect = {
   id: true,
@@ -12,10 +14,10 @@ const stageSelect = {
   track: { select: { name: true, status: true, deletedAt: true } },
 } as const;
 const relations = {
-  student: { select: { fullName: true } },
+  student: { select: { fullName: true, birthDate: true } },
   confirmedBy: { select: { name: true } },
   stage: { select: stageSelect },
-  sourceEnrollment: { select: { classId: true, deletedAt: true } },
+  sourceEnrollment: { select: { classId: true, deletedAt: true, exitDate: true } },
   sourceProgress: {
     select: {
       deletedAt: true,
@@ -23,19 +25,15 @@ const relations = {
       assessment: { select: { decision: true, confirmedAt: true, deletedAt: true } },
     },
   },
-  caseEvents: {
-    where: { kind: "RISK" },
-    select: { riskReason: true, narrative: true },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: 1,
-  },
 } satisfies Prisma.SemesterPlacementInclude;
-export type Row = Prisma.SemesterPlacementGetPayload<{ include: typeof relations }>;
+export type Row = Prisma.SemesterPlacementGetPayload<{ include: typeof relations }> & {
+  risks: ToldRisk[];
+};
 export async function placementsFor(
   { database }: Context,
   { semesterId, ids }: { semesterId: string; ids?: string[] },
 ): Promise<Row[]> {
-  return database.semesterPlacement.findMany({
+  const rows = await database.semesterPlacement.findMany({
     where: {
       semesterId,
       deletedAt: null,
@@ -45,6 +43,7 @@ export async function placementsFor(
     include: relations,
     orderBy: [{ student: { fullName: "asc" } }, { id: "asc" }],
   });
+  return withStories(database, await withRisk(database, rows));
 }
 export async function lastStages(
   { database }: Context,

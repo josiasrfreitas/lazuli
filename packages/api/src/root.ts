@@ -22,6 +22,7 @@ import { employeesRouter } from "./employees/router.js";
 import { teachersRouter } from "./teachers/router.js";
 import { classesRouter } from "./classes/router.js";
 import { dashboardRouter } from "./dashboard/router.js";
+import { continuityRouter } from "./continuity/router.js";
 import { enrollmentRouter } from "./enrollment/router.js";
 import { financeRouter } from "./finance/router.js";
 import { reportsRouter } from "./reports/router.js";
@@ -52,6 +53,7 @@ export const appRouter = router({
   admissions: admissionsRouter,
   calendar: calendarRouter,
   enrollment: enrollmentRouter,
+  continuity: continuityRouter,
   attendance: attendanceRouter,
   appointments: appointmentsRouter,
   sessionGeneration: sessionGenerationRouter,

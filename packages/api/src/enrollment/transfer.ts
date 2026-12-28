@@ -5,6 +5,7 @@ import { badRequest } from "../trpc/errors.js";
 import {
   assertNoDuplicateActiveEnrollment,
   closeActiveEnrollment,
+  hasEntryContract,
   loadActiveEnrollment,
   loadEnrollableClass,
   openEnrollmentAtStage,
@@ -27,6 +28,8 @@ export type TransferEnrollmentResult = {
   source: { enrollmentId: string; exitDate: Date };
   enrollment: EnrollmentSummary;
   progress: ProgressSummary;
+  /** The student keeps studying without a contract on the entry date, for the team to settle. */
+  contractPending: boolean;
 };
 
 /**
@@ -120,11 +123,20 @@ async function moveEnrollment(input: {
       input.source.progressRecords.find((progress) => progress.stageId === input.stageId)
         ?.assessmentId ?? null,
     capacityOverrideReason: input.capacityOverrideReason,
+    // They already study in this semester: the missing contract warns and does not hold them in the
+    // old class. Going into another semester is an entry, which needs one outside class formation.
+    contractPending: input.source.class.semesterId === input.target.semesterId,
+  });
+  const covered = await hasEntryContract({
+    database: input.database,
+    studentId: input.source.studentId,
+    entryDate: input.entryDate,
   });
 
   return {
     source: { enrollmentId: input.source.id, exitDate: input.entryDate },
     enrollment: opened.enrollment,
     progress: opened.progress,
+    contractPending: !covered,
   };
 }

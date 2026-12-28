@@ -24,6 +24,7 @@ export type PlacementProps = {
   row?: Placement | undefined;
   board: OrganizationBoard;
   initialPlanId?: string | undefined;
+  originEnrollmentId?: string | undefined;
   onClose: () => void;
   onFeedback: (message: string) => void;
 };
@@ -46,6 +47,8 @@ export type PlacementModel = Pick<
   "sourceId" | "mode" | "stageId" | "planId" | "effectiveDate" | "notes"
 > & {
   source: Progress | undefined;
+  /** An open enrollment that would refuse this entry when it is published. */
+  conflict: Progress | undefined;
   regularRollover: boolean;
   individualStage: boolean;
   validation: ReturnType<typeof useValidation>;
@@ -111,6 +114,7 @@ export function usePlacementModel(props: PlacementProps): PlacementModel {
     effectiveDate: draft.effectiveDate,
     notes: draft.notes,
     source,
+    conflict: openConflict(data.progress, { source, stageId, plan, on: draft.effectiveDate }),
     regularRollover: isRegularRollover(source, board),
     individualStage: !regularDestination && (Boolean(plan) || !isRegularRollover(source, board)),
     validation,
@@ -150,10 +154,13 @@ function initialPlacement({
   row,
   board,
   initialPlanId,
+  originEnrollmentId,
 }: PlacementProps): Pick<
   PlacementDraft,
   "sourceId" | "mode" | "stageId" | "planId" | "effectiveDate" | "notes"
 > {
+  const origin = data.progress.find((item) => item.enrollmentId === originEnrollmentId);
+  if (origin) return originPlacement(origin, { data, board, row, initialPlanId });
   const source =
     data.progress.find((item) => item.id === row?.sourceProgressId) ?? data.progress[0];
   const sourceId = initialSourceId(row, source);
@@ -168,6 +175,59 @@ function initialPlacement({
   const effectiveDate = initialEffectiveDate(row, board);
   const notes = row?.notes ?? "";
   return { sourceId, mode, stageId, planId, effectiveDate, notes };
+}
+
+/** The origin decides the step and the stage; the class and the day already chosen stay. */
+function originPlacement(
+  origin: Progress,
+  {
+    data,
+    board,
+    row,
+    initialPlanId,
+  }: Pick<PlacementProps, "data" | "board" | "row" | "initialPlanId">,
+): ReturnType<typeof initialPlacement> {
+  const mode = suggestedPlacementMode(origin, board);
+  return {
+    sourceId: origin.id,
+    mode,
+    stageId: nextStageId({ next: mode, progress: origin, data }),
+    planId: initialDestination({ board, initialPlanId, row }),
+    effectiveDate: initialEffectiveDate(row, board),
+    notes: row?.notes ?? "",
+  };
+}
+
+type OpenCourse = {
+  enrollmentId: string;
+  enrollment: { classId: string; actions: readonly { effectiveDate: Date }[] };
+  stage: { track: { stages: readonly { id: string }[] } };
+};
+
+/** Same rule as the server: another open enrollment in this class or track, with no exit by then. */
+export function openConflict<Course extends OpenCourse>(
+  progress: readonly Course[],
+  {
+    source,
+    stageId,
+    plan,
+    on,
+  }: {
+    source: Pick<OpenCourse, "enrollmentId"> | undefined;
+    stageId: string;
+    plan: Pick<OrganizationBoard["plans"][number], "classId"> | undefined;
+    on: string;
+  },
+): Course | undefined {
+  const entry = parseDateBR(on) ?? "";
+  return progress.find(({ enrollmentId, enrollment, stage }) => {
+    if (enrollmentId === source?.enrollmentId) return false;
+    if (plan?.classId === enrollment.classId) return true;
+    const leaving = enrollment.actions.some(
+      ({ effectiveDate }) => dateOnly(effectiveDate) <= entry,
+    );
+    return !leaving && stage.track.stages.some(({ id }) => id === stageId);
+  });
 }
 
 function initialDestination({
@@ -192,13 +252,17 @@ function isRegularRollover(source: Progress | undefined, board: OrganizationBoar
 }
 
 function initialSourceId(row: Placement | undefined, source: Progress | undefined): string {
-  if (row?.classClosurePending && row.mode === "ENTRY") return "new";
-  return row ? (row.sourceProgressId ?? "new") : (source?.id ?? "new");
+  if (!row) return source?.id ?? "new";
+  // An origin that is over is not among the open ones: they come in again.
+  return source && source.id === row.sourceProgressId && !startsOver(row) ? source.id : "new";
 }
 
 function initialMode(row: Placement | undefined, source: Progress | undefined): Mode {
-  return row?.mode ?? (source ? "CONTINUE" : "ENTRY");
+  if (!row) return source ? "CONTINUE" : "ENTRY";
+  return initialSourceId(row, source) === "new" ? "ENTRY" : row.mode;
 }
+
+const startsOver = (row: Placement): boolean => row.classClosurePending && row.mode === "ENTRY";
 
 function initialStageId({
   data,

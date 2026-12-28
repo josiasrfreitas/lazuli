@@ -3,7 +3,7 @@
 Status: Accepted
 Decision date: 2026-12-26
 Supersedes: [0035](0035-migrar-infraestrutura-para-google-cloud.md) somente quanto à execução da web e do worker de produção
-Superseded by: [0037](0037-worker-staging-vm.md) para o worker de staging
+Superseded by: [0038](0038-worker-staging-vm.md) para o worker de staging
 Source: Decisão do proprietário em 26/12/2026
 Implementation evidence: [Item de trabalho](../work-items/vm-producao.md)
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
@@ -102,6 +103,7 @@ async function createInstallmentId(): Promise<string> {
     path: "finance.createOrder",
     body: {
       ...DEFAULT_ORDER_INPUT,
+      commandId: randomUUID(),
       payer: { mode: "existing", payerId: payer.id },
       beneficiaryStudentIds: [student.id],
     },

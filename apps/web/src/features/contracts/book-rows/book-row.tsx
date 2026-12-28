@@ -267,6 +267,16 @@ export function BookIssue({ children }: { children: string }): ReactElement {
   );
 }
 
+function BookRemarks({ issue, notice }: { issue: string; notice: string }): ReactElement | null {
+  if (issue) return <BookIssue>{issue}</BookIssue>;
+  if (!notice) return null;
+  return (
+    <p className={styles.notice} role="status">
+      {notice}
+    </p>
+  );
+}
+
 /** One book in one line. Its dates fold under it and open by themselves only on a problem. */
 export function BookRow(props: BookRowProps): ReactElement {
   const { book, prices, methods, period, attempted, open, onChange } = props;
@@ -309,7 +319,7 @@ export function BookRow(props: BookRowProps): ReactElement {
         </div>
       </div>
       <ScholarshipReason {...cell} invalid={attempted && unexplained} />
-      {issue ? <BookIssue>{issue}</BookIssue> : null}
+      <BookRemarks issue={issue} notice={view.notice} />
       <div className={motion.expand} data-open={open} id={plan}>
         <div>
           <div className={styles.plan}>

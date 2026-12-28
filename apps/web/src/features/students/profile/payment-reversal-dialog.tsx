@@ -15,10 +15,21 @@ import {
   DialogPortal,
   DialogTitle,
   ToastAlert,
+  toastManager,
 } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
+import {
+  DiscardRegistrationDialog,
+  type DiscardCopy,
+} from "~/features/shared/discard-registration-dialog";
+import { useSessionHold } from "~/lib/session-hold";
 import { formatBRLFromCents, formatDateOnlyBR } from "~/lib/format";
-import { PaymentReversalForm, type Attempt } from "./payment-reversal-form";
+import {
+  PaymentReversalForm,
+  type AskedCancellation,
+  type Attempt,
+  type AskedReversal,
+} from "./payment-reversal-form";
 import { PaymentChoicesLoading, PaymentReversalLoading } from "./payment-reversal-loading";
 
 type Payment = RouterOutputs["finance"]["studentPayments"]["rows"][number];
@@ -50,17 +61,49 @@ function persistAttempt(studentId: string, value: Attempt | null): void {
   }
 }
 
+/** Everything a cancelled receipt changes on the screens around the dialog. */
+function useFinanceRefresh(): () => Promise<void> {
+  const utils = trpc.useUtils();
+  return async () => {
+    await Promise.allSettled([
+      utils.finance.installments.invalidate(),
+      utils.finance.studentSummary.invalidate(),
+      utils.finance.studentPayments.invalidate(),
+      utils.finance.studentLedger.invalidate(),
+      utils.finance.previewPayments.invalidate(),
+      utils.finance.treatmentUndoOptions.invalidate(),
+      utils.dashboard.invalidate(),
+      utils.activity.invalidate(),
+    ]);
+  };
+}
+
+type DialogProps = {
+  studentId: string;
+  /** The part of a receipt somebody was told to cancel; the dialog closes once that is done. */
+  asked?: AskedCancellation | undefined;
+  /** The receipt it is opened for; the dialog closes once that is recorded. */
+  part?: AskedReversal | undefined;
+  onClose: () => void;
+};
+/** The receipt already chosen, by an attempt without an answer or by who opened the dialog. */
+const openedFor = (
+  attempt: Attempt | null,
+  { asked, part }: Pick<DialogProps, "asked" | "part">,
+): string | null =>
+  attempt?.paymentEntryId ?? asked?.paymentEntryId ?? part?.paymentEntryId ?? null;
+
 export function PaymentReversalDialog({
   studentId,
+  asked,
+  part,
   onClose,
-}: {
-  studentId: string;
-  onClose: () => void;
-}): ReactElement {
+}: DialogProps): ReactElement {
   const [attempt, setAttempt] = useState<Attempt | null>(() => savedAttempt(studentId));
   const [uncertain, setUncertain] = useState(Boolean(attempt));
-  const [selectedId, setSelectedId] = useState<string | null>(attempt?.paymentEntryId ?? null);
+  const [selectedId, setSelectedId] = useState(openedFor(attempt, { asked, part }));
   const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState(false);
   const [version, setVersion] = useState(0);
   const payments = trpc.finance.studentPayments.useInfiniteQuery(
     { studentId },
@@ -73,7 +116,7 @@ export function PaymentReversalDialog({
     { enabled: Boolean(paymentId) },
   );
   const methods = trpc.finance.paymentMethods.useQuery();
-  const utils = trpc.useUtils();
+  const refreshFinance = useFinanceRefresh();
 
   function retainAttempt(value: Attempt | null): void {
     setAttempt(value);
@@ -81,20 +124,23 @@ export function PaymentReversalDialog({
   }
 
   async function refresh(): Promise<void> {
-    await Promise.allSettled([
-      options.refetch(),
-      payments.refetch(),
-      utils.finance.installments.invalidate(),
-      utils.finance.studentSummary.invalidate(),
-      utils.finance.studentPayments.invalidate(),
-      utils.dashboard.invalidate(),
-      utils.activity.invalidate(),
-    ]);
+    await Promise.allSettled([options.refetch(), payments.refetch(), refreshFinance()]);
     setVersion((current) => current + 1);
+    if (!asked && !part) return;
+    toastManager.add({
+      title: part?.kind === "REFUND" ? copyPt.refundPartSaved : copyPt.receiveCancelled,
+      type: "success",
+    });
+    onClose();
   }
 
   return (
     <PaymentReversalDialogView
+      studentId={studentId}
+      asked={asked}
+      part={part}
+      touched={touched}
+      onTouchedChange={setTouched}
       rows={rows}
       paymentId={paymentId}
       paymentPending={payments.isPending}
@@ -125,6 +171,11 @@ export function PaymentReversalDialog({
 }
 
 type DialogViewProps = {
+  studentId: string;
+  asked: AskedCancellation | undefined;
+  part: AskedReversal | undefined;
+  touched: boolean;
+  onTouchedChange: (touched: boolean) => void;
   rows: Payment[];
   paymentId: string | null;
   paymentPending: boolean;
@@ -153,6 +204,8 @@ type DialogViewProps = {
 function PaymentReversalDialogView(props: DialogViewProps): ReactElement {
   const popup = useRef<HTMLDivElement>(null);
   const focused = useRef(false);
+  const [asking, setAsking] = useState(false);
+  useSessionHold(props.touched || Boolean(props.attempt));
   const focusFirstControl = (): HTMLElement | null => {
     const control = popup.current?.querySelector<HTMLElement>(
       '[data-payment-choice][aria-pressed="true"]:not(:disabled), form button:not(:disabled)',
@@ -168,6 +221,7 @@ function PaymentReversalDialogView(props: DialogViewProps): ReactElement {
       open
       onOpenChange={(open, event) => {
         if (!open && (props.busy || props.attempt)) event.cancel();
+        else if (!open && props.touched) setAsking(true);
         else if (!open) props.onClose();
       }}
     >
@@ -192,11 +246,27 @@ function PaymentReversalDialogView(props: DialogViewProps): ReactElement {
               <ReversalPanel {...props} />
             </div>
           </DialogBody>
+          {asking && (
+            <DiscardRegistrationDialog
+              significant
+              copy={DISCARD_COPY}
+              onKeep={() => setAsking(false)}
+              onDiscard={props.onClose}
+            />
+          )}
         </DialogContent>
       </DialogPortal>
     </Dialog>
   );
 }
+
+const DISCARD_COPY: DiscardCopy = {
+  title: copyPt.reversalDiscardTitle,
+  description: copyPt.payDiscardDescription,
+  consequence: copyPt.payDiscardConsequence,
+  discard: copyPt.discardAndClose,
+  keep: copyPt.keepFilling,
+};
 
 function PaymentList(props: DialogViewProps): ReactElement {
   return (
@@ -251,6 +321,9 @@ function ReversalPanel(props: DialogViewProps): ReactElement {
       {props.options && props.options.paymentEntryId === props.paymentId && (
         <PaymentReversalForm
           key={`${props.paymentId}:${props.version}`}
+          studentId={props.studentId}
+          asked={props.asked}
+          part={props.part}
           options={props.options}
           methods={props.methods}
           methodsLoading={props.methodsLoading}
@@ -259,6 +332,7 @@ function ReversalPanel(props: DialogViewProps): ReactElement {
           onAttemptChange={props.onAttemptChange}
           onUncertainChange={props.onUncertainChange}
           onBusyChange={props.onBusyChange}
+          onTouchedChange={props.onTouchedChange}
           onSaved={props.onSaved}
           onStale={props.onStale}
         />

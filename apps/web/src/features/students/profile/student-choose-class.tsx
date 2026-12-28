@@ -6,6 +6,9 @@ import { useQueryState } from "nuqs";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
+import { formatMessage } from "../../../i18n/format-message";
+import { chooseClassHref } from "../../continuity/class-links";
+import { usePlannedClass } from "../../continuity/planned-class";
 import { NewStudentDialog } from "../new-student/new-student-dialog";
 import { visibleActions } from "./student-pending-actions";
 import { useIntakeAvailable } from "../new-student/intake-access";
@@ -47,7 +50,10 @@ export function StudentChooseClass({
         {lead.label} <ArrowRight aria-hidden="true" />
       </Button>
     );
-  if (!allocation || !intake) return null;
+  if (!allocation || !intake)
+    return (
+      <OtherWay studentId={studentId} waiting={!pending.isSuccess || awaitsPlacement(pending)} />
+    );
   return (
     <div ref={anchor}>
       {showButton && (
@@ -66,7 +72,33 @@ export function StudentChooseClass({
   );
 }
 
+/** Who has no first step here still gets to the class: the one already planned, or the enrollment. */
+function OtherWay({
+  studentId,
+  waiting,
+}: {
+  studentId: string;
+  waiting: boolean;
+}): ReactElement | null {
+  const planned = usePlannedClass(studentId);
+  const choose = useIntakeAvailable() ? chooseClassHref(studentId) : "/turmas";
+  if (planned === undefined || (waiting && !planned)) return null;
+  return (
+    <>
+      {planned && <p>{formatMessage(copyPt.ledgerPlannedClass, planned.name)}</p>}
+      <Button nativeButton={false} render={<Link href={planned?.href ?? choose} />}>
+        {planned ? copyPt.viewProposal : copyPt.chooseStudentClass}{" "}
+        <ArrowRight aria-hidden="true" />
+      </Button>
+    </>
+  );
+}
+
 type PendingItem = Parameters<typeof visibleActions>[0][number];
+
+/** The class waits for a test result that is still to come. */
+const awaitsPlacement = ({ data }: { data: { items: PendingItem[] } | undefined }): boolean =>
+  Boolean(data?.items.some((item) => item.type === "PLACEMENT" || item.blockedBy.length > 0));
 
 /** The lead a placement points to, when the student still has to be enrolled from it. */
 function leadAction(

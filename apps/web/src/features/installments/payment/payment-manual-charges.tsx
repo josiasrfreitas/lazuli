@@ -17,12 +17,15 @@ const pct = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFr
 type Basis = NonNullable<PaymentLine["basis"]>;
 
 /** The interest in cents, from the amount typed or from the percentage over the balance. */
-function typedInterest(line: PaymentLine, basis: Basis): { cents: number; fromPct: boolean } {
+function typedInterest(
+  line: PaymentLine,
+  basis: Basis,
+): { cents: number; fromPct: boolean } | null {
   const charges = line.item.charges;
   const typedCents = charges?.interestCents ?? null;
   if (typedCents !== null) return { cents: typedCents, fromPct: false };
   const typedPct = parsePct(charges?.interestPct);
-  if (typedPct === null) return { cents: 0, fromPct: false };
+  if (typedPct === null) return null;
   return {
     cents: manualInterestCents({ pct: typedPct, basisCents: basis.basisCents }),
     fromPct: true,
@@ -33,15 +36,19 @@ function typedInterest(line: PaymentLine, basis: Basis): { cents: number; fromPc
 export function interestHint(line: PaymentLine): string | null {
   const basis = line.basis;
   if (!basis || basis.basisCents <= 0) return null;
-  const { cents, fromPct } = typedInterest(line, basis);
-  const rate =
-    cents > 0
-      ? manualInterestRate({
-          interestCents: cents,
-          basisCents: basis.basisCents,
-          overdueDays: basis.overdueDays,
-        })
+  const typed = typedInterest(line, basis);
+  if (!typed) return null;
+  const { cents, fromPct } = typed;
+  const replaced =
+    basis.contractInterestCents > 0
+      ? formatMessage(copyPt.formatPayInterestReplaces, money(basis.contractInterestCents))
       : null;
+  if (cents === 0) return [copyPt.payZeroInterest, replaced].filter(Boolean).join(" · ");
+  const rate = manualInterestRate({
+    interestCents: cents,
+    basisCents: basis.basisCents,
+    overdueDays: basis.overdueDays,
+  });
   if (!rate) return null;
   const parts = [
     fromPct
@@ -50,20 +57,18 @@ export function interestHint(line: PaymentLine): string | null {
     rate.monthlyPct === null
       ? null
       : formatMessage(copyPt.formatPayInterestMonthly, pct.format(rate.monthlyPct)),
-    basis.contractInterestCents > 0
-      ? formatMessage(copyPt.formatPayInterestReplaces, money(basis.contractInterestCents))
-      : null,
+    replaced,
   ];
   return parts.filter(Boolean).join(" · ");
 }
 
 function hasTypedCharges(charges: DraftCharges): boolean {
-  return [
-    charges.lateFeeCents,
-    charges.interestCents,
-    charges.interestPct,
-    charges.grantPunctualityDiscount,
-  ].some(Boolean);
+  // A typed zero is a choice as much as an amount.
+  if (typeof charges.lateFeeCents === "number" || typeof charges.interestCents === "number")
+    return true;
+  return [charges.interestPct, charges.grantPunctualityDiscount, charges.forgiveCharges].some(
+    Boolean,
+  );
 }
 
 /** Fine and interest typed at the counter for one charge; closed until somebody needs it. */
@@ -75,7 +80,9 @@ export function ManualCharges({
   state: PaymentFormState;
 }): ReactElement {
   const charges = line.item.charges ?? {};
-  const [open, setOpen] = useState(() => hasTypedCharges(charges));
+  const [asked, setOpen] = useState(false);
+  // The agreed fee only arrives with the quote.
+  const open = asked || hasTypedCharges(charges);
   const hintId = useId();
   const id = line.row.installmentId;
   const change = (value: DraftCharges): void =>
@@ -134,16 +141,21 @@ export function ManualCharges({
       <p id={hintId} className={styles.manualHint} aria-live="polite">
         {hint}
       </p>
-      <PunctualityChoice line={line} charges={charges} onChange={change} />
+      <ChargeChoices line={line} charges={charges} onChange={change} />
     </fieldset>
   );
 }
 
+function offersDiscount({ basis, quote }: PaymentLine, granted: boolean): boolean {
+  const offered = (basis?.punctualityDiscountCents ?? 0) > 0;
+  return offered && (granted || (quote?.discountCents ?? 0) === 0);
+}
+
 /**
- * Opt-in: the contract's punctuality discount on a late payment, keeping or forgiving the charges.
- * Offered only when the contract has a discount the normal rule does not already grant.
+ * Two independent choices: the contract's punctuality discount on a late payment, offered only
+ * when the normal rule does not already grant it, and forgiving the charges, only when there are any.
  */
-function PunctualityChoice({
+function ChargeChoices({
   line,
   charges,
   onChange,
@@ -154,25 +166,27 @@ function PunctualityChoice({
 }): ReactElement | null {
   const id = line.row.installmentId;
   const granted = charges.grantPunctualityDiscount === true;
-  const offered = (line.basis?.punctualityDiscountCents ?? 0) > 0;
-  if (!offered || (!granted && (line.quote?.discountCents ?? 0) > 0)) return null;
+  const forgiven = charges.forgiveCharges === true;
+  const canGrant = offersDiscount(line, granted);
+  const canForgive = forgiven || (line.quote?.outstandingChargesCents ?? 0) > 0;
+  if (!canGrant && !canForgive) return null;
   return (
     <div className={styles.manualChoices}>
-      <label className={styles.manualChoice}>
-        <Checkbox
-          name={`grant-punctuality-${id}`}
-          checked={granted}
-          onCheckedChange={(checked) =>
-            onChange({ grantPunctualityDiscount: checked, forgiveCharges: false })
-          }
-        />
-        {copyPt.payGrantPunctuality}
-      </label>
-      {granted && (
+      {canGrant && (
+        <label className={styles.manualChoice}>
+          <Checkbox
+            name={`grant-punctuality-${id}`}
+            checked={granted}
+            onCheckedChange={(checked) => onChange({ grantPunctualityDiscount: checked })}
+          />
+          {copyPt.payGrantPunctuality}
+        </label>
+      )}
+      {canForgive && (
         <label className={styles.manualChoice}>
           <Checkbox
             name={`forgive-charges-${id}`}
-            checked={charges.forgiveCharges === true}
+            checked={forgiven}
             onCheckedChange={(checked) => onChange({ forgiveCharges: checked })}
           />
           {copyPt.payForgiveCharges}

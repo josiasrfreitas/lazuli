@@ -19,6 +19,7 @@ import { captureLead } from "../admissions/capture.js";
 import { requireLeadGuardian } from "../admissions/guardian.js";
 import { lockTeacher } from "../teachers/availability.js";
 import { finance } from "../finance/index.js";
+import { lockStudent } from "./lock.js";
 import { readStudentPendingActions } from "./pending-actions.js";
 import { createStudent, updateStudentContact } from "./data.js";
 import { lockIntakeSemester, syncStudentIntake } from "../semester-organization/student-intake.js";
@@ -485,7 +486,7 @@ export async function resumeStudentIntake({
       ? await lockNextIntakeSemester(database, { now })
       : await lockIntakeSemester(database, { now });
   await lockTeacher(database, "");
-  await database.$executeRaw`SELECT id FROM "Student" WHERE id = ${values.studentId}::uuid FOR UPDATE`;
+  await lockStudent(database, values.studentId);
   const state = await readStudentPendingActions(database, {
     finance: true,
     id: values.studentId,

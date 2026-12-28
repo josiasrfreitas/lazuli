@@ -5,6 +5,7 @@ import { forwardRef, type ReactElement, type RefAttributes } from "react";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { ownSubmit } from "../lib/own-submit";
 import { cn } from "../lib/utils";
 import { anchoredMotion } from "../lib/anchored-motion";
 
@@ -136,7 +137,7 @@ function splitContentProps({
  */
 export const PopoverContent = forwardRef<HTMLDivElement, PopoverContentProps>((props, ref) => {
   const { popupProps, positionerProps } = splitContentProps(props);
-  const { children, className, showArrow = true, size, motion, ...restPopupProps } = popupProps;
+  const { children, className, showArrow = true, size, motion, onSubmit, ...rest } = popupProps;
 
   return (
     <PopoverPrimitive.Portal>
@@ -146,8 +147,9 @@ export const PopoverContent = forwardRef<HTMLDivElement, PopoverContentProps>((p
         data-slot="popover-positioner"
       >
         <PopoverPrimitive.Popup
-          {...restPopupProps}
+          {...rest}
           className={cn(popoverContentVariants({ size, motion }), className)}
+          onSubmit={ownSubmit(onSubmit)}
           data-slot="popover-content"
           ref={ref}
         >
