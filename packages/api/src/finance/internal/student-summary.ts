@@ -586,10 +586,24 @@ type DraftLine = StudentContract["orders"][number]["installments"][number];
 const isAgreed = ({ waivedAt, bookKept, allocations }: DraftLine): boolean =>
   waivedAt === null || bookKept || allocations.some((row) => remainingAllocationCents(row) > 0);
 
+/** The document prints the agreed plan, not tuition posted later on its own. */
+const agreedTuition = (contract: StudentContract): DraftLine[] =>
+  contract.orders
+    .filter((row) => row.kind === "TUITION" && row.commandId === null)
+    .flatMap(({ installments }) => installments.filter((line) => isAgreed(line)));
+const fixedDiscountOf = ({ adjustments }: DraftLine): number =>
+  -adjustments
+    .filter(({ role }) => role === "FIXED_DISCOUNT")
+    .reduce((sum, { amountCents }) => sum + amountCents, 0);
+
 const FULL_SCHOLARSHIP_PCT = 100;
 type MonthlyTerms = Pick<
   DraftTerms,
-  "nominalMonthlyCents" | "onTimeMonthlyCents" | "fixedDiscountCents" | "fullScholarship"
+  | "nominalMonthlyCents"
+  | "onTimeMonthlyCents"
+  | "fixedDiscountCents"
+  | "fixedDiscountVaries"
+  | "fullScholarship"
 >;
 /** The same account as the sheet: the fixed discount first, and the on-time one over the rest. */
 function monthlyTerms(contract: StudentContract, free: boolean): MonthlyTerms {
@@ -610,6 +624,10 @@ function monthlyTerms(contract: StudentContract, free: boolean): MonthlyTerms {
         ? null
         : priceAfterDiscountCents(Math.max(0, nominal - fixedDiscountCents), Number(pct)),
     ...(fixedDiscountCents > 0 && { fixedDiscountCents }),
+    ...(fixedDiscountCents > 0 &&
+      agreedTuition(contract).some((line) => fixedDiscountOf(line) !== fixedDiscountCents) && {
+        fixedDiscountVaries: true,
+      }),
   };
 }
 
@@ -627,11 +645,9 @@ function draftTerms(
   contract: StudentContract,
   { asOf, history }: { asOf: string; history: Awaited<ReturnType<typeof paidMaterialHistory>> },
 ): DraftTerms {
-  const plan = contract.orders
-    // The document prints the agreed plan, not tuition posted later on its own.
-    .filter((row) => row.kind === "TUITION" && row.commandId === null)
-    .flatMap((row) => askedPayments(row.installments))
-    .toSorted((left, right) => left.dueDate.localeCompare(right.dueDate));
+  const plan = askedPayments(agreedTuition(contract)).toSorted((left, right) =>
+    left.dueDate.localeCompare(right.dueDate),
+  );
   const free = Number(contract.scholarshipPct) === FULL_SCHOLARSHIP_PCT && totalOf(plan) === 0;
   const tuition = free ? [] : plan;
   const materials = contract.orders.filter((row) => row.kind === "MATERIAL");

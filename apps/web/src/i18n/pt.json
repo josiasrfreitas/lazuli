@@ -51,7 +51,7 @@
   "clausesToCheckBeforeSigning": "Cláusulas para conferir antes da assinatura:",
   "formatFileClass": "Turma {0}",
   "formatFileBooks": "Livros em {0}",
-  "formatFileMonthly": "Mensalidade de {0}, ou {1} até o vencimento",
+  "formatFileMonthly": "Mensalidade de {0}, ou {1} antes da data do vencimento",
   "contractTotal": "Total contratado",
   "formatContractReceived": "{0} recebidos · {1} a receber",
   "noPunctualityDiscount": "Sem desconto de pontualidade",

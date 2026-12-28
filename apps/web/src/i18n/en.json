@@ -51,7 +51,7 @@
   "clausesToCheckBeforeSigning": "Clauses to check before signing:",
   "formatFileClass": "Class {0}",
   "formatFileBooks": "Books in {0}",
-  "formatFileMonthly": "Monthly fee of {0}, or {1} by the due date",
+  "formatFileMonthly": "Monthly fee of {0}, or {1} before the due date",
   "contractTotal": "Contract total",
   "formatContractReceived": "{0} received · {1} receivable",
   "noPunctualityDiscount": "No on-time discount",
