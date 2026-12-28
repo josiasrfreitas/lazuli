@@ -16,6 +16,7 @@ import { Frame, GRID } from "./frame";
 import { ExitPopover } from "./exit-form";
 import { GapsButton } from "./gaps-button";
 import { IncludeStudent, UndatedIntakes } from "./include-student";
+import { LeftOutHost } from "./left-out";
 import { useLocation } from "./location";
 import { useChosen, useKeptScroll } from "./memory";
 import {
@@ -33,7 +34,7 @@ import {
 } from "./model";
 import { useReorder } from "./motion";
 import { DragLayer } from "./drag";
-import { PrepareButton } from "./prepare-button";
+import { bringsFrom, PrepareButton } from "./prepare-button";
 import { ReviewDialog, type Review } from "./review";
 import { RoomCard } from "./room-card";
 import { ChosenRooms, type RoomChoice } from "./room-choice";
@@ -60,11 +61,12 @@ const schoolOf = (board: Board): School => {
   return { states, unplaced, seats: [...states.flatMap((state) => state.seats), ...unplaced] };
 };
 
-function Filters({ school }: { school: School | undefined }): ReactElement {
+export function Filters({ school }: { school: School | undefined }): ReactElement {
   const { filter, setFilter } = useLocation();
   const amount = (id: Filter): number => (school ? filterAmount(id, school) : 0);
   return (
-    <div className="max-w-full overflow-x-auto">
+    // Relative, so the hidden texts scroll in here instead of widening the page.
+    <div className="relative max-w-full overflow-x-auto">
       <SegmentedControl
         aria-label={copyPt.renewalShowRooms}
         className="w-max max-w-none *:shrink-0 *:basis-auto"
@@ -122,16 +124,18 @@ function Waiting({
   formation: OrganizationBoard | undefined;
   visible: Visible;
 }): ReactElement {
+  const everyone = place.filter === "todas" || place.filter === "faltando";
   return (
     <UnplacedCard
       action={
         <>
-          <PrepareButton amount={visible.notPlaced} semesterId={semesterId} />
+          {board && everyone && <PrepareButton board={board} semesterId={semesterId} />}
           {formation && <FormClass formation={formation} place={place} />}
           {formation && board && !isOver(board) && <IncludeStudent formation={formation} />}
         </>
       }
       notPlaced={visible.notPlaced}
+      source={bringsFrom(board)}
       place={place}
       seats={visible.unplaced}
       semesterId={semesterId}
@@ -320,7 +324,9 @@ export function CentralPage(): ReactElement {
         </>
       }
     >
-      <Body central={central} choice={choice} formation={formation} school={school} />
+      <LeftOutHost key={semesterId} semesterId={semesterId}>
+        <Body central={central} choice={choice} formation={formation} school={school} />
+      </LeftOutHost>
       <DragLayer board={board} semesterId={semesterId} />
       <ReviewDialog
         board={board}

@@ -69,7 +69,10 @@ const ids = (lines: PaymentReceipt["lines"]): ReadonlySet<string> =>
 /** The pressed button went away with its row; the next thing to do takes the focus. */
 function focusAfterRemoval(): void {
   globalThis.requestAnimationFrame(() => {
-    if (document.activeElement && document.activeElement !== document.body) return;
+    const active = document.activeElement;
+    // The dialog itself holds the focus when the control that had it is gone.
+    if (active && active !== document.body && !active.matches('[data-slot="dialog-content"]'))
+      return;
     const next =
       document.querySelector<HTMLInputElement>('input[name^="received-"]') ??
       document.querySelector<HTMLInputElement>('#register-payments input[name="search"]');

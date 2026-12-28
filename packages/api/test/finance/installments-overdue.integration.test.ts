@@ -152,6 +152,8 @@ function registerSearchTest(): void {
     const overdue = await read({ view: "overdue", search: "aGuLhA" });
     const all = await read({ search: "aGuLhA" });
     const paidTab = await read({ view: "paid", search: "aGuLhA" });
+    const plain = await read({ search: "so futura" });
+    assert.equal(plain.total, 1);
     assert.deepEqual(overdue.counts, { all: 1, paid: 0, overdue: 3 });
     assert.deepEqual(all.counts, overdue.counts);
     assert.deepEqual(paidTab.counts, overdue.counts);

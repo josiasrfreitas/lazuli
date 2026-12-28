@@ -16,6 +16,9 @@
 !scripts/**
 !infra/deploy/migrate.mjs
 !infra/deploy/check-database.mjs
+!infra/deploy/link-adjustments.mjs
+!infra/deploy/create-registrations.mjs
+!infra/deploy/registrations-backfill.mjs
 !infra/deploy/gcp/start.sh
 !infra/deploy/gcp/web.mjs
 !infra/deploy/gcp/Caddyfile

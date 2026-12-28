@@ -38,3 +38,9 @@ void it("keeps the current account and ignores pending or unsuccessful refetches
     assert.equal(sessionRedirect({ renderedEmail: "current@example.com", ...state }), null);
   }
 });
+
+void it("waits for unsaved work before leaving, but never under another account", () => {
+  const state = { renderedEmail: "current@example.com", isPending: false, hasError: false };
+  assert.equal(sessionRedirect({ ...state, currentEmail: null, held: true }), null);
+  assert.equal(sessionRedirect({ ...state, currentEmail: "other@example.com", held: true }), "/");
+});

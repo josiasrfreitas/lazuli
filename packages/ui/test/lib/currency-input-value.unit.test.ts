@@ -5,6 +5,7 @@ import {
   appendCurrencyDigit,
   formatCurrencyCents,
   parseCurrencyDigits,
+  readWrittenAmount,
   removeCurrencyDigit,
 } from "../../src/lib/currency-input-value";
 
@@ -37,4 +38,31 @@ void test("pasted BRL text, deletion, and empty values preserve integer centavos
   assert.equal(removeCurrencyDigit(1), null);
   assert.equal(formatCurrencyCents(0), "R$ 0,00");
   assert.equal(formatCurrencyCents(null), "");
+});
+
+void test("an amount that arrives whole means what is written, and says when it is unsure", () => {
+  const sure: [string, number][] = [
+    ["R$ 25", 2500],
+    ["R$ 25,00", 2500],
+    ["25.00", 2500],
+    ["25,5", 2550],
+    ["1.234", 123_400],
+    ["R$ 1.234,56", SAMPLE_CENTS],
+    ["1,234.56", SAMPLE_CENTS],
+    ["2500", 2500],
+  ];
+  for (const [text, cents] of sure)
+    assert.deepEqual(readWrittenAmount(text), { cents, doubtful: false }, text);
+  const unsure: [string, number][] = [
+    ["-25", 2500],
+    ["25,678", 2568],
+    [" 25 ", 25],
+    ["25\n30", 25],
+    ["R$ 25\nR$ 30", 2500],
+  ];
+  for (const [text, cents] of unsure)
+    assert.deepEqual(readWrittenAmount(text), { cents, doubtful: true }, text);
+  for (const text of ["abc", "12a34", "2e3", "R$ 1O,00"])
+    assert.equal(readWrittenAmount(text), undefined, text);
+  assert.equal(readWrittenAmount("  "), null);
 });

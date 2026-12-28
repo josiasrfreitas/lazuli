@@ -14,12 +14,12 @@ export async function hasEffectiveEnrollment(
   );
 }
 
+/** Staff may always mark a student as active; the screen warns when there is no class yet. */
 export function studentStatusOptions(
   current: Student["status"],
   started: boolean,
 ): Student["status"][] {
-  const unavailable = started ? "INTAKE" : "ACTIVE";
   return studentStatusSchema.options.filter(
-    (status) => status === current || status !== unavailable,
+    (status) => status === current || status !== "INTAKE" || !started,
   );
 }

@@ -278,6 +278,26 @@ function PlacementWarnings({
           {model.mode === "CONTINUE" ? " " + copyPt.theCurrentStageWillBeMaintained : ""}
         </p>
       )}
+      {model.conflict && (
+        <Alert className="grid gap-2" role="status" variant="warning">
+          <p>
+            {copyPt.renewalConflict}: {model.conflict.enrollment.class.portalClassName}{" "}
+            {formatMessage(
+              copyPt.formatRenewalConflict,
+              model.conflict.enrollment.class.semester.name,
+            )}
+          </p>
+          <Button
+            className="w-fit"
+            onClick={() => model.changeSource(model.conflict?.id ?? "new")}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {copyPt.renewalUseAsOrigin}
+          </Button>
+        </Alert>
+      )}
       {data.student.status !== "ACTIVE" && data.student.status !== "INTAKE" && (
         <ToastAlert variant="warning">
           {copyPt.theRegistrationSuspendedOrInactiveProposalRequiresRegularizingStudent}

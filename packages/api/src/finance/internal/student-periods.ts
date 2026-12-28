@@ -1,14 +1,26 @@
 import { saoPauloDateOnly } from "@lazuli/domain";
+import type { Prisma } from "@lazuli/db";
+import type { ContractEndingKind } from "@lazuli/validators";
+import { z } from "zod";
 import { notFound } from "../../trpc/errors.js";
 import { STUDENT_NOT_FOUND_MESSAGE, toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { terminationKind } from "./termination-snapshot.js";
 
-export type PeriodContractStatus = "CURRENT" | "UPCOMING" | "ENDED" | "TERMINATED";
+export type PeriodContractStatus =
+  | "CURRENT"
+  | "UPCOMING"
+  | "ENDED"
+  | "COMPLETED"
+  | "TERMINATED"
+  | "PAUSED";
 
 export type PeriodContract = {
   id: string;
   startsOn: string;
   endsOn: string;
   status: PeriodContractStatus;
+  /** Every order charged under it, the termination settlement included. */
+  orderIds: string[];
 };
 
 export type PeriodClass = {
@@ -39,7 +51,9 @@ type ContractRow = {
   id: string;
   startsOn: string | null;
   endsOn: string | null;
-  terminated: boolean;
+  /** How the contract was closed before its end, when it was. */
+  closed: ContractEndingKind | null;
+  orderIds: string[];
 };
 type EnrollmentRow = PeriodClass & { periodId: string };
 
@@ -55,7 +69,14 @@ export async function readStudentPeriods(
   const [contracts, enrollments] = await Promise.all([
     database.contract.findMany({
       where: { studentId: input.studentId, deletedAt: null },
-      select: { id: true, startsOn: true, endsOn: true, terminatedAt: true },
+      select: {
+        id: true,
+        startsOn: true,
+        endsOn: true,
+        terminatedAt: true,
+        terminationSnapshot: true,
+        orders: { where: { deletedAt: null }, select: { id: true } },
+      },
     }),
     database.enrollment.findMany({
       where: { studentId: input.studentId, deletedAt: null, class: { deletedAt: null } },
@@ -75,7 +96,8 @@ export async function readStudentPeriods(
     id: row.id,
     startsOn: row.startsOn ? toDateOnlyString(row.startsOn) : null,
     endsOn: row.endsOn ? toDateOnlyString(row.endsOn) : null,
-    terminated: row.terminatedAt !== null,
+    closed: row.terminatedAt ? terminationKind(row.terminationSnapshot) : null,
+    orderIds: [...row.orders.map((order) => order.id), ...settlementOrderIds(row)],
   }));
   const periods = await database.period.findMany({
     where: {
@@ -109,6 +131,16 @@ export async function readStudentPeriods(
   });
 }
 
+/** The settlement order is not linked to its contract; only the termination record names it. */
+const settlementSchema = z.object({ settlementOrderId: z.string() });
+
+export function settlementOrderIds(
+  row: Pick<Prisma.ContractGetPayload<object>, "terminationSnapshot">,
+): string[] {
+  const settlement = settlementSchema.safeParse(row.terminationSnapshot);
+  return settlement.success ? [settlement.data.settlementOrderId] : [];
+}
+
 /** Periods oldest first, each with its classes and the contracts whose term overlaps it. */
 export function buildStudentPeriods(input: {
   today: string;
@@ -123,8 +155,9 @@ export function buildStudentPeriods(input: {
             id: row.id,
             startsOn: row.startsOn,
             endsOn: row.endsOn,
+            orderIds: row.orderIds,
             status: status(
-              { terminated: row.terminated, startsOn: row.startsOn, endsOn: row.endsOn },
+              { closed: row.closed, startsOn: row.startsOn, endsOn: row.endsOn },
               input.today,
             ),
           },
@@ -172,11 +205,17 @@ export function buildStudentPeriods(input: {
     .toSorted((left, right) => left.startDate.localeCompare(right.startDate));
 }
 
+const CLOSED = {
+  COMPLETION: "COMPLETED",
+  PAUSE: "PAUSED",
+  WITHDRAWAL: "TERMINATED",
+} as const satisfies Record<ContractEndingKind, PeriodContractStatus>;
+
 function status(
-  row: Pick<ContractRow, "terminated"> & { startsOn: string; endsOn: string },
+  row: Pick<ContractRow, "closed"> & { startsOn: string; endsOn: string },
   today: string,
 ): PeriodContractStatus {
-  if (row.terminated) return "TERMINATED";
+  if (row.closed) return CLOSED[row.closed];
   if (row.startsOn > today) return "UPCOMING";
   if (row.endsOn < today) return "ENDED";
   return "CURRENT";

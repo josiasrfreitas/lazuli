@@ -115,7 +115,9 @@ export function TweenedValue({
   value: number;
   format: (value: number) => string;
 }): ReactElement {
-  const shown = useTweenedNumber(value);
+  const gliding = useTweenedNumber(value);
+  // Money is never shown mid-glide: every step would read as a real amount.
+  const shown = format(value).includes("R$") ? value : gliding;
   // Screen readers get the final value at once; the glide is only visual.
   return (
     <>

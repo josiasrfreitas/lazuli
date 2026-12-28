@@ -2,6 +2,7 @@
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import {
+  useCallback,
   useEffect,
   useState,
   type ComponentProps,
@@ -12,13 +13,14 @@ import {
 import { useRouter } from "next/navigation";
 import { DollarSign, Handshake, X } from "lucide-react";
 import { isNegotiableInstallment } from "@lazuli/domain";
-import { Button, DataTablePage, FloatingToolbar, TablePagination, toastManager } from "@lazuli/ui";
+import { Button, DataTablePage, FloatingToolbar, TablePagination } from "@lazuli/ui";
 import {
   financeInstallmentsPaginationPolicy,
   financeOverduePaginationPolicy,
   type FinanceInstallmentRow,
 } from "@lazuli/validators";
 import { tablePaginationPropsFor } from "~/lib/pagination";
+import { useAnnouncePayment } from "./announce-payment";
 import { hasInstallmentFilters, type InstallmentFilters } from "./filters";
 import { InstallmentActionsContext } from "./installment-actions";
 import { InstallmentsTable } from "./installments-table";
@@ -26,45 +28,46 @@ import { InstallmentProofDialog } from "./installment-proof-dialog";
 import { installmentColumnMode } from "./column-policy";
 import { useInstallments, type InitialInstallmentsData } from "./logic";
 import { TreatmentDialog } from "~/features/financial-treatments/treatment-dialog";
+import { ReceiveSheet } from "./receive-sheet";
 import { PaymentDialog } from "./payment/payment-dialog";
+import type { RegisteredPayment } from "./payment/registered-payment";
 import {
   PaymentSelectionContext,
   toggleSelected,
   toggleVisibleSelection,
 } from "./payment/selection";
+import { financeLink } from "~/features/students/finance-link";
 import { InstallmentsControls } from "./installments-controls";
 
 const MAX_NEGOTIATION_INSTALLMENTS = 100;
 
 type EntrySession = {
-  session: FinanceInstallmentRow[] | null;
+  /** Every opening is a payment of its own; nothing of a cancelled one comes back. */
+  session: { id: string; rows: FinanceInstallmentRow[] } | null;
   open: boolean;
   begin: (rows: FinanceInstallmentRow[]) => void;
   setOpen: (open: boolean) => void;
-  complete: () => void;
+  complete: (payment: RegisteredPayment, continues: boolean) => void;
 };
 
 function useEntrySession(clear: () => void): EntrySession {
-  const [session, setSession] = useState<FinanceInstallmentRow[] | null>(null);
+  const [session, setSession] = useState<EntrySession["session"]>(null);
   const [open, setOpen] = useState(false);
+  const announcePayment = useAnnouncePayment();
   return {
     session,
     open,
     setOpen,
     begin: (rows) => {
-      setSession((current) => {
-        if (!current) return rows;
-        if (rows.length === 0) return current;
-        const ids = new Set(current.map((row) => row.installmentId));
-        return [...current, ...rows.filter((row) => !ids.has(row.installmentId))];
-      });
+      setSession({ id: crypto.randomUUID(), rows });
       setOpen(true);
     },
-    complete: () => {
-      setSession(null);
-      setOpen(false);
+    complete: (payment, continues) => {
       clear();
-      toastManager.add({ title: copyPt.paymentRegistered2, type: "success", timeout: 5000 });
+      // While it stays open the dialog says it itself, over the next payment.
+      if (continues) return;
+      setOpen(false);
+      void announcePayment(payment);
     },
   };
 }
@@ -111,7 +114,7 @@ function SelectionToolbar({
       )}
       <Button size="sm" onClick={begin}>
         <DollarSign aria-hidden="true" />
-        {copyPt.registerPayment}
+        {copyPt.receive}
       </Button>
     </FloatingToolbar>
   );
@@ -202,6 +205,8 @@ function InstallmentsTableContent({
   const situations = filters.status === "vencidas" ? (["OVERDUE"] as const) : filters.situations;
   return (
     <InstallmentsTable
+      // Another search or filter starts unscrolled, with the names in view.
+      key={JSON.stringify({ ...filters, page: undefined, pageSize: undefined })}
       {...tableData(data)}
       situations={situations}
       onRowClick={onRowClick}
@@ -230,7 +235,9 @@ function InstallmentsTableFrame({
   const router = useRouter();
   const openStudentFinance = (row: FinanceInstallmentRow): void => {
     const studentId = row.beneficiaries[0]?.studentId;
-    if (studentId) router.push(`/alunos/${studentId}?secao=financeiro`);
+    if (!studentId) return;
+    const back = `${globalThis.location.pathname}${globalThis.location.search}`;
+    router.push(financeLink(studentId, { cobranca: row.installmentId, voltar: back }));
   };
   return (
     <DataTablePage
@@ -247,9 +254,9 @@ function InstallmentsTableFrame({
           {installmentColumnMode(
             state.filters.status === "vencidas" ? ["OVERDUE"] : state.filters.situations,
           ) !== "paid" && (
-            <Button size="sm" onClick={() => beginPayment([])}>
+            <Button size="sm" data-register-payment onClick={() => beginPayment([])}>
               <DollarSign aria-hidden="true" />
-              {copyPt.registerPayment}
+              {copyPt.receive}
             </Button>
           )}
         </div>
@@ -260,10 +267,18 @@ function InstallmentsTableFrame({
   );
 }
 
+/** Always on the page, unlike the row or the selection bar a payment may have started from. */
+function paymentButton(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("[data-register-payment]");
+}
+
 function PaymentEntryDialog({ entry }: { entry: EntrySession }): ReactElement | null {
   return entry.session === null ? null : (
     <PaymentDialog
-      rows={entry.session}
+      key={entry.session.id}
+      repeat
+      focusAfter={paymentButton}
+      rows={entry.session.rows}
       open={entry.open}
       onOpenChange={entry.setOpen}
       onRegistered={entry.complete}
@@ -442,7 +457,7 @@ function InstallmentDialogs(props: InstallmentDialogsProps): ReactElement {
   const { paymentRow, treatmentIds, treatmentRegistered } = props;
   return (
     <>
-      {paymentRow && <InstallmentRowPaymentDialog {...props} paymentRow={paymentRow} />}
+      {paymentRow && <InstallmentRowPayment {...props} paymentRow={paymentRow} />}
       {treatmentRegistered && (
         <p role="status" className="px-6 pt-2 text-caption text-success">
           {copyPt.followUpRecorded}
@@ -453,25 +468,42 @@ function InstallmentDialogs(props: InstallmentDialogsProps): ReactElement {
   );
 }
 
-function InstallmentRowPaymentDialog({
+/** One charge is received as on the student page; one of nobody has no page to follow. */
+function InstallmentRowPayment({
   paymentRow,
   setPaymentRow,
   setRows,
 }: InstallmentDialogsProps & { paymentRow: FinanceInstallmentRow }): ReactElement {
+  const announcePayment = useAnnouncePayment();
+  const { installmentId, beneficiaries } = paymentRow;
+  const close = useCallback(() => setPaymentRow(null), [setPaymentRow]);
+  const received = (): void => {
+    setRows((current) => current.filter((row) => row.installmentId !== installmentId));
+    close();
+  };
+  const [student] = beneficiaries;
+  if (student)
+    return (
+      <ReceiveSheet
+        charge={{ id: installmentId, studentId: student.studentId, studentName: student.fullName }}
+        focusAfter={paymentButton}
+        key={installmentId}
+        onClose={close}
+        onReceived={received}
+      />
+    );
   return (
     <PaymentDialog
-      key={paymentRow.installmentId}
+      key={installmentId}
       rows={[paymentRow]}
       open
+      focusAfter={paymentButton}
       onOpenChange={(open) => {
-        if (!open) setPaymentRow(null);
+        if (!open) close();
       }}
-      onRegistered={() => {
-        setRows((current) =>
-          current.filter((row) => row.installmentId !== paymentRow.installmentId),
-        );
-        setPaymentRow(null);
-        toastManager.add({ title: copyPt.paymentRegistered2, type: "success", timeout: 5000 });
+      onRegistered={(payment) => {
+        received();
+        void announcePayment(payment);
       }}
     />
   );

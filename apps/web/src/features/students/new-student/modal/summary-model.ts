@@ -60,7 +60,7 @@ function discountText({ fields, offer }: Pick<TuitionInput, "fields" | "offer">)
   if (fields.scholarshipMode === "FULL") return "";
   if (fields.scholarshipMode === "PARTIAL")
     return formatMessage(copyPt.formatScholarship, fields.scholarshipPct || 0);
-  const standard = offer?.punctualityDiscountPct.toLocaleString("pt-BR") ?? "";
+  const standard = offer?.punctualityDiscountPct?.toLocaleString("pt-BR") ?? "";
   const percent = fields.punctualityDiscountPct.trim() || standard;
   return Number(percent.replace(",", ".")) > 0
     ? formatMessage(copyPt.formatOnTimeDiscount, percent)

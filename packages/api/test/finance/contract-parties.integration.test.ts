@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
+import { ledgerSummary } from "@lazuli/domain/student-ledger";
 
 import { finance } from "../../src/finance/index.js";
 import { ADMIN, ensureAdminUser } from "../support/finance-test-support.js";
@@ -184,8 +185,12 @@ async function assertStudentAndDashboardRead(fixture: Fixture): Promise<void> {
     studentIds: [fixture.student.id, fixture.sibling.id],
     now: NOW,
   });
+  // The contract runs interest; the standalone order does not.
+  const page = await api.studentLedger({ studentId: fixture.student.id, now: NOW });
+  const { late } = ledgerSummary(page, page.today);
+  assert.ok(late > AMOUNT * 2);
   assert.deepEqual(totals, [
-    { studentId: fixture.student.id, hasActiveOrder: true, overdueCents: AMOUNT * 2 },
+    { studentId: fixture.student.id, hasActiveOrder: true, overdueCents: late },
     { studentId: fixture.sibling.id, hasActiveOrder: true, overdueCents: AMOUNT },
   ]);
   const list = await api.overdueList(NOW);
@@ -211,6 +216,7 @@ async function assertUnsupportedOperations(fixture: Fixture): Promise<void> {
   const allocation = [{ installmentId: fixture.installmentId, amountCents: AMOUNT }];
   await assert.rejects(
     api.registerPayment({
+      commandId: randomUUID(),
       payerId: fixture.otherPayer.id,
       date: DUE,
       amountCents: AMOUNT,
@@ -219,18 +225,15 @@ async function assertUnsupportedOperations(fixture: Fixture): Promise<void> {
     }),
     /outro pagador/,
   );
-  await assert.rejects(
-    api.registerPayment({
-      commandId: randomUUID(),
-      payerId: fixture.payer.id,
-      date: DUE,
-      amountCents: AMOUNT,
-      method: "PIX",
-      allocations: allocation,
-    }),
-    /Contrato sem condições de juros definidas/,
+  // Without a punctuality term the installment is payable by its plain amount.
+  const [payable] = await api.previewPayments(
+    { date: "2026-02-10", items: [{ installmentId: fixture.installmentId }] },
+    NOW,
   );
+  assert.equal(payable?.error, null);
+  assert.equal(payable?.line?.quote.settlementCents, AMOUNT);
   const batch = await api.batchReconcile({
+    commandId: randomUUID(),
     date: DUE,
     method: "PIX",
     installmentIds: [fixture.installmentId],

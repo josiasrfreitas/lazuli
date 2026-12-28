@@ -1,124 +1,129 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as React from "react";
+import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { contractColumns, type ContractRow } from "../../src/features/contracts/contracts-table.js";
+import { ContractGroup } from "../../src/features/contracts/contract-record.js";
+import type { ContractRow } from "../../src/features/contracts/contracts-table.js";
 
 (globalThis as typeof globalThis & { React: typeof React }).React = React;
 
-function renderColumn(id: string, row: Partial<ContractRow>): string {
-  const column = contractColumns.find((candidate) => candidate.id === id);
-  assert.ok(column);
-  return renderToStaticMarkup(
-    React.createElement(React.Fragment, null, column.cell(row as ContractRow)),
-  );
-}
-
-for (const [description, expected] of [
-  ["E1 · Seg 14h · Marina", "E1 · Seg 14h · Marina"],
-  [undefined, "E1"],
-] as const) {
-  void it(`shows ${expected} in the placement column`, () => {
-    const markup = renderColumn("placement", {
-      student: {
-        id: "student",
-        fullName: "Ana Beatriz Rocha",
-        placements: [
-          { stageCode: "E1", classCode: "2026.2-E1A", ...(description ? { description } : {}) },
-        ],
-      },
-    });
-    assert.equal(markup.replaceAll(/<[^>]*>/g, ""), expected);
-  });
-}
-
-for (const [fullName, abbreviated] of [
-  ["Patrícia Ferreira", "Patrícia F."],
-  ["Bruno", "Bruno"],
-] as const) {
-  void it(`shows the payer ${abbreviated} with the full name available`, () => {
-    const markup = renderColumn("payer", { payer: { id: "payer", name: fullName } });
-    assert.ok(markup.includes(`title="${fullName}"`));
-    assert.equal(markup.replaceAll(/<[^>]*>/g, ""), abbreviated);
-  });
-}
-
-void it("shows financial status without a balance column", () => {
-  const row: Partial<ContractRow> = {
-    status: "INADIMPLENTE",
-    financialSummary: {
-      overdueCents: 16_000,
-      dueTodayCents: 25_000,
-      futureCents: 250_000,
-      zeroedByAdjustment: 0,
+const ROOM = {
+  id: "stay",
+  classId: "room",
+  name: "E1-TER/QUI-14:00",
+  from: "2026-03-15",
+  to: null,
+};
+const ENROLLMENT = {
+  id: "registration",
+  start: "2026-03-15",
+  end: "2027-03-15",
+  endedOn: null,
+  agreed: true,
+  classes: [ROOM],
+};
+const BOOK = { enrollmentId: "stay", name: "Livro 2", code: "E2", stageId: "stage" };
+const row = (patch: Partial<ContractRow> = {}): ContractRow =>
+  ({
+    id: "contract",
+    student: {
+      id: "student",
+      fullName: "Aluna Inventada",
+      placements: [{ stageCode: "E1", classCode: "E1A", description: "Marina S. · E1" }],
     },
-    paymentProgress: { paid: 0, total: 12, waived: 0, cancelled: 0 },
-  };
-  const status = renderColumn("status", row);
-  assert.equal(status.replaceAll(/<[^>]*>/g, ""), "Inadimplente");
-  assert.equal(
-    contractColumns.some(({ id }) => id === "balance"),
-    false,
+    enrollment: ENROLLMENT,
+    startsOn: "2026-03-15",
+    endsOn: "2027-03-15",
+    status: "EM_DIA",
+    serviceStatus: "ACTIVE",
+    installmentCount: 12,
+    uniformInstallmentAmountCents: 30_000,
+    scholarshipPct: 0,
+    materials: [],
+    materialOutlook: [{ ...BOOK, status: "ACQUIRED" }],
+    ...patch,
+  }) as ContractRow;
+type Shown = { text: string; links: string[] };
+function show(rows: ContractRow[], followUp = false): Shown {
+  const markup = renderToStaticMarkup(
+    React.createElement(
+      SearchParamsContext.Provider,
+      { value: new URLSearchParams("situacao=EM_DIA") },
+      React.createElement(ContractGroup, { rows, followUp }),
+    ),
   );
+  return {
+    text: markup
+      .replaceAll(/<[^>]*>/gu, "|")
+      .replaceAll(/\|+/gu, "|")
+      .replaceAll("\u00A0", " "),
+    links: [...markup.matchAll(/href="([^"]*)"/gu)].map(([, href]) =>
+      decodeURIComponent(href!.replaceAll("&amp;", "&")),
+    ),
+  };
+}
+
+void it("tells the enrollment, its class and its plan, and says nothing is missing when it is so", () => {
+  const { text, links } = show([row()]);
+  assert.match(text, /Marina S\. · E1/u);
+  assert.match(text, /\|Matrícula 2026\.1\|15\/03\/2026 a 15\/03\/2027\|/u);
+  assert.match(text, /\|E1-TER\/QUI-14:00\|/u);
+  assert.match(text, /12 × R\$ 300,00\|Em dia\|/u);
+  assert.doesNotMatch(text, /O que falta|Livro/u);
+  assert.deepEqual(links, [
+    "/alunos/student?secao=financeiro&matricula=registration&voltar=/contratos?situacao=EM_DIA",
+    "/alunos/student?secao=financeiro&matricula=registration&material=vender&voltar=/contratos?situacao=EM_DIA",
+  ]);
 });
 
-for (const { status, label, waived, zeroed, explanation } of [
-  { status: "QUITADO", label: "Quitado", waived: 0, zeroed: 0, explanation: "Quitado" },
-  {
-    status: "SEM_SALDO",
-    label: "Sem saldo a cobrar",
-    waived: 12,
-    zeroed: 0,
-    explanation: "Inclui dispensa de parcelas",
-  },
-  {
-    status: "SEM_SALDO",
-    label: "Sem saldo a cobrar",
-    waived: 0,
-    zeroed: 1,
-    explanation: "1 parcela zerada por ajuste",
-  },
-  {
-    status: "CANCELADO",
-    label: "Cancelada",
-    waived: 0,
-    zeroed: 0,
-    explanation: "Cobrança cancelada",
-  },
-] as const) {
-  void it(`shows only ${label} for ${explanation}, with a single-line term`, () => {
-    const row: Partial<ContractRow> = {
-      status,
-      serviceStatus: "ACTIVE",
-      startsOn: "2026-03-15",
-      endsOn: "2027-03-15",
-      financialSummary: {
-        overdueCents: 0,
-        dueTodayCents: 0,
-        futureCents: 0,
-        zeroedByAdjustment: zeroed,
-      },
-      paymentProgress: { paid: status === "QUITADO" ? 12 : 0, total: 12, waived, cancelled: 0 },
-    };
-    const finance = renderColumn("status", row);
-    const service = renderColumn("term", row);
-    assert.equal(finance.replaceAll(/<[^>]*>/g, ""), label);
-    assert.doesNotMatch(service, /Vigente|Não iniciado|Encerrado|data-slot="badge"/);
-    assert.match(service, /dateTime="2026-03-15"/);
-    assert.match(service, /dateTime="2027-03-15"/);
-    assert.match(service, /15 Mar 26<\/time> → <time[^>]*>15 Mar 27/);
-  });
-}
+void it("puts beside what is missing the way out of it", () => {
+  const { text, links } = show([
+    row({
+      enrollment: { ...ENROLLMENT, classes: [] },
+      renewalPending: true,
+      materialOutlook: [{ ...BOOK, status: "ACQUIRE" }],
+    }),
+  ]);
+  assert.match(
+    text,
+    /Turma\|Escolher turma\|.*O que falta\|.*Renovar matrícula\|Livro a comprar\|E2\|Vender livro/u,
+  );
+  assert.ok(links.some((href) => href.includes("renovarContrato=contract")));
+  // Selling is offered once, where the book is missing.
+  const sales = links.filter((href) => href.includes("material=vender"));
+  assert.equal(sales.length, 1);
+  assert.ok(sales[0]!.includes(`livro=${BOOK.stageId}`));
+});
 
-for (const serviceStatus of ["NOT_STARTED", "ENDED"] as const) {
-  void it(`shows only dates for ${serviceStatus} while debt remains overdue`, () => {
-    const markup = renderColumn("term", {
-      serviceStatus,
-      status: "INADIMPLENTE",
-      startsOn: "2026-01-31",
-      endsOn: "2027-01-31",
-    });
-    assert.equal(markup.replaceAll(/<[^>]*>/g, ""), "31 Jan 26 → 31 Jan 27");
+void it("says beside its contract that a book is still to be chosen, whatever the next one is", () => {
+  const repeats = { ...BOOK, status: "REPEAT" as const };
+  const told = row({ bookToSet: true, materialOutlook: [repeats] });
+  assert.match(show([told]).text, /O que falta\|Livro a definir\|/u);
+  const second = row({ id: "second", bookToSet: true, materialOutlook: [repeats] });
+  const { text } = show([row({ materialOutlook: [repeats] }), second]);
+  assert.equal(text.match(/Livro a definir/gu)?.length, 1);
+});
+
+for (const [status, label] of [
+  ["QUITADO", "Quitado"],
+  ["SEM_SALDO", "Sem saldo a cobrar"],
+  ["CANCELADO", "Encerrada"],
+  ["INADIMPLENTE", "Com vencido"],
+] as const)
+  void it(`says ${label}, and how much is overdue today`, () => {
+    assert.ok(show([row({ status })]).text.includes(`|${label}|`));
+    const { text } = show([row({ status, overdueTodayCents: 16_960 })]);
+    assert.match(text, /\|Vencido R\$ 169,60\|/u);
+    assert.equal(text.includes(`|${label}|`), status !== "INADIMPLENTE");
   });
-}
+
+void it("the follow-up shows only the enrollments with something to renew or to buy", () => {
+  const other = row({ id: "old", enrollment: { ...ENROLLMENT, id: "old", start: "2025-08-01" } });
+  const { text } = show([row({ renewalPending: true }), other], true);
+  assert.match(text, /Matrícula 2026\.1/u);
+  assert.doesNotMatch(text, /Matrícula 2025\.2/u);
+  // What was bought stays in sight there.
+  assert.match(text, /Livro adquirido\|E2/u);
+});

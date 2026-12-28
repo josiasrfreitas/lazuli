@@ -71,12 +71,6 @@ function agreedBase(after: Terms, patch: ContractTermsPatch): number {
     after.baseMonthlyAmountCents ??
     after.monthlyAmountCents;
   if (!base) throw badRequest("Informe a mensalidade base.");
-  if (
-    after.tuitionCeilingCents !== null &&
-    after.maximumDiscountPct !== null &&
-    base < tuitionFloorCents(after.tuitionCeilingCents, after.maximumDiscountPct)
-  )
-    throw badRequest("Mensalidade acordada abaixo do mínimo autorizado.");
   return base;
 }
 
@@ -96,7 +90,7 @@ function reviseScholarship(after: Terms, patch: ContractTermsPatch): void {
     if (!after.scholarshipAgreement?.trim()) throw badRequest("Informe o motivo da bolsa.");
     if (patch.punctualityDiscountPct)
       throw badRequest("A bolsa não acumula desconto de pontualidade.");
-    after.punctualityDiscountPct = 0;
+    after.punctualityDiscountPct = patch.punctualityDiscountPct === null ? null : 0;
   } else {
     if (patch.scholarshipAgreement) throw badRequest("Informe o percentual da bolsa.");
     after.scholarshipAgreement = null;
@@ -106,6 +100,22 @@ function reviseScholarship(after: Terms, patch: ContractTermsPatch): void {
   }
 }
 
+export type FloorWarning = { code: "BELOW_FLOOR"; baseCents: number; floorCents: number };
+const PRICE_FIELDS = [
+  "baseMonthlyAmountCents",
+  "tuitionCeilingCents",
+  "maximumDiscountPct",
+] as const;
+
+/** Staff may agree on less than the school's minimum, as at creation, once they have seen it. */
+export function floorWarning({ before, after }: { before: Terms; after: Terms }): FloorWarning[] {
+  if (PRICE_FIELDS.every((field) => before[field] === after[field])) return [];
+  const { baseMonthlyAmountCents: baseCents, tuitionCeilingCents, maximumDiscountPct } = after;
+  if (baseCents === null || tuitionCeilingCents === null || maximumDiscountPct === null) return [];
+  const floorCents = tuitionFloorCents(tuitionCeilingCents, maximumDiscountPct);
+  return baseCents < floorCents ? [{ code: "BELOW_FLOOR", baseCents, floorCents }] : [];
+}
+
 export function previewTerms(
   row: Row,
   operations: ContractRestructurePreview["operations"],
@@ -113,12 +123,19 @@ export function previewTerms(
   const before = project(row);
   const changes = operations.filter((operation) => operation.type === "SET_TERMS");
   if (changes.length > 1) throw badRequest("Informe as condições do contrato uma única vez.");
-  const patch = changes[0]?.terms;
+  const { terms: patch, scope } = changes[0] ?? {};
   if (!patch) return { before, after: before };
   const after = applyTerms(before, patch);
-  if (JSON.stringify(before) === JSON.stringify(after))
+  // Extending today's terms to every installment is a change too; the plan checks that one.
+  if (scope === "UPCOMING" && JSON.stringify(before) === JSON.stringify(after))
     throw badRequest("Altere ao menos uma condição do contrato.");
   return { before, after };
+}
+
+/** Left behind, the discount given back after a scholarship would return as a term by itself. */
+function clearStandardDiscount(after: Terms, patch: ContractTermsPatch): void {
+  if (patch.punctualityDiscountPct === null && patch.standardPunctualityDiscountPct === undefined)
+    after.standardPunctualityDiscountPct = null;
 }
 
 function applyTerms(before: Terms, patch: ContractTermsPatch): Terms {
@@ -138,5 +155,6 @@ function applyTerms(before: Terms, patch: ContractTermsPatch): Terms {
     patch.punctualityDiscountPct !== undefined
   )
     reviseScholarship(after, patch);
+  clearStandardDiscount(after, patch);
   return after;
 }

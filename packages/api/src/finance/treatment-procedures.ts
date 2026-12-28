@@ -3,7 +3,11 @@ import {
   financialTreatmentConfirmSchema,
   financialTreatmentInstallmentsSchema,
   financialTreatmentPreviewSchema,
+  financialTreatmentUndoOptionsSchema,
+  financialTreatmentUndoSchema,
 } from "@lazuli/validators";
+import { activityTransaction } from "../activity/record.js";
+import { installmentSubject } from "../activity/subjects.js";
 import { capabilityProcedure } from "../trpc/init.js";
 import { finance } from "./index.js";
 
@@ -48,4 +52,28 @@ export const treatmentProcedures = {
         { timeout: AGREEMENT_TRANSACTION_TIMEOUT_MS },
       ),
     ),
+  treatmentUndoOptions: contractsProcedure
+    .input(financialTreatmentUndoOptionsSchema)
+    .query(({ ctx, input }) =>
+      finance(ctx.db, ctx.staffUser.id).treatmentUndoOptions(input.installmentId),
+    ),
+  undoTreatment: contractsProcedure.input(financialTreatmentUndoSchema).mutation(({ ctx, input }) =>
+    activityTransaction(ctx, {
+      action: "finance.undoTreatment",
+      work: (transaction) =>
+        finance(transaction, ctx.staffUser.id).undoTreatment(input, {
+          actorName: ctx.staffUser.name,
+          now: ctx.now ?? new Date(),
+        }),
+      describe: async ({ installmentId, undone }, transaction) =>
+        undone
+          ? {
+              subject: await installmentSubject(transaction, installmentId),
+              description: input.reason,
+              deduplicationKey: `finance.undoTreatment:${input.agreementId}`,
+            }
+          : null,
+      options: { timeout: AGREEMENT_TRANSACTION_TIMEOUT_MS },
+    }),
+  ),
 };

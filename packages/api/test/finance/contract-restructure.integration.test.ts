@@ -43,7 +43,7 @@ async function scenario(
   );
 }
 
-void test("removes the last open line from the ledger and adds a backdated line without reusing its sequence", async () => {
+void test("removes the last open line, keeps it in the audit, and numbers the new schedule from one", async () => {
   await scenario(async (tx, actor) => {
     const service = finance(tx, actor.staffUserId);
     const { contractId, orderId, installmentId } = await restructureFixture(tx);
@@ -76,10 +76,12 @@ void test("removes the last open line from the ledger and adds a backdated line 
     assert.equal(audits.length, 1);
     assert.equal(audits[0]!.reason, reason);
     assert.equal(audits[0]!.actorId, actor.staffUserId);
-    assert.deepEqual(audits[0]!.snapshot, {
+    const { undo: _undo, ...recorded } = audits[0]!.snapshot as { undo: object };
+    assert.deepEqual(recorded, {
       ...preview,
       operations: values.operations,
       materialOrderIds: [],
+      changes: "Parcela 1 removida: 10/02/2025, R$ 100,01",
     });
     const add: ContractRestructurePreview = {
       contractId,
@@ -93,15 +95,21 @@ void test("removes the last open line from the ledger and adds a backdated line 
     const { rows } = await service.contractInstallments({ orderId, now });
     assert.deepEqual(
       rows.map((row) => [row.sequenceNumber, row.dueDate, row.expectedAmountCents]),
-      [[2, "2025-01-04", 2000]],
+      [[1, "2025-01-04", 2000]],
     );
+    // The removed row keeps its own number and identity, so the audit still points at it.
+    const removed = await tx.installment.findFirstOrThrow({
+      where: { id: installmentId, deletedAt: { not: null } },
+    });
+    assert.equal(removed.sequenceNumber, 1);
+    assert.deepEqual(removed.deletedAt, now);
     const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
     assert.equal(order.principalAmountCents, 2000);
     assert.equal(order.installmentCount, 1);
   });
 });
 
-void test("redistributes unpaid principal over arbitrary dates only with a sufficient explicit term", async () => {
+void test("redistributes unpaid principal over arbitrary dates and warns about dates outside the term", async () => {
   await scenario(async (tx, actor) => {
     const service = finance(tx, actor.staffUserId);
     const { contractId, orderId, installmentId } = await restructureFixture(tx);
@@ -119,7 +127,11 @@ void test("redistributes unpaid principal over arbitrary dates only with a suffi
         },
       ],
     };
-    await assert.rejects(service.previewContractRestructure({ ...actor, values }), /vigência/);
+    const outside = await service.previewContractRestructure({ ...actor, values });
+    assert.deepEqual(
+      outside.warnings.filter((row) => row.code === "OUTSIDE_TERM"),
+      [{ code: "OUTSIDE_TERM", sequenceNumber: 3, dueDate: "2025-05-31" }],
+    );
     values.extendEndsOn = "2025-05-31";
     const preview = await service.previewContractRestructure({ ...actor, values });
     assert.equal(preview.orders[0]!.afterCents, 10_001);
@@ -135,13 +147,15 @@ void test("redistributes unpaid principal over arbitrary dates only with a suffi
     assert.deepEqual(
       rows.map((row) => [row.amountCents, row.sequenceNumber]),
       [
-        [4500, 2],
-        [1000, 3],
-        [4501, 4],
+        [4500, 1],
+        [1000, 2],
+        [4501, 3],
       ],
     );
     const updated = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
     assert.deepEqual(updated.endsOn, new Date("2025-05-31"));
+    // 2025-01-01 to 2025-05-31 is nearest to five months; the fixture was agreed for four.
+    assert.equal(updated.durationMonths, 5);
   });
 });
 
@@ -163,7 +177,7 @@ void test("a changed due date invalidates confirmation and a partial receipt pre
         ...actor,
         values: { ...values, commandId: randomUUID(), version, reason },
       }),
-      /mudaram/,
+      { code: "CONFLICT", message: /mudou enquanto você editava/ },
     );
     await tx.paymentEntry.create({
       data: {
@@ -305,7 +319,7 @@ void test("audits historical term overrides without rewriting installments or th
     };
     const values: ContractRestructurePreview = {
       contractId,
-      operations: [{ type: "SET_TERMS", terms }],
+      operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms }],
     };
     const preview = await service.previewContractRestructure({ ...actor, values });
     assert.deepEqual(preview.terms.before, initial);
@@ -320,9 +334,22 @@ void test("audits historical term overrides without rewriting installments or th
     assert.deepEqual(await service.contractTerms(contractId), expected);
     assert.deepEqual(await service.readSettings(), defaults);
     const audit = await tx.contractRestructure.findUniqueOrThrow({ where: { commandId } });
-    assert.deepEqual(audit.snapshot, {
+    const { undo: _undo, ...recorded } = audit.snapshot as { undo: object };
+    assert.deepEqual(recorded, {
       ...preview,
       operations: values.operations,
+      changes: [
+        "Mensalidade antes da bolsa de R$ 100,01 para R$ 120,00",
+        "Mensalidade de R$ 100,01 para R$ 90,00",
+        "Bolsa de 0% para 25%",
+        "Juros por mês de atraso de R$ 0,00 (0%) para R$ 0,90 (1%)",
+        "Multa por atraso de R$ 0,00 para R$ 5,00",
+        "Multa de desistência de 30% para 0%",
+        "Teto da mensalidade de R$ 100,01 para R$ 150,00",
+        "Desconto máximo de 20% para 25%",
+        "Pontualidade padrão da escola de 0% para 5%",
+        "Motivo da bolsa alterado",
+      ].join("; "),
       materialOrderIds: [],
     });
     const original = await tx.installment.findUniqueOrThrow({ where: { id: installmentId } });
@@ -330,7 +357,10 @@ void test("audits historical term overrides without rewriting installments or th
     assert.equal(original.deletedAt, null);
     const restore = await service.previewContractRestructure({
       ...actor,
-      values: { contractId, operations: [{ type: "SET_TERMS", terms: { scholarshipPct: 0 } }] },
+      values: {
+        contractId,
+        operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms: { scholarshipPct: 0 } }],
+      },
     });
     assert.equal(restore.terms.after.monthlyAmountCents, 12000);
     assert.equal(restore.terms.after.punctualityDiscountPct, 5);
@@ -345,14 +375,21 @@ void test("requires a scholarship agreement and invalidates a stale terms previe
     await assert.rejects(
       service.previewContractRestructure({
         ...actor,
-        values: { contractId, operations: [{ type: "SET_TERMS", terms: { scholarshipPct: 50 } }] },
+        values: {
+          contractId,
+          operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms: { scholarshipPct: 50 } }],
+        },
       }),
       /motivo da bolsa/,
     );
     const values: ContractRestructurePreview = {
       contractId,
       operations: [
-        { type: "SET_TERMS", terms: { monthlyAmountCents: 9500, punctualityDiscountPct: 2.5 } },
+        {
+          type: "SET_TERMS",
+          scope: "UPCOMING",
+          terms: { monthlyAmountCents: 9500, punctualityDiscountPct: 2.5 },
+        },
       ],
     };
     const { version } = await service.previewContractRestructure({ ...actor, values });
@@ -362,10 +399,46 @@ void test("requires a scholarship agreement and invalidates a stale terms previe
         ...actor,
         values: { ...values, version, reason, commandId: randomUUID() },
       }),
-      /mudaram/,
+      { code: "CONFLICT", message: /mudou enquanto você editava/ },
     );
     const actual = await service.contractTerms(contractId);
     assert.equal(actual.fixedLateFeeCents, 750);
     assert.equal(actual.monthlyAmountCents, 10001);
+  });
+});
+
+void test("warns about a tuition of R$ 100 below the school's minimum and still saves it", async () => {
+  await scenario(async (tx, actor) => {
+    const service = finance(tx, actor.staffUserId);
+    const { contractId } = await restructureFixture(tx);
+    // R$ 200,00 with at most 20% off: the school's minimum is R$ 160,00.
+    await tx.contract.update({
+      where: { id: contractId },
+      data: { tuitionCeilingCents: 20_000, maximumDiscountPct: 20 },
+    });
+    const values: ContractRestructurePreview = {
+      contractId,
+      operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms: { monthlyAmountCents: 10_000 } }],
+    };
+    const preview = await service.previewContractRestructure({ ...actor, values });
+    assert.deepEqual(preview.warnings, [
+      { code: "BELOW_FLOOR", baseCents: 10_000, floorCents: 16_000 },
+    ]);
+    await service.confirmContractRestructure({
+      ...actor,
+      values: { ...values, version: preview.version, commandId: randomUUID(), reason },
+    });
+    const terms = await service.contractTerms(contractId);
+    assert.equal(terms.monthlyAmountCents, 10_000);
+    const allowed = await service.previewContractRestructure({
+      ...actor,
+      values: {
+        contractId,
+        operations: [
+          { type: "SET_TERMS", scope: "UPCOMING", terms: { monthlyAmountCents: 16_000 } },
+        ],
+      },
+    });
+    assert.deepEqual(allowed.warnings, []);
   });
 });

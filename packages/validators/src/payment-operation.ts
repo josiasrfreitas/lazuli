@@ -9,11 +9,14 @@ export const MAX_THIRD_PARTY_NAME_LENGTH = 120;
 const money = z.number().int().positive().max(MAX_CENTS);
 const allocation = z.object({ installmentId: z.string().uuid(), amountCents: money }).strict();
 /** A ceiling well above any real fine or interest on one installment (R$ 100.000,00). */
-const MAX_MANUAL_CHARGE_CENTS = 10_000_000;
+export const MAX_MANUAL_CHARGE_CENTS = 10_000_000;
 const MAX_INTEREST_PCT = 1000;
 const RATE_PRECISION = 10_000;
 const chargeCents = z.number().int().min(0).max(MAX_MANUAL_CHARGE_CENTS);
-/** Fine and interest typed by staff for one installment when registering its payment. */
+/**
+ * Fine and interest typed by staff for one installment when registering its payment. A typed zero
+ * means none on this payment; an absent field leaves the contract's own rule.
+ */
 export const manualChargesSchema = z
   .object({
     lateFeeCents: chargeCents.optional(),
@@ -29,14 +32,10 @@ export const manualChargesSchema = z
       .optional(),
     /** Opt-in: grant the contract's punctuality discount even when overdue or paid late. */
     grantPunctualityDiscount: z.boolean().optional(),
-    /** With the discount granted, also forgive every fine and interest of this receipt. */
+    /** Forgive every fine and interest open on this receipt, with or without the discount. */
     forgiveCharges: z.boolean().optional(),
   })
-  .strict()
-  .refine((charges) => !charges.forgiveCharges || charges.grantPunctualityDiscount, {
-    message: "Perdoar encargos exige aplicar o desconto de pontualidade.",
-    path: ["forgiveCharges"],
-  });
+  .strict();
 export type ManualCharges = z.infer<typeof manualChargesSchema>;
 export const paymentPreviewSchema = z
   .object({

@@ -12,7 +12,6 @@ import type { FormProps } from "./contract-form-fields";
 import { selectedMaterialCardFee } from "./material-card-fee";
 import {
   boundedInstallmentInput,
-  durationFromDates,
   materialPriceInput,
   scholarshipInput,
   installmentBreakdown,
@@ -251,15 +250,12 @@ function AdvancedPaymentControls({
               value={fields.installmentCount}
               invalid={Boolean(errors.installmentCount)}
               onChange={(event) =>
-                change(
-                  "installmentCount",
-                  boundedInstallmentInput(event.target.value, durationFromDates(fields)),
-                )
+                change("installmentCount", boundedInstallmentInput(event.target.value))
               }
               aria-describedby={`${id}-help`}
             />
             <p id={`${id}-help`} className="text-caption text-muted-foreground">
-              {copyPt.from1DurationContractMonths}
+              {copyPt.from1To120Installments}
             </p>
             {errors.installmentCount && <FieldError match>{errors.installmentCount}</FieldError>}
           </Field>

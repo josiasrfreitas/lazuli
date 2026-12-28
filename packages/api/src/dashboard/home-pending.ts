@@ -128,7 +128,7 @@ async function readOtherGroup(
                   detail: row.book,
                   pending: { studentId: row.id },
                   date: null,
-                  href: `/alunos/${row.id}?secao=financeiro&material=1`,
+                  href: `/alunos/${row.id}?secao=financeiro&material=1&voltar=%2F`,
                 }),
               ]
             : [],

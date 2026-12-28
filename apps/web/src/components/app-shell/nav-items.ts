@@ -109,7 +109,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     items: [
       {
         href: "/contratos",
-        label: copyPt.contracts,
+        label: copyPt.enrollments,
         icon: FileText,
       },
       {

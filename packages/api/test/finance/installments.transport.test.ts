@@ -71,9 +71,12 @@ function registerSerializationTest(): void {
       paidAmountCents: 0,
       collectibleBalanceCents: 10_000,
       onTimeAmountCents: null,
+      description: null,
+      chargeSource: "STANDALONE",
       status: "OVERDUE",
       suspendedUntil: null,
       overdueDays: 1,
+      owedTodayCents: 10_000,
     });
   });
 }

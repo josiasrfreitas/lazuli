@@ -56,8 +56,12 @@ receber tráfego público. Limitar o ensaio a operações sem efeitos externos.
    somente o Job e aguarda o Prisma. Com a VM habilitada, o script recusa o deploy
    completo de produção no Cloud Run. O fluxo de staging permanece igual.
 3. Implantar a web **sem consumidor**. A promoção confere o digest do Job, a
-   [última execução](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs)
+   [última migração](https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.jobs.executions)
    e, quando necessário, o manifesto Linux amd64 do índice OCI. O comando não muda rotas.
+   Execuções de um [script de dados](#scripts-de-dados-de-uma-publicação) já encerradas não contam
+   como migração, tenham dado certo ou não. Qualquer execução do Job sem término, mesmo mais antiga
+   que a migração, faz o comando recusar. Ele lê a lista inteira. Se passar de 100 páginas, recusa,
+   porque não teria como garantir que nada está em andamento. O operador precisa também de `run.executions.list`.
 
 ```sh
 image=$(pulumi -C infra/gcp stack output currentMigrationImage --stack prod)
@@ -139,6 +143,30 @@ envio de e-mail, arquivos privados e permissões cruzadas. A porta da web vem de
 Só passar `workerCount` para 1 após drenar e parar o worker antigo daquele tenant. Executar
 uma tarefa real e conferir o resultado persistido. Ao encerrar testes em staging, voltar a
 zero e aplicar a stack. A abertura pública exige a validação do domínio e do TLS.
+
+## Scripts de dados de uma publicação
+
+O Job de migração também roda `link-adjustments` e `create-registrations`, descritos na
+[publicação do financeiro](../README.md#publicação-do-financeiro-por-matrícula). O comando troca os
+argumentos só daquela execução, espera o fim, busca o log e devolve o código do script.
+
+```sh
+node infra/deploy/gcp/run-script.mjs staging create-registrations          # simulação
+node infra/deploy/gcp/run-script.mjs staging create-registrations --write  # gravação
+```
+
+- A web e o Job precisam estar no mesmo digest. Em staging, o comando recusa rodar antes do fim do
+  `deploy.mjs`. Em produção, lê por IAP a imagem ativa na VM (`/opt/lazuli/config.json`, com a
+  ativação concluída) e confere que a última migração dessa imagem deu certo. Se não conseguir ler a
+  VM, recusa e explica, sem iniciar nada.
+- Quem executa precisa ler as saídas do Pulumi e ter `run.jobs.runWithOverrides`,
+  `run.executions.get` e `logging.logEntries.list`. Em produção, também o acesso à VM por IAP,
+  `run.jobs.get`, `run.executions.list` e leitura do Artifact Registry. O papel usado para a migração simples pode não
+  incluir a primeira permissão.
+- A simulação abre a conexão com `default_transaction_read_only=on`: o próprio banco recusa gravar.
+- `REVIEW` termina a execução como concluída, para não disparar o alerta de falha na migração. O
+  código 3 vem do `run-script.mjs`. Pelo console, ler a última linha do log.
+- Sem `PASS` nem `REVIEW` no log, tratar como falha e conferir a execução antes de repetir.
 
 ## Anexos de até 50 MiB
 

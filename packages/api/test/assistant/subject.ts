@@ -36,6 +36,7 @@ export function subject(input: { nome: string; paths: string[]; hidden?: string;
         personRef: (value) => (personIds(value).length > 0 ? value : null),
         document: () => null,
         matchesName: () => false,
+        containsName: (text) => text.includes("Fulana"),
         stages: new Map(),
       },
       authorize: () =>

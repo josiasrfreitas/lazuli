@@ -1,0 +1,210 @@
+"use client";
+import type { ReactElement } from "react";
+import {
+  Field,
+  FieldError,
+  Input,
+  Label,
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@lazuli/ui";
+import { NarrativeField } from "~/features/shared/task-form";
+import { UnitField } from "~/features/settings/settings-sections";
+import { formatBRLFromCents as brl } from "~/lib/format";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
+import {
+  CLEARABLE,
+  TERM_GROUPS,
+  isMoneyTerm,
+  shareBase,
+  shareCents,
+  shareText,
+  termChanges,
+  termValue,
+  withShare,
+  withTerm,
+  type ContractTerms,
+  type TermErrors,
+  type TermField,
+  type TermForm,
+  type TermsScope,
+} from "./contract-terms-model";
+import { MoneyField } from "./money-field";
+import styles from "./contract-terms.module.css";
+
+export function TermsFields({
+  form,
+  fixedDiscountCents,
+  errors,
+  disabled,
+  onChange,
+}: {
+  form: TermForm;
+  fixedDiscountCents: number | null;
+  errors: TermErrors;
+  disabled: boolean;
+  onChange: (form: TermForm) => void;
+}): ReactElement {
+  const charged = termValue(form, "monthlyAmountCents");
+  return (
+    <>
+      {TERM_GROUPS.map((group) => (
+        <fieldset key={group.label} className={styles.group} disabled={disabled}>
+          <legend className={styles.legend}>{group.label}</legend>
+          {group.fields.map((field) => (
+            <TermInput
+              key={field.name}
+              field={field}
+              form={form}
+              fixedDiscountCents={fixedDiscountCents}
+              error={errors[field.name]}
+              onChange={onChange}
+            />
+          ))}
+          {group.fields.some((field) => field.name === "scholarshipPct") && charged !== null && (
+            <p className={styles.result} role="status">
+              {formatMessage(copyPt.formatContractTermsCharged, brl(charged))}
+            </p>
+          )}
+          {group.hint && <p className={styles.hint}>{group.hint}</p>}
+        </fieldset>
+      ))}
+      <NarrativeField
+        name="scholarshipAgreement"
+        label={copyPt.scholarshipAgreement}
+        rows={2}
+        value={form.scholarshipAgreement}
+        onChange={(value) => onChange({ ...form, scholarshipAgreement: value })}
+        placeholder=""
+        error={errors.scholarshipAgreement}
+      />
+    </>
+  );
+}
+
+/** Amounts are typed in reais and read as a percentage beside them, never the other way around. */
+function TermInput({
+  field: { name, label },
+  form,
+  fixedDiscountCents,
+  error,
+  onChange,
+}: {
+  field: TermField;
+  form: TermForm;
+  fixedDiscountCents: number | null;
+  error: string | undefined;
+  onChange: (form: TermForm) => void;
+}): ReactElement {
+  const base = shareBase(form, { name, fixedDiscountCents });
+  const money = isMoneyTerm(name);
+  const tooHigh = error && base !== null && form[name] !== "";
+  return (
+    <Field name={name} render={<div className={styles.row} />}>
+      <Label htmlFor={name}>{label}</Label>
+      {money || base !== null ? (
+        <MoneyField
+          id={name}
+          name={name}
+          size="sm"
+          autoComplete="off"
+          invalid={error !== undefined}
+          placeholder={CLEARABLE.has(name) ? copyPt.contractTermsNone : undefined}
+          value={money ? termValue(form, name) : shareCents(form, { name, fixedDiscountCents })}
+          onValueChange={(cents) =>
+            onChange(
+              money
+                ? withTerm(form, { name, value: cents })
+                : withShare(form, { name, cents, fixedDiscountCents }),
+            )
+          }
+        />
+      ) : (
+        <UnitField unit="%">
+          <Input
+            id={name}
+            name={name}
+            autoComplete="off"
+            inputMode="decimal"
+            invalid={error !== undefined}
+            size="sm"
+            type="text"
+            value={form[name]}
+            onChange={(event) => onChange({ ...form, [name]: event.target.value })}
+          />
+        </UnitField>
+      )}
+      <span className={styles.beside}>
+        {base !== null && shareText(form, name)}
+        {name === "cancellationFeePct" && copyPt.contractTermsOfWhatIsLeft}
+      </span>
+      <FieldError match={error !== undefined}>
+        {tooHigh ? formatMessage(copyPt.formatContractTermsTooHigh, brl(base)) : error}
+      </FieldError>
+    </Field>
+  );
+}
+
+/** Before and after of every term that changes; nothing when none does. */
+export function TermsChanges({
+  before,
+  after,
+}: {
+  before: ContractTerms;
+  after: ContractTerms;
+}): ReactElement | null {
+  const changes = termChanges(before, after);
+  if (changes.length === 0) return null;
+  return (
+    <table className={styles.changes} aria-label={copyPt.contractTermsChangesLabel}>
+      <thead>
+        <tr>
+          <th scope="col">{copyPt.contractTermsChangesLabel}</th>
+          <th scope="col">{copyPt.contractTermsBefore}</th>
+          <th scope="col">{copyPt.contractTermsAfter}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {changes.map((change) => (
+          <tr key={change.name}>
+            <th scope="row">{change.label}</th>
+            <td>{change.before}</td>
+            <td>{change.after}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Whether overdue installments keep the terms they had. */
+export function TermsScopeField({
+  scope,
+  disabled,
+  onScope,
+}: {
+  scope: TermsScope;
+  disabled: boolean;
+  onScope: (scope: TermsScope) => void;
+}): ReactElement {
+  return (
+    <div className="grid gap-2">
+      <span className={styles.legend}>{copyPt.contractTermsReach}</span>
+      <SegmentedControl
+        aria-label={copyPt.contractTermsReach}
+        value={scope}
+        disabled={disabled}
+        onValueChange={(value) => {
+          if (value === "ALL" || value === "UPCOMING") onScope(value);
+        }}
+      >
+        <SegmentedControlItem value="UPCOMING">{copyPt.contractTermsUpcoming}</SegmentedControlItem>
+        <SegmentedControlItem value="ALL">{copyPt.contractTermsAll}</SegmentedControlItem>
+      </SegmentedControl>
+      <p className="text-sm text-muted-foreground">
+        {scope === "ALL" ? copyPt.contractTermsAllHint : copyPt.contractTermsUpcomingHint}
+      </p>
+    </div>
+  );
+}

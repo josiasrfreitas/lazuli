@@ -35,7 +35,7 @@ void test("a terms-only confirmation records a distinct financial activity once 
   try {
     const values = {
       contractId,
-      operations: [{ type: "SET_TERMS", terms: { fixedLateFeeCents: 500 } }],
+      operations: [{ type: "SET_TERMS", scope: "UPCOMING", terms: { fixedLateFeeCents: 500 } }],
     };
     const preview = await callHttpQuery({
       path: "finance.previewContractRestructure",
@@ -66,7 +66,7 @@ void test("a terms-only confirmation records a distinct financial activity once 
         action: "finance.changeContractTerms",
         title: "Condições do contrato alteradas",
         area: "FINANCIAL",
-        description: reason,
+        description: `${reason} · Multa por atraso de R$ 0,00 para R$ 5,00`,
       },
     ]);
   } finally {
@@ -87,7 +87,11 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
       contractId,
       operations: [
         { type: "REMOVE", installmentId },
-        { type: "SET_TERMS", terms: { fixedLateFeeCents: 500, interestRatePctMonthly: 1 } },
+        {
+          type: "SET_TERMS",
+          scope: "UPCOMING",
+          terms: { fixedLateFeeCents: 500, interestRatePctMonthly: 1 },
+        },
       ],
     },
   };
@@ -104,7 +108,7 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
     const { orders, version } = response.result.data.json;
     assert.equal(orders[0]!.beforeCents, 10_001);
     assert.equal(orders[0]!.afterCents, 0);
-    assert.match(version, /^[a-f0-9]{64}$/u);
+    assert.match(version, /^[a-f0-9]{64}\.[a-f0-9]{64}$/u);
     const body = { ...query.body, version, reason, commandId };
     const denied = await callHttpMutation({ path, body, staffUser: { ...ADMIN, role: "TEACHER" } });
     assert.equal(denied.status, 403);
@@ -131,8 +135,59 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
     assert.equal(events.length, 1);
     assert.equal(events[0]!.action, "finance.restructureContract");
     assert.equal(events[0]!.actorId, ADMIN.id);
-    assert.equal(events[0]!.description, reason);
+    assert.equal(
+      events[0]!.description,
+      `${reason} · Juros por mês de atraso de R$ 0,00 (0%) para R$ 1,00 (1%); Multa por atraso de R$ 0,00 para R$ 5,00; Parcela 1 removida: 10/02/2025, R$ 100,01`,
+    );
     assert.equal(events[0]!.title, "Contrato remanejado");
+  } finally {
+    await cleanup(fixture);
+  }
+});
+
+void test("HTTP edits one installment without a reason and undoes it from the history", async () => {
+  await ensureAdminUser();
+  const fixture = await restructureFixture(db);
+  const { contractId, installmentId, orderId } = fixture;
+  const values = {
+    contractId,
+    operations: [{ type: "MOVE", installmentId, dueDate: "2025-02-20" }],
+  };
+  type Body<T> = { result: { data: { json: T } } };
+  try {
+    const preview = await callHttpQuery({
+      path: "finance.previewContractRestructure",
+      body: values,
+    });
+    const { version } = ((await preview.json()) as Body<{ version: string }>).result.data.json;
+    const confirmed = await callHttpMutation({
+      path: "finance.confirmContractRestructure",
+      body: { ...values, version, commandId: randomUUID() },
+    });
+    assert.equal(confirmed.status, HTTP_OK);
+    const { restructureId } = ((await confirmed.json()) as Body<{ restructureId: string }>).result
+      .data.json;
+    const undo = {
+      path: "finance.undoContractRestructure",
+      body: { contractId, restructureId, commandId: randomUUID() },
+    };
+    const denied = await callHttpMutation({ ...undo, staffUser: { ...ADMIN, role: "TEACHER" } });
+    assert.equal(denied.status, 403);
+    const undone = await callHttpMutation(undo);
+    assert.equal(undone.status, HTTP_OK);
+    const replay = await callHttpMutation(undo);
+    assert.deepEqual(await replay.json(), await undone.json());
+    const row = await db.installment.findFirstOrThrow({ where: { orderId } });
+    assert.deepEqual(row.dueDate, new Date("2025-02-10"));
+    const events = await db.activityEvent.findMany({
+      where: { subjectId: contractId },
+      orderBy: { action: "asc" },
+    });
+    assert.deepEqual(
+      events.map((event) => event.action),
+      ["finance.restructureContract", "finance.undoContractRestructure"],
+    );
+    assert.equal(events[0]!.description, "Parcela 1: vencimento de 10/02/2025 para 20/02/2025");
   } finally {
     await cleanup(fixture);
   }

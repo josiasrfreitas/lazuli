@@ -3,6 +3,7 @@ import type {
   FinancePayerGroup,
   FinanceInstallmentRow,
 } from "@lazuli/validators";
+import { chargeDescription } from "./internal/charge-source.js";
 
 type InstallmentGroupRow = Omit<FinanceInstallmentRow, "payer" | "beneficiaries" | "material"> & {
   material?: FinanceInstallmentRow["material"] | null;
@@ -49,7 +50,10 @@ export function toPublicRow(
     paidAmountCents: row.paidAmountCents,
     collectibleBalanceCents: row.collectibleBalanceCents,
     onTimeAmountCents: row.onTimeAmountCents,
+    description: chargeDescription({ kind: row.origin, description: row.description ?? null }),
+    chargeSource: row.chargeSource,
     status: row.status,
+    ...(row.terminationRole ? { terminationRole: row.terminationRole } : {}),
     overdueDays: row.overdueDays,
     ...(row.suspendedUntil ? { suspendedUntil: row.suspendedUntil } : {}),
   };

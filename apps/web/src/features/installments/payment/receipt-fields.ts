@@ -1,6 +1,6 @@
 import { parseDateBR } from "~/lib/masks";
 
-export type ReceiptFields = { date?: string; cents?: number };
+export type ReceiptFields = { date?: string; cents?: number; payer?: string };
 
 const paidAmount =
   /^(?:valor (?:total pago|pago|recebido|transferido|enviado|do (?:pagamento|pix)|da (?:transacao|transferencia))|total pago|valor)\s*[:-]?\s*(?:r\$\s*)?((?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})$/;
@@ -37,10 +37,32 @@ export function parseReceipt(text: string): ReceiptFields {
   const [date] = dates;
   const selectedAmounts = amounts.size > 0 ? amounts : genericAmounts;
   const [cents] = selectedAmounts;
+  const payer = payerIn(text);
   return {
     ...(dates.size === 1 ? { date: date! } : {}),
     ...(selectedAmounts.size === 1 ? { cents: cents! } : {}),
+    ...(payer && { payer }),
   };
+}
+
+const payerLabel =
+  /^(?:(?:dados|nome) d[oa] )?(?:pagador|remetente|quem pagou|origem|de)(?:\s*:\s*|\s+|$)(?:nome\s*:?\s*)?(.*)$/iu;
+const personName = /^\p{L}[\p{L}'.]*(?: \p{L}[\p{L}'.]*){1,9}$/u;
+/** The name after a label of who paid, on that line or on the next; none when there are two. */
+function payerIn(text: string): string | undefined {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim().replaceAll(/\s+/g, " "))
+    .filter(Boolean);
+  const names = new Set(
+    lines.flatMap((line, index) => {
+      const found = payerLabel.exec(line);
+      if (!found) return [];
+      const name = found[1] || (lines[index + 1] ?? "").replace(/^nome\s*:?\s*/iu, "");
+      return personName.test(name) ? [name] : [];
+    }),
+  );
+  return names.size === 1 ? [...names][0] : undefined;
 }
 
 function amountInLine(line: string): number | undefined {

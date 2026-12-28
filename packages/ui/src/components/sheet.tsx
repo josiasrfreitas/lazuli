@@ -5,6 +5,7 @@ import { forwardRef } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { ownSubmit } from "../lib/own-submit";
 import { cn } from "../lib/utils";
 import { DialogCloseButton } from "./dialog";
 
@@ -74,13 +75,22 @@ export type SheetContentProps = DialogPrimitive.Popup.Props &
 
 export const SheetContent = forwardRef<HTMLDivElement, SheetContentProps>(
   (
-    { children, className, closeLabel = copyPt.close, showCloseButton = true, size, ...props },
+    {
+      children,
+      className,
+      closeLabel = copyPt.close,
+      showCloseButton = true,
+      size,
+      onSubmit,
+      ...props
+    },
     ref,
   ) => (
     <DialogPrimitive.Popup
       {...props}
       className={cn(sheetContentVariants({ size }), className)}
       data-slot="sheet-content"
+      onSubmit={ownSubmit(onSubmit)}
       ref={ref}
     >
       {showCloseButton ? <DialogCloseButton aria-label={closeLabel} /> : null}

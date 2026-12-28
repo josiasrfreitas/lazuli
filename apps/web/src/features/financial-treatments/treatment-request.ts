@@ -9,7 +9,7 @@ import type { TreatmentRow } from "./use-treatment";
 const MAX_SELECTION = 100;
 export const MIN_REASON_LENGTH = 3;
 const MAX_REASON_LENGTH = 2000;
-export type TreatmentMode = "keep" | "reduce" | "forgive";
+export type TreatmentMode = "keep" | "reduce" | "forgive" | "clear";
 type Draft = {
   studentId: string | undefined;
   chosen: TreatmentRow[];
@@ -35,9 +35,7 @@ export function treatmentRequest(draft: Draft): {
     errors.reason = "Descreva o que foi combinado com o responsável.";
   if (draft.reason.trim().length > MAX_REASON_LENGTH) errors.reason = "Use até 2.000 caracteres.";
   const newDueDate = suspensionDate(draft, errors);
-  const rows = draft.chosen.map((row) =>
-    treatmentChoice(row, { reductionCents: treatmentReduction(row, draft), errors }),
-  );
+  const rows = draft.chosen.map((row) => treatmentChoice(row, { draft, errors }));
   if (!draft.suspension && rows.every((row) => row.reductionCents === 0))
     errors.action = "Reduza os encargos ou defina um novo vencimento.";
   const parsed = financialTreatmentPreviewSchema.safeParse({
@@ -57,19 +55,34 @@ function suspensionDate(draft: Draft, errors: TreatmentErrors): string | null {
     errors.until = "A data não pode antecipar o vencimento de nenhuma parcela selecionada.";
   return value;
 }
-/** What is forgiven on one installment; "all" is every charge still unpaid on it. */
-export function treatmentReduction(
-  row: Pick<TreatmentRow, "id" | "chargesCents">,
-  { mode, amounts }: Pick<Draft, "mode" | "amounts">,
+type Choice = Pick<Draft, "mode" | "amounts"> & { suspension?: boolean };
+/** Up to how much can be forgiven; the agreed late fee only counts when it is cleared too. */
+export function treatmentLimit(
+  { chargesCents, agreedLateFeeCents }: Pick<TreatmentRow, "chargesCents" | "agreedLateFeeCents">,
+  { mode, suspension }: Omit<Choice, "amounts">,
 ): number {
+  return chargesCents + (mode === "clear" && !suspension ? agreedLateFeeCents : 0);
+}
+/** What is forgiven on one installment. */
+export function treatmentReduction(
+  row: Pick<TreatmentRow, "id" | "chargesCents" | "agreedLateFeeCents">,
+  { mode, amounts, suspension = false }: Choice,
+): number {
+  if (mode === "clear") return treatmentLimit(row, { mode, suspension });
   if (mode === "keep" || row.chargesCents === 0) return 0;
   return mode === "forgive" ? row.chargesCents : (amounts[row.id] ?? 0);
 }
 function treatmentChoice(
   row: TreatmentRow,
-  context: { reductionCents: number; errors: TreatmentErrors },
+  { draft, errors }: { draft: Draft; errors: TreatmentErrors },
 ): FinancialTreatmentPreview["rows"][number] {
-  const { reductionCents, errors } = context;
-  if (reductionCents > row.chargesCents) errors[row.id] = "A redução não pode superar os encargos.";
-  return { installmentId: row.id, reductionCents, forgiveCharges: false };
+  const reductionCents = treatmentReduction(row, draft);
+  const limit = treatmentLimit(row, draft);
+  if (reductionCents > limit) errors[row.id] = "A redução não pode superar os encargos.";
+  return {
+    installmentId: row.id,
+    reductionCents,
+    forgiveCharges: false,
+    ...(limit > row.chargesCents ? { forgiveLateFee: true } : {}),
+  };
 }

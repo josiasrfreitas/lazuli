@@ -1,8 +1,8 @@
-import { addCalendarMonths, nearestContractUnits } from "@lazuli/domain";
+import { addCalendarMonths, nearestContractUnits, shortenedDueDay } from "@lazuli/domain";
 import { z } from "zod";
 
 import { civilDateSchema } from "./civil-date.js";
-import { payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
+import { financePayerInputSchema, payerCreateInputSchema, paymentMethodSchema } from "./finance.js";
 import { studentCreateInputSchema } from "./student.js";
 
 const MAX_PERCENT = 100;
@@ -11,6 +11,7 @@ const MAX_DURATION_MONTHS = 120;
 const MAX_PLANNED_BOOKS = 120;
 const MAX_MONTHLY_AMOUNT_CENTS = 1_000_000_000;
 const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
+const LAST_MONTH_DAY = 31;
 const MAX_SEARCH_LENGTH = 80;
 const MAX_AGREEMENT_LENGTH = 5000;
 
@@ -161,7 +162,8 @@ function scholarshipIssues(input: MaterialTerms): MaterialIssue[] {
 
 export function materialDueDatesInPeriod(
   schedule: NonNullable<ContractMaterialInput["schedule"]>,
-  period: { firstDueDate: string; startsOn: string; endsOn: string },
+  /** Without term limits only the first date and the order are checked. */
+  period: { firstDueDate: string; startsOn?: string | undefined; endsOn?: string | undefined },
 ): boolean {
   let previous = "";
   return schedule.every((row, index) => {
@@ -169,43 +171,80 @@ export function materialDueDatesInPeriod(
     const valid =
       (index !== 0 || due === period.firstDueDate) &&
       due >= previous &&
-      due >= period.startsOn &&
-      due <= period.endsOn;
+      (period.startsOn === undefined || due >= period.startsOn) &&
+      (period.endsOn === undefined || due <= period.endsOn);
     previous = due;
     return valid;
   });
 }
 
+/**
+ * Sells books. With `contractId` (current, future or finished) the contract supplies the student
+ * and the payer; without one, `studentId` and `payer` are required. The price and the scholarship
+ * of the book are its own: a tuition scholarship changes neither.
+ */
 export const addContractMaterialInputSchema = z
   .object({
+    /** Makes a retry return the first sale. */
     commandId: z.string().uuid(),
-    contractId: z.string().uuid(),
+    contractId: z.string().uuid().optional(),
+    studentId: z.string().uuid().optional(),
+    payer: financePayerInputSchema.optional(),
+    /** The contract row this sale fills. */
     semester: z.number().int().positive().optional(),
     firstDueDate: civilDateSchema,
     material: contractMaterialInputSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((input, context) => {
+    const loose = [input.studentId, input.payer].filter((value) => value !== undefined).length;
+    if (input.contractId ? loose > 0 : loose < 2)
+      context.addIssue({
+        code: "custom",
+        path: [input.contractId || input.payer ? "studentId" : "payer"],
+        message: input.contractId
+          ? "O aluno e o pagador desta venda são os do contrato."
+          : "Informe o aluno e o pagador, ou escolha um contrato.",
+      });
+    if (!input.contractId && input.semester !== undefined)
+      context.addIssue({
+        code: "custom",
+        path: ["semester"],
+        message: "Só um contrato tem livros combinados por semestre.",
+      });
+  });
 
-function acquisitionsFitContract(
-  input: {
-    books?: { acquisition?: ContractMaterialInput | undefined }[] | undefined;
-    material?: ContractMaterialInput | undefined;
-    startsOn: string;
-    firstDueDate: string;
-  },
-  endsOn: string,
-): boolean {
-  const acquisitions =
+type ContractBooks = {
+  books?: { acquisition?: ContractMaterialInput | undefined }[] | undefined;
+  material?: ContractMaterialInput | undefined;
+  firstDueDate: string;
+};
+
+function contractAcquisitions(input: ContractBooks): ContractMaterialInput[] {
+  return (
     input.books?.flatMap((book) => (book.acquisition ? [book.acquisition] : [])) ??
-    (input.material ? [input.material] : []);
-  return acquisitions.every(
+    (input.material ? [input.material] : [])
+  );
+}
+
+/** A book may fall due outside the term; only the order of its dates is an error. */
+function acquisitionDatesInOrder(input: ContractBooks): boolean {
+  return contractAcquisitions(input).every(
     (material) =>
       !material.schedule ||
       materialDueDatesInPeriod(material.schedule, {
-        startsOn: input.startsOn,
-        endsOn,
         firstDueDate: material.firstDueDate ?? input.firstDueDate,
       }),
+  );
+}
+
+/** Planned due dates of the books, for the warning about dates outside the term. */
+export function contractBookDueDates(input: ContractBooks): string[] {
+  return contractAcquisitions(input).flatMap((material) =>
+    (material.schedule ?? []).map(
+      (line, index) =>
+        line.dueDate ?? addCalendarMonths(material.firstDueDate ?? input.firstDueDate, index),
+    ),
   );
 }
 
@@ -269,11 +308,26 @@ export const createMonthlyContractInputSchema = z
     startsOn: civilDateSchema,
     endsOn: civilDateSchema.optional(),
     durationMonths: z.number().int().min(1).max(MAX_DURATION_MONTHS),
-    installmentCount: z.number().int().positive().optional(),
+    installmentCount: z
+      .number()
+      .int()
+      .positive()
+      .max(MAX_DURATION_MONTHS, `Use até ${MAX_DURATION_MONTHS} parcelas.`)
+      .optional(),
     firstDueDate: civilDateSchema,
+    /** The agreed day, only when the month of the first due date is too short for it. */
+    dueDay: z.number().int().min(1).max(LAST_MONTH_DAY).optional(),
     monthlyAmountCents: z.number().int().positive().max(MAX_MONTHLY_AMOUNT_CENTS),
     enrollmentFeeCents: z.number().int().nonnegative().max(MAX_PERSISTED_AMOUNT_CENTS).optional(),
-    punctualityDiscountPct: percentage.optional(),
+    /** Left out, the fee is due on the agreement date. */
+    enrollmentFeeDueDate: civilDateSchema.optional(),
+    /**
+     * Terms of this contract. Left out, they follow the renewed contract or the school; null
+     * registers the contract without that term.
+     */
+    punctualityDiscountPct: percentage.nullish(),
+    fixedLateFeeCents: z.number().int().nonnegative().max(MAX_PERSISTED_AMOUNT_CENTS).optional(),
+    interestRatePctMonthly: percentage.nullish(),
     scholarshipPct: scholarshipPercentage.optional(),
     scholarshipAgreement: z
       .string()
@@ -319,13 +373,20 @@ export const createMonthlyContractInputSchema = z
       });
     }
   })
+  .superRefine(({ dueDay, firstDueDate }, context) => {
+    if (dueDay !== undefined && shortenedDueDay(firstDueDate, dueDay) === undefined)
+      context.addIssue({
+        code: "custom",
+        path: ["firstDueDate"],
+        message: "O dia combinado não corresponde ao primeiro vencimento.",
+      });
+  })
   .superRefine((input, context) => {
-    const end = input.endsOn ?? addCalendarMonths(input.startsOn, input.durationMonths);
-    if (!acquisitionsFitContract(input, end))
+    if (!acquisitionDatesInOrder(input))
       context.addIssue({
         code: "custom",
         path: ["books"],
-        message: "Confira a ordem dos vencimentos e a vigência do contrato.",
+        message: "Confira a ordem dos vencimentos do livro.",
       });
   })
   .superRefine((input, context) => {
@@ -342,29 +403,6 @@ export const createMonthlyContractInputSchema = z
         path: ["books"],
         message:
           "Todo livro do contrato gera uma cobrança. Escolha o livro e confira os termos, ou remova-o.",
-      });
-    }
-    if (!input.books && !input.renewedFromId && !input.material) {
-      context.addIssue({
-        code: "custom",
-        path: ["material", "stageIds"],
-        message: "Inclua o material para criar um novo contrato.",
-      });
-    }
-  })
-  .superRefine((input, context) => {
-    if (input.renewedFromId && (input.enrollmentFeeCents ?? 0) > 0) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["enrollmentFeeCents"],
-        message: "A rematrícula é gratuita.",
-      });
-    }
-    if (input.installmentCount !== undefined && input.installmentCount > input.durationMonths) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["installmentCount"],
-        message: "A quantidade de parcelas não pode ultrapassar a duração do contrato em meses.",
       });
     }
   })
@@ -392,14 +430,19 @@ export const listContractsInputSchema = z
     payerId: z.string().uuid().optional(),
     studentId: z.string().uuid().optional(),
     scheduleType: z.enum(["REGULAR", "PERSONALIZED", "VIP"]).optional(),
-    followUp: z.boolean().optional(),
-    grouped: z.boolean().optional(),
     materialState: z.enum(["ACQUIRED", "PLANNED"]).optional(),
     startsFrom: civilDateSchema.optional(),
     endsTo: civilDateSchema.optional(),
     status: z.enum(["INADIMPLENTE", "EM_DIA", "QUITADO", "SEM_SALDO", "CANCELADO"]).optional(),
   })
   .strict();
+
+/** By enrollment, with its contract or still without one, whole students at a time. */
+export const listEnrollmentsInputSchema = listContractsInputSchema.extend({
+  followUp: z.boolean().optional(),
+  materialState: z.enum(["ACQUIRED", "PLANNED", "TO_SET"]).optional(),
+  missing: z.enum(["CONTRACT", "CLASS", "RENEWAL"]).optional(),
+});
 
 export const contractPartySearchInputSchema = z
   .object({

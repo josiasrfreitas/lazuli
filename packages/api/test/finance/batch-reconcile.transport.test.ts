@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 import { db } from "@lazuli/db";
@@ -55,6 +56,7 @@ function registerFinanceBatchReconcileBehaviorHappyPath(): void {
       path: "finance.createOrder",
       body: {
         ...DEFAULT_ORDER_INPUT,
+        commandId: randomUUID(),
         payer: { mode: "existing", payerId: payer.id },
         beneficiaryStudentIds: [student.id],
       },
@@ -67,6 +69,7 @@ function registerFinanceBatchReconcileBehaviorHappyPath(): void {
     const response = await callHttpMutation({
       path: "finance.batchReconcile",
       body: {
+        commandId: randomUUID(),
         date: "2026-04-15",
         method: "PIX",
         externalReference: "GRE-46-HTTP-CORA",

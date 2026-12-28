@@ -5,11 +5,10 @@ import Link from "next/link";
 
 import { Badge, Button, cn, DetailFact, DetailFacts, InlineSkeleton } from "@lazuli/ui";
 
-import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { useStaffAccess } from "~/lib/staff-access-context";
 import { SignatureValue } from "./signature";
-import { dayMonth, exitReason, fullDate, SETTLED, type Person } from "./model";
+import { exitReason, fullDate, type Person, type PersonDetail } from "./model";
+import { EnrollmentFact, type Lacks } from "./person-enrollment";
 
 const FACT =
   "lz-arrive flex h-8 items-center gap-2 font-display text-h3 font-medium lining-nums tabular-nums";
@@ -54,99 +53,19 @@ function Unknown({
   );
 }
 
-const financeOf = (person: Person): { href: string; label: string } => ({
-  href: `/alunos/${person.studentId}?secao=financeiro`,
-  label: copyPt.record2,
-});
-
-type Item = NonNullable<NonNullable<Person["entry"]>["enrollment" | "signature"]>;
-
-function itemText(item: Item, signed: boolean): string {
-  if (item.state === "waived") return copyPt.renewalWaived;
-  if (SETTLED.has(item.state)) return signed ? copyPt.renewalSigned : copyPt.paid;
-  if (!item.date) return copyPt.renewalNoDate;
-  return formatMessage(
-    item.state === "overdue" ? copyPt.renewalWasDue : copyPt.formatPayUpTo,
-    dayMonth(item.date),
-  );
-}
-
-function EntryFact({
-  label,
-  item,
-  person,
-  signed = false,
-}: {
-  label: string;
-  item: Item | null;
-  person: Person;
-  signed?: boolean;
-}): ReactElement {
-  const restricted = !useStaffAccess().can("contracts-receivables");
-  if (restricted)
-    return (
-      <DetailFact label={label}>
-        <Unknown>{person.financeGap}</Unknown>
-      </DetailFact>
-    );
-  if (signed && person.finance)
-    return (
-      <DetailFact label={label}>
-        <SignatureValue finance={person.finance} />
-      </DetailFact>
-    );
+/** Recorded here by who has seen it signed; the fee and the book are told with the enrollment. */
+function SignatureFact({ person }: { person: Person }): ReactElement | null {
+  if (!person.finance) return null;
   return (
-    <DetailFact label={label}>
-      {!item || item.state === "unknown" ? (
-        <Unknown to={financeOf(person)}>{copyPt.renewalNoInformation}</Unknown>
-      ) : (
-        <Value alert={item.state === "overdue"} done={SETTLED.has(item.state)}>
-          {itemText(item, signed)}
-        </Value>
-      )}
+    <DetailFact label={copyPt.formationSignature}>
+      <SignatureValue finance={person.finance} />
     </DetailFact>
-  );
-}
-
-function EntryFacts({ person }: { person: Person }): ReactElement {
-  const { entry } = person;
-  return (
-    <>
-      <EntryFact item={entry?.enrollment ?? null} label={copyPt.enrollment} person={person} />
-      <EntryFact item={entry?.material ?? null} label={copyPt.materials} person={person} />
-      <EntryFact item={entry?.signature ?? null} label={copyPt.contract} person={person} signed />
-    </>
   );
 }
 
 /** The reason the server gave is the one that gets the sign: the limit is not applied here. */
 const raised = ({ hold, warn }: Person, label: string): boolean =>
   [...hold, ...warn].includes(label);
-
-const RENEWALS: Partial<Record<NonNullable<Person["renewal"]>, string>> = {
-  unrecorded: copyPt.renewalUnrecorded,
-};
-
-function ContractFact({ person }: { person: Person }): ReactElement {
-  const restricted = !useStaffAccess().can("contracts-receivables");
-  const end = person.finance?.contractEnd;
-  const about = person.renewal && RENEWALS[person.renewal];
-  return (
-    <DetailFact label={copyPt.contract}>
-      {end ? (
-        <span className="grid">
-          <span className="flex min-h-8 flex-wrap items-center gap-x-2">
-            <Value>{fullDate(end)}</Value>
-            {person.renewal === "presumed" && <Badge>{copyPt.renewalPresumed}</Badge>}
-          </span>
-          {about && <span className="text-caption text-muted-foreground">{about}</span>}
-        </span>
-      ) : (
-        <Unknown to={restricted ? undefined : financeOf(person)}>{person.financeGap}</Unknown>
-      )}
-    </DetailFact>
-  );
-}
 
 function StudentFacts({ person }: { person: Person }): ReactElement {
   const { grade, attendance, sourceClassId, gaps } = person;
@@ -173,21 +92,30 @@ function StudentFacts({ person }: { person: Person }): ReactElement {
           </Value>
         )}
       </DetailFact>
-      <ContractFact person={person} />
     </>
   );
 }
 
-export function Facts({ person }: { person: Person | undefined }): ReactElement {
+type Props = {
+  person: Person | undefined;
+  enrollment: PersonDetail["enrollment"] | undefined;
+  lacks: Lacks;
+  step?: ReactNode;
+};
+export function Facts({ person, enrollment, lacks, step }: Props): ReactElement {
   return (
     <DetailFacts layout="columns">
       {person === undefined &&
-        [copyPt.grade, copyPt.attendance, copyPt.contract].map((label) => (
+        [copyPt.grade, copyPt.attendance, copyPt.enrollment].map((label) => (
           <DetailFact key={label} label={label}>
             <InlineSkeleton className="h-4 w-20" shape="block" />
           </DetailFact>
         ))}
-      {person && (person.entry ? <EntryFacts person={person} /> : <StudentFacts person={person} />)}
+      {person && !person.entry && <StudentFacts person={person} />}
+      {person && (
+        <EnrollmentFact enrollment={enrollment} lacks={lacks} person={person} step={step} />
+      )}
+      {person?.entry && <SignatureFact person={person} />}
     </DetailFacts>
   );
 }

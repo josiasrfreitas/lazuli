@@ -1,0 +1,226 @@
+.field {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.field[data-wide] {
+  grid-column: 1 / -1;
+}
+
+.count {
+  display: grid;
+}
+
+.search {
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.label {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+  line-height: 1.125rem;
+}
+
+.hint {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: 1.35;
+}
+
+.hint[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.money,
+.date {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.money input,
+.date input {
+  font-variant-numeric: tabular-nums;
+}
+
+/* As wide as what they hold, wherever the field stands. */
+.money input {
+  max-width: 8rem;
+}
+
+.date input {
+  max-width: 7.5rem;
+}
+
+.count input {
+  max-width: 4.5rem;
+}
+
+.share {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 100%;
+  max-width: 8rem;
+  height: var(--lz-control-sm);
+  align-items: center;
+  justify-items: end;
+  padding-right: 0.625rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Two buttons as wide as their signs, and the words for them. */
+.step {
+  display: flex;
+  min-width: 0;
+  min-height: var(--lz-control-sm);
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--lz-text-caption);
+  line-height: 1.35;
+}
+
+.step > span {
+  display: flex;
+  height: var(--lz-control-sm);
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+}
+
+.step output {
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+
+.step button {
+  width: 2rem;
+  cursor: pointer;
+  color: var(--interactive);
+  font-size: 1.125rem;
+}
+
+.step button + button {
+  border-left: 1px solid var(--input);
+}
+
+.step button:hover {
+  background: var(--accent);
+}
+
+.step button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* A date with its months beside it; what the date has to say goes on below both. */
+.due {
+  display: flex;
+  min-width: 0;
+  align-items: start;
+  gap: 0.25rem;
+}
+
+.due > .date {
+  flex: 0 0 7.5rem;
+}
+
+.due .hint {
+  width: max-content;
+  max-width: 18rem;
+}
+
+/* Every option as wide as it can get, to know whether they fit in one line. */
+.field[data-fit="measure"] [data-slot="segmented-control-item"] {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+/* When they do not, each one is a box of its own: there is no line left to stand on. */
+.field[data-fit="grid"] {
+  width: 100%;
+}
+
+.field[data-fit="grid"] [data-slot="segmented-control"] {
+  display: grid;
+  width: 100%;
+  height: auto;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+}
+
+.field[data-fit="grid"] [data-slot="segmented-control-item"] {
+  min-height: var(--lz-control-sm);
+  justify-content: start;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  padding: 0.25rem 0.625rem;
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+}
+
+.field[data-fit="grid"] [data-slot="segmented-control-item"][data-pressed] {
+  background: var(--accent);
+}
+
+.field[data-fit="grid"] [data-slot="segmented-control-item"]:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* Someone new who pays: four short answers, two by two. */
+.person {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.known,
+.person > .link {
+  grid-column: 1 / -1;
+}
+
+.known {
+  color: var(--warning);
+  font-size: var(--lz-text-caption);
+  line-height: 1.4;
+}
+
+.link {
+  justify-self: start;
+  border-radius: var(--radius-sm);
+  color: var(--interactive);
+  cursor: pointer;
+  font-size: var(--lz-text-caption);
+}
+
+.known .link {
+  margin-right: 0.75rem;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

@@ -67,3 +67,18 @@ void it("charges books bought on this contract and prints a planned book paid ea
     null,
   );
 });
+
+void it("names every copy of a book, and still misses one planned twice and sold once", () => {
+  const [first, second] = books;
+  const twice = { ...plan, sales: [first!, second!, first!], payments: [[3000, 3001], [9000]] };
+  assert.deepEqual(draftBookTerms(twice), {
+    stages: ["S1", "S1", "S2"],
+    materialInstallmentsCents: [3000, 3001, 9000],
+    priorMaterialPayments: [],
+  });
+  const planned = [plan.planned[0]!, plan.planned[0]!];
+  assert.equal(
+    draftBookTerms({ ...twice, planned, sales: [first!] }).materialInstallmentsCents,
+    null,
+  );
+});

@@ -14,6 +14,7 @@ import type { studentUpdateContactInputSchema, z } from "@lazuli/validators";
 import { badRequest, notFound } from "../trpc/errors.js";
 import { isMinorTodayInSaoPaulo } from "./date-rules.js";
 import { STUDENT_NOT_FOUND_MESSAGE } from "./errors.js";
+import { loadNamesakes } from "./namesakes.js";
 import type { StudentProfile } from "./profile.js";
 import { toStudentProfile } from "./profile.js";
 import {
@@ -83,6 +84,8 @@ export async function readStudentProfile(input: {
   }
 
   const started = await hasEffectiveEnrollment(input.database, { studentId: student.id, today });
+  const namesakes = await loadNamesakes(input.database, { studentIds: [student.id], now });
+  const namesake = namesakes.get(student.id);
   const linked = student.recordsNotes[0];
   const fallback = student._count.recordsNotes === 0 ? student.notes : null;
   const { notes, ...version } = profileFields(linked, fallback);
@@ -95,6 +98,7 @@ export async function readStudentProfile(input: {
       },
     ),
     ...version,
+    ...(namesake ? { namesake } : {}),
   };
 }
 
