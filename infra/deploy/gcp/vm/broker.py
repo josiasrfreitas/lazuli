@@ -55,7 +55,8 @@ def endpoints(config):
     return {
         network + '2': cache(partial(delegated, config[role + 'Account']))
         for role, network in NETWORKS.items()
-        if role == 'web' or config.get('enableWorker') is True
+        if (role == 'web' and config.get('environment', 'prod') == 'prod')
+        or (role == 'worker' and config.get('enableWorker') is True)
     }
 
 

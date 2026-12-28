@@ -56,6 +56,30 @@ class Runtime(unittest.TestCase):
             self.assertNotIn(key, worker)
         self.assertFalse(any('MIGRATION_URL' in call.args[0] for call in request.call_args_list))
 
+    @patch.object(prepare, 'request', return_value={'payload': {'data': base64.b64encode(b'fake')}})
+    @patch.object(prepare, 'delegated', return_value=('fake', 3600))
+    def test_staging_worker_only(self, delegated, request):
+        c = config()
+        del c['webAccount']
+        c.update(environment='staging', enableWorker=True, domain='staging.' + c['domain'])
+        for key in ('image', 'bucket', 'workerAccount'):
+            c[key] = c[key].replace('lazuli-prod', 'lazuli-staging')
+        prepare.prepare(c)
+        delegated.assert_called_once_with(c['workerAccount'])
+        self.assertEqual(list(broker.endpoints(c)), ['172.30.1.2'])
+        self.assertFalse((self.root / 'web.json').exists())
+        compose = (self.root / 'compose.env').read_text()
+        self.assertIn('WORKER_MEMORY=640m', compose)
+        self.assertIn('WORKER_START_PERIOD=210s', compose)
+        self.assertTrue((self.root / 'server-ca.pem').exists())
+        worker = json.loads((self.root / 'worker.json').read_text())
+        self.assertEqual(worker['HATCHET_CLIENT_NAMESPACE'], 'lazuli-staging')
+        self.assertTrue(all('/secrets/lazuli-staging-' in call.args[0] for call in request.call_args_list))
+        with self.assertRaises(ValueError):
+            prepare.validate(c | {'image': config()['image']})
+        with self.assertRaises(ValueError):
+            prepare.validate(c | {'workerAccount': config()['workerAccount']})
+
     @patch.object(alerts, 'request')
     @patch.object(alerts, 'host_token', return_value='fake')
     def test_status_only(self, token, request):

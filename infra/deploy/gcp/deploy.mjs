@@ -38,6 +38,7 @@ const {
   environment: target,
   currentImage,
   productionVmName,
+  stagingWorkerVm,
 } = outputs();
 if (productionVmName && !migrationOnly) {
   throw new Error("Production VM enabled. Use --migration-only followed by deploy-vm.mjs");
@@ -84,3 +85,16 @@ execFileSync("gcloud", ["run", "jobs", "execute", migrationJob, ...scope, "--wai
   stdio: "inherit",
 });
 if (!migrationOnly) apply(...migration, "--config", `image=${image}`);
+
+// Keep the staging web on Cloud Run. The worker follows the validated web digest.
+if (environment === "staging" && stagingWorkerVm?.active) {
+  execFileSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./deploy-vm.mjs", import.meta.url)),
+      image,
+      "--staging-worker-after-drain",
+    ],
+    { stdio: "inherit" },
+  );
+}

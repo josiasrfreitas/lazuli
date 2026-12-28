@@ -50,6 +50,39 @@ export function deployment(stack, image, mode, loadBalancerIp) {
   };
 }
 
+export function stagingWorkerDeployment(stack, image) {
+  const stagingRegistry = `${region}-docker.pkg.dev/${project}/lazuli-staging`;
+  const prefix = stagingRegistry + "/lazuli@sha256:";
+  const host = "staging.lazuli.fisklagarto.com.br";
+  if (
+    stack.environment !== "staging" ||
+    stack.project !== project ||
+    stack.region !== region ||
+    stack.registry !== stagingRegistry ||
+    stack.stagingWorkerVm?.name !== "lazuli-staging-vm" ||
+    stack.stagingWorkerVm.active !== true ||
+    stack.stagingWorkerVm.zone !== region + "-a" ||
+    stack.appUrl !== "https://" + host ||
+    !image?.startsWith(prefix) ||
+    !/^[a-f0-9]{64}$/.test(image.slice(prefix.length)) ||
+    stack.currentImage !== image ||
+    stack.currentMigrationImage !== image
+  )
+    throw new Error("Expected staging worker VM and matching web and migration digests");
+  return {
+    environment: "staging",
+    image,
+    project,
+    domain: host,
+    emailFrom: stack.emailFrom,
+    legacyBuckets: stack.legacyBuckets,
+    optionalSecrets: stack.optionalSecrets,
+    bucket: stack.bucket,
+    workerAccount: stack.workerAccount,
+    enableWorker: true,
+  };
+}
+
 export function amd64Image(image, bytes) {
   const [repository, digest] = image.split("@");
   if (digest !== "sha256:" + createHash("sha256").update(bytes).digest("hex")) {
@@ -83,12 +116,12 @@ const succeeded = ({ completionTime, succeededCount, failedCount, cancelledCount
 const MAX_PAGES = 100;
 
 /** Every page: one still running may be older than any other and come anywhere. */
-async function allExecutions(read) {
+async function allExecutions(read, name) {
   const all = [];
   let page = "";
   for (let count = 0; count < MAX_PAGES; count += 1) {
     const { executions = [], nextPageToken } = await read(
-      `jobs/lazuli-prod-migrate/executions?pageSize=100${page}`,
+      `jobs/${name}-migrate/executions?pageSize=100${page}`,
     );
     all.push(...executions);
     if (!nextPageToken) return all;
@@ -98,8 +131,8 @@ async function allExecutions(read) {
 }
 
 /** The last one that is not a data script, by its date and not by its place in the list. */
-async function lastMigration(read, latest) {
-  const executions = await allExecutions(read);
+async function lastMigration(read, latest, name) {
+  const executions = await allExecutions(read, name);
   const running = executions.find(({ completionTime }) => !completionTime);
   if (running)
     throw new Error(`An execution of the migration job has not finished: ${nameOf(running)}`);
@@ -114,17 +147,22 @@ async function lastMigration(read, latest) {
 }
 
 export async function verifyRelease(read, config, resolvePlatform) {
-  const job = await read("jobs/lazuli-prod-migrate");
+  const staging = config.environment === "staging";
+  const name = staging ? "lazuli-staging" : "lazuli-prod";
+  const job = await read(`jobs/${name}-migrate`);
   const latest = nameOf(job.latestCreatedExecution ?? {});
-  const result = await lastMigration(read, latest);
+  const result = await lastMigration(read, latest, name);
   if (
     !result ||
     !isMigration(result) ||
     !succeeded(result) ||
-    !/^lazuli-prod-migrate-[a-z0-9]+$/.test(nameOf(result)) ||
+    !nameOf(result)?.startsWith(name + "-migrate-") ||
+    !/^lazuli-(prod|staging)-migrate-[a-z0-9]+$/.test(nameOf(result)) ||
     job.template?.template?.containers?.[0]?.image !== config.image
   ) {
-    throw new Error("Last production migration did not succeed with this digest");
+    throw new Error(
+      `Last ${staging ? "staging" : "production"} migration did not succeed with this digest`,
+    );
   }
   const executed = result.template?.containers?.[0]?.image;
   // Cloud Run resolves the OCI index in the Job to a platform manifest at execution.
@@ -132,7 +170,7 @@ export async function verifyRelease(read, config, resolvePlatform) {
     throw new Error("Unexpected migration execution image");
   }
   if (!config.enableWorker) return;
-  const pool = await read("workerPools/lazuli-prod-worker");
+  const pool = await read(`workerPools/${name}-worker`);
   const containers = pool.template?.containers;
   if (
     pool.reconciling ||
@@ -164,7 +202,7 @@ function cloud() {
     const response = await fetch(`https://${host}/v2/${repo}/manifests/${digest}`, {
       headers: { ...headers, Accept: "application/vnd.oci.image.index.v1+json" },
     });
-    if (!response.ok) throw new Error(`Cannot verify production index (${response.status})`);
+    if (!response.ok) throw new Error(`Cannot verify image index (${response.status})`);
     return amd64Image(image, Buffer.from(await response.arrayBuffer()));
   }
   return { read, resolvePlatform };
@@ -182,9 +220,9 @@ export function onVm(stack, command, options) {
     [
       "compute",
       "ssh",
-      stack.productionVmName,
+      stack.environment === "staging" ? stack.stagingWorkerVm.name : stack.productionVmName,
       "--zone",
-      stack.productionVmZone,
+      stack.environment === "staging" ? stack.stagingWorkerVm.zone : stack.productionVmZone,
       "--project",
       project,
       "--tunnel-through-iap",
@@ -199,22 +237,37 @@ export function onVm(stack, command, options) {
 async function deploy() {
   const [image, mode, ...extra] = process.argv.slice(2);
   if (!image || extra.length) {
-    throw new Error("Usage: deploy-vm.mjs IMAGE [--worker-after-drain|--rollback]");
+    throw new Error(
+      "Usage: deploy-vm.mjs IMAGE [--worker-after-drain|--rollback|--staging-worker-after-drain]",
+    );
   }
+  const staging = mode === "--staging-worker-after-drain";
   const stack = JSON.parse(
-    run("pulumi", ["-C", "infra/gcp", "stack", "output", "--stack", "prod", "--json"]),
+    run("pulumi", [
+      "-C",
+      "infra/gcp",
+      "stack",
+      "output",
+      "--stack",
+      staging ? "staging" : "prod",
+      "--json",
+    ]),
   );
-  const ip = run("gcloud", [
-    "compute",
-    "addresses",
-    "describe",
-    "lazuli-web",
-    "--global",
-    "--project",
-    project,
-    "--format=value(address)",
-  ]);
-  const config = deployment(stack, image, mode, ip);
+  const ip = staging
+    ? undefined
+    : run("gcloud", [
+        "compute",
+        "addresses",
+        "describe",
+        "lazuli-web",
+        "--global",
+        "--project",
+        project,
+        "--format=value(address)",
+      ]);
+  const config = staging
+    ? stagingWorkerDeployment(stack, image)
+    : deployment(stack, image, mode, ip);
   const rollback = mode === "--rollback";
   if (!rollback) await verifyWithCloud(config);
 

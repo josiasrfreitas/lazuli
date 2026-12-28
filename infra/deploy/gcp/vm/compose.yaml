@@ -1,7 +1,7 @@
 name: lazuli
 
 x-runtime: &runtime
-  image: ${IMAGE:?Immutable production image required}
+  image: ${IMAGE:?Immutable environment image required}
   pull_policy: never
   user: "1000:1000"
   cap_drop: [ALL]
@@ -53,7 +53,7 @@ services:
     <<: *runtime
     profiles: [worker]
     command: ["worker"]
-    mem_limit: 1g
+    mem_limit: ${WORKER_MEMORY:-1g}
     stop_grace_period: 340s
     networks:
       worker:
@@ -64,7 +64,7 @@ services:
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/lazuli-worker-ready"]
       interval: 10s
-      start_period: 60s
+      start_period: ${WORKER_START_PERIOD:-60s}
       retries: 3
 
 networks:

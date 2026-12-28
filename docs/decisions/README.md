@@ -52,6 +52,7 @@ not rewrite history.
 | [0035 Migrar infraestrutura para Google Cloud](0035-migrar-infraestrutura-para-google-cloud.md)                           | Accepted   |
 | [0036 Executar a aplicação de produção em uma VM](0036-vm-unica-em-producao.md)                                           | Accepted   |
 | [0037 Matrícula como período do aluno na escola](0037-matricula-como-periodo-do-aluno.md)                                 | Proposed   |
+| [0038 Worker de staging em VM](0038-worker-staging-vm.md)                                                                 | Accepted   |
 
 Use this compact template:
 

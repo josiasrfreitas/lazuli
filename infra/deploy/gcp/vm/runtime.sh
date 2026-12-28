@@ -33,7 +33,11 @@ for index in 0 1; do
 done
 
 python3 -B prepare.py
-compose up -d --wait --wait-timeout 150 --remove-orphans
+if jq -e '.environment == "staging"' config.json >/dev/null; then
+  compose up -d --wait --wait-timeout 240 --remove-orphans worker
+else
+  compose up -d --wait --wait-timeout 150 --remove-orphans
+fi
 systemd-notify --ready
 # Docker must never start a container before the host reinstalls its firewall.
 # Let systemd recreate the project if either process exits.
