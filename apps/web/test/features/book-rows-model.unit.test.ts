@@ -70,8 +70,13 @@ void it("asks for the reason of a scholarship only when someone tries to move on
   assert.equal(view(withBookReason(book, "Irmão matriculado")).pending, "");
 });
 
-void it("refuses a due date before the contract starts or out of order", () => {
-  assert.notEqual(view(withDueDate(suggested(), { index: 0, due: "2026-11-01" })).pending, "");
+void it("accepts a due date outside the term with a notice and refuses dates out of order", () => {
+  assert.equal(view(suggested()).notice, "");
+  for (const due of ["2026-11-01", "2028-01-10"]) {
+    const outside = view(withDueDate(suggested(), { index: 0, due }));
+    assert.equal(outside.pending, "");
+    assert.match(outside.notice, /fora da vigência/u);
+  }
   const two = withInstallments(suggested(), 2);
   assert.notEqual(view(withDueDate(two, { index: 1, due: "2027-01-01" })).pending, "");
 });

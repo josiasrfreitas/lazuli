@@ -2,7 +2,15 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { ReactElement, ReactNode } from "react";
 import { useQueryState } from "nuqs";
-import { GraduationCap, CalendarDays, FilePenLine, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  GraduationCap,
+  CalendarDays,
+  FilePenLine,
+  type LucideIcon,
+} from "lucide-react";
+import { Button } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import { formatDateOnlyBR } from "~/lib/format";
 import { useStudentPedagogy, type StudentProfile, type StudentEnrollment } from "./logic";
@@ -17,6 +25,8 @@ import { OccurrenceClassContext } from "~/features/pedagogical-follow-up/occurre
 import { classOutsideHeader } from "./pedagogy/stage-model";
 import { PedagogyPanel } from "./pedagogy/pedagogy-panel";
 import { ContractTerminationNotice } from "./contract-termination-notice";
+import { chooseClassHref } from "~/features/continuity/class-links";
+import { useIntakeAvailable } from "../new-student/intake-access";
 import { StudentChooseClass } from "./student-choose-class";
 import type { RouterOutputs } from "@lazuli/api";
 
@@ -115,6 +125,7 @@ function NoCurrentPedagogy({
         upcoming={upcoming}
         hasHistory={history.some((row) => row.entryDate <= today)}
         studentId={profile.id}
+        active={profile.contact.status === "ACTIVE"}
       />
       <FollowUpPanel
         student={{ id: profile.id, name: profile.contact.fullName }}
@@ -135,10 +146,12 @@ function NoCurrentEnrollment({
   upcoming,
   hasHistory,
   studentId,
+  active,
 }: {
   upcoming?: StudentEnrollment | undefined;
   hasHistory: boolean;
   studentId: string;
+  active: boolean;
 }): ReactElement {
   const pending = trpc.students.pendingActions.useQuery(
     { id: studentId },
@@ -165,9 +178,31 @@ function NoCurrentEnrollment({
         {title}
       </h2>
       <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{description}</p>
-      {!upcoming && !hasHistory && <StudentChooseClass studentId={studentId} />}
+      {!upcoming && <ChooseClassAction {...{ hasHistory, studentId, active }} />}
     </section>
   );
+}
+
+/** The first class has its own step here; a returning student joins from the enrollment. */
+function ChooseClassAction({
+  hasHistory,
+  studentId,
+  active,
+}: {
+  hasHistory: boolean;
+  studentId: string;
+  active: boolean;
+}): ReactElement | null {
+  const intake = useIntakeAvailable();
+  if (!hasHistory) return <StudentChooseClass studentId={studentId} />;
+  return active ? (
+    <Button
+      nativeButton={false}
+      render={<Link href={intake ? chooseClassHref(studentId) : "/turmas"} />}
+    >
+      {copyPt.chooseStudentClass} <ArrowRight aria-hidden="true" />
+    </Button>
+  ) : null;
 }
 
 function emptyEnrollmentContent({

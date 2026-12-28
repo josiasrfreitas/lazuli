@@ -7,6 +7,7 @@ import { postponeClass, postponeSchema } from "./postpone.js";
 import { assignLeadInterest, leadInterestSchema } from "./lead-interest.js";
 import { mergeClass, mergeClassSchema } from "./merge.js";
 import { prepareSemester } from "./prepare.js";
+import { studentsLeftOut } from "./left-out.js";
 import { moveSchema, declineSchema, movePlacements, declinePlacements } from "./commands.js";
 import {
   z,
@@ -151,6 +152,9 @@ export const semesterOrganizationRouter = router({
         { timeout: 30_000 },
       ),
     ),
+  leftOut: adminProcedure
+    .input(semesterScopeSchema)
+    .query(({ ctx, input }) => studentsLeftOut(context(ctx), input.semesterId)),
   move: adminProcedure.input(moveSchema).mutation(({ ctx, input }) =>
     ctx.db.$transaction((database) => movePlacements({ ...context(ctx), database }, input), {
       timeout: 30_000,

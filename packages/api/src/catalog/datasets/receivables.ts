@@ -81,8 +81,8 @@ export const receivables = {
     },
     previsto: {
       humanDescription:
-        "É o que está previsto para entrar no período, já com os ajustes. Vale a data de vencimento, mesmo nas férias, e não a de pagamento. Pedidos cancelados e parcelas dispensadas ficam de fora.",
-      label: "Previsto",
+        "É o que está previsto para entrar no período, já com os descontos aplicáveis. Vale a data de vencimento, mesmo nas férias, e não a de pagamento. Pedidos cancelados e parcelas dispensadas ficam de fora.",
+      label: "Previsto com descontos",
       type: "money",
       requires: totals,
       privacy: "controlled",

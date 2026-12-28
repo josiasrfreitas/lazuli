@@ -351,10 +351,18 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
     assert.equal(overdue.gaps.includes("Sem resposta da escola"), false);
     const overdueDetail = await api.person({ ...scope, id: overdue.id });
     assert.equal(overdueDetail.awaitingSchoolResponse, true);
+    // The same enrollment the student's own page reads, and nothing for who may not see contracts.
+    const ledger = await createCaller({ db, staffUser: actor, now }).finance.studentLedger({
+      studentId: overdue.studentId,
+    });
+    const told = overdueDetail.enrollment;
+    assert.ok(ledger.enrollments.some(({ id }) => id === (told?.current ?? told?.last)?.id));
+    const hidden = await caller("SECRETARY").person({ ...scope, id: overdue.id });
+    assert.equal(hidden.enrollment, null);
     const personDetail = await api.person({ ...scope, id: person.id });
     assert.equal(personDetail.awaitingSchoolResponse, false);
     const signature = {
-      contractId: overdue.finance.contractId,
+      contractId: overdue.finance.contractId!,
       version: 0,
       signedOn: "2097-04-14",
     };
@@ -472,6 +480,18 @@ void test("central reads 700 students, protects scope and keeps changes atomic",
   await context.test("moves and exits", async () => {
     await assert.rejects(api.decide(move), { code: "BAD_REQUEST" });
     await assert.rejects(api.decide({ ...move, planId: roomIds[59]! }), { code: "BAD_REQUEST" });
+    // Rooms hold twelve people each, and 25 seats are a reference, not a block.
+    const crowd = ids.filter(({ index }) => index < 690 && [10, 11].includes(index % 58));
+    const over = await api.decide({
+      ...move,
+      planId: roomIds[12]!,
+      selection: crowd.map(({ index }) => selected(index)),
+    });
+    const { rooms } = await api.board(scope);
+    const crowded = rooms.find(({ id }) => id === roomIds[12]);
+    assert.ok(crowded && crowded.taken > crowded.capacity);
+    assert.equal(crowded.vacant, 0);
+    await api.decide({ ...scope, action: "undoMove", selection: over });
     const changed = await api.decide({ ...move, planId: roomIds[5]! });
     const outgoing = await api.preview({
       ...scope,

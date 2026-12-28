@@ -1,12 +1,12 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import type { Capability } from "@lazuli/auth/capabilities";
-import { z } from "@lazuli/validators";
 import { createServiceLogger, safeError, reportError } from "@lazuli/logging";
 import superjson from "superjson";
 
 import type { Context } from "./context.js";
 import { parseTrpcDevelopmentDelay, withDevelopmentTiming } from "./development-timing.js";
 import { procedureOutcomeLabel } from "./procedure-labels.js";
+import { refusalMessage, refusedFields } from "./refusal.js";
 import { assertCapability, isAdministrator, resourceScope } from "./rbac.js";
 import { isCatalogReadContext } from "../catalog/read-context.js";
 
@@ -16,16 +16,6 @@ const developmentDelay = isDevelopment
   ? parseTrpcDevelopmentDelay(globalThis.process.env.TRPC_DEV_DELAY_MS)
   : 0;
 
-/** Rules written for people reach the screen as a sentence, not as Zod's serialized issue list. */
-function refusalMessage(error: TRPCError, fallback: string): string {
-  if (error.code === "INTERNAL_SERVER_ERROR")
-    return "Não foi possível concluir a operação. Tente novamente.";
-  const issues = error.cause instanceof z.ZodError ? error.cause.issues : [];
-  return issues.length > 0 && issues.every((issue) => issue.code === "custom")
-    ? [...new Set(issues.map((issue) => issue.message))].join(" ")
-    : fallback;
-}
-
 const trpc = initTRPC.context<Context>().create({
   transformer: superjson,
   errorFormatter: ({ shape, error }) => ({
@@ -34,10 +24,7 @@ const trpc = initTRPC.context<Context>().create({
     data: {
       ...shape.data,
       stack: undefined,
-      zodError:
-        error.code === "BAD_REQUEST" && error.cause instanceof z.ZodError
-          ? error.cause.flatten()
-          : null,
+      zodError: refusedFields(error),
     },
   }),
 });
@@ -76,8 +63,8 @@ const timingMiddleware = trpc.middleware(async ({ next, path, type, ctx }) => {
         label,
       );
     } else if (result.error.code === "INTERNAL_SERVER_ERROR") {
-      if (isTransactionExpiry(result.error.cause))
-        return { ...result, error: transactionTimeout(result.error, fields) };
+      const refused = databaseRefusal(result.error, fields);
+      if (refused) return { ...result, error: refused };
       reportError(result.error.cause ?? result.error, { procedure: path, service: "web" });
     } else
       logger.warn(
@@ -224,6 +211,39 @@ function transactionTimeout(
     message: "O banco excedeu o tempo para concluir a operação. Tente novamente.",
     cause: error.cause,
   });
+}
+
+/** What the database cut short on its own account is said as such, not as a failure of ours. */
+function databaseRefusal(
+  error: TRPCError,
+  fields: Record<string, string | number | undefined>,
+): TRPCError | null {
+  if (isTransactionExpiry(error.cause)) return transactionTimeout(error, fields);
+  return isDeadlock(error.cause) ? savedMeanwhile(error, fields) : null;
+}
+
+/** Two people saved the same thing at once and the database let only one of them go on. */
+function savedMeanwhile(
+  error: TRPCError,
+  fields: Record<string, string | number | undefined>,
+): TRPCError {
+  logger.warn(
+    { ...fields, status: "error", error_code: "CONFLICT", error_cause_code: "40P01" },
+    "Database transaction gave way to another one",
+  );
+  return new TRPCError({
+    code: "CONFLICT",
+    message:
+      "Outra pessoa salvou ao mesmo tempo. Nada foi salvo; confira como ficou e tente de novo.",
+    cause: error.cause,
+  });
+}
+
+function isDeadlock(cause: TRPCError["cause"]): boolean {
+  return (
+    cause instanceof Error &&
+    (("code" in cause && cause.code === "P2034") || /deadlock detected/iu.test(cause.message))
+  );
 }
 
 function isTransactionExpiry(cause: TRPCError["cause"]): boolean {

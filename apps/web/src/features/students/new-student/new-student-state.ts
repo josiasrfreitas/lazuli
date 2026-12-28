@@ -13,6 +13,7 @@ import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
 import type { SearchSelectOption } from "@lazuli/ui";
 import type { IntakePendingItem } from "./new-student-save";
+import { useConfirmedTerms, type ConfirmedTerms } from "~/features/contracts/contract-confirmation";
 import { useContractFormState, useContractOffer } from "~/features/contracts/new-contract-state";
 import type { LeadRegistration } from "~/features/admissions/lead-capture-dialog";
 import { useDiscardScope } from "~/features/shared/use-discard-scope";
@@ -157,23 +158,35 @@ export function useEnrollmentFlow(initialStep: IntakeStep = "student"): Enrollme
 export type EnrollmentContract = {
   contract: ReturnType<typeof useContractFormState>;
   offer: ReturnType<typeof useContractOffer>;
+  /** What the person already agreed to outside the school limits. */
+  terms: ConfirmedTerms;
 };
 
 /**
- * The first charge falls a month after enrollment, never before the contract starts. It is set once;
- * staff edits are kept.
+ * The first charge falls a month after enrollment, never before the contract starts. It follows the
+ * suggested start, which may arrive late. A term staff type leaves it where it is.
  */
-function useDefaultFirstDueDate(
+export function useDefaultFirstDueDate(
   open: boolean,
-  { fields, change }: Pick<ReturnType<typeof useContractFormState>, "fields" | "change">,
+  {
+    fields,
+    change,
+    suggestedStart,
+  }: Pick<ReturnType<typeof useContractFormState>, "fields" | "change"> & {
+    suggestedStart: string | undefined;
+  },
 ): void {
   const start = parseDateBR(fields.firstDueDate);
-  const unset = fields.billingFirstDueDate === undefined;
+  const current = fields.billingFirstDueDate;
+  const suggested = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!open || !unset || !start) return;
-    const nextMonth = addCalendarMonths(toDateOnlySaoPaulo(new Date()), 1);
-    change("billingFirstDueDate", formatDateOnlyBR(nextMonth > start ? nextMonth : start));
-  }, [open, unset, start, change]);
+    const today = toDateOnlySaoPaulo(new Date());
+    if (!open || start !== (suggestedStart ?? today) || current !== suggested.current) return;
+    const nextMonth = addCalendarMonths(today, 1);
+    const next = formatDateOnlyBR(nextMonth > start ? nextMonth : start);
+    suggested.current = next;
+    if (current !== next) change("billingFirstDueDate", next);
+  }, [open, current, start, suggestedStart, change]);
 }
 
 export function useEnrollmentContract(
@@ -192,7 +205,7 @@ export function useEnrollmentContract(
       contractState.change(...args);
     },
   };
-  useDefaultFirstDueDate(contractOpen, contractState);
+  useDefaultFirstDueDate(contractOpen, { ...contractState, suggestedStart: contractStart });
   const offer = useContractOffer(contractOpen, contract.setSuggestedMonthlyAmount);
-  return { contract, offer };
+  return { contract, offer, terms: useConfirmedTerms() };
 }

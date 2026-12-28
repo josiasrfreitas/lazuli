@@ -5,7 +5,7 @@ import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { RecordDialog, RecordDialogBody, RecordDialogFooter } from "./record-dialog";
-import type { PlannedBook } from "./student-book-groups";
+import type { PlannedBook } from "./uncharged-books";
 
 const MIN_REASON_LENGTH = 3;
 const MAX_REASON_LENGTH = 2000;

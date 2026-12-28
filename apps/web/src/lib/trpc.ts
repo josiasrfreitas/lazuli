@@ -7,6 +7,8 @@ import superjson from "superjson";
 
 import type { AppRouter } from "@lazuli/api";
 
+import { connectionFetch } from "./connection-fetch";
+
 /**
  * The single import point for the tRPC client. Feature code talks to the BFF
  * through `trpc.*` hooks in a `logic.ts` module; nothing else imports
@@ -56,6 +58,8 @@ const independentOperations = new Set([
   "finance.largestExpenses",
   "finance.moneySeries",
   "finance.overdueList",
+  // The whole finance page is this read: a slower one beside it must not hold it.
+  "finance.studentLedger",
   "finance.payablesPosition",
   "finance.upcoming",
   "dashboard.pedagogicalRetention",
@@ -69,7 +73,7 @@ const independentOperations = new Set([
 ]);
 
 export function createTRPCClient(): TRPCClient {
-  const options = { url: TRPC_ENDPOINT, transformer: superjson };
+  const options = { url: TRPC_ENDPOINT, transformer: superjson, fetch: connectionFetch };
   return trpc.createClient({
     links: [
       splitLink({

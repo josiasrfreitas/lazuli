@@ -29,6 +29,8 @@ const treatmentFields = {
           installmentId: z.string().uuid(),
           reductionCents: z.number().int().nonnegative().default(0),
           forgiveCharges: z.boolean().default(false),
+          /** Also the late fee agreed and not charged yet, which is not among the charges. */
+          forgiveLateFee: z.boolean().optional(),
         })
         .strict(),
     )
@@ -51,5 +53,19 @@ export const financialTreatmentConfirmSchema = z
     version: z.string().min(1),
   })
   .strict();
+export const financialTreatmentUndoOptionsSchema = z
+  .object({ installmentId: z.string().uuid() })
+  .strict();
+export const financialTreatmentUndoSchema = z
+  .object({
+    agreementId: z.string().uuid(),
+    reason: z
+      .string()
+      .trim()
+      .min(MIN_REASON, "Informe por que a negociação será desfeita.")
+      .max(MAX_REASON),
+  })
+  .strict();
+export type FinancialTreatmentUndo = z.infer<typeof financialTreatmentUndoSchema>;
 export type FinancialTreatmentPreview = z.infer<typeof financialTreatmentPreviewSchema>;
 export type FinancialTreatmentConfirm = z.infer<typeof financialTreatmentConfirmSchema>;

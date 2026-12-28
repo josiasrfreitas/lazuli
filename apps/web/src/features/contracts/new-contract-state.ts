@@ -1,5 +1,4 @@
 "use client";
-import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
 import {
   useCallback,
@@ -12,16 +11,21 @@ import {
   type SetStateAction,
 } from "react";
 import { addCalendarMonths } from "@lazuli/domain";
-import { tuitionFloorCents } from "@lazuli/validators";
 import { trpc } from "~/lib/trpc";
-import { formatBRLFromCents, formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
+import { formatDateOnlyBR, toDateOnlySaoPaulo } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
-import type { FormProps } from "./contract-form-fields";
+import {
+  contractConfirmation,
+  useConfirmedTerms,
+  type ConfirmedTerms,
+  type ContractConfirmation,
+} from "./contract-confirmation";
+import type { FormProps, SchoolOffer } from "./contract-form-fields";
 import {
   contractInputFromFields,
-  contractPreview,
   durationFromDates,
   emptyContractFields,
+  previewContractInput,
   suggestMonthlyAmount,
   type ContractFields,
 } from "./contract-form-model";
@@ -90,6 +94,13 @@ function assignPayerIssue(errors: Errors, issue: ContractIssue): void {
     property === "documentType" ? copyPt.checkTheCpfOrRgNumber : issue.message;
 }
 
+/** The problems of a payer sent as `payer`, by the field of the form that holds each. */
+export function payerErrors(issues: readonly ContractIssue[]): Errors {
+  const errors: Errors = {};
+  for (const issue of issues) if (issue.path[0] === "payer") assignPayerIssue(errors, issue);
+  return errors;
+}
+
 function assignIssue(errors: Errors, issue: ContractIssue): void {
   if (assignPersonOrMaterialIssue(errors, issue)) return;
   const section = issue.path[0];
@@ -122,11 +133,24 @@ function assignIssue(errors: Errors, issue: ContractIssue): void {
 }
 
 function assignStandardIssue(errors: Errors, issue: ContractIssue): void {
-  const name = issue.path[0] as keyof ContractFields | "monthlyAmountCents" | "enrollmentFeeCents";
+  const name = issue.path[0] as
+    | keyof ContractFields
+    | "monthlyAmountCents"
+    | "enrollmentFeeCents"
+    | "fixedLateFeeCents"
+    | "interestRatePctMonthly";
   switch (name) {
     case "punctualityDiscountPct": {
       errors.punctualityDiscountPct =
         "Informe um percentual de 0 a 100, com até quatro casas decimais.";
+      break;
+    }
+    case "fixedLateFeeCents": {
+      errors.fixedLateFee = issue.message;
+      break;
+    }
+    case "interestRatePctMonthly": {
+      errors.interestRatePct = "Informe juros de 0 a 100% ao mês, com até quatro casas decimais.";
       break;
     }
     case "monthlyAmountCents": {
@@ -180,7 +204,7 @@ export function fieldErrors(parsed: ParsedInput, hasPreview: boolean): Errors {
     for (const issue of parsed.error.issues) assignIssue(errors, issue);
   }
   if (parsed.success && !hasPreview)
-    errors.monthlyAmount = "A mensalidade acordada deve respeitar o piso autorizado.";
+    errors.monthlyAmount = "Confira a mensalidade, a bolsa e a quantidade de parcelas.";
   return errors;
 }
 
@@ -214,9 +238,34 @@ function shiftSuggestedDates(
   );
 }
 
+/** Fills what is still empty; what someone typed stays, and so does a first due date once set. */
+function suggestedDates(
+  current: ContractFields,
+  suggestion: { today: string; previous: string; defaultStart: string; suggestFirstDue: boolean },
+): ContractFields {
+  const { defaultStart } = suggestion;
+  const shift = shiftSuggestedDates(current, suggestion);
+  const firstDueDate = !current.firstDueDate || shift ? defaultStart : current.firstDueDate;
+  const next: ContractFields = {
+    ...current,
+    agreedOn: current.agreedOn || suggestion.today,
+    firstDueDate,
+    endsOn: !current.endsOn || shift ? suggestedContractEnd(firstDueDate) : current.endsOn,
+  };
+  if (suggestion.suggestFirstDue) next.billingFirstDueDate ??= firstDueDate;
+  const changed = (["agreedOn", "firstDueDate", "endsOn", "billingFirstDueDate"] as const).some(
+    (name) => next[name] !== current[name],
+  );
+  return changed ? next : current;
+}
+
 function useInitialContractDates(
   setFields: Dispatch<SetStateAction<ContractFields>>,
-  { open, suggestedStart }: { open: boolean; suggestedStart: string | undefined },
+  {
+    open,
+    suggestedStart,
+    suggestFirstDue,
+  }: { open: boolean; suggestedStart: string | undefined; suggestFirstDue: boolean },
 ): void {
   const previousDefault = useRef("");
   useEffect(() => {
@@ -225,17 +274,10 @@ function useInitialContractDates(
     const defaultStart = suggestedStart ? formatDateOnlyBR(suggestedStart) : today;
     const previous = previousDefault.current;
     previousDefault.current = defaultStart;
-    setFields((current) => {
-      const shiftDefault = shiftSuggestedDates(current, { previous, defaultStart });
-      const firstDueDate =
-        !current.firstDueDate || shiftDefault ? defaultStart : current.firstDueDate;
-      const endsOn =
-        !current.endsOn || shiftDefault ? suggestedContractEnd(firstDueDate) : current.endsOn;
-      if (current.agreedOn && current.firstDueDate === firstDueDate && current.endsOn === endsOn)
-        return current;
-      return { ...current, agreedOn: current.agreedOn || today, firstDueDate, endsOn };
-    });
-  }, [open, setFields, suggestedStart]);
+    setFields((current) =>
+      suggestedDates(current, { today, previous, defaultStart, suggestFirstDue }),
+    );
+  }, [open, setFields, suggestedStart, suggestFirstDue]);
 }
 
 function useSuggestedMonthlyAmount(
@@ -266,6 +308,8 @@ type ContractFormOptions = {
   initialFields?: ContractFields;
   suggestAgreementDate?: boolean;
   suggestedStart?: string | undefined;
+  /** Starts the first due date on the first day of the term; later edits to the term leave it. */
+  suggestFirstDue?: boolean;
 };
 
 export function useContractFormState(
@@ -274,10 +318,15 @@ export function useContractFormState(
     initialFields = emptyContractFields,
     suggestAgreementDate = true,
     suggestedStart,
+    suggestFirstDue = false,
   }: ContractFormOptions = {},
 ): ContractFormState {
   const [fields, setFields] = useState<ContractFields>(initialFields);
-  useInitialContractDates(setFields, { open: open && suggestAgreementDate, suggestedStart });
+  useInitialContractDates(setFields, {
+    open: open && suggestAgreementDate,
+    suggestedStart,
+    suggestFirstDue,
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [submissionError, setSubmissionError] = useState("");
   const commandId = useRef(crypto.randomUUID());
@@ -338,39 +387,35 @@ function focusFirstInvalid(popup: RefObject<HTMLDivElement | null>): void {
   });
 }
 
+/** What the form shows; a renewal offers the terms of the contract it follows, maybe without some. */
+export type OfferQuery = Omit<ContractOperation["offer"], "data"> & { data: FormProps["offer"] };
+
 export type ContractOperation = {
   offer: {
-    data: FormProps["offer"];
+    data: SchoolOffer | null | undefined;
     isPending: boolean;
     isError: boolean;
     refetch: () => void;
   };
-  preview: ReturnType<typeof contractPreview>;
+  confirmation: ContractConfirmation | null;
+  terms: ConfirmedTerms;
   pending: boolean;
-  validateMonthlyAmount: () => void;
   close: (next: boolean) => void;
   submit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
 };
 
-export function monthlyAmountError(text: string, offer: FormProps["offer"]): string | undefined {
+/** Only an impossible amount is an error; one under the school floor is confirmed at the end. */
+export function monthlyAmountError(text: string): string | undefined {
   const value = text.trim();
   const amount = Math.round(Number(value.replace(",", ".")) * CENTS_PER_REAL);
   if (!/^\d+(?:[.,]\d{1,2})?$/u.test(value) || !Number.isSafeInteger(amount) || amount <= 0) {
     return copyPt.enterAValidMonthlyFee;
   }
-  if (!offer) return undefined;
-  const floor = tuitionFloorCents(offer.tuitionCeilingCents, offer.maximumDiscountPct);
-  if (amount < floor) {
-    return formatMessage(
-      copyPt.formatTheAgreedMonthlyTuitionMustBeAtLeast,
-      formatBRLFromCents(floor),
-    );
-  }
   return undefined;
 }
 
-export function validatePrice(state: ContractFormState, offer: FormProps["offer"]): void {
-  state.setFieldError("monthlyAmount", monthlyAmountError(state.fields.monthlyAmount, offer));
+export function validatePrice(state: ContractFormState): void {
+  state.setFieldError("monthlyAmount", monthlyAmountError(state.fields.monthlyAmount));
 }
 
 export function useContractOffer(
@@ -398,28 +443,41 @@ export function useContractOperation(input: ContractOperationInput): ContractOpe
   const create = trpc.finance.createMonthlyContract.useMutation();
   const submitting = useRef(false);
   const utils = trpc.useUtils();
-  const preview = contractPreview(state.fields, offer.data);
+  const terms = useConfirmedTerms();
+  const parsed = contractInputFromFields(state.fields, state.commandId.current);
+  const confirmation = contractConfirmation(parsed, offer.data);
+  const reset = (): void => {
+    state.reset();
+    terms.confirm("");
+  };
   const close = (next: boolean): void => {
     if (!next && submitting.current) return;
-    if (!next) state.reset();
+    if (!next) reset();
     input.onOpenChange(next);
+  };
+  /** Shows what the contract still needs: a valid value, or a confirmation of unusual ones. */
+  const ready = (): boolean => {
+    const preview = previewContractInput(parsed, offer.data);
+    if (!preview) {
+      state.setErrors(fieldErrors(parsed, false));
+      focusFirstInvalid(state.popup);
+      return false;
+    }
+    if (!confirmation || confirmation.key === terms.confirmedKey) return true;
+    terms.ask(confirmation.key);
+    return false;
   };
   const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (submitting.current) return;
-    const parsed = contractInputFromFields(state.fields, state.commandId.current);
-    if (!parsed.success || !preview) {
-      state.setErrors(fieldErrors(parsed, Boolean(preview)));
-      focusFirstInvalid(state.popup);
-      return;
-    }
+    if (!ready() || !parsed.success) return;
     try {
       submitting.current = true;
       await create.mutateAsync(parsed.data);
       void utils.finance.searchContractParties.invalidate();
       void utils.students.invalidate();
       input.onCreated();
-      state.reset();
+      reset();
       input.onOpenChange(false);
     } catch (error) {
       void utils.finance.readMaterialPrice.invalidate();
@@ -432,10 +490,10 @@ export function useContractOperation(input: ContractOperationInput): ContractOpe
   };
   return {
     offer,
-    preview,
+    confirmation,
+    terms,
     pending: create.isPending,
     close,
     submit,
-    validateMonthlyAmount: () => validatePrice(state, offer.data),
   };
 }

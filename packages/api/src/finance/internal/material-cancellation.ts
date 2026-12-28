@@ -5,7 +5,7 @@ import { lockInstallments } from "./payment-store.js";
 import type { FinanceDatabase } from "./shared.js";
 
 const PAID_MATERIAL_MESSAGE =
-  "Este material já tem pagamento registrado. Estorne o pagamento antes de cancelar o material.";
+  "Este material já tem pagamento registrado. Cancele o recebimento antes de cancelar o material.";
 
 type CancelledMaterial = { orderId: string; contractId: string | null; cancelledAt: Date };
 
@@ -52,10 +52,10 @@ export async function cancelMaterialOrder(input: {
     }
     throw badRequest("Este material já foi cancelado.");
   }
-  await assertNoActivePayment(
-    database,
-    order.installments.map((row) => row.id),
-  );
+  await assertNoActivePayment(database, {
+    installmentIds: order.installments.map((row) => row.id),
+    message: PAID_MATERIAL_MESSAGE,
+  });
   await database.order.update({
     where: { id: order.id },
     data: {
@@ -68,9 +68,10 @@ export async function cancelMaterialOrder(input: {
   return { orderId: order.id, contractId: order.contractId, cancelledAt: now };
 }
 
-async function assertNoActivePayment(
+/** Locks the installments and refuses while any receipt on them has not been reversed. */
+export async function assertNoActivePayment(
   database: FinanceDatabase,
-  installmentIds: string[],
+  { installmentIds, message }: { installmentIds: string[]; message: string },
 ): Promise<void> {
   await lockInstallments(database, installmentIds);
   const allocations = await database.paymentAllocation.findMany({
@@ -88,6 +89,6 @@ async function assertNoActivePayment(
     },
   });
   if (allocations.some((allocation) => remainingAllocationCents(allocation) > 0)) {
-    throw badRequest(PAID_MATERIAL_MESSAGE);
+    throw badRequest(message);
   }
 }

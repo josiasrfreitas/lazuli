@@ -20,7 +20,12 @@ const select = {
   description: true,
 } satisfies Prisma.ActivityEventSelect;
 type Event = Prisma.ActivityEventGetPayload<{ select: typeof select }>;
-export type ActivityRow = Event & { areaLabel: string; href: string | null };
+export type ActivityRow = Event & {
+  areaLabel: string;
+  href: string | null;
+  /** The student this event removed is still out of the screens and may come back. */
+  restorable: boolean;
+};
 type ActivityCursor = NonNullable<ActivityListInput["cursor"]>;
 type ActivityPage = { rows: ActivityRow[]; total: number; nextCursor: ActivityCursor | null };
 
@@ -58,6 +63,7 @@ export async function listActivity(
   ]);
   const visible = rows.slice(0, input.pageSize);
   const last = visible.at(-1);
+  const deletedStudents = await deletedStudentsOf(database, visible);
   const nextCursor =
     rows.length > input.pageSize && last
       ? { id: last.id, occurredAt: last.occurredAt, snapshotAt }
@@ -66,10 +72,39 @@ export async function listActivity(
     rows: visible.map((row) => ({
       ...row,
       areaLabel: ACTIVITY_AREAS[row.area as ActivityArea] ?? row.area,
-      href: activityHref(row),
+      ...studentTrail(row, deletedStudents),
     })),
     total,
     nextCursor,
+  };
+}
+
+/** When each student named on the page was removed, for those still removed. */
+async function deletedStudentsOf(
+  database: Prisma.TransactionClient,
+  rows: Event[],
+): Promise<Map<string, Date>> {
+  const ids = rows.flatMap((row) =>
+    row.subjectType === "student" && row.subjectId ? [row.subjectId] : [],
+  );
+  if (ids.length === 0) return new Map();
+  const students = await database.student.findMany({
+    where: { id: { in: ids }, deletedAt: { not: null } },
+    select: { id: true, deletedAt: true },
+  });
+  return new Map(students.flatMap(({ id, deletedAt }) => (deletedAt ? [[id, deletedAt]] : [])));
+}
+
+/** A removed student has no page to open; only the event of that removal offers the way back. */
+function studentTrail(
+  row: Event,
+  deletedStudents: Map<string, Date>,
+): Pick<ActivityRow, "href" | "restorable"> {
+  const deletedAt = row.subjectType === "student" && deletedStudents.get(row.subjectId ?? "");
+  if (!deletedAt) return { href: activityHref(row), restorable: false };
+  return {
+    href: null,
+    restorable: row.action === "students.delete" && row.occurredAt >= deletedAt,
   };
 }
 

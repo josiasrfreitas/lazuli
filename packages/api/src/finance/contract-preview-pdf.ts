@@ -76,8 +76,9 @@ export async function contractPreviewSnapshot(
     imageClause: input.includeImageClause ? "included" : "omitted",
     issuedOn: today,
   };
-  if (missingStudentContractFields(draft).length > 0)
-    throw badRequest("Complete os dados da prévia antes de baixar o contrato.");
+  const missing = missingStudentContractFields(draft);
+  if (missing.length > 0)
+    throw badRequest(`Complete os dados do contrato antes de baixar: ${missing.join("; ")}.`);
   if ((await contractPreviewFingerprint(draft)) !== input.previewFingerprint) {
     throw new TRPCError({
       code: "CONFLICT",

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, it } from "node:test";
 import { createCaller, type StaffUser } from "@lazuli/api";
 import { db } from "@lazuli/db";
+import { placementsAtRisk } from "@lazuli/db/placement-risk";
 import { SESSIONS_GENERATE_WORKFLOW } from "@lazuli/job-contracts";
 import { TRPCError } from "@trpc/server";
 import {
@@ -342,8 +343,11 @@ void it("requires continuous coverage beyond the midpoint of the selected period
     );
     assert.equal(
       board.placements.find((row) => row.studentId === short.id)?.confirmation,
-      "BLOCKED",
+      "PENDING",
     );
+    assert.deepEqual(board.placements.find((row) => row.studentId === short.id)?.warnings, [
+      "Contrato termina na primeira metade do período",
+    ]);
   } finally {
     await db.contract.deleteMany({ where: { payerId: payer.id } });
     await db.payer.delete({ where: { id: payer.id } });
@@ -695,7 +699,9 @@ void it("permits a valid transfer without labeling it continuity", async () => {
     where: { id: contract.id },
     data: { endsOn: new Date("2085-06-30") },
   });
-  await assert.rejects(publish(1), /Sem contrato vigente/u);
+  const uncovered = await caller().semesterOrganization.detail({ semesterId: scope.semester.id });
+  assert.deepEqual(uncovered.placements[0]?.blockers, []);
+  assert.deepEqual(uncovered.placements[0].warnings, ["Sem contrato vigente"]);
   await db.contract.update({
     where: { id: contract.id },
     data: { endsOn: new Date("2085-09-30") },
@@ -808,7 +814,10 @@ void it("dissolves an operational class before preparation and clears only the c
   });
   const placed = await db.semesterPlacement.findUniqueOrThrow({ where: { id: firstRow.id } });
   assert.equal(placed.classClosurePending, false);
-  assert.equal(placed.exitRiskActive, true);
+  // Kept on the registration of the student's contract.
+  assert.equal(placed.exitRiskActive, false);
+  const risky = await placementsAtRisk(db, [placed.id]);
+  assert.ok(risky.has(placed.id));
   assert.equal(placed.attentionNote, "Rever o horário do aluno.");
 });
 async function seedOffPeriodExtra(classId: string, date: Date): Promise<void> {
@@ -1130,15 +1139,12 @@ void it("resolves each continuity blocker from its source before scheduling the 
     data: { endsOn: new Date("2085-06-30") },
   });
   const initial = await state();
-  assert.deepEqual(initial.blockers, [
-    "Sem contrato vigente",
-    "Material sem compra registrada",
-    "Frequência baixa",
-  ]);
+  assert.deepEqual(initial.warnings, ["Sem contrato vigente"]);
+  assert.deepEqual(initial.blockers, ["Material sem compra registrada", "Frequência baixa"]);
   await acquireMaterial(student.id, scope.catalog.firstStageId);
   const withMaterial = await state();
-  assert.deepEqual(withMaterial.blockers, ["Sem contrato vigente", "Frequência baixa"]);
-  await assert.rejects(publish(), /Sem contrato vigente.*Frequência baixa/u);
+  assert.deepEqual(withMaterial.blockers, ["Frequência baixa"]);
+  await assert.rejects(publish(), /Frequência baixa/u);
   await db.contract.updateMany({
     where: { studentId: student.id },
     data: { endsOn: new Date("2085-12-31") },

@@ -81,7 +81,7 @@ void describe("role-aware navigation", () => {
       { label: "Comercial e Pessoas", items: ["Colaboradores", "Leads"] },
       {
         label: "Financeiro",
-        items: ["Contratos", "Recebíveis", "Despesas", "Parcelas a pagar"],
+        items: ["Matrículas", "Recebíveis", "Despesas", "Parcelas a pagar"],
       },
       { label: "Sistema", items: ["Log de atividades"] },
     ]);
@@ -137,7 +137,7 @@ void describe("role-aware navigation", () => {
 void it("limits Financeiro to the profiles holding each class and supplies its breadcrumb", () => {
   assert.deepEqual(navBreadcrumbFor(CONTRACTS_PATH, "ADMIN"), {
     section: "Financeiro",
-    page: "Contratos",
+    page: "Matrículas",
   });
   assert.deepEqual(navBreadcrumbFor(RECEIVABLES_PATH, "COORDINATOR"), {
     section: "Financeiro",
@@ -160,7 +160,7 @@ void it("shows the restricted profiles only the pages their capabilities open", 
       items: [STUDENTS_LABEL, "Docentes", "Turmas", "Formação de turmas", "Agenda", "Estágios"],
     },
     { label: "Comercial e Pessoas", items: ["Leads"] },
-    { label: "Financeiro", items: ["Contratos", "Recebíveis"] },
+    { label: "Financeiro", items: ["Matrículas", "Recebíveis"] },
   ]);
   assert.deepEqual(sectionsSummary(navSectionsFor("SECRETARY")), [
     { label: null, items: ["Início", "Analytics"] },

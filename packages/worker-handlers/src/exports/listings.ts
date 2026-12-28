@@ -10,6 +10,7 @@ import {
 } from "@lazuli/api/listing-reads";
 import { readStudentHealthBatch, type TransactionClient } from "@lazuli/db";
 import { classOccupancyLevel, formatClassScheduleType, saoPauloDateOnly } from "@lazuli/domain";
+import { classNow } from "@lazuli/domain/student-ledger";
 import type { TableExportRequest } from "@lazuli/validators";
 import { money, percent, type ExportTable, type ExportValue, type Tone } from "./workbook.js";
 
@@ -38,9 +39,17 @@ const weekdays: Record<string, string> = {
 const origin = {
   TUITION: "Mensalidade",
   ENROLLMENT_FEE: "Taxa de matrícula",
-  MATERIAL: "Material",
-  OTHER: "Outro",
+  MATERIAL: "Livro",
+  OTHER: "Avulsa",
 };
+/** The same name the screens show: what staff wrote replaces "Avulsa" and completes the others. */
+function chargeName(row: {
+  origin: keyof typeof origin;
+  description?: string | null | undefined;
+}): string {
+  if (!row.description) return origin[row.origin];
+  return row.origin === "OTHER" ? row.description : `${origin[row.origin]} · ${row.description}`;
+}
 type Source = TableExportRequest["source"];
 type Filters<Listing extends Source["listing"]> = Extract<Source, { listing: Listing }>["filters"];
 /** `finance`: whether the requester holds contracts-receivables, for the student finance column. */
@@ -53,6 +62,8 @@ const ISO_DATE_LENGTH = 10;
 const ISO_MONTH_LENGTH = 7;
 const MINUTES_PER_HOUR = 60;
 const PERCENT_TOTAL = 100;
+/** Each read costs about the same for one screen of students or for many. */
+const STUDENTS_PER_READ = 250;
 
 export function readExport(
   db: TransactionClient,
@@ -256,8 +267,22 @@ function leadExport({ db, now }: ExportContext, filters: Filters<"Leads">): Prom
   );
 }
 
+type ContractLine = Awaited<
+  ReturnType<ReturnType<typeof finance>["listEnrollments"]>
+>["rows"][number];
+/** What the list shows as missing, in words. */
+function missingOf({ enrollment, renewalPending, materialDue }: ContractLine): string {
+  const open = enrollment?.endedOn ? null : enrollment;
+  return [
+    ...(open && open.classes.length === 0 ? ["Sem turma"] : []),
+    ...(open && !open.agreed ? ["Sem contrato"] : []),
+    ...(renewalPending ? ["Renovar matrícula"] : []),
+    ...(materialDue ? ["Livro a comprar"] : []),
+  ].join(", ");
+}
+
 function contractExport(
-  { db, now, actor }: ExportContext,
+  { db, now, actor, today }: ExportContext,
   filters: Filters<"Contratos">,
 ): Promise<ExportTable> {
   return pages(
@@ -270,16 +295,24 @@ function contractExport(
       "Parcelas pagas",
       "Bolsa",
       "Situação financeira",
+      "Vencido hoje",
       "Renovação pendente",
       "Material pendente",
+      "Turma",
+      "Falta",
     ],
     async (page) => {
-      const row = await finance(db, actor).listContracts({ ...filters, page, now });
+      const row = await finance(db, actor).listEnrollments({
+        ...filters,
+        page,
+        pageSize: STUDENTS_PER_READ,
+        now,
+      });
       return {
         pageCount: Math.ceil(row.total / row.pageSize),
         rows: row.rows.map((contract) => [
           contract.student.fullName,
-          contract.payer.name,
+          contract.payer?.name ?? "",
           date(contract.startsOn),
           date(contract.endsOn),
           contract.installmentCount,
@@ -288,12 +321,15 @@ function contractExport(
           {
             EM_DIA: text("Em dia", "success"),
             QUITADO: text("Quitado", "success"),
-            INADIMPLENTE: text("Inadimplente", "danger"),
+            INADIMPLENTE: text("Com vencido", "danger"),
             SEM_SALDO: text("Sem saldo a cobrar", "muted"),
-            CANCELADO: text("Cancelado", "muted"),
+            CANCELADO: text("Encerrada", "muted"),
           }[contract.status],
+          money(contract.overdueTodayCents),
           contract.renewalPending ? text("Sim", "warning") : "Não",
           contract.materialDue ?? "",
+          contract.enrollment ? (classNow(contract.enrollment, today)?.name ?? "") : "",
+          missingOf(contract),
         ]),
       };
     },
@@ -314,22 +350,24 @@ function installmentExport(
       "Valor previsto",
       "Valor pago",
       "Saldo",
+      "Vencido hoje",
       "Situação",
     ],
     async (page) => {
-      const result = await finance(db, actor).installments({ ...filters, page }, now);
+      const result = await finance(db, actor).installmentsToday({ ...filters, page }, now);
       const rows = "groups" in result ? result.groups.flatMap((group) => group.rows) : result.rows;
       return {
         ...result,
         rows: rows.map((row) => [
           row.payer.name,
           row.beneficiaries.map((beneficiary) => beneficiary.fullName).join(", "),
-          origin[row.origin],
+          chargeName(row),
           row.sequenceNumber,
           date(row.dueDate),
           money(row.expectedAmountCents),
           money(row.paidAmountCents),
           money(row.collectibleBalanceCents),
+          row.owedTodayCents === undefined ? "" : money(row.owedTodayCents),
           installmentStatus(row, today),
         ]),
       };
@@ -343,7 +381,7 @@ async function cashExport(
 ): Promise<ExportTable> {
   const data = await finance(db, actor).analytics({ year: filters.year, now });
   return {
-    headings: ["Mês", "Cobranças", "Recebido", "Saldo atual das cobranças"],
+    headings: ["Mês", "Previsto com descontos", "Recebido", "Saldo previsto a receber"],
     rows: data.months.map((row) => [
       row.month,
       money(row.expectedCents),

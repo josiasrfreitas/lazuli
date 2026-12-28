@@ -181,12 +181,12 @@ for (const parent of ["order", "payer"] as const) {
     assert.deepEqual(deleted.rows, [{ saldo: 0, pagadores: 0, parcelas: 0 }]);
     assert.equal(balance?.saldo, 0);
     assert.equal(balance?.pagadores, 0);
-    // ledger-read currently checks cancellation but does not exclude a deleted parent.
+    // The list reads ledger-read, which checks cancellation but not a deleted parent.
     assert.deepEqual(
       installments.map((row) => row.saldo),
       [100],
     );
-    assert.equal(snapshot?.vencido, 100);
+    assert.equal(snapshot?.vencido, 0);
   });
 }
 

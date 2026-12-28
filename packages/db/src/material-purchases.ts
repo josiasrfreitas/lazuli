@@ -7,8 +7,30 @@ export function studentMaterialSaleWhere(studentIds: string[]): Prisma.MaterialO
     order: {
       deletedAt: null,
       cancelledAt: null,
-      contract: { studentId: { in: studentIds }, deletedAt: null },
+      OR: [
+        { contract: { studentId: { in: studentIds }, deletedAt: null } },
+        {
+          contractId: null,
+          beneficiaries: { some: { studentId: { in: studentIds }, deletedAt: null } },
+        },
+      ],
     },
+  };
+}
+
+/** Who a sale belongs to: its contract, or the order itself when it was sold without one. */
+export const materialSalePartiesSelect = {
+  payerId: true,
+  contract: { select: { studentId: true, payerId: true } },
+  beneficiaries: { where: { deletedAt: null }, select: { studentId: true } },
+} satisfies Prisma.OrderSelect;
+
+export function materialSaleParties(
+  order: Prisma.OrderGetPayload<{ select: typeof materialSalePartiesSelect }>,
+): { studentId: string | null; payerId: string | null } {
+  return {
+    studentId: order.contract?.studentId ?? order.beneficiaries[0]?.studentId ?? null,
+    payerId: order.contract?.payerId ?? order.payerId,
   };
 }
 
@@ -57,7 +79,7 @@ export async function readMaterialCoverage(
       items: { select: { stageId: true } },
       order: {
         select: {
-          contract: { select: { studentId: true } },
+          ...materialSalePartiesSelect,
           installments: coverageInstallments,
         },
       },
@@ -65,7 +87,7 @@ export async function readMaterialCoverage(
   });
   const byStudent = new Map<string, MaterialCoverage>();
   for (const sale of sales) {
-    const id = sale.order.contract?.studentId;
+    const { studentId: id } = materialSaleParties(sale.order);
     if (!id) continue;
     const coverage = byStudent.get(id) ?? { paid: new Set(), awaitingPayment: new Set() };
     const paid = materialSalePaid(

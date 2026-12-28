@@ -116,7 +116,7 @@ function Receipts({ series, rows, busy, since }: Drawn): ReactElement {
           items={[
             { label: copyPt.received, mark: "line", tone: "received" },
             { label: copyPt.blocksMonthInProgress, mark: "open", tone: "received" },
-            { label: copyPt.expected2, mark: "dashed" },
+            { label: copyPt.blocksDueInMonth, mark: "dashed" },
           ]}
         />
       }

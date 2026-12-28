@@ -6,14 +6,29 @@ export type MonthlyContractTerms = {
   durationMonths: number;
   installmentCount?: number | undefined;
   firstDueDate: string;
+  /** The agreed day when the first month is too short for it, such as 31 with a first due on 28/02. */
+  dueDay?: number | undefined;
   monthlyAmountCents: number;
   /** Legacy field name: reference amount used to suggest tuition and calculate its floor. */
   tuitionCeilingCents: number;
   maximumDiscountPct: number;
   punctualityDiscountPct: number;
   scholarshipPct?: number | undefined;
+  /** Planned due dates of the books sold with the contract. */
+  bookDueDates?: readonly string[] | undefined;
 };
 
+/** A commercial condition worth reviewing. It never blocks the contract. */
+export type ContractWarning = {
+  code:
+    | "INSTALLMENTS_EXCEED_DURATION"
+    | "ABOVE_PRICE_CEILING"
+    | "BELOW_DISCOUNT_FLOOR"
+    | "BOOK_DUE_OUTSIDE_TERM";
+  message: string;
+};
+
+const MAX_INSTALLMENT_COUNT = 120;
 const PERCENT_UNITS = 1_000_000;
 const PERCENT_TO_UNITS = 10_000;
 const YEAR_END = 4;
@@ -37,6 +52,30 @@ export function addCalendarMonths(value: string, months: number): string {
   monthEnd.setUTCFullYear(year, month, 0);
   const lastDay = monthEnd.getUTCDate();
   return `${String(year).padStart(YEAR_END, "0")}-${String(month).padStart(2, "0")}-${String(Math.min(sourceDay, lastDay)).padStart(2, "0")}`;
+}
+
+/**
+ * One installment a month on the day of the first one. An agreed day the first month does not have
+ * comes back in the longer ones: 28/02, 31/03, 30/04.
+ */
+export function monthlyDueDate(
+  firstDueDate: string,
+  { index, dueDay }: { index: number; dueDay?: number | undefined },
+): string {
+  if (dueDay === undefined) return addCalendarMonths(firstDueDate, index);
+  const month = Number(firstDueDate.slice(MONTH_START, MONTH_END)) - ONE_BASED_MONTH;
+  // January holds every day, so counting from it never loses the agreed one.
+  const january = `${firstDueDate.slice(0, YEAR_END)}-01-${String(dueDay).padStart(2, "0")}`;
+  return addCalendarMonths(january, month + index);
+}
+
+/** The agreed day, when it is later than what the month of the first due date could hold. */
+export function shortenedDueDay(firstDueDate: string, agreedDay: number): number | undefined {
+  const day = Number(firstDueDate.slice(DAY_START, DAY_END));
+  return agreedDay > day &&
+    monthlyDueDate(firstDueDate, { index: 0, dueDay: agreedDay }) === firstDueDate
+    ? agreedDay
+    : undefined;
 }
 
 const ISO_YEAR_END = 4;
@@ -101,9 +140,10 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
   onTimeMonthlyCents: number;
   floorCents: number;
   installments: Array<{ sequenceNumber: number; amountCents: number; dueDate: string }>;
+  warnings: ContractWarning[];
 } {
   const installmentCount = terms.installmentCount ?? terms.durationMonths;
-  assertInstallmentCount(installmentCount, terms.durationMonths);
+  assertInstallmentCount(installmentCount);
   // Validate the reference price before applying the separately agreed scholarship.
   persistiblePrincipalCents(terms.durationMonths, terms.monthlyAmountCents);
   const scholarshipPct = terms.scholarshipPct ?? 0;
@@ -113,6 +153,8 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
     throw new Error("A bolsa parcial deve manter uma mensalidade de pelo menos um centavo.");
   }
   const principalAmountCents = terms.durationMonths * chargedMonthlyCents;
+  if (principalAmountCents > 0 && principalAmountCents < installmentCount)
+    throw new Error("Cada parcela deve ter pelo menos um centavo.");
   const numerator =
     BigInt(terms.tuitionCeilingCents) *
     BigInt(PERCENT_UNITS - Math.round(terms.maximumDiscountPct * PERCENT_TO_UNITS));
@@ -121,10 +163,9 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
     chargedMonthlyCents,
     scholarshipPct > 0 ? 0 : terms.punctualityDiscountPct,
   );
-  if (terms.monthlyAmountCents < floorCents)
-    throw new Error("Mensalidade acordada abaixo do mínimo autorizado.");
+  const endsOn = terms.endsOn ?? addCalendarMonths(terms.startsOn, terms.durationMonths);
   return {
-    endsOn: terms.endsOn ?? addCalendarMonths(terms.startsOn, terms.durationMonths),
+    endsOn,
     chargedMonthlyCents,
     principalAmountCents,
     onTimeMonthlyCents,
@@ -135,14 +176,47 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
     ).map((amountCents, index) => ({
       sequenceNumber: index + 1,
       amountCents,
-      dueDate: addCalendarMonths(terms.firstDueDate, index),
+      dueDate: monthlyDueDate(terms.firstDueDate, { index, dueDay: terms.dueDay }),
     })),
+    warnings: contractWarnings(terms, { installmentCount, floorCents, endsOn }),
   };
 }
 
-function assertInstallmentCount(count: number, durationMonths: number): void {
-  if (Number.isInteger(count) && count >= 1 && count <= durationMonths) return;
-  throw new Error("Informe uma quantidade inteira entre 1 e a duração do contrato em meses.");
+function contractWarnings(
+  terms: MonthlyContractTerms,
+  {
+    installmentCount,
+    floorCents,
+    endsOn,
+  }: { installmentCount: number; floorCents: number; endsOn: string },
+): ContractWarning[] {
+  const warnings: ContractWarning[] = [];
+  if (installmentCount > terms.durationMonths)
+    warnings.push({
+      code: "INSTALLMENTS_EXCEED_DURATION",
+      message: "Há mais parcelas do que meses de contrato.",
+    });
+  if (terms.monthlyAmountCents > terms.tuitionCeilingCents)
+    warnings.push({
+      code: "ABOVE_PRICE_CEILING",
+      message: "A mensalidade está acima do valor de referência.",
+    });
+  if (terms.monthlyAmountCents < floorCents)
+    warnings.push({
+      code: "BELOW_DISCOUNT_FLOOR",
+      message: "A mensalidade está abaixo do mínimo com o desconto máximo.",
+    });
+  if (terms.bookDueDates?.some((due) => due < terms.startsOn || due > endsOn))
+    warnings.push({
+      code: "BOOK_DUE_OUTSIDE_TERM",
+      message: "Há vencimento de livro fora da vigência do contrato.",
+    });
+  return warnings;
+}
+
+function assertInstallmentCount(count: number): void {
+  if (Number.isInteger(count) && count >= 1 && count <= MAX_INSTALLMENT_COUNT) return;
+  throw new Error(`Informe uma quantidade inteira entre 1 e ${MAX_INSTALLMENT_COUNT} parcelas.`);
 }
 
 function assertScholarshipPercent(percent: number): void {

@@ -20,6 +20,8 @@ import { isLocked, receiptToJoin, type PaymentLine } from "./payment-lines";
 import type { ShownReceipt } from "./leaving-charges";
 import { DetailToggle, PlainButton, Reveal, Value } from "./payment-parts";
 import { ProofButton, ReceiptExtras } from "./payment-receipt-extras";
+import { GuidedCancellation } from "./guided-cancellation";
+import { LaterFacts } from "./payment-later-facts";
 import { ManualCharges } from "./payment-manual-charges";
 import styles from "./payment.module.css";
 
@@ -41,7 +43,8 @@ function isExplained(line: PaymentLine): boolean {
     quote.discountCents > 0 ||
     row.paidAmountCents > 0 ||
     line.manual !== undefined ||
-    line.punctuality !== undefined
+    line.punctualityGranted ||
+    line.forgivenCents > 0
   );
 }
 
@@ -67,15 +70,12 @@ export function SingleCharge({ line, state }: LineProps): ReactElement {
         </div>
       </div>
       <LineError line={line} />
+      <GuidedCancellation line={line} state={state} />
+      <LaterFacts line={line} state={state} />
       {quote && explained && (
         <div className={cn(styles.singleCalc, styles.enter)}>
           <p className={cn(styles.meta, styles.quote)}>
-            <Composition
-              quote={quote}
-              manual={line.manual}
-              basis={line.basis}
-              punctuality={line.punctuality}
-            />
+            <Composition line={{ ...line, quote }} />
           </p>
           <DetailToggle
             open={open}
@@ -117,9 +117,7 @@ function ChargeRow({ line, state, leaving, onRemove }: RowProps): ReactElement {
         <div className={styles.rowLine}>
           <p className={styles.rowName}>
             <span>{line.label}</span>
-            <span className={styles.meta} title={line.student}>
-              {line.student.split(" ", 1)[0]}
-            </span>
+            <span className={styles.meta}>{line.student}</span>
           </p>
           <p className={cn(styles.meta, styles.rowDue)}>
             <Due dueDate={line.row.dueDate} overdueDays={line.overdueDays} short />
@@ -141,6 +139,8 @@ function ChargeRow({ line, state, leaving, onRemove }: RowProps): ReactElement {
           />
         </div>
         <LineError line={line} />
+        <GuidedCancellation line={line} state={state} />
+        <LaterFacts line={line} state={state} />
         <Reveal open={open}>
           <div className={styles.rowDetail}>
             <Calculation line={line} />

@@ -8,6 +8,9 @@ export const subtitle = "UNIDADE: LAGARTO – MÉTODO AUTORIZADO";
 export const signatureLabels = ["CONTRATANTE/ALUNO", "CONTRATADA"];
 export const footerText = "PRÉVIA PARA CONFERÊNCIA   ·   ";
 
+/** How the paragraph of the monthly amount starts in the draft. */
+const MONTHLY_CLAUSE = "§3º - O valor mensal do curso";
+
 function required(value: string | null | undefined): string {
   if (!value?.trim() || /^a conferir$/iu.test(value.trim())) {
     throw new Error("Campo obrigatório ausente no contrato.");
@@ -59,9 +62,11 @@ export function contractFields(preview: Preview): ContractFields {
     .map(({ heading, paragraphs }) => ({
       heading,
       paragraphs: paragraphs.map((text) =>
-        text
-          .replace("R$ 250,00", required(preview.nominalMonthly))
-          .replace("R$ <VALOR_PARCELA_COM_DESCONTO>", required(preview.onTimeMonthly)),
+        preview.monthlyClause && text.startsWith(MONTHLY_CLAUSE)
+          ? preview.monthlyClause
+          : text
+              .replace("R$ 250,00", required(preview.nominalMonthly))
+              .replace("R$ <VALOR_PARCELA_COM_DESCONTO>", required(preview.onTimeMonthly)),
       ),
     }));
   return {

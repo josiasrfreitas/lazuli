@@ -1,3 +1,4 @@
+import { addCalendarMonths } from "./monthly-contract.js";
 import { splitPrincipal } from "./installment-amounts.js";
 
 export const FINANCE_DUE_DAY_FIFTH = 5;
@@ -44,6 +45,30 @@ export class InstallmentGenerationError extends Error {
     this.name = "InstallmentGenerationError";
     this.code = code;
   }
+}
+
+const USUAL_INSTALLMENT_COUNT = 120;
+
+export type ManyInstallments = { count: string; lastDueDate: string; notice: string };
+
+/**
+ * More than ten years of monthly installments is unusual, and never refused. The form says it
+ * before saving, with the number and the last due date on the button itself.
+ */
+export function manyInstallments(input: {
+  installmentCount: number;
+  firstDueDate: string;
+}): ManyInstallments | null {
+  const { installmentCount, firstDueDate } = input;
+  if (installmentCount <= USUAL_INSTALLMENT_COUNT) return null;
+  const count = installmentCount.toLocaleString("pt-BR");
+  const lastDueDate = addCalendarMonths(firstDueDate, installmentCount - 1);
+  const last = lastDueDate.split("-").toReversed().join("/");
+  return {
+    count,
+    lastDueDate,
+    notice: `São ${count} parcelas, a última em ${last}. Confira se a quantidade está certa.`,
+  };
 }
 
 /** Next calendar occurrence of `dueDay` strictly after `startDate` (D-0011). */

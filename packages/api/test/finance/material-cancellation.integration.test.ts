@@ -186,7 +186,7 @@ void it("refuses to cancel a material with a payment until the payment is revers
     const { orderId, installmentId } = await contractWithMaterial(service, { values, stageId });
     const payment = await pay(service, { values, installmentId });
     const command = { orderId, reason: "Aluno desistiu do livro", commandId: randomUUID() };
-    await assert.rejects(service.cancelMaterialOrder(command, NOW), /Estorne o pagamento/u);
+    await assert.rejects(service.cancelMaterialOrder(command, NOW), /Cancele o recebimento/u);
     const refused = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
     assert.equal(refused.cancelledAt, null);
     const allocation = await tx.paymentAllocation.findFirstOrThrow({
@@ -227,7 +227,7 @@ void it("refuses to cancel an order that is not a material", async () => {
 void it("locks a cancelled standalone material against schedule edits", async () => {
   await scenario(async (tx, { values }) => {
     const service = finance(tx, ADMIN.id);
-    const schedule: Omit<Parameters<Service["createOrder"]>[0], "payer"> = {
+    const schedule: Omit<Parameters<Service["createOrder"]>[0], "payer" | "commandId"> = {
       kind: "MATERIAL",
       beneficiaryStudentIds: [values.studentId],
       principalAmountCents: 60000,
@@ -237,6 +237,7 @@ void it("locks a cancelled standalone material against schedule edits", async ()
     };
     const created = await service.createOrder({
       ...schedule,
+      commandId: randomUUID(),
       payer: { mode: "existing", payerId: values.payerId },
     });
     await service.cancelMaterialOrder(
@@ -244,7 +245,19 @@ void it("locks a cancelled standalone material against schedule edits", async ()
       NOW,
     );
     await assert.rejects(
-      service.updateOrder({ ...schedule, orderId: created.order.id, installmentCount: 3 }),
+      service.updateOrder({
+        ...schedule,
+        orderId: created.order.id,
+        installmentCount: 3,
+        seen: {
+          kind: "MATERIAL",
+          beneficiaryStudentId: values.studentId,
+          principalAmountCents: 60000,
+          installmentCount: 2,
+          firstDueDate: "2026-01-05",
+          description: null,
+        },
+      }),
       (error: Error) => error.message === ORDER_LOCKED_MESSAGE,
     );
   });

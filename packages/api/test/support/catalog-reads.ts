@@ -174,7 +174,7 @@ export const CANNED: CannedReads = {
   ],
   "dashboard.schoolRetention": () => ({
     periods: [{ name: "2026.1", base: 7, lost: 1 }],
-    renewal: { eligible: 4, renewed: 3, declined: 1 },
+    renewal: { eligible: 4, enrolled: 3, declined: 1 },
     cutoff: "2026-12-13",
   }),
   "dashboard.home": () => ({

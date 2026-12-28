@@ -51,6 +51,17 @@ void it("applies a scheduled pause on its São Paulo date once, preserving the r
   assert.equal(progress.endDate?.toISOString().slice(0, 10), "2026-10-08");
   assert.equal(action.status, "APPLIED");
   assert.equal(action.recordedById, ADMIN_ID);
+  const contract = await db.contract.findFirstOrThrow({
+    where: { studentId: enrollment.studentId },
+  });
+  const links = await db.registrationEnrollment.findMany({
+    where: { enrollmentId: enrollment.id },
+  });
+  assert.equal(contract.registrationId, contract.id);
+  assert.deepEqual(
+    links.map((link) => link.registrationId),
+    [contract.id],
+  );
 });
 
 void it("drains more than one due batch on the same date and leaves tomorrow untouched", async () => {

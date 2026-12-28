@@ -1,0 +1,371 @@
+.sheet {
+  --lz-control-sm: 1.875rem;
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: 30rem minmax(0, 1fr);
+}
+
+.rail {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--background);
+}
+
+.rail > header {
+  padding: 1rem 1.75rem 0.625rem;
+}
+
+.rail > header p {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.rail > header h2 {
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.conditions {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.875rem;
+  overflow-y: auto;
+  /* A shade at the foot while there is more below; the plain one travels with the text over it. */
+  background:
+    linear-gradient(var(--background), var(--background)) bottom / 100% 1.5rem no-repeat local,
+    linear-gradient(transparent, var(--border)) bottom / 100% 0.75rem no-repeat scroll;
+  padding: 0.25rem 1.75rem 0.75rem;
+}
+
+.group,
+.extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex-shrink: 0;
+  gap: 0.625rem;
+}
+
+.group h3,
+.extra label span {
+  font-size: var(--lz-text-control);
+  font-weight: 600;
+}
+
+/* Each field as wide as what it holds. */
+.group[data-layout="plain"] h3 {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.group[data-layout="beside"] {
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.375rem 0.75rem;
+}
+
+.group[data-layout="beside"] > div {
+  width: auto;
+  grid-column: 2;
+}
+
+.group[data-layout="beside"] > p,
+.group[data-layout="beside"] > .risk {
+  grid-column: 1 / -1;
+}
+
+.three,
+.four,
+.terms {
+  display: grid;
+  grid-template-columns: 8rem 4.5rem 7.5rem;
+  gap: 0.75rem;
+}
+
+.four,
+.terms {
+  grid-template-columns: repeat(2, 8rem);
+}
+
+.agreement {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.stay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: 0.5rem;
+}
+
+.stay input {
+  text-overflow: ellipsis;
+}
+
+.stay > .outside {
+  grid-column: 1 / -1;
+}
+
+.outside .again {
+  margin-right: 0.75rem;
+}
+
+.whole {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.875rem;
+}
+
+.standing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  font-size: var(--lz-text-caption);
+}
+
+.quiet[data-wrong] {
+  color: var(--destructive);
+}
+
+.quiet[data-warn] {
+  color: var(--warning);
+}
+
+.again {
+  color: var(--interactive);
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+
+.again:hover {
+  text-decoration: underline;
+}
+
+.extra[data-swap] {
+  position: relative;
+}
+
+.extra[data-swap] > button {
+  position: absolute;
+  top: -0.1875rem;
+  right: -0.75rem;
+}
+
+.sheet [data-enter] {
+  animation: rise var(--lz-duration-slow) var(--lz-ease-standard) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+.extra label,
+.risk {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  cursor: pointer;
+}
+
+.risk {
+  font-size: var(--lz-text-caption);
+}
+
+.quiet {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.total {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border-strong);
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-inline: 1.75rem;
+  padding-block: 0.625rem 0.75rem;
+}
+
+.total dl {
+  display: grid;
+  min-width: 14rem;
+  gap: 0;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+
+.total dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.total p {
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.total > p {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.total strong {
+  animation: settle var(--lz-duration-base) var(--lz-ease-standard) both;
+  font-family: var(--lz-font-display);
+  font-size: var(--lz-text-page-title);
+  font-weight: 500;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.stage > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border);
+  padding: 0.625rem 1.25rem;
+}
+
+/* Its line is always there, so nothing moves when there is something to keep. */
+.kept {
+  order: 1;
+  flex: 1 1 100%;
+  visibility: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+  line-height: 1.2;
+  text-align: right;
+}
+
+.kept[data-on] {
+  visibility: visible;
+}
+
+.stage > footer p {
+  flex: 1;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
+.stage > footer p[data-failed] {
+  color: var(--destructive);
+}
+
+@media (max-width: 60rem) {
+  /* One column that scrolls as a whole: each part keeps its own height, the buttons stay. */
+  .sheet {
+    /* Under the button that closes, which the dialog draws before it. */
+    position: relative;
+    z-index: -1;
+    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .rail {
+    min-height: auto;
+  }
+
+  /* The title stays, so the button that closes always has a place of its own. */
+  .rail > header {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: var(--background);
+    padding-right: 3.5rem;
+  }
+
+  .conditions {
+    min-height: auto;
+    flex: none;
+    overflow-y: visible;
+  }
+
+  /* The buttons stay at the foot of the screen from the first line on, not only over the list. */
+  .stage {
+    display: contents;
+  }
+
+  .stage > footer {
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    background: var(--popover);
+  }
+
+  .stage > footer p {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Beside the notice there is no room for it. */
+  .extra[data-swap] > button {
+    position: static;
+    justify-self: start;
+    margin: -0.25rem 0 -0.25rem -0.75rem;
+  }
+
+  .group[data-layout="beside"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .group[data-layout="beside"] > div {
+    grid-column: 1;
+  }
+
+  .three {
+    grid-template-columns: minmax(0, 1fr) 4.5rem 7.5rem;
+    gap: 0.5rem;
+  }
+
+  .total {
+    display: grid;
+    gap: 0.75rem;
+    justify-content: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet [data-enter],
+  .total strong {
+    animation: none;
+  }
+}

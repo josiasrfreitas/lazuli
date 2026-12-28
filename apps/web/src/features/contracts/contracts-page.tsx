@@ -11,11 +11,12 @@ import {
   DialogPortal,
   DialogTitle,
 } from "@lazuli/ui";
-import { trpc } from "~/lib/trpc";
 import { useContractFilters } from "./contract-filters";
+import { ContractConfirmationNotice } from "./contract-confirmation-notice";
 import { ContractSetup } from "./contract-setup";
 import { ContractsTable } from "./contracts-table";
 import { ContractsToolbar } from "./contracts-toolbar";
+import { NewEnrollment } from "./new-enrollment";
 import { emptyContractFields, type ContractFields } from "./contract-form-model";
 import { useContractFormState, useContractOperation } from "./new-contract-state";
 import styles from "./contract-setup.module.css";
@@ -33,6 +34,7 @@ export function NewContractDialog({
 }): ReactElement {
   const state = useContractFormState(open, {
     initialFields: { ...emptyContractFields, ...initialFields },
+    suggestFirstDue: true,
   });
   const operation = useContractOperation({ open, onOpenChange, onCreated, state });
   return (
@@ -48,7 +50,7 @@ export function NewContractDialog({
             }
           >
             <DialogHeader data-contract-header="">
-              <DialogTitle>{copyPt.newContract}</DialogTitle>
+              <DialogTitle>{copyPt.ledgerNewEnrollment}</DialogTitle>
               <DialogDescription className="sr-only">
                 {copyPt.combineMonthlyAndMaterialAcquisition}
               </DialogDescription>
@@ -59,6 +61,14 @@ export function NewContractDialog({
               offer={operation.offer}
               pending={operation.pending}
               completeLabel="Criar contrato"
+              reviewNotice={
+                operation.confirmation && (
+                  <ContractConfirmationNotice
+                    confirmation={operation.confirmation}
+                    terms={operation.terms}
+                  />
+                )
+              }
               onComplete={operation.submit}
               onBack={() => operation.close(false)}
             />
@@ -71,22 +81,17 @@ export function NewContractDialog({
 
 export function ContractsPage(): ReactElement {
   const filters = useContractFilters();
-  const [creating, setCreating] = useState(false);
-  const utils = trpc.useUtils();
+  const [choosing, setChoosing] = useState(false);
   return (
     <>
       <DataTablePage
-        title={copyPt.contracts}
-        className="[&_[data-slot=data-table-page-toolbar]]:flex-nowrap [&_[data-slot=data-table-page-controls]]:min-w-0 [&_[data-slot=data-table-page-controls]]:flex-1"
-        controls={<ContractsToolbar filters={filters} onNew={() => setCreating(true)} />}
+        title={copyPt.enrollments}
+        className="sm:[&_[data-slot=data-table-page-toolbar]]:flex-nowrap [&_[data-slot=data-table-page-controls]]:min-w-0 [&_[data-slot=data-table-page-controls]]:flex-1 max-sm:[&_[data-slot=data-table-page-controls]]:basis-full"
+        controls={<ContractsToolbar filters={filters} onNew={() => setChoosing(true)} />}
       >
         <ContractsTable filters={filters} />
       </DataTablePage>
-      <NewContractDialog
-        open={creating}
-        onOpenChange={setCreating}
-        onCreated={() => void utils.finance.listContracts.invalidate()}
-      />
+      {choosing ? <NewEnrollment onClose={() => setChoosing(false)} /> : null}
     </>
   );
 }

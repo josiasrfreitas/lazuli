@@ -5,6 +5,7 @@ import { forwardRef, type ReactElement, type RefAttributes } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cva } from "class-variance-authority";
 
+import { ownSubmit } from "../lib/own-submit";
 import { cn } from "../lib/utils";
 import { DialogCloseButton } from "./dialog-layout";
 
@@ -104,6 +105,7 @@ export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
       closeLabel = copyPt.close,
       showCloseButton = true,
       motion = "default",
+      onSubmit,
       ...props
     },
     ref,
@@ -113,6 +115,7 @@ export const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
       className={cn(dialogContentVariants(), className)}
       data-slot="dialog-content"
       data-motion={motion}
+      onSubmit={ownSubmit(onSubmit)}
       ref={ref}
     >
       {showCloseButton ? <DialogCloseButton aria-label={closeLabel} /> : null}

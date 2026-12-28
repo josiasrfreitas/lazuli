@@ -3,7 +3,7 @@ import {
   type FinanceInstallmentsInput,
   type FinanceInstallmentsOutput,
 } from "@lazuli/validators";
-import { db } from "@lazuli/db";
+import { db, type Prisma } from "@lazuli/db";
 
 import { finance } from "../../src/finance/index.js";
 import { ADMIN } from "./finance-test-support.js";
@@ -144,6 +144,18 @@ export async function allocateInstallment(input: {
   );
 }
 
+/** Granted with the charge: a discount only counts from its own date on. */
+const oldDiscount = (
+  installmentId: string,
+  amountCents: number,
+): Prisma.InstallmentAdjustmentCreateManyInput => ({
+  installmentId,
+  type: "DISCOUNT",
+  amountCents,
+  reason: "desconto",
+  effectiveDate: new Date("2026-01-01T00:00:00.000Z"),
+});
+
 export async function createFinancialRulesFixture(): Promise<
   InstallmentOrderFixture & {
     partialId: string;
@@ -161,14 +173,9 @@ export async function createFinancialRulesFixture(): Promise<
   const [partialId = "", paidId = "", waivedId = "", zeroExpectedId = ""] = fixture.installmentIds;
   await db.installmentAdjustment.createMany({
     data: [
-      { installmentId: partialId, type: "DISCOUNT", amountCents: -400, reason: "desconto" },
-      { installmentId: partialId, type: "DISCOUNT", amountCents: -600, reason: "desconto" },
-      {
-        installmentId: zeroExpectedId,
-        type: "DISCOUNT",
-        amountCents: -TEN_THOUSAND_CENTS,
-        reason: "bolsa",
-      },
+      oldDiscount(partialId, -400),
+      oldDiscount(partialId, -600),
+      oldDiscount(zeroExpectedId, -TEN_THOUSAND_CENTS),
     ],
   });
   await allocateInstallment({

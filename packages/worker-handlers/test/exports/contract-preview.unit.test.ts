@@ -89,3 +89,29 @@ void test("single and paired documents retain their labels without placeholder v
   assert.deepEqual(missing.pending, ["CPF ou RG do contratante", "CPF ou RG do aluno"]);
   assert.throws(() => contractFields(missing), /CPF ou RG/u);
 });
+
+const monthlyOf = (change: object): string[] => {
+  const preview = previewStudentContract({ ...studentContractExamples.EX1, ...change });
+  return contractFields(preview).clauses.flatMap(({ paragraphs }) => paragraphs);
+};
+
+void test("only the clause of the monthly amount changes, and only with a fixed discount", () => {
+  const agreed = { nominalMonthlyCents: 30_000, onTimeMonthlyCents: 27_550 };
+  const plain = monthlyOf(agreed);
+  const drafted = plain.filter((text) => text.startsWith("§3º - O valor mensal do curso"));
+  assert.deepEqual(drafted, [
+    "§3º - O valor mensal do curso é de R$ 300,00. Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados antes da data do vencimento, reduzindo o valor da mensalidade para R$ 275,50. Em caso de atraso, além da perda do desconto, incidem multa moratória de 2%, juros de 1% ao mês e correção monetária pelo IPC.",
+  ]);
+  // The same words of the draft, with what was approved for the discount.
+  const approved = drafted[0]!
+    .replace("R$ 300,00.", "R$ 300,00, com desconto fixo de R$ 10,00, ficando em R$ 290,00.")
+    .replace("perda do desconto,", "perda do desconto de pontualidade,");
+  assert.deepEqual(
+    monthlyOf({ ...agreed, fixedDiscountCents: 1_000 }),
+    plain.map((text) => (text === drafted[0] ? approved : text)),
+  );
+  assert.deepEqual(
+    monthlyOf({ ...agreed, fixedDiscountCents: 1_000, fixedDiscountVaries: true }),
+    plain,
+  );
+});

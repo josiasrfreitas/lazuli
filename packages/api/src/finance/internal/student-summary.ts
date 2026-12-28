@@ -1,25 +1,31 @@
-import { purchasedBooks } from "@lazuli/db/material-purchases";
+import {
+  draftTerms,
+  studentContractSelect,
+  type DraftLine,
+  type DraftTerms,
+  type StudentContract,
+} from "./contract-draft-terms.js";
 import { paidMaterialHistory } from "./student-materials.js";
-import { draftBookTerms } from "../draft-book-terms.js";
 import { studentPaymentWhere } from "./student-payments-query.js";
 import { pendingRenewalWhere } from "./renewal-pending.js";
 import { readMaterialNeeds } from "./material-needs.js";
 import { isMinorInSaoPaulo } from "../../students/date-rules.js";
 import {
   contractPayerRole,
-  materialInstallmentPlan,
-  priceAfterDiscountCents,
   saoPauloDateOnly,
   type ContractSigner,
   type StudentFinanceSummary,
-  type StudentContractPreviewInput,
 } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
+import type { ChargeSource, ContractEndingKind, SignedPlanNow } from "@lazuli/validators";
+import { chargeDescription, chargeSource } from "./charge-source.js";
 import { sql } from "kysely";
 import { notFound } from "../../trpc/errors.js";
 import { ledgerQuery } from "./installments-query.js";
 import { STUDENT_NOT_FOUND_MESSAGE, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { readStudentPaymentHistory } from "./student-summary-history.js";
+import { signedPlans, type contractSignature } from "./signature.js";
+import { hasSettlement, terminationKind } from "./termination-snapshot.js";
 
 type LedgerInput = Parameters<typeof ledgerQuery>[0];
 
@@ -160,14 +166,25 @@ function debtState(totals: {
 async function readLatestTermination(
   database: FinanceDatabase,
   studentId: string,
-): Promise<{ contractId: string; date: string } | null> {
+): Promise<{
+  contractId: string;
+  date: string;
+  kind: ContractEndingKind;
+  /** Whether anything was left to pay when the contract ended. */
+  hasSettlement: boolean;
+} | null> {
   const contract = await database.contract.findFirst({
     where: { studentId, deletedAt: null, terminatedAt: { not: null } },
-    select: { id: true, terminatedAt: true },
+    select: { id: true, terminatedAt: true, terminationSnapshot: true },
     orderBy: [{ terminatedAt: "desc" }, { id: "desc" }],
   });
   return contract?.terminatedAt
-    ? { contractId: contract.id, date: saoPauloDateOnly(contract.terminatedAt) }
+    ? {
+        contractId: contract.id,
+        date: saoPauloDateOnly(contract.terminatedAt),
+        kind: terminationKind(contract.terminationSnapshot),
+        hasSettlement: hasSettlement(contract.terminationSnapshot),
+      }
     : null;
 }
 
@@ -177,95 +194,11 @@ type ItemBalance = {
   collectibleBalanceCents: number;
   status: string;
 };
-const studentContractSelect = {
-  id: true,
-  commandId: true,
-  scholarshipPct: true,
-  scholarshipAgreement: true,
-  baseMonthlyAmountCents: true,
-  monthlyAmountCents: true,
-  interestRatePctMonthly: true,
-  cancellationFeePct: true,
-  plannedBooks: {
-    orderBy: { semester: "asc" },
-    select: { stageId: true, stage: { select: { internalCode: true } } },
-  },
-  student: {
-    select: {
-      fullName: true,
-      documentType: true,
-      documentNumber: true,
-      birthDate: true,
-      guardian: {
-        select: { fullName: true, documentType: true, documentNumber: true, deletedAt: true },
-      },
-      enrollments: {
-        where: { deletedAt: null, class: { deletedAt: null } },
-        select: { entryDate: true, exitDate: true, class: { select: { portalClassName: true } } },
-      },
-    },
-  },
-  payer: { select: { name: true, taxId: true, documentType: true, documentNumber: true } },
-  startsOn: true,
-  endsOn: true,
-  durationMonths: true,
-  punctualityDiscountPct: true,
-  renegotiations: {
-    where: { deletedAt: null },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { newAmountCents: true, installmentCount: true, reductionCents: true },
-  },
-  orders: {
-    where: { deletedAt: null, cancelledAt: null },
-    select: {
-      id: true,
-      dueDay: true,
-      firstDueDate: true,
-      principalAmountCents: true,
-      kind: true,
-      material: {
-        select: {
-          name: true,
-          stageId: true,
-          stageCode: true,
-          listPriceCents: true,
-          scholarshipPct: true,
-          scholarshipAgreement: true,
-          items: {
-            orderBy: { position: "asc" },
-            select: { stageId: true, name: true, stageCode: true },
-          },
-          payment: true,
-          quotedInstallments: true,
-          quotedInstallmentCents: true,
-          chargedAmountCents: true,
-          cardFeePct: true,
-          cardFeeCents: true,
-        },
-      },
-      installments: {
-        where: { deletedAt: null },
-        orderBy: { sequenceNumber: "asc" },
-        select: {
-          plannedPaymentMethod: { select: { name: true } },
-          plannedExternalInstallments: true,
-          plannedCardFeeCents: true,
-          plannedCardFeePct: true,
-          dueDate: true,
-          amountCents: true,
-          adjustments: {
-            where: { deletedAt: null, renegotiationId: { not: null } },
-            select: { amountCents: true },
-          },
-        },
-      },
-    },
-  },
-} satisfies Prisma.ContractSelect;
-type StudentContract = Prisma.ContractGetPayload<{ select: typeof studentContractSelect }>;
 type StudentContractView = {
   id: string;
   draftTerms?: ReturnType<typeof draftTerms>;
+  /** When it was signed; the file made now is another one, and says so. */
+  signature?: Pick<ReturnType<typeof contractSignature>, "date" | "signedPlan">;
   hasDetail: boolean;
   scholarshipPct: number;
   scholarshipAgreement: string | null;
@@ -296,6 +229,10 @@ type StudentContractView = {
     }[];
     collection: ReturnType<typeof itemCollection>;
     kind: StudentContract["orders"][number]["kind"];
+    /** The name of the charge; always filled when the kind is OTHER. */
+    description?: string | null;
+    /** LINKED was posted on its own; as tuition it keeps the contract's discount and interest. */
+    chargeSource?: ChargeSource;
     materialName: string | null;
     material:
       | (Omit<
@@ -319,6 +256,8 @@ function studentContractWhere(studentId: string): Prisma.ContractWhereInput {
     OR: [
       { orders: { some: { deletedAt: null, cancelledAt: null, kind: "TUITION" } } },
       { scholarshipPct: 100 },
+      // Agreed here, even before any tuition is posted.
+      { commandId: { not: null } },
     ],
   };
 }
@@ -328,7 +267,13 @@ export async function readContractDraftTerms(
   { studentId, contractId, now }: { studentId: string; contractId: string; now: Date },
 ): Promise<DraftTerms> {
   const contract = await database.contract.findFirst({
-    where: { ...studentContractWhere(studentId), id: contractId, student: { deletedAt: null } },
+    where: {
+      studentId,
+      id: contractId,
+      terminatedAt: null,
+      deletedAt: null,
+      student: { deletedAt: null },
+    },
     select: studentContractSelect,
   });
   if (!contract) throw notFound("Contrato não encontrado.");
@@ -356,13 +301,32 @@ async function readStudentContractTerms(
   });
   const needHistory = contracts.some((row) => row.plannedBooks.length > 0);
   const history = needHistory ? await paidMaterialHistory(database, options) : [];
+  const changed = await signedPlans(
+    database,
+    contracts.map(({ id }) => id),
+  );
   return contracts.map((contract) =>
     projectStudentContract(contract, {
+      signedPlan: changed.get(contract.id) ?? null,
       balances,
       now: options.now,
       terms: draftTerms(contract, { asOf: options.asOf, history }),
     }),
   );
+}
+
+function renegotiatedAdjustment({ adjustments }: Pick<DraftLine, "adjustments">): number {
+  return adjustments
+    .filter(({ role }) => role !== "FIXED_DISCOUNT")
+    .reduce((sum, { amountCents }) => sum + amountCents, 0);
+}
+
+/** The amount of every installment, when they are all the same. */
+function uniformAmount({ installments }: StudentContract["orders"][number]): number | null {
+  const [first, ...others] = installments.map(
+    (row) => row.amountCents + renegotiatedAdjustment(row),
+  );
+  return first !== undefined && others.every((cents) => cents === first) ? first : null;
 }
 
 const projectStudentContract = (
@@ -371,8 +335,15 @@ const projectStudentContract = (
     balances,
     terms,
     now,
-  }: { balances: ItemBalance[]; terms: ReturnType<typeof draftTerms>; now: Date },
+    signedPlan,
+  }: {
+    balances: ItemBalance[];
+    terms: ReturnType<typeof draftTerms>;
+    now: Date;
+    signedPlan: SignedPlanNow;
+  },
 ): StudentContractView => ({
+  signature: { date: contract.signedOn && toDateOnlyString(contract.signedOn), signedPlan },
   draftTerms: terms,
   id: contract.id,
   hasDetail: Boolean(contract.commandId),
@@ -415,6 +386,8 @@ const projectStudentContract = (
     }),
     collection: itemCollection(balances.filter((row) => row.orderId === order.id)),
     kind: order.kind,
+    description: chargeDescription(order),
+    chargeSource: chargeSource(order),
     materialName: order.material?.name ?? null,
     material: order.material
       ? {
@@ -424,15 +397,7 @@ const projectStudentContract = (
         }
       : null,
     installmentCount: order.installments.length,
-    uniformAmountCents:
-      order.installments.length > 0 &&
-      order.installments.every(
-        (row) =>
-          row.amountCents + renegotiatedAdjustment(row) ===
-          order.installments[0]!.amountCents + renegotiatedAdjustment(order.installments[0]!),
-      )
-        ? order.installments[0]!.amountCents + renegotiatedAdjustment(order.installments[0]!)
-        : null,
+    uniformAmountCents: uniformAmount(order),
   })),
 });
 
@@ -455,10 +420,6 @@ function cpf(person: {
   return person.documentType === "CPF" ? person.documentNumber : null;
 }
 
-function renegotiatedAdjustment(row: { adjustments: { amountCents: number }[] }): number {
-  return row.adjustments.reduce((sum, adjustment) => sum + adjustment.amountCents, 0);
-}
-
 function itemCollection(rows: ItemBalance[]): {
   receivedCents: number;
   balanceCents: number;
@@ -475,113 +436,4 @@ function itemCollection(rows: ItemBalance[]): {
     overdueCount: rows.filter((row) => row.status === "OVERDUE").length,
     count: rows.length,
   };
-}
-
-type DraftTerms = Omit<
-  StudentContractPreviewInput,
-  | "student"
-  | "contractingParty"
-  | "issuedOn"
-  | "imageClause"
-  | "contractualObservations"
-  | "materialOffers"
->;
-function referenceClass(contract: StudentContract, asOf: string): string | null {
-  let reference = asOf;
-  if (contract.startsOn && toDateOnlyString(contract.startsOn) > asOf)
-    reference = toDateOnlyString(contract.startsOn);
-  if (contract.endsOn && toDateOnlyString(contract.endsOn) < asOf)
-    reference = toDateOnlyString(contract.endsOn);
-  const classes = contract.student.enrollments.filter(
-    (row) =>
-      toDateOnlyString(row.entryDate) <= reference &&
-      (!row.exitDate || toDateOnlyString(row.exitDate) > reference),
-  );
-  return classes.length === 1 ? (classes[0]?.class.portalClassName ?? null) : null;
-}
-function draftTerms(
-  contract: StudentContract,
-  { asOf, history }: { asOf: string; history: Awaited<ReturnType<typeof paidMaterialHistory>> },
-): DraftTerms {
-  const tuition = contract.orders
-    .filter((row) => row.kind === "TUITION")
-    .flatMap((row) => row.installments)
-    .toSorted((left, right) => left.dueDate.getTime() - right.dueDate.getTime());
-  const materials = contract.orders.filter((row) => row.kind === "MATERIAL");
-  const sales = materials.flatMap(({ material }) =>
-    material
-      ? purchasedBooks(material.items, {
-          stageId: material.stageId,
-          stageCode: material.stageCode,
-          name: material.name,
-        })
-      : [],
-  );
-  const payments = materials.map((row) => materialPayments(row));
-  const fees = contract.orders.filter((row) => row.kind === "ENROLLMENT_FEE");
-  return {
-    classLabel: referenceClass(contract, asOf),
-    ...draftBookTerms({
-      contractId: contract.id,
-      startsOn: contract.startsOn ? toDateOnlyString(contract.startsOn) : null,
-      asOf,
-      history,
-      planned: contract.plannedBooks,
-      sales,
-      payments,
-    }),
-    tuitionInstallmentsCents: tuition.map(
-      (line) => line.amountCents + renegotiatedAdjustment(line),
-    ),
-    firstTuitionDueDate: tuition[0] ? toDateOnlyString(tuition[0].dueDate) : null,
-    enrollmentFeeCents:
-      fees.length > 0 ? fees.reduce((sum, row) => sum + row.principalAmountCents, 0) : null,
-    nominalMonthlyCents: contract.monthlyAmountCents,
-    onTimeMonthlyCents:
-      contract.monthlyAmountCents !== null && contract.punctualityDiscountPct !== null
-        ? priceAfterDiscountCents(
-            contract.monthlyAmountCents,
-            Number(contract.punctualityDiscountPct),
-          )
-        : null,
-    financialRules: {
-      interestPctMonthly:
-        contract.interestRatePctMonthly === null ? null : Number(contract.interestRatePctMonthly),
-      cancellationFeePct:
-        contract.cancellationFeePct === null ? null : Number(contract.cancellationFeePct),
-      discountIncludesDueDate: true,
-      lateFeePct: null,
-      correctionIndex: null,
-    },
-  };
-}
-
-function materialPayments(order: StudentContract["orders"][number]): number[] | null {
-  const material = order.material;
-  if (!material || material.chargedAmountCents === null) return null;
-  if (material.chargedAmountCents === 0) return [];
-  if (order.installments.some((line) => line.plannedExternalInstallments !== null)) {
-    const amounts = order.installments.map((line) =>
-      splitPayment(
-        line.amountCents + (line.plannedCardFeeCents ?? 0),
-        line.plannedExternalInstallments ?? 1,
-      ),
-    );
-    if (!amounts.every((line) => line !== null)) return null;
-    const payments = amounts.flat();
-    return payments.reduce((sum, amount) => sum + amount, 0) === material.chargedAmountCents
-      ? payments
-      : null;
-  }
-  return splitPayment(material.chargedAmountCents, material.quotedInstallments);
-}
-
-// Historic imports can have incomplete quotes. Keep the rest of finance readable.
-const MAX_PAYMENT_COUNT = 120;
-function splitPayment(total: number, count: number): number[] | null {
-  if (count < 1 || count > MAX_PAYMENT_COUNT || total < count) return null;
-  const plan = materialInstallmentPlan(total, count);
-  return Array.from({ length: count }, (_value, index) =>
-    index === count - 1 ? plan.lastInstallmentCents : plan.installmentCents,
-  );
 }

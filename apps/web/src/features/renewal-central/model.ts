@@ -200,13 +200,13 @@ export const riskLabel = (reason: string): string => RISK_LABELS.get(reason) ?? 
 
 /** In the order someone new goes through them. */
 const ENTRY: readonly { label: string; missing: string }[] = [
-  { label: copyPt.enrollment, missing: copyPt.renewalMissingEnrollment },
+  { label: copyPt.enrollmentFee, missing: copyPt.renewalMissingEnrollment },
   { label: copyPt.materials, missing: copyPt.renewalMissingMaterial },
   { label: copyPt.contract, missing: copyPt.renewalMissingSignature },
 ];
 
 type Owed = { state: string; date: string | null } | null;
-export const SETTLED = new Set(["paid", "waived", "signed"]);
+const SETTLED = new Set(["paid", "waived", "signed"]);
 
 function owedNote(item: Owed, { label, missing }: { label: string; missing: string }): string {
   if (!item || item.state === "unknown") return copyPt.renewalEntryUnknown;
@@ -284,16 +284,33 @@ export const mayMove = (person: Person): boolean =>
 export const mayFinish = (person: Person): boolean =>
   open(person) && person.exitFlow === "central" && person.finishing === "open";
 
-/** Rooms that could take this person: the same stage, or a personal one, with a seat left. */
+/** Seats are a reference, so a full room still takes people. Only a VIP room holds one alone. */
+export const takes = (room: Room, amount: number): boolean =>
+  room.scheduleType !== "VIP" || room.vacant >= amount;
+
+/** The first choices are the rooms with a seat for everyone. */
+export const seatedFirst = (rooms: readonly Room[], amount: number): Room[] =>
+  rooms.toSorted((one, other) => Number(other.vacant >= amount) - Number(one.vacant >= amount));
+
+/** How full the room is, saying it when these people would go over. */
+export const occupancy = ({ taken, capacity, vacant }: Room, amount: number): string =>
+  vacant >= amount
+    ? `${taken}/${capacity}`
+    : formatMessage(copyPt.renewalRoomOver, taken, capacity);
+
+/** Rooms that could take this person: the same stage, or a personal one. */
 export const roomsFor = (
   rooms: readonly Room[],
   { person, amount = 1 }: { person: Person; amount?: number },
 ): Room[] =>
-  rooms.filter(
-    (room) =>
-      room.id !== person.roomId &&
-      room.vacant >= amount &&
-      (room.scheduleType === "PERSONALIZED" || room.stageId === person.stageId),
+  seatedFirst(
+    rooms.filter(
+      (room) =>
+        room.id !== person.roomId &&
+        takes(room, amount) &&
+        (room.scheduleType === "PERSONALIZED" || room.stageId === person.stageId),
+    ),
+    amount,
   );
 
 /** The reason from the list, then what was written about it. */
