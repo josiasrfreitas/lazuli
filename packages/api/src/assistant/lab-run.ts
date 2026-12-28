@@ -4,14 +4,15 @@ import { lunaLabEnabled } from "./config.js";
 
 import { createReservedAssistantModel } from "@lazuli/integrations/chat-model";
 import type { AnswerPart } from "./answer.js";
-import { createAssistant } from "./engine.js";
+import { createAssistant, type Reasoning } from "./engine.js";
 import type { History } from "./history.js";
 import { labModel } from "./lab-model.js";
 import { meter, type Reserve } from "./meter.js";
+import type { LapisModelId } from "./models.js";
 import { openConversation, type Conversation, type Session } from "./session.js";
 
 import type { Events } from "./tools.js";
-const luna = "gpt-6-luna";
+const luna: LapisModelId = "gpt-6-luna";
 type Input = {
   id: string;
   signal: AbortSignal;
@@ -19,6 +20,8 @@ type Input = {
   history: History;
   events: Events;
   reserve?: Reserve;
+  model?: LapisModelId;
+  reasoning?: Reasoning;
   failure?: (details: FailureDetails) => void;
   call?: (name: string, input: object) => void;
 };
@@ -44,8 +47,11 @@ async function responder(
   if (!lunaLabEnabled()) return createAssistant(labModel(), { failure: logFailure, ...input });
   await requireLabFixture(session);
   if (!input.reserve) throw new Error("Missing reservation");
-  const { beforeSend, finish, close } = meter(luna, input.reserve);
-  const model = createReservedAssistantModel(luna, { beforeSend, shareTraffic: false });
+  const { beforeSend, finish, close } = meter(input.model ?? luna, input.reserve);
+  const model = createReservedAssistantModel(input.model ?? luna, {
+    beforeSend,
+    shareTraffic: false,
+  });
   return createAssistant(model, { failure: logFailure, ...input, finish, close });
 }
 export async function runLabTurn(session: Session, input: Input): Promise<AnswerPart[]> {

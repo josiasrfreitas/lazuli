@@ -54,7 +54,10 @@ function failure(error: Error | null): AnswerEvent {
   return { type: "failed", reason: "failed" };
 }
 
+export type Reasoning = "low" | "medium" | "high";
 type Report = {
+  /** How long the model thinks before each step. */
+  reasoning?: Reasoning;
   failure?: (details: FailureDetails) => void;
   close?: () => Promise<void>;
   finish?: (usage: LanguageModelUsage) => Promise<void>;
@@ -142,7 +145,7 @@ async function attempt(
     model,
     messages,
     output,
-    reasoning: "low" as const,
+    reasoning: runState.report.reasoning ?? "low",
     providerOptions: {
       openai: {
         instructions: instructions(actor, catalog),
