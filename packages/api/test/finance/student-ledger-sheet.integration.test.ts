@@ -685,7 +685,7 @@ void test("the printed contract asks for the same amounts as the sheet", async (
       charges: [...tuitions, ...fees, ...books],
       extra: {
         payerId: school.payerId,
-        books: [{ stageIds: [stages[0]], chargeIds: books.map(({ id }) => id) }],
+        books: [{ seenPriceCents, stageIds: [stages[0]], chargeIds: books.map(({ id }) => id) }],
       },
     });
     const printed = async (): Promise<Awaited<ReturnType<typeof readContractDraftTerms>>> =>
