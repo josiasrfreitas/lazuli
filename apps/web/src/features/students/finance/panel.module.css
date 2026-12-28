@@ -402,6 +402,15 @@
   font-weight: 500;
 }
 
+.signed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  font-size: var(--lz-text-caption);
+  font-weight: 500;
+}
+
 .quiet {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);

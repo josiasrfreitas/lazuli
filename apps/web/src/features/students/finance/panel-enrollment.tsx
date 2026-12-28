@@ -8,7 +8,6 @@ import {
   creditOf,
   currentTerms,
   movableTuition,
-  openTuition,
   shiftTuition,
   tuitionOf,
   type DateReading,
@@ -18,9 +17,11 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { RecordSignature, UndoSignature } from "../../renewal-central/signature";
 import { ContractBooks } from "./contract-books";
 import { WHY_LABEL, WhyChanged, owedOf, whyFacts } from "./edit-parts";
 import { AgreeTuition, ChangeClass, EditContract, OpenContract } from "./enrollment-ways";
+import { hasFullScholarship } from "./scholarship";
 import { MonthStep } from "./inputs";
 import { Line, Notice, Panel } from "./panel";
 import { withReason } from "./reason";
@@ -51,7 +52,6 @@ export function EnrollmentPanel({
   const ledger = useLedger();
   const [draft, setDraft] = useState<Draft>({ months: 0, why: "more" });
   const set = (patch: Partial<Draft>): void => setDraft((now) => ({ ...now, ...patch }));
-  const tuition = openTuition(ledger.charges, enrollment.id);
   const reading = (why: DateReading): Shifted =>
     shiftTuition(ledger, {
       enrollmentId: enrollment.id,
@@ -110,10 +110,7 @@ export function EnrollmentPanel({
           shifted={shifted}
         />
       )}
-      <Agreement
-        charged={Boolean(enrollment.monthly) || tuition.length > 0}
-        enrollment={enrollment}
-      />
+      <Agreement charged={!hasFullScholarship(ledger, enrollment)} enrollment={enrollment} />
       {ended && stillOwed > 0 ? (
         <p className={styles.quiet}>{formatMessage(copyPt.ledgerOpenHere, money(stillOwed))}</p>
       ) : null}
@@ -200,20 +197,31 @@ function Shift({
   );
 }
 
-/** The day it was signed, and what was signed once the plan is another. */
+/** The day it was signed, and what was signed once the plan is another; recorded and undone here. */
 function Signed({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement | null {
   const contract = useLedger().details.contracts[enrollment.id];
-  if (!contract?.signedOn) return null;
-  const { signedOn, signedPlan } = contract;
+  const { contractId } = enrollment;
+  if (!contract || !contractId) return null;
+  const { signedOn, signedPlan, signatureVersion: version } = contract;
+  if (!signedOn)
+    return (
+      <p className={styles.signed}>
+        <span>{copyPt.renewalUnsigned}</span>
+        <RecordSignature contractId={contractId} label={copyPt.record2} version={version} />
+      </p>
+    );
   return (
     <>
-      <p className={styles.ask}>
-        {formatMessage(
-          signedPlan && signedPlan !== "unknown"
-            ? copyPt.ledgerSignedChanged
-            : copyPt.ledgerSignedOn,
-          date(signedOn),
-        )}
+      <p className={styles.signed}>
+        <span>
+          {formatMessage(
+            signedPlan && signedPlan !== "unknown"
+              ? copyPt.ledgerSignedChanged
+              : copyPt.ledgerSignedOn,
+            date(signedOn),
+          )}
+        </span>
+        <UndoSignature contractId={contractId} version={version} />
       </p>
       {signedPlan ? <p className={styles.quiet}>{signedPlanWords(signedPlan)}</p> : null}
     </>

@@ -28,11 +28,12 @@ import {
 } from "./add-form";
 import { BookPick } from "./book-pick";
 import { useBooks } from "./books";
-import { useKept } from "./kept";
+import { ADD_KEY, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
 import { payerLacks, type Payer } from "./payer";
 import { PayerPick } from "./payer-pick";
 import { Resumed } from "./resumed";
+import { hasFullScholarship } from "./scholarship";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { enrollmentName, nameOf } from "./texts";
 import styles from "./panel.module.css";
@@ -84,11 +85,12 @@ export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElemen
   const ledger = useLedger();
   const newId = useNewIds();
   const { enrollments } = ledger;
-  // Closed by the X, by Esc or by opening something else, what was typed waits here.
+  // Closed by the X, by Esc or by opening something else, what was typed waits here: one draft for
+  // every way in, so a link to a book finds it too instead of leaving it behind.
   const kept = useKept<Typed>(
     {
       owner: ledger.studentId,
-      key: `add:${stageId ?? (sells ? "book" : "")}`,
+      key: ADD_KEY,
       seen: null,
       inMemory: true,
     },
@@ -153,9 +155,11 @@ export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElemen
   const ready = added.ready && !fee;
   const times = timesOf(form);
   const next = withAddition(ledger, added, {
-    enrollmentId: enrollment?.id ?? null,
+    enrollmentId: kind === "TUITION" ? (enrollment?.id ?? null) : null,
     apart: newId(APART),
   });
+  // Only a tuition takes the period along, which nobody would look for here.
+  const end = next.enrollments.find(({ id }) => id === enrollment?.id)?.end;
   useProposal(rows.length > 0 && total > 0 && !fee ? next : null);
   const each = money(rows[0]?.cents ?? cents ?? 0);
   // The cents that do not divide fall on the last one.
@@ -267,6 +271,9 @@ export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElemen
         <Belongs enrollment={enrollment} form={form} outside={added.outside} set={set} />
       ) : null}
       {sponsored ? <Notice>{copyPt.ledgerSponsoredTuition}</Notice> : null}
+      {enrollment && end && end !== enrollment.end ? (
+        <Notice>{formatMessage(copyPt.ledgerStretches, date(enrollment.end), date(end))}</Notice>
+      ) : null}
       {fee ? (
         <Notice>
           {formatMessage(copyPt.ledgerFeeExists, money(fee.cents), date(fee.due))}{" "}
@@ -290,19 +297,6 @@ export function AddPanel({ stageId = null, book: sells }: AddProps): ReactElemen
         />
       )}
     </Panel>
-  );
-}
-
-/** Agreed with nothing to pay each month: a tuition is an exception to it. */
-function hasFullScholarship(
-  { charges }: LedgerFacts,
-  enrollment: LedgerEnrollment | null,
-): boolean {
-  return (
-    enrollment !== null &&
-    enrollment.agreed &&
-    !enrollment.monthly &&
-    charges.every((row) => row.kind !== "TUITION" || row.enrollmentId !== enrollment.id)
   );
 }
 

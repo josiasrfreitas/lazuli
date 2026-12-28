@@ -66,7 +66,7 @@ export async function openPage(
       calls.push(path);
       if (
         onWrite &&
-        (/StudentLedger$/u.test(path) ||
+        (/(?:StudentLedger|setContractSignature)$/u.test(path) ||
           (path === "finance.studentLedgerCommand" && !(path in answers)))
       )
         return onWrite(path, input);
