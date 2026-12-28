@@ -20,7 +20,9 @@ export const signedPlanSql = (contract: Prisma.Sql): Prisma.Sql => Prisma.sql`
     and ${contract}.signed_plan <> contract_plan(${contract}.id)
   then json_build_object(
     'count', jsonb_array_length(${contract}.signed_plan->'installments'),
-    'totalCents', (select coalesce(sum((line.value->>'cents')::int), 0)::int
+    -- What the document adds up to: each installment less the fixed discount.
+    'totalCents', (select coalesce(sum(greatest((line.value->>'cents')::int
+        - coalesce((${contract}.signed_plan->>'discountCents')::int, 0), 0)), 0)::int
       from jsonb_array_elements(${contract}.signed_plan->'installments') line),
     'endsOn', ${contract}.signed_plan->>'endsOn'
   ) end`;

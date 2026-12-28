@@ -83,6 +83,21 @@ void test("a signed contract keeps what was signed and says when the plan is ano
   });
 });
 
+void test("what was signed adds up as the document does, less the fixed discount", async () => {
+  await run(async (page, { tx, contractId, ids }) => {
+    const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
+    await tx.contract.update({ where: { id: contractId }, data: { fixedDiscountCents: 1_000 } });
+    const signedOn = "2025-12-01";
+    await saveSignature(tx, { today: TODAY, contractId, signedOn, version: 0, actorId });
+    await page.reload();
+    await assertSaves(
+      page,
+      editCharge(page.ledger, { id: ids[2]!, fields: { cents: 25_000 }, today: TODAY }).ledger,
+    );
+    assert.deepEqual(signedOf(page), { count: 3, totalCents: 87_000, endsOn: "2026-12-30" });
+  });
+});
+
 void test("the same signature undone and recorded again has the plan it had", async () => {
   await run(async (page, { tx, contractId, ids }) => {
     const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
