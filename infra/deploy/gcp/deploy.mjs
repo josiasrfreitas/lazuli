@@ -40,6 +40,8 @@ const {
   productionVmName,
   stagingWorkerVm,
 } = outputs();
+if (environment === "staging" && typeof stagingWorkerVm?.active !== "boolean")
+  throw new Error("Missing staging consumer mode. Apply the staging infrastructure first.");
 if (productionVmName && !migrationOnly) {
   throw new Error("Production VM enabled. Use --migration-only followed by deploy-vm.mjs");
 }
@@ -87,14 +89,20 @@ execFileSync("gcloud", ["run", "jobs", "execute", migrationJob, ...scope, "--wai
 if (!migrationOnly) apply(...migration, "--config", `image=${image}`);
 
 // Keep the staging web on Cloud Run. The worker follows the validated web digest.
-if (environment === "staging" && stagingWorkerVm?.active) {
-  execFileSync(
-    process.execPath,
-    [
-      fileURLToPath(new URL("./deploy-vm.mjs", import.meta.url)),
-      image,
-      "--staging-worker-after-drain",
-    ],
-    { stdio: "inherit" },
-  );
+if (environment === "staging") {
+  const live = outputs();
+  if (live.stagingWorkerVm?.active !== stagingWorkerVm?.active)
+    throw new Error(
+      "Worker mode changed during staging rollout. Verify the consumer before dispatch.",
+    );
+  if (live.stagingWorkerVm.active)
+    execFileSync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("./deploy-vm.mjs", import.meta.url)),
+        image,
+        "--staging-worker-after-drain",
+      ],
+      { stdio: "inherit" },
+    );
 }

@@ -22,6 +22,7 @@ function deploy(context, options = {}) {
     registry: registry.replace("staging", environment),
     productionVmName: options.vm ? "lazuli-prod-vm" : "",
     migrationJob: "staging-migrate",
+    stagingWorkerVm: options.noWorkerMode ? undefined : { active: false },
   };
   writeFileSync(
     path.join(bin, "pulumi"),
@@ -63,6 +64,7 @@ esac
 
 test("reject mutable and cross-environment references before changing infrastructure", (context) => {
   const rejected = { status: 1, actions: [] };
+  assert.deepEqual(deploy(context, { noWorkerMode: true }), rejected);
   assert.deepEqual(deploy(context, { image: registry + "/lazuli:latest" }), rejected);
   assert.deepEqual(deploy(context, { image: image.replace("staging", "prod") }), rejected);
 });
