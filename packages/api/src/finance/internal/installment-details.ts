@@ -1,4 +1,5 @@
 import type { Prisma } from "@lazuli/db";
+import { withoutLeftovers } from "./canceled-leftovers.js";
 import type { FinanceDatabase } from "./shared.js";
 
 // Historical names must remain protected after the payer leaves the ledger.
@@ -29,7 +30,21 @@ export async function installmentDetails(
     select: {
       id: true,
       order: { select: { contractId: true } },
-      adjustments: { where: { deletedAt: null, type: "DISCOUNT" }, select: { amountCents: true } },
+      adjustments: {
+        where: { deletedAt: null, type: "DISCOUNT" },
+        select: { amountCents: true, role: true, paymentAllocationId: true },
+      },
+      allocations: {
+        where: { deletedAt: null, paymentEntry: { deletedAt: null } },
+        select: {
+          id: true,
+          amountCents: true,
+          reversals: {
+            where: { deletedAt: null, reversal: { deletedAt: null } },
+            select: { amountCents: true, reversal: { select: { kind: true } } },
+          },
+        },
+      },
     },
   });
   const active = { id: selected, ...activeAgreementInstallment() };
@@ -56,7 +71,10 @@ export async function installmentDetails(
       item.id,
       {
         contractId: item.order.contractId,
-        discountCents: item.adjustments.reduce((sum, change) => sum - change.amountCents, 0),
+        discountCents: withoutLeftovers(item.adjustments, item.allocations).reduce(
+          (sum, change) => sum - change.amountCents,
+          0,
+        ),
         negotiated: negotiated.has(item.id),
       },
     ]),

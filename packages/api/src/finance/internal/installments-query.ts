@@ -7,6 +7,7 @@ import {
 } from "@lazuli/validators";
 import { normalizeSearch } from "@lazuli/domain";
 import { searchMatchKysely } from "../../search.js";
+import { leftoverSql } from "./canceled-leftovers.js";
 import { punctualityPctSql } from "./installment-terms.js";
 import { type QueryCreator, type RawBuilder, type SelectExpression, sql } from "kysely";
 
@@ -276,6 +277,7 @@ function aggregateQuery(
           ),
         )
         .where("deleted_at", "is", null)
+        .where(sql<boolean>`not ${sql.raw(leftoverSql('"InstallmentAdjustment"'))}`)
         .groupBy("installment_id"),
     )
     .with("allocation_totals", (database) =>
