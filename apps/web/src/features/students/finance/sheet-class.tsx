@@ -265,7 +265,7 @@ function LoadingClass(): ReactElement {
 }
 
 /** A personalized class follows the stage of each student, so it is said here. */
-function StageOf({
+export function StageOf({
   value,
   onChange,
 }: {

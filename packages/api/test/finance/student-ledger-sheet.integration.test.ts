@@ -979,3 +979,84 @@ void test("a book already sold stays with the enrollment when the contract comes
     await assert.rejects(page.revert(changeId), /recebeu cobranças ou livros depois/u);
   }, true);
 });
+
+/** The first class of an enrollment on record, from the panel that only asks for it. */
+async function classFor(
+  { page, school, stages }: World,
+  { id, from = "2026-01-20" }: { id: string; from?: string },
+): Promise<string> {
+  const stay = {
+    id: randomUUID(),
+    classId: school.classId,
+    name: page.ledger.classes.find((row) => row.id === school.classId)!.name,
+    from,
+    to: null,
+  };
+  const { enrollments, charges } = page.ledger;
+  await page.save(
+    {
+      enrollments: enrollments.map((row) => (row.id === id ? { ...row, classes: [stay] } : row)),
+      charges,
+    },
+    {
+      sheet: {
+        enrollmentId: id,
+        agreedOn: TODAY,
+        stages: [{ stayId: stay.id, stageId: stages[0] }],
+      },
+    },
+  );
+  return stay.id;
+}
+
+void test("an enrollment without a class gets its first one, with or without a contract", async () => {
+  for (const terms of [withoutContract, {}])
+    await world(async (input) => {
+      const { page, school } = input;
+      const row = enrollment(terms);
+      await saved(input, {
+        row,
+        charges: row.agreed ? monthsOf(row, ["2026-02-10"]) : [],
+        extra: { payerId: school.payerId },
+      });
+      const before = await snapshot(input);
+      const stayId = await classFor(input, { id: row.id });
+      const kept = page.ledger.enrollments.find(({ id }) => id === row.id)!;
+      assert.deepEqual(
+        kept.classes.map(({ id }) => id),
+        [stayId],
+      );
+      assert.equal(kept.contractId, row.contractId);
+      assert.equal(page.ledger.enrollments.length, 1);
+      await assertOneChange(input, before);
+      await page.revert(page.ledger.changes[0]!.id, "SINCE");
+      assert.deepEqual(page.ledger.enrollments, []);
+    }, true);
+});
+
+void test("a first class outside the period is refused, and one with attendance does not leave", async () => {
+  await world(async (input) => {
+    const row = enrollment(withoutContract);
+    await saved(input, { row });
+    await assert.rejects(
+      classFor(input, { id: row.id, from: "2026-07-01" }),
+      /depois do fim da matrícula/u,
+    );
+  }, true);
+  await world(async (input) => {
+    const { page, tx, school } = input;
+    const row = enrollment(withoutContract);
+    await saved(input, { row });
+    const enrollmentId = await classFor(input, { id: row.id });
+    await markAttendance(tx, {
+      classId: school.classId,
+      enrollmentId,
+      date: "2026-01-22",
+      status: "PRESENT",
+    });
+    await assert.rejects(
+      page.revert(page.ledger.changes.at(-1)!.id),
+      /Encerre a matrícula em vez de desfazer/u,
+    );
+  }, true);
+});

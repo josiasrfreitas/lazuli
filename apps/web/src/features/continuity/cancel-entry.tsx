@@ -6,7 +6,7 @@ import { Button, Popover, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import copyPt from "../../i18n/pt";
 import { formatMessage } from "../../i18n/format-message";
 import { trpc } from "~/lib/trpc";
-import { firstClassHref } from "./class-links";
+import { chooseClassHref } from "./class-links";
 import styles from "./continuity.module.css";
 
 /** Calls off a first class that has not started, and goes on to where another one is chosen. */
@@ -24,8 +24,9 @@ export function CancelEntry({
   const utils = trpc.useUtils();
   const cancel = trpc.enrollment.cancelScheduled.useMutation({
     onSuccess: async () => {
-      router.push(firstClassHref(studentId));
+      // The page it goes to has to know that this class is gone.
       await utils.invalidate();
+      router.push(chooseClassHref(studentId));
     },
   });
   return (
