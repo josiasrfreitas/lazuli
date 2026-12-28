@@ -285,7 +285,7 @@ function Agreement({
     <section className={styles.part}>
       <h3>{copyPt.contract}</h3>
       <Signed enrollment={enrollment} />
-      {agreed || endedOn ? null : <AgreeTuition />}
+      {agreed || endedOn ? null : <AgreeTuition enrollmentId={enrollment.id} />}
       {agreed && charged ? (
         <>
           <Line label={copyPt.tuitionPayment}>

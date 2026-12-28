@@ -5,6 +5,8 @@ const id = z.string().uuid();
 const writtenSchema = z.object({
   input: ledgerSheetSchema,
   contractId: id.nullable(),
+  /** The enrollment was already there, and only its contract is of this change. */
+  onlyContract: z.boolean().default(false),
   payerId: id.nullable(),
   /** Finds what was done to the proposals of the class formation. */
   moveId: id,

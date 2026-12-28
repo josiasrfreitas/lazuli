@@ -83,6 +83,8 @@ export type SheetState = {
   stages: Record<string, string>;
   /** Somebody dragged the books and the fee, so their order is kept too. */
   dragged: boolean;
+  /** It is on record without a contract: only the period and what is agreed are written here. */
+  known: boolean;
   /** The school's terms, once a new contract started from them. */
   offer: SchoolTerms | null;
 };
@@ -103,6 +105,7 @@ const NOT_ASKED = {
   scholarship: null,
   stages: {},
   dragged: false,
+  known: false,
   offer: null,
 };
 export type SheetDraft = { target: SheetTarget; state: SheetState };
@@ -160,7 +163,7 @@ export function firstOf(state: SheetState): string {
 
 export function initialSheet(
   ledger: LedgerFacts & { details?: Pick<StudentLedger["details"], "contracts"> },
-  { mode, enrollmentId }: SheetTarget,
+  { mode, enrollmentId, combine }: SheetTarget,
   today: string,
 ): SheetState {
   const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
@@ -186,6 +189,7 @@ export function initialSheet(
       ...NOT_ASKED,
     };
   }
+  if (combine && source) return firstContract(source, today);
   const id = crypto.randomUUID();
   const renewed = mode === "renew" ? source : undefined;
   const first = renewed
@@ -223,6 +227,32 @@ export function initialSheet(
       ? { pct: agreement.scholarshipPct, agreement: agreement.scholarshipAgreement ?? "" }
       : null,
   };
+}
+
+/** The enrollment as it is, with one installment for each of its months. */
+function firstContract(source: LedgerEnrollment, today: string): SheetState {
+  const { id, start, end } = source;
+  // Without an end yet, how many there are is for the person to say.
+  const open = end <= start;
+  const state: SheetState = {
+    id,
+    contractId: crypto.randomUUID(),
+    today,
+    classes: source.classes,
+    agreed: true,
+    monthly: null,
+    start,
+    end: open ? "" : end,
+    first: start,
+    terms: NO_TERMS,
+    rows: [],
+    loose: [],
+    previous: "keep",
+    risk: source.risk,
+    ...NOT_ASKED,
+    known: true,
+  };
+  return open ? state : replan(state, { first: start, count: installmentsOf(source, 0) }, false);
 }
 
 /** As many as before; without any before, one for each month of the period. */

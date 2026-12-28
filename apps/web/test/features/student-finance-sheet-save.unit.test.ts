@@ -365,3 +365,25 @@ void test("discounts never take the total below nothing, and are pointed out", (
   const fits = { ...state, terms: { ...state.terms, discount: 20_000, punctuality: 10_000 } };
   assert.equal(blockedBy(fits), null);
 });
+
+const AGREE: SheetTarget = { mode: "new", enrollmentId: ENROLLMENT, combine: true };
+void test("the first contract is written in the enrollment that was there, as it was", () => {
+  const ledger = before({ others: ["MATERIAL"] });
+  const [known] = ledger.enrollments;
+  let state = withAmount(initialSheet(ledger, AGREE, TODAY), 30_000, false);
+  assert.equal(tuitionIn(state.rows).length, 6);
+  const { next, extras } = savingOf(ledger, { state, target: AGREE });
+  const [row, ...more] = next.enrollments;
+  assert.deepEqual(more, []);
+  assert.equal(extras.sheet?.enrollmentId, ENROLLMENT);
+  assert.equal(extras.sheet?.renews, undefined);
+  assert.deepEqual({ ...row, contractId: null, agreed: false, monthly: null, rules: [] }, known);
+  assert.equal(next.charges.length, ledger.charges.length + 6);
+  // A class in the enrollment holds its period; no end yet leaves the count for the person.
+  state = { ...state, start: "2026-09-10", first: "2026-09-10" };
+  if (known!.classes.length > 0) assert.equal(blockedBy(state), "class-outside");
+  Object.assign(known!, { end: known!.start });
+  state = withAmount(initialSheet(ledger, AGREE, TODAY), 30_000, false);
+  assert.equal(blockedBy(state), "no-installments");
+  assert.equal(blockedBy(replan(state, { first: state.first, count: 4 }, false)), null);
+});

@@ -68,9 +68,11 @@ export async function writePeriods(
   { before, wanted }: { before: Facts; wanted: Facts },
 ): Promise<void> {
   const known = new Map(before.enrollments.map((row) => [row.id, row]));
-  const moved = wanted.enrollments.filter(({ id, end, endOfDay }) => {
+  const moved = wanted.enrollments.filter(({ id, contractId, end, endOfDay }) => {
     const now = known.get(id);
-    return now && (now.end !== end || now.endOfDay !== endOfDay);
+    // Without its contract, the enrollment says the period it always had.
+    const loses = now?.contractId !== null && contractId === null;
+    return now && !loses && (now.end !== end || now.endOfDay !== endOfDay);
   });
   for (const { id, start, end, endOfDay } of moved) {
     const day = { endsOn: toDateOnly(end), endsOfDay: endOfDay ?? null };

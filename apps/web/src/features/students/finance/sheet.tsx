@@ -67,7 +67,7 @@ export default function EnrollmentSheet({
   const [state, write] = useState<SheetState>(() => {
     const draft = sheetDraft(ledger.studentId, target);
     if (draft) return draft.state;
-    return target.combine ? withAgreement(initial, true, true) : initial;
+    return initial;
   });
   const setState = useCallback(
     (change: (now: SheetState) => SheetState): void =>
@@ -88,7 +88,6 @@ export default function EnrollmentSheet({
     JSON.stringify(typed(state)) !== JSON.stringify(typed(withOffer(initial, state.offer)));
   const offer = useSchoolTerms(
     mode === "new" ||
-      target.combine === true ||
       // A full scholarship has no amount written anywhere, so the school's is where it starts.
       (mode === "renew" && initial.monthly === null),
   );
@@ -137,10 +136,10 @@ export default function EnrollmentSheet({
     if (saving || fixing) return;
     const name = enrollmentName(enrollmentFrom(sent, undefined));
     const { total } = sheetTotals(sent);
-    const did =
-      mode === "renew" && source
-        ? formatMessage(copyPt.ledgerDidRenew, enrollmentName(source), name)
-        : formatMessage(copyPt.ledgerDidCreate, name);
+    let did = formatMessage(copyPt.ledgerDidCreate, name);
+    if (sent.known) did = formatMessage(copyPt.ledgerDidAgree, name);
+    else if (mode === "renew" && source)
+      did = formatMessage(copyPt.ledgerDidRenew, enrollmentName(source), name);
     const { next, extras } = savingOf(ledger, { state: sent, target });
     save(
       next,
@@ -179,7 +178,12 @@ export default function EnrollmentSheet({
                   copyPt.ledgerRenewTo,
                   enrollmentName(enrollmentFrom(state, undefined)),
                 )
-              : `${TITLE[mode]} ${source ? enrollmentName(source) : ""}`.trim()}
+              : state.known
+                ? formatMessage(
+                    copyPt.ledgerAgreeTitle,
+                    enrollmentName(enrollmentFrom(state, undefined)),
+                  )
+                : `${TITLE[mode]} ${source ? enrollmentName(source) : ""}`.trim()}
           </DialogTitle>
           <p>
             {mode === "renew" && source
@@ -223,6 +227,7 @@ export default function EnrollmentSheet({
               missing={missing}
               onWithout={
                 !half &&
+                !state.known &&
                 (problem === "monthly" ||
                   problem === "free-monthly" ||
                   problem === "no-installments")
@@ -244,7 +249,7 @@ export default function EnrollmentSheet({
             size="sm"
             type="submit"
           >
-            {ACTION[mode]}
+            {state.known ? copyPt.ledgerAgreeAction : ACTION[mode]}
           </Button>
         </footer>
       </div>
@@ -398,7 +403,7 @@ function withFirstDay(before: SheetState, after: SheetState): SheetState {
     enrollmentFrom(before, undefined).start,
     enrollmentFrom(after, undefined).start,
   ];
-  if (was === is || before.classes !== after.classes) return after;
+  if (was === is || before.classes !== after.classes || after.known) return after;
   const room = after.going?.room;
   if (room) {
     const [first, now] = [firstDayIn(room, was), firstDayIn(room, is)];

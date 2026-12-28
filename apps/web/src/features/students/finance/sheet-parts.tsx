@@ -2,7 +2,7 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { Input, Switch } from "@lazuli/ui";
-import { formatBRLFromCents as money } from "~/lib/format";
+import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { useStaffAccess } from "~/lib/staff-access-context";
 import { TERM_NAMES, ledgerSummary } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
@@ -28,7 +28,7 @@ import {
 } from "./sheet-state";
 import { chargesSomeone, endingToday, fullMonthly } from "./sheet-save";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
-import { TERM_LABEL, plural, tooMuchWords } from "./texts";
+import { TERM_LABEL, chargeLabel, plural, tooMuchWords } from "./texts";
 import styles from "./sheet.module.css";
 
 export type Part = {
@@ -113,23 +113,27 @@ export function Conditions({
         </div>
       </Group>
       <Refusal at="period" />
-      {mode === "renew" ? (
+      {state.known ? (
+        <OnRecord state={state} />
+      ) : mode === "renew" ? (
         <NextClass period={enrollment} setState={setState} state={state} />
       ) : (
         <Classes period={enrollment} setState={setState} state={state} />
       )}
       <Refusal at="class" />
       <section className={styles.extra}>
-        <label>
-          <Switch
-            checked={state.agreed}
-            onCheckedChange={(next) => setState((now) => withAgreement(now, next, fixing))}
-          />
-          <span>{copyPt.contract}</span>
-          {state.agreed ? null : (
-            <small className={styles.quiet}>{copyPt.ledgerStaysPending}</small>
-          )}
-        </label>
+        {state.known ? null : (
+          <label>
+            <Switch
+              checked={state.agreed}
+              onCheckedChange={(next) => setState((now) => withAgreement(now, next, fixing))}
+            />
+            <span>{copyPt.contract}</span>
+            {state.agreed ? null : (
+              <small className={styles.quiet}>{copyPt.ledgerStaysPending}</small>
+            )}
+          </label>
+        )}
         {state.agreed ? (
           <div
             className={styles.agreement}
@@ -247,6 +251,31 @@ export function Conditions({
         />
       )}
     </>
+  );
+}
+
+/** The classes and the charges it already has, which this contract does not touch. */
+function OnRecord({ state: { id, classes } }: Pick<Part, "state">): ReactElement {
+  const { charges } = useLedger();
+  const had = charges.filter((row) => row.enrollmentId === id && !row.canceled);
+  return (
+    <div>
+      <p className={styles.quiet}>
+        {classes.length > 0
+          ? classes
+              .map((stay) => `${stay.name}, ${formatMessage(copyPt.formatSince3, date(stay.from))}`)
+              .join(" · ")
+          : copyPt.noClass}
+      </p>
+      {had.length > 0 ? (
+        <p className={styles.quiet}>
+          {formatMessage(
+            copyPt.ledgerAlreadyIn,
+            had.map((row) => `${chargeLabel(row)}, ${money(row.cents)}`).join("; "),
+          )}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

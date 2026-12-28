@@ -303,6 +303,7 @@
     z-index: 2;
     top: 0;
     background: var(--background);
+    padding-right: 3.5rem;
   }
 
   .conditions {
