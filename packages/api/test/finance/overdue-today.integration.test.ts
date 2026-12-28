@@ -99,7 +99,11 @@ void test("students, home and enrollments say the same as the student page, book
     )!;
     const grouped = await service.listEnrollments({ page: 1, studentId, now });
     assert.equal(grouped.rows[0]?.overdueTodayCents, page - 2_000);
-    assert.deepEqual(grouped.rows[0]?.enrollment, { id, start, end, endedOn, agreed, classes });
+    const semesters = ledger!.details.semesters[id];
+    assert.deepEqual(grouped.rows[0]?.enrollment, {
+      ...{ id, start, end, endedOn, agreed, classes },
+      semesters,
+    });
   });
 });
 
