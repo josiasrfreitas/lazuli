@@ -57,8 +57,8 @@ export function withAgreedAmount(
 
 /** Why a full scholarship leaves an installment as it is. */
 function whyKept({ before, dueDate }: ScheduleLine, today: string): string {
-  if (before && isDateOnly(before)) return copyPt.contractStaysPartlyPaid;
-  if (before?.kept) return copyPt.contractStaysNegotiated;
+  if (before && isDateOnly(before)) return copyPt.ledgerKeptPartialOne;
+  if (before?.kept) return copyPt.restructureShiftNegotiated;
   if (dueDate < today || (before && before.dueDate < today)) return copyPt.contractStaysOverdue;
   return copyPt.contractStaysOwnAmount;
 }
