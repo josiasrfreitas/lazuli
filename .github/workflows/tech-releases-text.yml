@@ -12,10 +12,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: tech-releases-text
-  cancel-in-progress: false
-
 jobs:
   publicar:
     name: Publicar no Google Chat
