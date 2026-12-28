@@ -433,7 +433,7 @@ void test("a new enrollment asked for from the list goes back to it, and keeps w
   const list = "/contratos?situacao=EM_DIA";
   const back = `voltar=${encodeURIComponent(list)}`;
   const { typedDraft } = await import("../../src/lib/typed-drafts.js");
-  const kept = (): boolean => typedDraft(STUDENT, "sheet:new") !== null;
+  const kept = (): boolean => typedDraft(STUDENT, "sheet:new:") !== null;
   await openPage(() => withPayer(), { answers: BOOKS, search: `?novaMatricula=1&${back}` });
   await waitFor("the sheet", () => said(sheet()).includes("Contrato"));
   await settle(() => press("Fechar"));

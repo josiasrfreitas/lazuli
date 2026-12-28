@@ -2,6 +2,7 @@ import { priceAfterDiscountCents } from "@lazuli/domain";
 import {
   byDate,
   hasReceipt,
+  stayOutside,
   withPaidAddition,
   type Charge,
   type ClassStay,
@@ -9,7 +10,16 @@ import {
 } from "@lazuli/domain/student-ledger";
 import type { LedgerSheet } from "@lazuli/validators";
 import { endingOf, type Ending } from "./close-form";
-import { enrollmentFrom, extrasIn, isFree, lacksStage, type SheetState } from "./sheet-state";
+import {
+  discountOver,
+  enrollmentFrom,
+  extrasIn,
+  isFree,
+  lacksStage,
+  tuitionIn,
+  type SheetState,
+} from "./sheet-state";
+import { payerExtras } from "./payer";
 import type { SheetTarget } from "./store";
 import type { Ledger, LedgerExtras } from "./use-ledger-saving";
 
@@ -196,7 +206,7 @@ export function savingOf(
       sheet: sheetOf(scope, classes),
       ...(ending && { closing: ending.closing }),
       ...(books.length > 0 && { books }),
-      ...(payer && { payerId: payer.id }),
+      ...payerExtras(payer),
     },
   };
 }
@@ -205,8 +215,10 @@ export function savingOf(
 export type Blocked =
   | "monthly"
   | "free-monthly"
+  | "no-installments"
+  | "discount"
   | "period"
-  | "class-early"
+  | "class-outside"
   | "class-past"
   | "class-later"
   | "class-planned"
@@ -221,12 +233,15 @@ export function blockedBy(state: SheetState): Blocked | null {
     return "class-planned";
   if (!room?.same) {
     const chosen = classes.filter(({ classId }) => classId !== "");
-    if (chosen.some(({ from }) => from < start)) return "class-early";
+    if (chosen.some((stay) => stayOutside(stay, { start, end }))) return "class-outside";
     if (room && moves(state) && chosen.some(({ from }) => from < today)) return "class-past";
     if (chosen.length > 1 && chosen.some(({ from }) => from > today)) return "class-later";
   }
   if (lacksStage(state)) return "stage";
+  if (state.agreed && !isFree(state) && tuitionIn(state.rows).length === 0)
+    return "no-installments";
   if (state.agreed && !state.monthly) return isFree(state) ? "free-monthly" : "monthly";
+  if (state.agreed && !isFree(state) && discountOver(state)) return "discount";
   if (state.rows.some(({ receipts }) => receipts.some(({ on }) => on > today)))
     return "received-later";
   return null;

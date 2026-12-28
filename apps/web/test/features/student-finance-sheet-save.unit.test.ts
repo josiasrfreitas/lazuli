@@ -9,17 +9,27 @@ import {
 } from "../../src/features/students/finance/sheet-save.js";
 import {
   addedExtra,
+  asFree,
+  discountOver,
   initialSheet,
   onDueReceipt,
   patched,
   rearranged,
   replan,
+  sheetTotals,
   tuitionIn,
   withAgreement,
   withAmount,
   withTerms,
   type SheetState,
 } from "../../src/features/students/finance/sheet-state.js";
+import {
+  forgetSheet,
+  keepSheet,
+  lastSheetDraft,
+  sheetDraft,
+} from "../../src/features/students/finance/sheet-draft.js";
+import { payerExtras, payerLacks } from "../../src/features/students/finance/payer.js";
 import { changeLines, lineWords } from "../../src/features/students/finance/texts.js";
 import type { SheetTarget } from "../../src/features/students/finance/store.js";
 import { ENROLLMENT, TODAY, chargeId, studentLedger, tuition } from "../support/student-ledger.js";
@@ -92,10 +102,17 @@ void test("without a tuition the contract waits, and the rest is saved without i
   );
 });
 
-void test("no installments is a full scholarship of the amount written", () => {
-  let state = replan(written("2027-01-10", 3), { first: "2027-01-10", count: 0 }, false);
+void test("a full scholarship is chosen, and no installments alone is only something missing", () => {
+  const none = replan(written("2027-01-10", 3), { first: "2027-01-10", count: 0 }, false);
+  assert.equal(blockedBy(none), "no-installments");
+  let state = asFree(written("2027-01-10", 3));
   assert.equal(blockedBy({ ...state, monthly: null }), "free-monthly");
   state = { ...state, scholarship: { pct: 100, agreement: " Filha de professora " } };
+  assert.equal(sheetTotals(state).total, 0);
+  const charged = replan(state, { first: "2027-01-10", count: 2 }, false);
+  assert.equal(charged.scholarship, null);
+  assert.equal(mine(charged).extras.sheet?.scholarship, undefined);
+  assert.equal(mine(charged).row.monthly, 25_000);
   const { row, extras } = mine(state);
   assert.equal(row.monthly, null);
   assert.deepEqual(extras.sheet?.scholarship, {
@@ -213,9 +230,9 @@ void test("two classes of the past follow each other; a second one still to come
     mine(state).row.classes.map(({ to }) => to),
     ["2026-10-10", null],
   );
-  const later = [classes[0]!, { ...classes[1]!, from: "2027-02-10" }];
+  const later = [classes[0]!, { ...classes[1]!, from: "2027-01-05" }];
   assert.equal(blockedBy({ ...state, classes: later }), "class-later");
-  assert.equal(blockedBy({ ...state, start: "2026-09-01" }), "class-early");
+  assert.equal(blockedBy({ ...state, start: "2026-09-01" }), "class-outside");
 });
 
 void test("installments canceled together are told in one line, and one alone keeps its own", () => {
@@ -236,4 +253,115 @@ void test("installments canceled together are told in one line, and one alone ke
   assert.equal(lines.length, 2);
   assert.equal(lines[0], "2 mensalidades canceladas, de 20/08/2026 a 20/09/2026");
   assert.match(lines[1]!, /Camiseta.*Cancelada$/);
+});
+
+void test("someone new who pays goes whole, and what is missing is said until then", () => {
+  const fresh = { name: "", document: "", phone: "", email: "" };
+  const lacks = (patch: object) => payerLacks({ id: "", name: "", fresh: { ...fresh, ...patch } });
+  const person = { name: "Pessoa Inventada", document: "12.345.678-9" };
+  assert.equal(payerLacks(null), "Escolha quem paga.");
+  assert.equal(lacks({}), "Escreva o nome de quem paga.");
+  assert.match(lacks({ name: person.name })!, /CPF ou RG/);
+  assert.match(lacks(person)!, /telefone ou e-mail/);
+  assert.equal(lacks({ ...person, phone: "82 90000-0000" }), null);
+  const payer = { id: "", name: "", fresh: { ...fresh, ...person, phone: "82 90000-0000" } };
+  assert.deepEqual(payerExtras({ ...payer, another: true }), {
+    newPayer: {
+      name: person.name,
+      documentType: "RG",
+      documentNumber: person.document,
+      phone: "82 90000-0000",
+      email: undefined,
+    },
+    payerIsAnother: true,
+  });
+  assert.deepEqual(payerExtras({ id: STAY, name: "Outra" }), { payerId: STAY });
+});
+
+type Before = { contract?: number; monthly?: number; tuition?: string[]; others?: "MATERIAL"[] };
+function before({ contract, monthly, tuition: dues = [], others = [] }: Before): StudentLedger {
+  const ledger = studentLedger([
+    ...dues.map((due, index) => tuition(index + 1, due)),
+    ...others.map((kind) => tuition(9, "2026-08-10", { kind, description: "Livro 1" })),
+  ]);
+  const [row] = ledger.enrollments;
+  Object.assign(row!, { start: "2026-08-10", end: "2027-01-10", monthly: monthly ?? null });
+  if (contract === undefined) {
+    Object.assign(row!, { agreed: false, contractId: null, rules: [] });
+    ledger.details.contracts = {};
+  } else
+    ledger.details.contracts = {
+      [ENROLLMENT]: {
+        payer: { id: STAY, name: "Pessoa Inventada" },
+        signedOn: null,
+        signatureVersion: 1,
+        scholarshipPct: contract,
+        scholarshipAgreement: contract > 0 ? "Combinado" : null,
+      },
+    } as never;
+  return ledger;
+}
+void test("only a scholarship on record is renewed as one; the rest is charged as written", () => {
+  const months = ["2026-08-10", "2026-09-10", "2026-10-10"];
+  const cases: [string, Before, number, number | null][] = [
+    ["only the period", {}, 6, null],
+    ["only a book", { others: ["MATERIAL"] }, 6, null],
+    ["a contract without installments", { contract: 0, monthly: 25_000 }, 6, null],
+    ["a contract", { contract: 0, monthly: 25_000, tuition: months }, 3, null],
+    ["half a scholarship", { contract: 50, monthly: 12_500, tuition: months }, 3, 50],
+    ["a full scholarship", { contract: 100 }, 0, 100],
+  ];
+  for (const [name, was, count, pct] of cases) {
+    const ledger = before(was);
+    const opened = initialSheet(ledger, RENEW, TODAY);
+    assert.equal(tuitionIn(opened.rows).length, count, name);
+    const state = withAmount(opened, 30_000, false);
+    const { row, extras, charges } = mine(state, RENEW, ledger);
+    assert.equal(extras.sheet?.scholarship?.pct ?? null, pct, name);
+    assert.equal(row.monthly, pct === 100 ? null : 30_000, name);
+    assert.equal(sheetTotals(state).total, 30_000 * count, name);
+    assert.equal(charges.length, count, name);
+  }
+  const studied = studying();
+  Object.assign(studied.enrollments[0]!, { agreed: false, contractId: null, rules: [] });
+  assert.ok(tuitionIn(initialSheet(studied, RENEW, TODAY).rows).length > 0, "only a class");
+});
+
+void test("what is typed in the sheet stays in the tab and never in the browser's storage", () => {
+  const stored = new Map<string, string>();
+  let asks = false;
+  Object.assign(globalThis, {
+    addEventListener: () => (asks = true),
+    removeEventListener: () => (asks = false),
+    sessionStorage: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+      removeItem: (key: string) => stored.delete(key),
+    },
+  });
+  const state = written("2027-01-10", 3);
+  keepSheet(STAY, { target: { ...NEW, back: "/formacao" }, state });
+  assert.equal(sheetDraft(STAY, NEW)?.state, state);
+  assert.deepEqual(lastSheetDraft(STAY)?.target, NEW);
+  assert.equal(sheetDraft(STAY, RENEW), null);
+  assert.equal(stored.size, 0);
+  assert.equal(asks, true);
+  forgetSheet(STAY, NEW);
+  assert.equal(asks, false);
+  assert.equal(lastSheetDraft(STAY), null);
+});
+
+void test("discounts never take the total below nothing, and are pointed out", () => {
+  const state = withAmount(written("2027-01-10", 4), 30_000, false);
+  const more = { ...state, terms: { ...state.terms, discount: 40_000, punctuality: 1450 } };
+  assert.equal(sheetTotals(more).total, 0);
+  assert.equal(sheetTotals(more).onTime, 0);
+  assert.equal(blockedBy(more), "discount");
+  assert.deepEqual(discountOver(more), { term: "discount", monthly: 30_000 });
+  const both = { ...state, terms: { ...state.terms, discount: 20_000, punctuality: 15_000 } };
+  assert.equal(sheetTotals(both).total, 40_000);
+  assert.equal(sheetTotals(both).onTime, 0);
+  assert.equal(discountOver(both)?.term, "punctuality");
+  const fits = { ...state, terms: { ...state.terms, discount: 20_000, punctuality: 10_000 } };
+  assert.equal(blockedBy(fits), null);
 });

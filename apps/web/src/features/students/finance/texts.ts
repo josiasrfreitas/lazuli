@@ -18,6 +18,7 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import type { TooMuch } from "./sheet-state";
 import type { Ledger } from "./use-ledger-saving";
 
 export const KIND_LABEL: Record<LedgerKind, string> = {
@@ -53,6 +54,13 @@ export function enrollmentName({ start }: Pick<LedgerEnrollment, "start">): stri
 }
 export function enrollmentTitle(enrollment: Pick<LedgerEnrollment, "start">): string {
   return formatMessage(copyPt.formatEnrollment, enrollmentName(enrollment));
+}
+/** Why the discounts do not fit in the tuition. */
+export function tooMuchWords({ term, monthly }: TooMuch): string {
+  return formatMessage(
+    term === "discount" ? copyPt.ledgerDiscountOver : copyPt.ledgerDiscountsOver,
+    money(monthly),
+  );
 }
 export function pendingParts(
   enrollment: Pick<LedgerEnrollment, "endedOn" | "classes" | "agreed">,
