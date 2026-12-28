@@ -7,10 +7,8 @@ import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import { formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { firstClassHref } from "~/features/continuity/class-links";
 import { usePlannedClass } from "~/features/continuity/planned-class";
 import type { ContractTab } from "../profile/contract-editor-dialog";
-import { Line } from "./panel";
 import { useLedger, useStore } from "./store";
 import styles from "./panel.module.css";
 
@@ -85,24 +83,40 @@ export function AgreeTuition({ enrollmentId }: { enrollmentId: string }): ReactE
   );
 }
 
-/** Another class for who is in one; the first class is chosen where the studies are. */
-export function ChangeClass({ some }: { some: boolean }): ReactElement {
+/** The class the formation already holds for the student, looked at and changed there. */
+export function PlannedClass({ name, href }: { name: string; href: string }): ReactElement {
+  return (
+    <>
+      <p>{formatMessage(copyPt.ledgerPlannedClass, name)}</p>
+      <Link className={styles.link} href={href}>
+        {copyPt.viewProposal}
+      </Link>
+    </>
+  );
+}
+
+/** Another class for who is in one, or the first class of this enrollment. */
+export function ChangeClass({
+  enrollmentId,
+  some,
+}: {
+  enrollmentId: string;
+  some: boolean;
+}): ReactElement {
   const { studentId } = useLedger();
+  const { open } = useStore();
   const [opened, setOpened] = useState(false);
   const planned = usePlannedClass(studentId, { enabled: !some });
-  if (!some && planned)
-    return (
-      <Line label={formatMessage(copyPt.ledgerPlannedClass, planned.name)}>
-        <Link className={styles.link} href={planned.href}>
-          {copyPt.continuityReview}
-        </Link>
-      </Line>
-    );
+  if (!some && planned) return <PlannedClass {...planned} />;
   if (!some)
     return (
-      <Link className={styles.link} href={firstClassHref(studentId)}>
+      <button
+        className={styles.link}
+        onClick={() => open({ kind: "class", id: enrollmentId })}
+        type="button"
+      >
         {copyPt.ledgerChooseClass}
-      </Link>
+      </button>
     );
   return (
     <>
