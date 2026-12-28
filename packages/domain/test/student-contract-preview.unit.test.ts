@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { previewStudentContract } from "../src/index.js";
+import type { StudentContractPreviewInput } from "../src/student-contract-preview.js";
 import { studentContractExamples } from "./support/student-contract-examples.js";
 
 void test("EX1 preserva dois livros e apresenta duas condições de compra sem somar a alternativa ao integral", () => {
@@ -180,4 +181,43 @@ void test("o desconto fixo aparece separado do desconto de pontualidade", () => 
     "Desconto fixo de R$ 10,00 em cada mensalidade, qualquer que seja o dia do pagamento: de R$ 300,00 por R$ 290,00. Com o desconto de pontualidade, de mais R$ 14,50, a mensalidade fica em R$ 275,50.",
   );
   assert.equal(previewStudentContract(studentContractExamples.EX3).priceConditions.length, 0);
+});
+
+const LATE = "incidem multa moratória de 2%, juros de 1% ao mês e correção monetária pelo IPC.";
+const clauseOf = (change: Partial<StudentContractPreviewInput>): string | undefined =>
+  previewStudentContract({ ...studentContractExamples.EX3, ...change }).monthlyClause;
+
+void test("the clause of a fixed discount says what who pays late loses", () => {
+  const agreed = { nominalMonthlyCents: 30_000, fixedDiscountCents: 1_000 };
+  assert.equal(
+    clauseOf({ ...agreed, onTimeMonthlyCents: 27_550 }),
+    `§3º - O valor mensal do curso é de R$ 300,00, com desconto fixo de R$ 10,00, ficando em R$ 290,00. Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados antes da data do vencimento, reduzindo o valor da mensalidade para R$ 275,50. Em caso de atraso, além da perda do desconto de pontualidade, ${LATE}`,
+  );
+  assert.equal(
+    clauseOf({ ...agreed, onTimeMonthlyCents: 29_000 }),
+    `§3º - O valor mensal do curso é de R$ 300,00, com desconto fixo de R$ 10,00, ficando em R$ 290,00. Em caso de atraso, ${LATE}`,
+  );
+  // R$ 1.234,56 with 10% of scholarship, and cents in every amount.
+  assert.match(
+    clauseOf({
+      nominalMonthlyCents: 111_110,
+      fixedDiscountCents: 1_233,
+      onTimeMonthlyCents: 104_383,
+    })!,
+    /é de R\$ 1\.111,10, com desconto fixo de R\$ 12,33, ficando em R\$ 1\.098,77\..*para R\$ 1\.043,83\./u,
+  );
+});
+
+void test("without one fixed discount for every installment the clause stays as the draft has it", () => {
+  const agreed = { nominalMonthlyCents: 30_000, onTimeMonthlyCents: 27_550 };
+  for (const change of [
+    agreed,
+    { ...agreed, fixedDiscountCents: 0 },
+    { ...agreed, fixedDiscountCents: 1_000, fixedDiscountVaries: true },
+    { ...agreed, fixedDiscountCents: 1_000, fullScholarship: { monthlyCents: 30_000 } },
+  ])
+    assert.equal(
+      "monthlyClause" in previewStudentContract({ ...studentContractExamples.EX3, ...change }),
+      false,
+    );
 });
