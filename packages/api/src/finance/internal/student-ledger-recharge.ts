@@ -26,8 +26,7 @@ const withoutSplit = (charge: LedgerCharge | null): object => ({ ...charge, sett
 /** The same receipts, divided in another way because the charge itself is another. */
 export function isRecharged(plan: ChargePlan): boolean {
   const { now, wanted } = plan;
-  // A canceled one holds no money, so there is nothing to divide.
-  if (wanted?.canceled || wanted?.extended || !keepsReceipts(plan)) return false;
+  if (wanted?.extended || !keepsReceipts(plan)) return false;
   // Only told apart in another way by hand: the receipt is entered again as it was typed.
   if (movesSplit(now, wanted) && sameFacts(withoutSplit(now), withoutSplit(wanted))) return false;
   return (
