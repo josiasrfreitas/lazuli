@@ -25,21 +25,27 @@ const ContinuityDialog = dynamic(() =>
   import("~/features/continuity/continuity-dialog").then((module) => module.ContinuityDialog),
 );
 
-/** Opens the whole contract over its enrollment, whatever panel this is in. */
+/** Opens the whole contract, whatever panel this is in. */
 export function EditContract({
   enrollment: { id },
   tab,
   label,
+  onOpen,
 }: {
   enrollment: LedgerEnrollment;
   tab: ContractTab;
   label: string;
+  /** What this panel does before it. */
+  onOpen?: () => void;
 }): ReactElement {
-  const { open } = useStore();
+  const { openContract } = useStore();
   return (
     <Button
       className="w-fit"
-      onClick={() => open({ kind: "enrollment", id, edit: tab })}
+      onClick={() => {
+        onOpen?.();
+        openContract({ enrollmentId: id, tab });
+      }}
       size="sm"
       type="button"
       variant="secondary"
@@ -54,17 +60,16 @@ export function EditContract({
  * It is a form of its own, so it stays out of the panels, which are forms too.
  */
 export function ContractWindow(): ReactElement | null {
-  const { open, target, today } = useStore();
+  const { contract, openContract, today } = useStore();
   const { enrollments } = useLedger();
-  const { id, edit } = target.kind === "enrollment" ? target : {};
-  const enrollment = enrollments.find((row) => row.id === id);
-  if (!edit || !enrollment?.contractId) return null;
+  const enrollment = enrollments.find((row) => row.id === contract?.enrollmentId);
+  if (!contract || !enrollment?.contractId) return null;
   return (
     <ContractEditorDialog
       contractId={enrollment.contractId}
       name={formatMessage(copyPt.formatDateRange, date(enrollment.start), date(enrollment.end))}
-      onClose={() => open({ kind: "enrollment", id: enrollment.id })}
-      tab={edit}
+      onClose={() => openContract(null)}
+      tab={contract.tab}
       today={today}
     />
   );

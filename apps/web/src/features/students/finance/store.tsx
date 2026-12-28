@@ -18,12 +18,13 @@ import type { Ledger, LedgerExtras, LedgerSaving } from "./use-ledger-saving";
 
 export type Target =
   | { kind: "home" }
-  /** With a part of its contract, that opens over it to be changed. */
-  | { kind: "enrollment"; id: string; edit?: ContractTab }
+  | { kind: "enrollment"; id: string }
   | { kind: "charge"; id: string; tab?: "edit" }
   | { kind: "add"; stageId?: string }
   | { kind: "close"; id: string }
   | { kind: "log" };
+/** A part of the contract of an enrollment, open over the page to be changed. */
+export type ContractTarget = { enrollmentId: string; tab: ContractTab };
 export type SheetMode = "new" | "fix" | "renew";
 export type SheetTarget = {
   mode: SheetMode;
@@ -50,6 +51,9 @@ type Store = Actions & {
   propose: (next: LedgerFacts | null) => void;
   target: Target;
   picked: readonly string[];
+  /** It opens without touching the panel, where something may still be waiting to be saved. */
+  contract: ContractTarget | null;
+  openContract: (contract: ContractTarget | null) => void;
   sheet: SheetTarget | null;
   openSheet: (sheet: SheetTarget | null) => void;
   draft: SheetDraft | null;
@@ -113,6 +117,7 @@ export function StoreProvider({
   const [target, setTarget] = useState<Target>(start);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
+  const [contract, openContract] = useState<ContractTarget | null>(null);
   const [, setReads] = useState(0);
   const readDraft = useCallback((): void => setReads((count) => count + 1), []);
   const draft = ledger ? lastSheetDraft(ledger.studentId) : null;
@@ -158,6 +163,8 @@ export function StoreProvider({
       propose,
       target,
       picked,
+      contract,
+      openContract,
       sheet,
       openSheet: (next) => {
         move();
@@ -186,6 +193,7 @@ export function StoreProvider({
       proposal,
       target,
       picked,
+      contract,
       sheet,
       draft,
       readDraft,
