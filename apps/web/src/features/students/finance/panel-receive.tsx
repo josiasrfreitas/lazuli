@@ -17,7 +17,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
-import { ChargeStatement } from "./charge-statement";
+import { ChargeStatement, type UndoRefund } from "./charge-statement";
 import { Notice, Panel } from "./panel";
 import { sharedLabel } from "./destinations";
 import { MethodField } from "./method-field";
@@ -111,11 +111,13 @@ export function ReceivePanel({
   charge: saved,
   tabs,
   editing = false,
+  onUndoRefund,
   onDone,
 }: {
   charge: Charge;
   tabs?: ReactElement;
   editing?: boolean;
+  onUndoRefund?: UndoRefund;
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
@@ -195,7 +197,7 @@ export function ReceivePanel({
       {form.weekend ? <Weekend form={form} /> : null}
       {form.refusal ? <DoesNotFit form={form} refusal={form.refusal} /> : null}
       <Amounts form={form} />
-      <Sum form={form} saved={saved} />
+      <Sum form={form} onUndoRefund={onUndoRefund} saved={saved} />
       <div className={styles.account}>
         <p aria-live="polite">
           {form.onlyCredit
@@ -243,7 +245,15 @@ export function ReceivePanel({
  * The whole sum when the charge is more than its price: what already came in or went back, a
  * discount or a credit. With an amount typed it is the sum that the button leaves.
  */
-function Sum({ form, saved }: { form: ReceiptForm; saved: Charge }): ReactElement | null {
+function Sum({
+  form,
+  saved,
+  onUndoRefund,
+}: {
+  form: ReceiptForm;
+  saved: Charge;
+  onUndoRefund: UndoRefund | undefined;
+}): ReactElement | null {
   const { today } = useStore();
   const ledger = useLedger();
   const { charge, next } = form;
@@ -256,6 +266,7 @@ function Sum({ form, saved }: { form: ReceiptForm; saved: Charge }): ReactElemen
     <ChargeStatement
       account={account}
       entering={entering}
+      onUndoRefund={onUndoRefund}
       today={today}
       total={next ? copyPt.ledgerStillOpen : copyPt.ledgerOpenToday}
     />

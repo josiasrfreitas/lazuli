@@ -97,6 +97,9 @@ export async function cleanContractPayers(prefix: string): Promise<void> {
   await db.order.deleteMany({ where: { contract: contracts } });
   await db.contract.deleteMany({ where: contracts });
   await db.payer.deleteMany({ where: { name: { startsWith: prefix } } });
+  await db.studentLedgerChange.deleteMany({
+    where: { student: { fullName: { startsWith: prefix } } },
+  });
   await db.student.deleteMany({ where: { fullName: { startsWith: prefix } } });
   await db.guardian.deleteMany({ where: { fullName: { startsWith: prefix } } });
   await db.financeSettings.deleteMany({ where: { id: "singleton" } });

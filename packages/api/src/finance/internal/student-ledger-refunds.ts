@@ -73,6 +73,17 @@ function explaining(rows: Found[], cents: number): Found[] {
   return sums.get(cents) ?? [];
 }
 
+/** Exactly the ones that were pointed at, and nothing when they are not what comes back. */
+function pointedAt(rows: Found[], { ids, cents }: { ids: string[]; cents: number }): Found[] {
+  const chosen = rows.filter(({ id }) => ids.includes(id));
+  const given = chosen
+    .flatMap(({ allocations }) => allocations)
+    .reduce((sum, { amountCents }) => sum + amountCents, 0);
+  if (chosen.length !== ids.length || given !== cents)
+    throw badRequest("Esta devolução mudou em outra tela. Atualize a página e confira.");
+  return chosen;
+}
+
 /** Undoing a refund takes it off the books as if it never was; redoing it brings the same back. */
 async function flipRefunds(
   context: LedgerContext,
@@ -104,7 +115,11 @@ async function flipRefunds(
       },
     },
   });
-  const chosen = explaining(rows, Math.abs(returned));
+  const ids = context.undoneRefunds;
+  const chosen =
+    ids.length > 0
+      ? pointedAt(rows, { ids, cents: returned })
+      : explaining(rows, Math.abs(returned));
   if (chosen.length === 0) return [];
   if (returned < 0)
     await followReceipt(context, {
@@ -124,6 +139,47 @@ async function flipRefunds(
   return chosen.flatMap(({ allocations }) =>
     allocations.map(({ allocation }) => allocation.installmentId),
   );
+}
+
+/** One refund taken off by itself, with nothing else of the save moving money. */
+function assertUndone(context: LedgerContext, { now, wanted }: { now: Side; wanted: Side }): void {
+  if (context.undoneRefunds.length === 0) return;
+  const pairs = resized(now, wanted);
+  const [pair] = pairs;
+  if (!pair || pairs.length > 1 || context.refunds.length > 0)
+    throw badRequest("Desfaça uma devolução por vez, sem outra alteração junto.");
+  const charge = now.charges.find(({ id }) => id === pair.chargeId);
+  if (charge?.canceled)
+    throw badRequest(
+      "Esta cobrança está cancelada. Em Mudar a cobrança, use Reativar e depois desfaça a devolução.",
+    );
+}
+
+/** Undoing a receipt together with what was given back of it: neither of them ever was. */
+async function dropWithReceipt(
+  { database, reverting, now: clock }: LedgerContext,
+  { now, wanted }: { now: Side; wanted: Side },
+): Promise<string[]> {
+  if (!reverting) return [];
+  const kept = new Map(wanted.charges.map(({ id, receipts }) => [id, receipts]));
+  const gone = now.charges.flatMap(({ id: chargeId, receipts }) =>
+    receipts
+      .filter((row) => !kept.get(chargeId)?.some(({ id }) => id === row.id))
+      .map(({ id: receiptId }) => ({ chargeId, receiptId })),
+  );
+  if (gone.length === 0) return [];
+  const rows = await database.paymentReversal.findMany({
+    where: { kind: "REFUND", allocations: { some: { allocation: ofReceipts(gone) } } },
+    select: {
+      id: true,
+      allocations: { select: { allocation: { select: { installmentId: true } } } },
+    },
+  });
+  await database.paymentReversal.updateMany({
+    where: { id: { in: rows.map(({ id }) => id) } },
+    data: { deletedAt: clock },
+  });
+  return rows.flatMap((row) => row.allocations.map(({ allocation }) => allocation.installmentId));
 }
 
 /** What held money above a charge comes back with the money. */
@@ -156,8 +212,9 @@ export async function writeRefunds(
 ): Promise<string[] | null> {
   const now = { charges: sides.flatMap((side) => side.now.charges) };
   const wanted = { charges: sides.flatMap((side) => side.wanted.charges) };
+  assertUndone(context, { now, wanted });
   const settled = await giveBack(context, { now, wanted });
-  const returned: string[] = [];
+  const returned = await dropWithReceipt(context, { now, wanted });
   if (context.refunds.length === 0)
     for (const pair of resized(now, wanted)) {
       const isBack = pair.after.cents > pair.before.cents;

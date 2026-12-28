@@ -213,6 +213,65 @@ void it("says what the posted installments keep and offers the new tuition only 
   assert.deepEqual([sent.version, sent.operations], ["v2", asked[1]!.operations]);
 });
 
+void it("a full scholarship cancels the upcoming installments, unless staff keep them", async () => {
+  const own = { amountCents: 17_500, nominalCents: 17_500, openPrincipalCents: 17_500 };
+  const part = { openPrincipalCents: 12_000, paidCents: 8_000, kept: "PAID" };
+  const rows = [
+    installment(1),
+    installment(3, part),
+    installment(4),
+    installment(5),
+    installment(6, own),
+    installment(7, { kept: "NEGOTIATED" }),
+  ];
+  const schedule = { ...EMPTY_SCHEDULE, orderId: id(9), dueDay: 10, rows };
+  const asked: { operations: { type: string }[] }[] = [];
+  unmount = await mount(<CachedEditor />, (path, input) => {
+    if (path === "finance.contractTerms") return { data: terms };
+    if (path === "finance.contractRestructureSchedule") return { data: schedule };
+    if (path !== "finance.previewContractRestructure") return { refused: `Unexpected ${path}` };
+    asked.push(input as (typeof asked)[number]);
+    return {
+      data: {
+        contractId: CONTRACT,
+        version: `v${asked.length}`,
+        startsOn: null,
+        endsOn: "2026-12-31",
+        resultingEndsOn: "2026-12-31",
+        resultingDurationMonths: 12,
+        shift: null,
+        orders: [],
+        terms: { before: terms, after: { ...terms, scholarshipPct: 100, monthlyAmountCents: 0 } },
+        warnings: [],
+      },
+    };
+  });
+  await waitFor("the contract loads", () => page().includes("Condições"));
+  await settle(() => press("Condições"));
+  await waitFor("the terms", () => document.querySelector("#scholarshipPct") !== null);
+  await settle(() => type("#scholarshipPct", "200,00"));
+  await settle(() => press("Revisar mudanças"));
+  await waitFor("the review", () => page().includes("Cancelar as 2 próximas de R$ 200,00"));
+  const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
+  assert.equal(box().getAttribute("aria-checked"), "true");
+  assert.deepEqual(
+    asked.map(({ operations }) => operations.map((row) => row.type)),
+    [["REMOVE", "REMOVE", "SET_TERMS"]],
+  );
+  assert.match(
+    page(),
+    /10\/01\/2026, R\$ 200,00 \(vencida\), 10\/03\/2026, R\$ 120,00 \(paga em parte\), 10\/06\/2026, R\$ 175,00 \(valor próprio\) e 10\/07\/2026, R\$ 200,00 \(negociada\)\./,
+  );
+  assert.match(page(), /R\$ 1\.095,00 → R\$ 695,00/);
+  await settle(() => box().click());
+  await waitFor("the other preview", () => box().getAttribute("aria-checked") === "false");
+  assert.deepEqual(
+    asked[1]!.operations.map((row) => row.type),
+    ["SET_TERMS"],
+  );
+  assert.doesNotMatch(page(), /→ R\$ 695,00/);
+});
+
 void it("names every installment whose number follows a move", async () => {
   unmount = await mount(
     <RestructureReview

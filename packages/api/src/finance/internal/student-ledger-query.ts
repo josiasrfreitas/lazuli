@@ -120,6 +120,9 @@ export type LedgerRows = {
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
     contractId: string;
   })[];
+  contractEdits: (Omit<NonNullable<Details["contractEdits"]>[number], "enrollmentId"> & {
+    contractId: string;
+  })[];
   soldBooks: Details["soldBooks"];
   /** Of the newest charge without a contract. */
   lastPayer: Payer | null;
@@ -308,10 +311,16 @@ const receiptsJson = Prisma.sql`
                   or entry.group_id = receipt.group_id)
             ),
             'returned', (select coalesce(json_agg(json_build_object(
-              'on', back.occurred_on, 'cents', back.cents, 'method', back.refund_method,
-              'reason', back.reason
+              'id', back.id, 'on', back.occurred_on, 'cents', back.cents,
+              'method', back.refund_method, 'reference', back.refund_reference,
+              'reason', back.reason,
+              'proofs', (select coalesce(json_agg(json_build_object(
+                'id', proof.id, 'fileName', proof.file_name
+              ) order by proof.created_at, proof.id), '[]') from payment_reversal_proofs proof
+                where proof.payment_reversal_id = back.id and proof.deleted_at is null)
             ) order by back.occurred_on, back.created_at, back.id), '[]') from (
               select reversal.id, reversal.occurred_on, reversal.created_at, reversal.reason,
+                reversal.refund_reference,
                 nullif(reversal.refund_method, ${NO_METHOD}) as refund_method,
                 sum(line.amount_cents)::int as cents
               from standing given
@@ -471,6 +480,15 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
         'reason', reason,
         'actorName', actor_name
       ) order by created_at desc, id), '[]') from "ContractRenegotiation"
+        where contract_id in (select id from contract) and deleted_at is null),
+      'contractEdits', (select coalesce(json_agg(json_build_object(
+        'contractId', contract_id,
+        'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'on', (created_at at time zone 'America/Sao_Paulo')::date,
+        'terms', (select operation ->> 'scope'
+          from jsonb_array_elements(snapshot -> 'operations') operation
+          where operation ->> 'type' = 'SET_TERMS' limit 1)
+      ) order by created_at, id), '[]') from "ContractRestructure"
         where contract_id in (select id from contract) and deleted_at is null),
       'soldBooks', (select coalesce(json_agg(json_build_object(
         'stageId', stage_id, 'name', name, 'orderId', id, 'on', sold_on

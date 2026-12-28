@@ -333,3 +333,58 @@ void test("an agreement made by a restructure is undone with it and stays in the
     },
   );
 });
+
+void test("a full scholarship and the installments it cancels are saved and undone together", async () => {
+  const lines: [string, number][] = [
+    ["2026-01-10", 20_000],
+    ["2026-02-10", 20_000],
+    ["2026-03-10", 20_000],
+    ["2026-04-10", 17_500],
+  ];
+  await scenario({ lines }, async (scene) => {
+    const { tx, contractId, ids } = scene;
+    await tx.contract.update({
+      where: { id: contractId },
+      data: {
+        baseMonthlyAmountCents: 40_000,
+        monthlyAmountCents: 20_000,
+        scholarshipPct: 50,
+        scholarshipAgreement: "Convênio",
+      },
+    });
+    const terms = {
+      type: "SET_TERMS" as const,
+      scope: "UPCOMING" as const,
+      terms: { scholarshipPct: 100, scholarshipAgreement: "Convênio integral" },
+    };
+    const agreed = async (): Promise<(number | null)[]> => {
+      const row = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+      return [Number(row.scholarshipPct), row.monthlyAmountCents];
+    };
+    const latest = async (): Promise<string> => {
+      const rows = await tx.contractRestructure.findMany({
+        where: { contractId },
+        orderBy: { createdAt: "desc" },
+      });
+      return rows[0]!.id;
+    };
+    const before = await scene.schedule();
+    const removed = ids
+      .slice(1, 3)
+      .map((installmentId) => ({ type: "REMOVE" as const, installmentId }));
+    await scene.confirm([...removed, terms]);
+    assert.deepEqual(await scene.schedule(), [
+      [1, "2026-01-10", 20_000],
+      [2, "2026-04-10", 17_500],
+    ]);
+    assert.deepEqual(await agreed(), [100, 0]);
+    await scene.undo(await latest());
+    assert.deepEqual(await scene.schedule(), before);
+    assert.deepEqual(await agreed(), [50, 20_000]);
+
+    // Unchecked in the review: the scholarship alone, and everything stays to be paid.
+    await scene.confirm([terms]);
+    assert.deepEqual(await scene.schedule(), before);
+    assert.deepEqual(await agreed(), [100, 0]);
+  });
+});

@@ -20,12 +20,13 @@ import { forgetTyped, typedDraft } from "~/lib/typed-drafts";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice } from "./inputs";
-import { ChargeStatement } from "./charge-statement";
+import { ChargeStatement, type UndoRefund } from "./charge-statement";
 import { Notice, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
 import { HeldReceiptPanel } from "./panel-held";
 import { editKey, receiptKey } from "./kept";
 import { RefundPanel, useRefundKept } from "./panel-refund";
+import { RefundPartPanel, UndoRefundPanel } from "./panel-refund-part";
 import { ReasonField, withReason } from "./reason";
 import { owedAfter } from "./refund";
 import { PaymentReversalDialog } from "../profile/payment-reversal-dialog";
@@ -47,7 +48,10 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
       ? "edit"
       : "receive",
   );
-  const [step, setStep] = useState<"view" | "more" | "fix" | "withdraw" | "refund">("view");
+  const [step, setStep] = useState<"view" | "more" | "fix" | "withdraw" | "refund" | "part">(() =>
+    typedDraft(ledger.studentId, `refund-part:${charge.id}`) ? "part" : "view",
+  );
+  const [undoing, setUndoing] = useState<Parameters<UndoRefund>[0] | null>(null);
   const returning = useRefundKept(charge);
   const { reason } = returning.value;
   const account = accountOf(ledger, charge);
@@ -63,6 +67,7 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
       onChange={(next) => {
         setTab(next);
         setStep("view");
+        setUndoing(null);
       }}
       options={[
         { id: "receive", label: paid ? copyPt.payment : copyPt.receive },
@@ -80,12 +85,41 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
     choice
   );
   if (tab === "edit") return <EditPanel charge={charge} tabs={tabs} />;
+  const done = (): void => {
+    setStep("view");
+    returning.forget();
+    setUndoing(null);
+    open({ kind: "charge", id: charge.id });
+  };
+  if (undoing)
+    return (
+      <UndoRefundPanel
+        charge={charge}
+        key={undoing.id}
+        onBack={() => setUndoing(null)}
+        onDone={done}
+        refund={undoing}
+        tabs={tabs}
+      />
+    );
+  if (step === "part" && charge.receipts.some(({ cents }) => cents > 0))
+    return (
+      <RefundPartPanel
+        charge={charge}
+        onBack={() => setStep("view")}
+        onDone={done}
+        reason={reason}
+        tabs={tabs}
+      />
+    );
   if (paid && step === "view" && !resuming)
     return (
       <PaidView
         charge={charge}
         onFix={() => setStep("fix")}
         onMore={() => setStep("more")}
+        onPart={() => setStep("part")}
+        onUndoRefund={setUndoing}
         onReason={(next) => returning.set({ reason: next })}
         onSaved={returning.forget}
         onRefund={() => setStep("refund")}
@@ -94,11 +128,6 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
         tabs={tabs}
       />
     );
-  const done = (): void => {
-    setStep("view");
-    returning.forget();
-    open({ kind: "charge", id: charge.id });
-  };
   if (paid && step === "refund")
     return (
       <RefundPanel
@@ -121,7 +150,14 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
       />
     );
   return (
-    <ReceivePanel charge={charge} editing={step === "fix"} key={step} onDone={done} tabs={tabs} />
+    <ReceivePanel
+      charge={charge}
+      editing={step === "fix"}
+      key={step}
+      onDone={done}
+      onUndoRefund={setUndoing}
+      tabs={tabs}
+    />
   );
 }
 
@@ -130,12 +166,14 @@ function PaidView({
   tabs,
   onFix,
   onMore,
+  onUndoRefund,
   ...takeBack
 }: {
   charge: Charge;
   tabs: ReactElement;
   onFix: () => void;
   onMore: () => void;
+  onUndoRefund: UndoRefund;
 } & Omit<Parameters<typeof TakeBack>[0], "charge">): ReactElement {
   const { open, today } = useStore();
   const ledger = useLedger();
@@ -178,6 +216,7 @@ function PaidView({
       <ChargeStatement
         account={account}
         onFix={onFix}
+        onUndoRefund={onUndoRefund}
         today={today}
         total={partial ? copyPt.ledgerOpenToday : copyPt.remaining}
       />
@@ -214,6 +253,7 @@ function TakeBack({
   onReason,
   onSaved,
   onRefund,
+  onPart,
   onWithdraw,
 }: {
   charge: Charge;
@@ -221,13 +261,14 @@ function TakeBack({
   onReason: (reason: string) => void;
   onSaved: () => void;
   onRefund: () => void;
+  onPart: () => void;
   /** Taking it back changes what came after it, so the result is shown first. */
   onWithdraw: () => void;
 }): ReactElement {
   const { save, saving, today } = useStore();
   const ledger = useLedger();
   const [asked, setAsked] = useState(false);
-  const [reversing, setReversing] = useState<"REFUND" | "CANCELLATION" | null>(null);
+  const [canceling, setCanceling] = useState(false);
   const last = lastHeld(charge);
   const payment = ledger.details.payments[last?.id ?? ""];
   // Money that already went back did come in, so only the rest of the receipt can be a mistake.
@@ -270,21 +311,19 @@ function TakeBack({
           >
             {copyPt.reversal}
           </Button>
-          {payment ? (
-            <Button
-              disabled={saving}
-              onClick={() => setReversing("REFUND")}
-              size="sm"
-              type="button"
-              variant="destructive-ghost"
-            >
-              {copyPt.refundPart}
-            </Button>
-          ) : null}
+          <Button
+            disabled={saving}
+            onClick={onPart}
+            size="sm"
+            type="button"
+            variant="destructive-ghost"
+          >
+            {copyPt.refundPart}
+          </Button>
           <Button
             disabled={saving}
             onClick={() => {
-              if (hadPart && payment) setReversing("CANCELLATION");
+              if (hadPart && payment) setCanceling(true);
               else if (held) onWithdraw();
               else save(without, withReason(did, reason), undefined, { saved: onSaved });
             }}
@@ -299,10 +338,10 @@ function TakeBack({
           <p className={styles.quiet}>{formatMessage(copyPt.ledgerIfWrong, never)}</p>
         )}
       </div>
-      {reversing && payment ? (
+      {canceling && payment ? (
         <PaymentReversalDialog
-          onClose={() => setReversing(null)}
-          part={{ paymentEntryId: payment.id, kind: reversing }}
+          onClose={() => setCanceling(false)}
+          part={{ paymentEntryId: payment.id, kind: "CANCELLATION" }}
           studentId={ledger.studentId}
         />
       ) : null}
