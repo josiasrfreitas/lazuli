@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { isIPv4 } from "node:net";
 import { fileURLToPath } from "node:url";
 
 const cwd = fileURLToPath(new URL("../../../", import.meta.url));
@@ -13,7 +12,7 @@ function run(command, args) {
   return execFileSync(command, args, { cwd, encoding: "utf8" }).trim();
 }
 
-export function deployment(stack, image, mode, loadBalancerIp) {
+export function deployment(stack, image, mode) {
   const prefix = `${registry}/lazuli@sha256:`;
   if (
     stack.environment !== "prod" ||
@@ -23,7 +22,6 @@ export function deployment(stack, image, mode, loadBalancerIp) {
     stack.productionVmName !== "lazuli-prod-vm" ||
     !/^us-central1-[a-z]$/.test(stack.productionVmZone) ||
     stack.appUrl !== `https://${domain}` ||
-    !isIPv4(loadBalancerIp) ||
     !image?.startsWith(prefix) ||
     !/^[a-f0-9]{64}$/.test(image.slice(prefix.length)) ||
     ![undefined, "--worker-after-drain", "--rollback"].includes(mode)
@@ -37,7 +35,6 @@ export function deployment(stack, image, mode, loadBalancerIp) {
     image,
     project,
     domain,
-    loadBalancerIp,
     emailFrom: stack.emailFrom,
     legacyBuckets: stack.legacyBuckets,
     optionalSecrets: stack.optionalSecrets,
@@ -151,21 +148,7 @@ async function deploy() {
       "--json",
     ]),
   );
-  const ip = staging
-    ? undefined
-    : run("gcloud", [
-        "compute",
-        "addresses",
-        "describe",
-        "lazuli-web",
-        "--global",
-        "--project",
-        project,
-        "--format=value(address)",
-      ]);
-  const config = staging
-    ? stagingWorkerDeployment(stack, image)
-    : deployment(stack, image, mode, ip);
+  const config = staging ? stagingWorkerDeployment(stack, image) : deployment(stack, image, mode);
   const rollback = mode === "--rollback";
   if (!rollback) {
     const token = run("gcloud", ["auth", "print-access-token"]);

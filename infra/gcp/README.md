@@ -88,7 +88,7 @@ antes de promover o mesmo digest em `image`. Usar `appUrl` (origem HTTPS),
 `optionalSecrets` (array de nomes de segredos já populados). A web começa
 exigindo autenticação IAM e escala de zero a duas instâncias por revisão.
 `publicWeb=true` desativa a verificação de IAM para invocação e restringe o ingresso
-externo ao balanceador no mesmo serviço. Confirmar que o acesso direto por
+ao tráfego interno e aos balanceadores do Google. Confirmar que o acesso direto por
 `run.app` permanece bloqueado. `workerCount` inicia em zero, sem token do Hatchet.
 Só definir `workerCount=1` após drenar e parar o consumidor anterior e confirmar
 a autorização da virada.
@@ -115,22 +115,13 @@ passphrase das stacks administrativas.
 
 ## Domínios e certificados
 
-A stack `edge` exige a API do Certificate Manager. Inicialmente ela cria só
-as autorizações DNS por projeto para os dois hosts, sem criar registros.
-Ler os CNAMEs por `pulumi -C infra/gcp stack output dnsRecords --stack edge --json`.
-Mantê-los publicados no DNS autoritativo para emissão e renovação. O TTL proposto
-é de 600 segundos. Não trocar o registro A durante essa etapa.
+A stack `edge` mantém as duas autorizações DNS do Certificate Manager enquanto
+os CNAMEs de validação estiverem publicados. Consultar os valores com
+`pulumi -C infra/gcp stack output dnsRecords --stack edge --json`.
+O Caddy em cada VM renova o certificado por HTTP-01 diretamente na porta 80.
+Os registros A devem apontar para os respectivos IPv4 regionais reservados.
 
-Após confirmar os CNAMEs, incluir o ambiente na lista `certificates` da stack.
-Conferir que o certificado gerenciado está `ACTIVE`. Só então, com a web do ambiente
-implantada, incluir o ambiente na lista `routes` para configurar o balanceador
-global com IPv4 único, redirecionamento HTTP para HTTPS, certificado por host e
-backend de Cloud Run por ambiente sem cache de CDN. Iniciar com staging.
-A configuração `publicWeb=true` limita o ingresso da internet ao balanceador.
-Antes de trocar o A, validar TLS, sessão e respostas com o domínio real e
-resolução local para o IP global. A troca de DNS depende da janela de virada.
-
-## Corte direto e recuperação
+## Histórico do corte da AWS
 
 Agendar manutenção por ambiente. Congelar escritas, drenar tarefas e parar o
 consumidor AWS. Concluir a cópia e validar dados e recuperação independente no
@@ -228,12 +219,9 @@ barreira de autorização.
 
 ## VM de produção
 
-A configuração versionada habilita a VM somente em `prod`. A opção `productionVm=true` prepara
-`lazuli-prod-vm` em `us-central1-a` (e2-medium, Ubuntu 24.04, pd-balanced de 30 GiB),
-um grupo de instâncias sem reposição automática e um backend global HTTP com timeout
-de 600 s. Essa etapa mantém a rota, o pool e os dados existentes. A VM tem proteção
-contra exclusão. Remover a configuração da VM após criá-la pede destruição de
-recursos e não é o procedimento de rollback.
+A opção `productionVm=true` prepara a `lazuli-prod-vm` em `us-central1-a`
+(e2-medium, Ubuntu 24.04, pd-balanced de 30 GiB). A VM e o IP regional são
+protegidos contra exclusão. Remover essas opções não é um rollback.
 
 Antes de provisionar, conferir as APIs de IAP, OS Login e IAM Credentials e o canal
 `notificationChannel`. Restringir [IAP para SSH](https://cloud.google.com/iap/docs/using-tcp-forwarding),
@@ -250,16 +238,11 @@ pulumi -C infra/gcp preview --stack prod --config productionVm=true --diff
 ```
 
 Revisar o plano antes da aplicação autorizada. Conferir as saídas
-`productionVmName`, `productionVmZone` e `productionVmBackend`. Aguardar
-`/var/lib/lazuli/host-ready` via SSH por IAP. Instalar o isolamento de metadados
-antes de iniciar contêineres. O IPv4 externo efêmero serve para saída. Conferir as
-[regras efetivas](https://cloud.google.com/load-balancing/docs/firewall-rules)
-inclusive as de maior prioridade. Só aceitar TCP 22 do IAP e 8181 dos proxies e
-verificadores do Google. Manter DNS, TLS e o IPv4 global do balanceador.
+`productionVmName` e `productionVmZone`. Aguardar `/var/lib/lazuli/host-ready`
+via SSH por IAP. Instalar o isolamento de metadados antes de iniciar contêineres.
+Conferir as regras efetivas. Só aceitar TCP 22 do IAP e TCP 80 e 443 da internet.
+A porta 8181 deve escutar somente em loopback no host.
 
-Validar a candidata por túnel com o Host de produção e conferir HTTP 200 em
-`/login`. Acompanhar a saúde do backend com
-`gcloud compute backend-services get-health lazuli-prod-vm --global --project=united-bebop-515312-q5`.
 Com `monitorProductionVmLogin=true` em `prod`, uma verificação HTTPS acompanha a
 rota pública da VM a cada cinco minutos e alerta se pelo menos duas de três
 localidades falharem. Outra política alerta para erros em
@@ -272,52 +255,48 @@ download diário às 04h e a instalação às 04h30, no fuso `America/Sao_Paulo`
 Os timers do APT não recuperam uma execução perdida durante o expediente. O horário
 define o início, sem garantir uma duração máxima. As atualizações de segurança
 continuam habilitadas e podem reiniciar a web e o worker. Reavaliar a janela ao
-alterar os agendamentos. Conferir a saúde do backend e o registro no Hatchet após
+alterar os agendamentos. Conferir HTTPS e o registro no Hatchet após
 reinícios. Para aplicar uma alteração do script sem reiniciar a VM, revisar o
 preview, aplicar a stack e, via IAP, executar `sudo google_metadata_script_runner startup`.
 Conferir com `systemctl list-timers apt-daily.timer apt-daily-upgrade.timer` em UTC.
 
-A stack `edge` usa `routeProductionVm=true`. Manter a revisão de recuperação do
-Cloud Run compatível. A opção `publicWeb` de `prod` controla a invocação da web
-antiga pelo balanceador. Ela não direciona tráfego para a VM. Ao suspender o acesso
-à origem com `publicWeb=false`, o ingresso continua restrito ao balanceador e à
-rede interna. Pontos que ainda usam a configuração anterior podem responder 403
-até a propagação. Conferir o destino efetivo na métrica de requisições HTTPS,
-por `backend_target_name`, além de verificar o mapa de URLs e o login.
-O destino de staging deve permanecer no Cloud Run. Para voltar a web ao backend
-anterior, reaplicar `edge` com `routeProductionVm=false` após verificar a revisão
-compatível. A rota não controla o worker. Drenar o consumidor ativo e confirmar
-sua desconexão antes de reativar o outro em qualquer sentido.
-
 ## HTTPS direto nas VMs
 
-A decisão de usar Caddy direto substitui a exigência de entrada pelo balanceador
-acima. Cada ambiente mantém seu próprio IP regional e seu próprio serviço
-`lazuli-direct`, independente dos reinícios do Compose. A VM de produção atende
-a web local em 8181. Em staging, somente o proxy e o worker ficam na e2-micro.
-O proxy usa o VIP privado do Google com TLS e o nome do serviço Cloud Run.
-Conferir esse nome ao recriar o serviço. Manter o ingresso restrito e mínimo zero.
+Cada ambiente mantém seu próprio IP regional e seu serviço `lazuli-direct`,
+independente do Compose. Produção encaminha para 127.0.0.1:8181. Em staging,
+o proxy da e2-micro usa os VIPs privados do Google com TLS e o nome do serviço
+Cloud Run. Conferir esse nome ao recriar o serviço. Manter o ingresso restrito e
+mínimo zero. O worker da VM continua ativo em ambos os ambientes.
 
-1. Confirmar que `directHttpsIp` ainda corresponde ao IP da VM em cada ambiente.
-   Promover via Pulumi em staging e prod. Abortar em caso de troca de VM ou IP.
-2. Aplicar edge com `prepareDirectHttps`. Apenas a validação ACME em HTTP segue
-   para as VMs. Conferir o redirecionamento das demais URLs e o HTTPS anterior.
-3. Na revisão aprovada, executar `bash infra/deploy/gcp/direct/deploy.sh staging`.
-   Em produção, a instalação do proxy do host não atualiza o Caddy interno.
-   Na primeira troca, seguir a [ativação da VM](../deploy/gcp/README.md) na
-   janela de manutenção. Confirmar o mesmo digest no host e no Job, suspender
-   despachos e drenar tarefas antes de reiniciar a aplicação com
-   `node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain`.
-   Conferir a saúde e um único consumidor antes de reabrir os despachos.
-4. Executar `bash infra/deploy/gcp/direct/deploy.sh prod`. A instalação exige
-   que o Caddy interno já confie no gateway Docker. Repetir após reconstrução
-   do host ou atualização do Caddy. O serviço usa o binário da imagem implantada
-   e guarda as chaves em diretório privado persistente. A renovação exige TCP 80.
-5. Verificar os backends de validação, certificado e login com curl --resolve,
-   origem e redirecionamentos. Antes do corte, testar a cadeia de proxies
-   com `bash infra/deploy/gcp/direct/test-http.sh` e confirmar que o IP de um
-   cliente externo chega à aplicação mesmo com um X-Forwarded-For forjado.
-   Interromper se chegar o IP do gateway ou o IP forjado.
-6. Trocar os registros A na GoDaddy, um por
-   vez. Restaurar o IP global anterior em caso de falha. Preservar o balanceador
-   até passar o TTL observado e validar o acesso público nos dois ambientes.
+Após reconstrução do host ou atualização de Caddy, ativar primeiro o runtime
+da aplicação na revisão aprovada conforme o [guia de deploy](../deploy/gcp/README.md).
+Executar `bash infra/deploy/gcp/direct/deploy.sh staging` ou
+`bash infra/deploy/gcp/direct/deploy.sh prod`. O serviço usa o binário da imagem
+implantada e guarda as chaves em diretório privado persistente. Testar a cadeia
+de proxies com `bash infra/deploy/gcp/direct/test-http.sh`. Validar a origem,
+IP do cliente, redirecionamento, certificado, login HTTPS e consumidor Hatchet.
+
+Em produção, `lazuli-http-errors.service` lê os contadores locais em
+`127.0.0.1:9181/metrics` a cada minuto. Publica apenas avisos fixos de HTTP 5xx
+ou falha de coleta em `lazuli-vm-web`. O reinício pode repetir um alerta ou
+perder erros ocorridos desde a última leitura. O teste externo de login continua
+independente desse serviço.
+
+### Retirada do balanceador
+
+1. Manter a revisão de transição do PR #528 enquanto o DNS antigo estiver em uso.
+   Validar os dois destinos com curl --resolve antes de trocar os registros A
+   na GoDaddy. Em caso de falha antes da retirada, voltar ao IP global anterior.
+2. Confirmar os A nos dois servidores autoritativos e em resolvedores públicos,
+   ausência de AAAA conflitante e HTTPS público válido nos dois ambientes.
+   Aguardar pelo menos o TTL anterior (600 segundos) após convergência e
+   verificar se cessou o tráfego de clientes no balanceador.
+3. Na revisão aprovada de retirada, instalar o Caddy com métricas e conferir o
+   coletor. Remover a proteção Pulumi **somente** dos dois certificados gerenciados
+   e do IPv4 global da stack `edge` com `pulumi state unprotect` pelos URNs exatos.
+   Rever e aplicar `edge` antes de `prod`. Preservar as autorizações DNS e as VMs.
+   A liberação do endereço global impede o rollback por simples troca de DNS.
+4. Na janela de manutenção, reativar o runtime de produção com o mesmo digest
+   após drenar o worker. Conferir o vínculo local da porta 8181, o novo alerta,
+   a verificação pública, a fila e os previews sem diferenças. Em falha, recuperar
+   a aplicação no IP regional preservado. Não usar o IP global liberado.

@@ -54,3 +54,27 @@ systemctl daemon-reload
 systemctl enable lazuli-direct.service
 systemctl restart lazuli-direct.service
 test "$(curl -o /dev/null -w '%{http_code}' --retry 8 --retry-connrefused --retry-delay 1 -fsS -H "Host: $domain" http://127.0.0.1/healthz)" = 200
+
+if [[ $stage == prod ]]; then
+  install -m 0644 http_errors.py "$dir/"
+  cat >/etc/systemd/system/lazuli-http-errors.service <<'UNIT'
+[Unit]
+After=lazuli-direct.service
+Wants=lazuli-direct.service
+[Service]
+Environment=PYTHONPATH=/opt/lazuli
+ExecStart=/usr/bin/python3 -B /opt/lazuli-direct/http_errors.py
+DynamicUser=yes
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=always
+RestartSec=60
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable lazuli-http-errors.service
+  systemctl restart lazuli-http-errors.service
+fi

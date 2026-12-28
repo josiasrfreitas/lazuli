@@ -14,7 +14,7 @@ import prepare
 def config():
     return {
         'project': 'school-prod', 'domain': 'lazuli.fisklagarto.com.br',
-        'loadBalancerIp': '192.0.2.4', 'emailFrom': 'test@school.invalid',
+        'emailFrom': 'test@school.invalid',
         'legacyBuckets': '', 'bucket': 'lazuli-prod-files-school-prod',
         'webAccount': 'lazuli-prod-runtime@school-prod.iam.gserviceaccount.com',
         'workerAccount': 'lazuli-prod-worker@school-prod.iam.gserviceaccount.com',
@@ -40,7 +40,7 @@ class Runtime(unittest.TestCase):
         self.assertFalse((self.root / 'worker.json').exists())
         self.assertNotIn('worker', (self.root / 'compose.env').read_text())
         self.assertNotIn('172.30.1.2', broker.endpoints(config()))
-        self.assertIn('192.0.2.4/32', (self.root / 'Caddyfile').read_text())
+        self.assertIn('trusted_proxies static 172.30.0.1/32\n', (self.root / 'Caddyfile').read_text())
 
     @patch.object(prepare, 'request', return_value={'payload': {'data': base64.b64encode(b'fake')}})
     @patch.object(prepare, 'delegated', return_value=('fake', 3600))
@@ -92,7 +92,7 @@ class Runtime(unittest.TestCase):
 
     def test_invalid_settings(self):
         for invalid in [{'image': 'latest'}, {'enableWorker': 'false'},
-                        {'workerAccount': config()['webAccount']}, {'loadBalancerIp': '0.0.0.0/0'}]:
+                        {'workerAccount': config()['webAccount']}]:
             with self.assertRaises(ValueError):
                 prepare.validate(config() | invalid)
 
