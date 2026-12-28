@@ -110,13 +110,13 @@ function initialAmounts({
   attempt,
   studentId,
   asked,
-  part,
-}: Pick<FormProps, "options" | "attempt" | "studentId" | "asked" | "part">): Record<
+  kind,
+}: Pick<FormProps, "options" | "attempt" | "studentId" | "asked"> & { kind: Kind }): Record<
   string,
   number | null
 > {
-  // How much of it went back is what only the person knows.
-  if (!attempt && part?.kind === "REFUND" && part.paymentEntryId === options.paymentEntryId)
+  // How much went back is what only the person knows; what is available is told beside it.
+  if (!attempt && kind === "REFUND")
     return Object.fromEntries(options.allocations.map((row) => [row.id, null]));
   if (!attempt && asked?.paymentEntryId === options.paymentEntryId)
     return Object.fromEntries(
@@ -208,9 +208,8 @@ const useReversalFields = (props: FormProps): ReversalFields => {
         : (props.part?.kind ?? "REFUND"),
   });
   const [kind, setKind] = useState<Kind>(defaults.kind);
-  const [amounts, setAmounts] = useState<Record<string, number | null>>(() =>
-    initialAmounts(props),
-  );
+  const [typed, setTyped] = useState<Record<string, number | null> | null>(null);
+  const amounts = typed ?? initialAmounts({ ...props, kind });
   const [date, setDate] = useState(defaults.date);
   const [method, setMethod] = useState(defaults.method);
   const [reference, setReference] = useState(defaults.reference);
@@ -230,7 +229,7 @@ const useReversalFields = (props: FormProps): ReversalFields => {
     kind,
     setKind,
     amounts,
-    setAmounts,
+    setAmounts: (update) => setTyped((current) => update(current ?? amounts)),
     date,
     setDate,
     method,
@@ -377,6 +376,7 @@ function useSubmitAction(input: {
     }
     void confirm({
       commandId: state.commandId,
+      studentId: props.studentId,
       paymentEntryId: props.options.paymentEntryId,
       kind: state.kind,
       seenAvailableCents: props.options.availableAmountCents,

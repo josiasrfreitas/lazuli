@@ -9166,5 +9166,16 @@
   "contractOpenHowToChange": "Para mudar ou tirar alguma, volte à aba Parcelas.",
   "contractApplyAgreedOne": "Aplicar {0} à próxima de {2}",
   "contractApplyAgreedMany": "Aplicar {0} às {1} próximas de {2}",
-  "contractOpenKeeps": "Parcelas em aberto que continuam como estão: {0}."
+  "contractOpenKeeps": "Parcelas em aberto que continuam como estão: {0}.",
+  "ledgerGiveBackPart": "Registrar devolução de {0}",
+  "ledgerReceiptOption": "{0} em {1}, {2}",
+  "ledgerWhichReceipt": "De qual recebimento",
+  "ledgerUpTo": "Até {0}",
+  "ledgerAmountReturned": "Valor devolvido",
+  "ledgerReferenceOptional": "Referência (opcional)",
+  "ledgerDidUndoRefund": "Devolução desfeita: {0}, {1}",
+  "ledgerUndoRefund": "Desfazer esta devolução",
+  "ledgerRefundWas": "{0} devolvidos em {1}.",
+  "ledgerUndoRefundOthers": "As outras devoluções ficam como estão.",
+  "ledgerUndoRefundNote": "Multa, juros e desconto são refeitos como se ela nunca tivesse existido. Para corrigir, desfaça e registre de novo."
 }
