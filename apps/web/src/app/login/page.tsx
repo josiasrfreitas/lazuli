@@ -8,6 +8,8 @@ import type { ReactNode } from "react";
 import { isStaffAccessDeniedCode } from "@lazuli/auth";
 import { auth } from "@lazuli/auth/server";
 
+import { signInReturn } from "~/lib/sign-in-return";
+
 import { LoginCard, type LoginInitialError } from "./login-card";
 import { LoginEntrance } from "./login-entrance";
 import type { LoginMode } from "./login-form";
@@ -21,7 +23,7 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
 };
 
-type LoginParams = { error?: string; mode?: string; token?: string };
+type LoginParams = { error?: string; mode?: string; token?: string; retorno?: string };
 const REGISTER_MODE = "register";
 const SET_PASSWORD_MODE = "set-password";
 
@@ -54,7 +56,7 @@ function loginPresentation(params: LoginParams): {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; mode?: string; token?: string }>;
+  searchParams: Promise<LoginParams>;
 }): Promise<ReactNode> {
   const [session, params] = await Promise.all([
     auth.getSession({ headers: await headers() }),
@@ -62,9 +64,10 @@ export default async function LoginPage({
   ]);
 
   const presentation = loginPresentation(params);
+  const returnTo = signInReturn(params.retorno);
 
   if (session !== null && !presentation.resetting && presentation.mode !== REGISTER_MODE) {
-    redirect("/");
+    redirect(returnTo ?? "/");
   }
 
   return (
@@ -88,6 +91,7 @@ export default async function LoginPage({
           initialError={presentation.error}
           initialMode={presentation.mode}
           token={presentation.token}
+          returnTo={returnTo}
         />
       </section>
     </LoginEntrance>

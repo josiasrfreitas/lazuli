@@ -100,7 +100,7 @@ void test("only the clause of the monthly amount changes, and only with a fixed 
   const plain = monthlyOf(agreed);
   const drafted = plain.filter((text) => text.startsWith("§3º - O valor mensal do curso"));
   assert.deepEqual(drafted, [
-    "§3º - O valor mensal do curso é de R$ 300,00. Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados antes da data do vencimento, reduzindo o valor da mensalidade para R$ 275,50. Em caso de atraso, além da perda do desconto, incidem multa moratória de 2%, juros de 1% ao mês e correção monetária pelo IPC.",
+    "§3º - O valor mensal do curso é de R$ 300,00. Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados até a data do vencimento, reduzindo o valor da mensalidade para R$ 275,50. Em caso de atraso, além da perda do desconto, incidem multa moratória de 2%, juros de 1% ao mês e correção monetária pelo IPC.",
   ]);
   // The same words of the draft, with what was approved for the discount.
   const approved = drafted[0]!

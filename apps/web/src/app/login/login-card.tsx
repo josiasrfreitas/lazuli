@@ -84,12 +84,14 @@ type LoginCardInput = {
   initialError: LoginInitialError | null;
   initialMode?: LoginMode;
   token?: string | null;
+  returnTo?: string | null;
 };
 
 type LoginSubmitContext = {
   mode: LoginMode;
   email: string;
   token: string | null;
+  returnTo: string | null;
   submitting: RefObject<boolean>;
   setPending: Dispatch<SetStateAction<boolean>>;
   setError: Dispatch<SetStateAction<string | null>>;
@@ -131,6 +133,7 @@ function createLoginSubmit(
       email: context.email.trim(),
       password,
       token: context.token,
+      returnTo: context.returnTo,
     });
     finishLoginSubmit(context, failure);
   };
@@ -140,6 +143,7 @@ function useLoginCard({
   initialError,
   initialMode = "password",
   token = null,
+  returnTo = null,
 }: LoginCardInput): LoginCardViewProps {
   const [mode, setMode] = useState<LoginMode>(
     initialError === "verification" ? "magic-link" : initialMode,
@@ -171,6 +175,7 @@ function useLoginCard({
     mode,
     email,
     token: linkToken,
+    returnTo,
     submitting,
     setPending,
     setError,

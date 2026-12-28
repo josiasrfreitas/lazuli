@@ -166,8 +166,8 @@ const PRINTED_TERMS: readonly {
     review: "Conferir rescisão de 20%.",
   },
   {
-    matches: (_input, rules) => rules.discountIncludesDueDate === false,
-    review: "Conferir desconto antes do vencimento e no próprio dia.",
+    matches: (_input, rules) => rules.discountIncludesDueDate === true,
+    review: "Conferir se o desconto vale no dia do vencimento.",
   },
   {
     matches: (_input, rules) => rules.lateFeePct === 2,
@@ -303,7 +303,7 @@ function monthlyClause(input: StudentContractPreviewInput): string | null {
     `§3º - O valor mensal do curso é de ${money(nominal)}, com desconto fixo de ${money(fixedDiscountCents)}, ficando em ${money(net)}.`,
     ...(isPunctual
       ? [
-          `Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados antes da data do vencimento, reduzindo o valor da mensalidade para ${money(onTime)}.`,
+          `Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados até a data do vencimento, reduzindo o valor da mensalidade para ${money(onTime)}.`,
         ]
       : []),
     `Em caso de atraso, ${isPunctual ? "além da perda do desconto de pontualidade, " : ""}incidem multa moratória de 2%, juros de 1% ao mês e correção monetária pelo IPC.`,
