@@ -171,6 +171,8 @@ type RestructureSchedule = {
   orderId: string | null;
   dueDay: number | null;
   endsOn: string | null;
+  /** Taken off every installment on any day, so an open one is worth the monthly amount less it. */
+  fixedDiscountCents: number;
 };
 
 /** Tuition as the restructure sees it: open principal, with charges and payments apart. */
@@ -182,6 +184,7 @@ export async function restructureSchedule(
     where: { id: contractId, deletedAt: null },
     select: {
       endsOn: true,
+      fixedDiscountCents: true,
       orders: {
         where: { kind: "TUITION", deletedAt: null, cancelledAt: null },
         orderBy: { createdAt: "desc" },
@@ -220,6 +223,7 @@ export async function restructureSchedule(
     orderId: contract.orders[0]?.id ?? null,
     dueDay: contract.orders[0]?.dueDay ?? null,
     endsOn: contract.endsOn && toDateOnlyString(contract.endsOn),
+    fixedDiscountCents: contract.fixedDiscountCents ?? 0,
     rows: rows.toSorted(
       (left, right) =>
         left.dueDate.localeCompare(right.dueDate) || left.sequenceNumber - right.sequenceNumber,

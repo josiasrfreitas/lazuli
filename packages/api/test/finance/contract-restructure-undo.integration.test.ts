@@ -388,3 +388,135 @@ void test("a full scholarship and the installments it cancels are saved and undo
     assert.deepEqual(await agreed(), [100, 0]);
   });
 });
+
+/** Installments of R$ 300,00 with each of the states a scholarship may find. */
+const states = [
+  ["2026-01-10", 30_000],
+  ["2026-02-10", 30_000],
+  ["2026-03-10", 30_000],
+  ["2026-04-10", 30_000],
+  ["2026-05-10", 30_000],
+  ["2026-06-10", 30_000],
+] as [string, number][];
+
+for (const fixed of [0, 1_000])
+  for (const punctuality of [0, 10])
+    for (const pct of [50, 100])
+      for (const applied of [true, false])
+        void test(`scholarship of ${pct}%, fixed discount ${fixed}, on time ${punctuality}%, ${applied ? "applied" : "terms only"}: saved to the cent and undone`, async () => {
+          await scenario({ lines: states, term, discountPct: punctuality }, async (scene) => {
+            const { tx, contractId, ids, service } = scene;
+            const [, partial, negotiated, own, ...following] = ids as [
+              string,
+              string,
+              string,
+              string,
+              string,
+              string,
+            ];
+            await tx.contract.update({
+              where: { id: contractId },
+              data: {
+                baseMonthlyAmountCents: 30_000,
+                monthlyAmountCents: 30_000,
+                punctualityDiscountPct: punctuality,
+                standardPunctualityDiscountPct: punctuality,
+                fixedDiscountCents: fixed,
+              },
+            });
+            const discounts = ids.map((installmentId) => ({
+              installmentId,
+              cents: fixed + (installmentId === own ? 500 : 0),
+            }));
+            await tx.installmentAdjustment.createMany({
+              data: discounts
+                .filter(({ cents }) => cents > 0)
+                .map(({ installmentId, cents }) => ({
+                  installmentId,
+                  type: "DISCOUNT" as const,
+                  role: "FIXED_DISCOUNT" as const,
+                  amountCents: -cents,
+                })),
+            });
+            await receive(scene, { id: partial, date: "2026-01-30", cents: 5_000 });
+            const actor = await tx.user.findFirstOrThrow({
+              where: { name: "Remanejamento" },
+              orderBy: { createdAt: "desc" },
+            });
+            await tx.installmentAgreement.create({
+              data: {
+                installmentId: negotiated,
+                commandId: randomUUID(),
+                commandFingerprint: "negotiated",
+                effectiveDate: new Date("2026-01-30"),
+                previousDueDate: new Date("2026-03-10"),
+                newDueDate: new Date("2026-03-10"),
+                previousChargesCents: 0,
+                reductionCents: 0,
+                previousBalanceCents: 30_000 - fixed,
+                reason,
+                actorId: actor.id,
+                actorName: actor.name,
+              },
+            });
+            type Read = Awaited<ReturnType<typeof service.contractRestructureSchedule>>;
+            const read = (): Promise<Read> => service.contractRestructureSchedule(contractId, now);
+            const before = await read();
+            const open = ({ rows }: Read, id: string): number | undefined =>
+              rows.find((row) => row.installmentId === id)?.openPrincipalCents;
+            // The base the review compares with: the monthly amount less the fixed discount.
+            assert.equal(before.fixedDiscountCents, fixed);
+            for (const id of following) assert.equal(open(before, id), 30_000 - fixed);
+            assert.equal(open(before, own), 30_000 - fixed - 500);
+
+            const net = 15_000 - fixed;
+            await scene.confirm([
+              ...(applied
+                ? following.map((installmentId) =>
+                    pct === 100
+                      ? { type: "REMOVE" as const, installmentId }
+                      : { type: "MOVE" as const, installmentId, amountCents: net },
+                  )
+                : []),
+              {
+                type: "SET_TERMS",
+                scope: "UPCOMING",
+                terms: { scholarshipPct: pct, scholarshipAgreement: "Convênio" },
+              },
+            ]);
+            const after = await read();
+            const reached: string[] = applied ? [...following] : [];
+            for (const { installmentId } of before.rows) {
+              if (!reached.includes(installmentId))
+                assert.equal(open(after, installmentId), open(before, installmentId));
+              else assert.equal(open(after, installmentId), pct === 100 ? undefined : net);
+            }
+            // Half of the tuition with the fixed discount still apart, taken off only once.
+            if (applied && pct === 50)
+              for (const id of following) {
+                const row = await tx.installment.findUniqueOrThrow({
+                  where: { id },
+                  select: {
+                    amountCents: true,
+                    adjustments: { where: { deletedAt: null }, select: { amountCents: true } },
+                  },
+                });
+                assert.deepEqual(row, {
+                  amountCents: 15_000,
+                  adjustments: fixed ? [{ amountCents: -fixed }] : [],
+                });
+              }
+            const contract = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+            assert.deepEqual(
+              [contract.monthlyAmountCents, contract.fixedDiscountCents],
+              [pct === 100 ? 0 : 15_000, fixed],
+            );
+
+            const [saved] = await service.contractRestructureHistory(contractId);
+            assert.equal(saved!.undoBlockedBy, null);
+            await scene.undo(saved!.id);
+            assert.deepEqual(await read(), before);
+            const restored = await service.contractTerms(contractId);
+            assert.deepEqual([restored.scholarshipPct, restored.monthlyAmountCents], [0, 30_000]);
+          });
+        });
