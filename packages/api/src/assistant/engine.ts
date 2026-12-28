@@ -20,6 +20,7 @@ import {
   resultIndex,
   compact,
   context,
+  lighten,
   type History,
 } from "./history.js";
 import { instructions, type Actor } from "./prompt.js";
@@ -312,7 +313,7 @@ async function prepare(
     results,
     question,
     messages: [
-      ...history.messages,
+      ...lighten(history.messages),
       { role: "user", content: context(question, { archive: history.archive, results }) },
     ],
   };

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { context, type Exchange } from "../../src/assistant/history.js";
+import type { ModelMessage } from "ai";
+import { context, lighten, type Exchange } from "../../src/assistant/history.js";
 import type { Result } from "../../src/assistant/result.js";
 
 void it("keeps intermediate filters and limit warnings after a series of aggregates", () => {
@@ -29,4 +30,23 @@ void it("keeps intermediate filters and limit warnings after a series of aggrega
   };
   const message = context("E agora?", { archive: [entry], results: new Map([["r6", result]]) });
   assert.match(message, /recorte atual r6.*01\/01\/2026.*turno noite.*parcial/u);
+});
+
+void it("drops past reasoning only when the conversation has grown", () => {
+  const talk = (size: number): ModelMessage[] => [
+    { role: "user", content: "Quantos alunos?" },
+    {
+      role: "assistant",
+      content: [
+        { type: "reasoning", text: "x".repeat(size) },
+        { type: "text", text: "Dez." },
+      ],
+    },
+  ];
+  const short = talk(10);
+  assert.equal(lighten(short), short);
+  assert.deepEqual(lighten(talk(40_000)), [
+    { role: "user", content: "Quantos alunos?" },
+    { role: "assistant", content: [{ type: "text", text: "Dez." }] },
+  ]);
 });

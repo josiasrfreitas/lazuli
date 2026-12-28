@@ -226,14 +226,20 @@ function withoutItemId<T extends object>(piece: T): T {
  */
 export function forModel(history: History, model: string): History {
   if (history.model === model) return history;
-  const messages = history.messages.flatMap((message): ModelMessage[] => {
+  return { ...history, model, messages: withoutReasoning(history.messages) };
+}
+/** Past reasoning is worth sending again only while the conversation is short. */
+export function lighten(messages: ModelMessage[]): ModelMessage[] {
+  return JSON.stringify(messages).length > historyLimit ? withoutReasoning(messages) : messages;
+}
+function withoutReasoning(history: ModelMessage[]): ModelMessage[] {
+  return history.flatMap((message): ModelMessage[] => {
     if (typeof message.content === "string") return [message];
     const content = message.content
       .filter((piece) => piece.type !== "reasoning")
       .map((piece) => withoutItemId(piece));
     return content.length > 0 ? [{ ...message, content } as ModelMessage] : [];
   });
-  return { ...history, model, messages };
 }
 // The reply may mention only some of the alternatives in the last masked question.
 export function previousChoices({ archive }: History): Set<string> {
