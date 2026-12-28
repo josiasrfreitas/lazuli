@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test, after } from "node:test";
 import { db } from "@lazuli/db";
+import { accountOf, owedToday } from "@lazuli/domain/student-ledger";
+import { readStudentLedger } from "../../src/finance/internal/student-ledger.js";
 import {
   giveBack,
   now,
@@ -29,6 +31,14 @@ async function lastEntry({ service, contractId }: Scene): Promise<string> {
   const [entry] = await service.contractRestructureHistory(contractId);
   assert.equal(entry!.undoBlockedBy, null);
   return entry!.id;
+}
+/** What the student's page says these installments are worth today. */
+async function onPage({ tx, contractId }: Scene, ids: readonly string[]): Promise<number> {
+  const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+  const ledger = await readStudentLedger(tx, { studentId, now });
+  return ledger.charges
+    .filter(({ id }) => ids.includes(id))
+    .reduce((sum, charge) => sum + owedToday(accountOf(ledger, charge), ledger.today), 0);
 }
 const kept = async ({ tx, ids }: Scene, index = 0): Promise<object | null> => {
   const row = await tx.installment.findUniqueOrThrow({ where: { id: ids[index]! } });
@@ -235,5 +245,90 @@ void test("an installment added later follows the contract", async () => {
       where: { orderId: scene.orderId, dueDate: new Date("2026-04-30") },
     });
     assert.equal(row.agreedTerms, null);
+  });
+});
+
+/** R$ 300 each: one late, one late and paid in part, one still to come. */
+const twoLate = {
+  lines: [
+    ["2025-10-10", 30_000],
+    ["2025-11-10", 30_000],
+    ["2026-02-10", 30_000],
+  ] as [string, number][],
+  interestPct: 0,
+  discountPct: 0,
+  term: ["2025-10-01", "2026-12-31"] as [string, string],
+};
+type Reached = { count: number; beforeCents: number; afterCents: number };
+type Terms = Extract<Parameters<Scene["preview"]>[0][number], { type: "SET_TERMS" }>["terms"];
+/** Changes the terms and proves that the review said what the page shows before and after. */
+async function changed(scene: Scene, terms: Terms): Promise<Reached> {
+  const late = scene.ids.slice(0, 2);
+  const before = await onPage(scene, late);
+  const { termsReach } = await scene.confirm([{ type: "SET_TERMS", scope: "ALL", terms }]);
+  const { overdue } = termsReach!;
+  assert.deepEqual([overdue.beforeCents, overdue.afterCents], [before, await onPage(scene, late)]);
+  return overdue;
+}
+
+void test("the review counts the late fee of each overdue one, as the page does", async () => {
+  await scenario(twoLate, async (scene) => {
+    await receive(scene, { id: scene.ids[1]!, date: "2025-11-10", cents: 15_000 });
+    // By hand, on 30/01: 112 days of 2% over 300 and 81 days over 150, with R$ 5 for each one.
+    const [whole, half] = [30_000 + 2240 + 500, 15_000 + 810 + 500];
+    const agreed = { interestRatePctMonthly: 2, fixedLateFeeCents: 500, punctualityDiscountPct: 5 };
+    assert.deepEqual(await changed(scene, agreed), {
+      count: 2,
+      beforeCents: 45_000,
+      afterCents: whole + half,
+    });
+    const steps: [Terms, number][] = [
+      [{ fixedLateFeeCents: 700 }, whole + half + 400],
+      [{ fixedLateFeeCents: 0 }, whole + half - 1000],
+      [{ fixedLateFeeCents: 500 }, whole + half],
+      [{ interestRatePctMonthly: null }, 46_000],
+      [{ interestRatePctMonthly: 2 }, whole + half],
+    ];
+    for (const [terms, cents] of steps)
+      assert.equal((await changed(scene, terms)).afterCents, cents, JSON.stringify(terms));
+    // A scholarship takes the discount of who pays on time, and the ones already late had lost it.
+    const scholarship = { scholarshipPct: 10, scholarshipAgreement: "Acordo com a família" };
+    assert.equal((await changed(scene, scholarship)).afterCents, whole + half);
+    const [granted, charged] = await scene.service.contractRestructureHistory(scene.contractId);
+    await scene.undo(granted!.id);
+    await scene.undo(charged!.id);
+    assert.equal(await onPage(scene, scene.ids.slice(0, 2)), 46_000);
+  });
+});
+
+void test("a new late fee from now on leaves what is overdue as the page had it", async () => {
+  await scenario(twoLate, async (scene) => {
+    const late = scene.ids.slice(0, 2);
+    const terms = { fixedLateFeeCents: 500, interestRatePctMonthly: 2 };
+    const { termsReach } = await scene.confirm([{ type: "SET_TERMS", scope: "UPCOMING", terms }]);
+    assert.deepEqual(termsReach, {
+      scope: "UPCOMING",
+      keepingOldTerms: 2,
+      overdue: { count: 0, beforeCents: 0, afterCents: 0 },
+    });
+    assert.equal(await onPage(scene, late), 60_000);
+  });
+});
+
+void test("a late fee already charged is not added to the review again", async () => {
+  await scenario(twoLate, async (scene) => {
+    await changed(scene, { fixedLateFeeCents: 500 });
+    await receive(scene, {
+      id: scene.ids[0]!,
+      date: TODAY,
+      cents: 10_500,
+      charges: { lateFeeCents: 500, interestCents: 0 },
+    });
+    // 200 are left of the first one, whose late fee was paid, and 300 with a late fee of the other.
+    assert.deepEqual(await changed(scene, { fixedLateFeeCents: 700 }), {
+      count: 2,
+      beforeCents: 50_500,
+      afterCents: 50_700,
+    });
   });
 });
