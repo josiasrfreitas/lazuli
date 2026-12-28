@@ -66,7 +66,7 @@ void test("a terms-only confirmation records a distinct financial activity once 
         action: "finance.changeContractTerms",
         title: "Condições do contrato alteradas",
         area: "FINANCIAL",
-        description: reason,
+        description: `${reason} · Multa por atraso de R$ 0,00 para R$ 5,00`,
       },
     ]);
   } finally {
@@ -135,7 +135,10 @@ void test("HTTP preview and confirmation enforce staff access, serialize totals 
     assert.equal(events.length, 1);
     assert.equal(events[0]!.action, "finance.restructureContract");
     assert.equal(events[0]!.actorId, ADMIN.id);
-    assert.equal(events[0]!.description, `${reason} · Parcela 1 removida: 10/02/2025, R$ 100,01`);
+    assert.equal(
+      events[0]!.description,
+      `${reason} · Juros por mês de atraso de R$ 0,00 (0%) para R$ 1,00 (1%); Multa por atraso de R$ 0,00 para R$ 5,00; Parcela 1 removida: 10/02/2025, R$ 100,01`,
+    );
     assert.equal(events[0]!.title, "Contrato remanejado");
   } finally {
     await cleanup(fixture);
