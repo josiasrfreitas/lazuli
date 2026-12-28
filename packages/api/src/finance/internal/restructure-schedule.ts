@@ -3,6 +3,7 @@ import type { ContractRestructurePreview } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { adjustedPrincipalCents, reductionLine } from "./contract-renegotiation.js";
 import { moveLine, type Move } from "./restructure-move.js";
+import { agreedDueDate } from "./restructure-save.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString } from "./shared.js";
 
@@ -185,7 +186,7 @@ function renumber(plan: TuitionChange, items: SettlementItem[]): void {
     .map((item) => {
       const move = moves.get(item.id);
       return {
-        dueDate: move?.resultingDueDate ?? toDateOnlyString(item.dueDate),
+        dueDate: move?.resultingDueDate ?? toDateOnlyString(agreedDueDate(item)),
         assign: (to: number): void => {
           if (move) move.resultingSequenceNumber = to;
           const from = item.sequenceNumber;

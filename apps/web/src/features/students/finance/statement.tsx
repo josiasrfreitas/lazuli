@@ -7,7 +7,6 @@ import {
   byDate,
   chargeStatus,
   isOverdue,
-  placesOf,
   sameFacts,
   type Charge,
   type LedgerEnrollment,
@@ -18,7 +17,7 @@ import copyPt from "../../../i18n/pt";
 import { Choice, Pick } from "./inputs";
 import { COLUMNS, ChargeRow, GroupRow, WaitingRows, settledOf } from "./statement-rows";
 import { UndoNegotiation, negotiationWords, negotiationsOf } from "./negotiations";
-import { useStore } from "./store";
+import { useLedger, useStore } from "./store";
 import styles from "./statement.module.css";
 
 const LOOSE = "loose";
@@ -229,7 +228,7 @@ function Groups({
   const { proposal, target, picked, today } = useStore();
   const { folded, leaving, fold } = useFolds(groups);
   const view = proposal ?? saved;
-  const places = placesOf(view.charges);
+  const { places } = useLedger().details;
   return groups.map((group) => {
     const { key, enrollment, rows } = group;
     const closed = folded(group);
@@ -261,7 +260,7 @@ function Groups({
                   account={accountOf(gone.has(row.id) ? saved : view, row)}
                   gone={gone.has(row.id)}
                   key={row.id}
-                  place={gone.has(row.id) || !row.enrollmentId ? undefined : places.get(row.id)}
+                  place={gone.has(row.id) ? undefined : places[row.id]}
                   proposing={proposal !== null}
                   today={today}
                   was={was}

@@ -270,6 +270,7 @@ async function late(
   await act();
   await waitFor("the answer", () => text().includes("em outra tela"));
   assert.doesNotMatch(text(), /salve de novo|Registrar/u);
+  assert.equal(text().split("em outra tela").length, 2, "said once");
   return text();
 }
 

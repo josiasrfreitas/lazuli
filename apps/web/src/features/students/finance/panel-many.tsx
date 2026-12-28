@@ -15,6 +15,7 @@ import {
   type EditedMany,
   type LedgerFacts,
   type ManyDeed,
+  type PaidMany,
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
@@ -74,6 +75,20 @@ function endWords(before: LedgerFacts, after: LedgerFacts, rows: readonly Charge
     .join(" ");
 }
 
+/** How much the button records, and in how many: the ones that stay as they are do not count. */
+function payingWords({ received }: PaidMany<LedgerFacts>, count: number): string {
+  const charges = plural(count, [copyPt.ledgerChargeOne, copyPt.formatPayCharges]);
+  return formatMessage(copyPt.ledgerRegisterOn, money(received), charges);
+}
+/** The days that the money is recorded on, for the history. */
+function whenWords(span: PaidMany<LedgerFacts>["span"] | undefined): string {
+  if (!span) return "";
+  const { from, to } = span;
+  return from === to
+    ? formatMessage(copyPt.formatIn2, date(from))
+    : formatMessage(copyPt.formatFromTo2, date(from), date(to));
+}
+
 /** The same deed for every picked line. */
 export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
   const { save, today } = useStore();
@@ -114,25 +129,33 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
   const stays = staysWords(kept, STAYS[deed]);
   return (
     <Panel
-      action={copyPt.ledgerApply}
+      action={paying && changed ? payingWords(paying, reached.length) : copyPt.ledgerApply}
       aside={
         <Button onClick={clear} size="sm" type="button" variant="ghost">
           {copyPt.clearSelection}
         </Button>
       }
       closable={false}
-      note={formatMessage(copyPt.formatOutstanding, money(owedOf(ledger, rows, today)))}
+      note={formatMessage(
+        paying && changed ? copyPt.ledgerOpenBefore : copyPt.formatOutstanding,
+        money(owedOf(ledger, rows, today)),
+      )}
       onSubmit={() => {
         const said = [more.asked.length > 0 ? WHY_LABEL[why] : "", reason.trim()];
-        const text = plural(reached.length, DONE[deed], money(cents ?? 0));
+        const text = plural(
+          reached.length,
+          DONE[deed],
+          money(paying ? paying.received : (cents ?? 0)),
+          whenWords(paying?.span),
+        );
         save(next, withReason(text, said.filter(Boolean).join("; ")), clear);
       }}
       ready={changed && reasonGiven(reason, length)}
       saves
       sentence={
         <>
-          {paying && changed
-            ? `${formatMessage(copyPt.ledgerPaidAll, money(paying.received))} `
+          {paying && changed && kept.length > 0
+            ? `${plural(reached.length, [copyPt.ledgerPaidSomeOne, copyPt.ledgerPaidSomeMany], String(rows.length))} `
             : ""}
           {changed ? copyPt.ledgerInPencil : ""}
         </>

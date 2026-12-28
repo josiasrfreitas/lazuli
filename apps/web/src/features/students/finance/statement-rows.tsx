@@ -120,6 +120,7 @@ export type ChargeRowProps = {
   /** Leaves the list with what the panel proposes. */
   gone: boolean;
   proposing: boolean;
+  /** None for what is not saved yet: its number is given when it is. */
   place: Place | undefined;
   today: string;
   current: boolean;
@@ -181,7 +182,9 @@ export const ChargeRow = memo(function ChargeRow({
       <TableCell>
         <button className={styles.name} disabled={idle} onClick={show} type="button">
           {nameOf(charge)}
-          {place ? <small>{formatMessage(copyPt.formatOf3, place.at, place.of)}</small> : null}
+          {place && place.of > 1 ? (
+            <small>{formatMessage(copyPt.formatOf3, place.at, place.of)}</small>
+          ) : null}
         </button>
       </TableCell>
       <TableCell>

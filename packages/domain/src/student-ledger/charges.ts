@@ -47,21 +47,24 @@ export function openTuition(rows: readonly Charge[], enrollmentId: string): Char
 
 export type Place = { at: number; of: number };
 /**
- * "3 de 12" for every tuition, enrollment by enrollment. A cancelled installment keeps its number,
- * so ending an enrollment never renames the ones that were paid.
+ * "3 de 12", by the number each installment has in its order, the same one Recebíveis says. It is
+ * no count of the rows: a new due date keeps it, and so does a cancelled one. Older changes removed
+ * rows without numbering the rest again, so the total never falls behind: no "7 de 6".
  */
-export function placesOf(rows: readonly Charge[]): Map<string, Place> {
-  const groups = new Map<string | null, string[]>();
-  for (const { id, kind, enrollmentId } of byDate(rows)) {
-    if (kind !== "TUITION") continue;
-    const group = groups.get(enrollmentId);
-    if (group) group.push(id);
-    else groups.set(enrollmentId, [id]);
+export function placesOf(
+  rows: readonly { id: string; orderId: string; sequence: number }[],
+): Map<string, Place> {
+  const totals = new Map<string, { count: number; last: number }>();
+  for (const { orderId, sequence } of rows) {
+    const { count, last } = totals.get(orderId) ?? { count: 0, last: 0 };
+    totals.set(orderId, { count: count + 1, last: Math.max(last, sequence) });
   }
-  const places = new Map<string, Place>();
-  for (const group of groups.values())
-    for (const [index, id] of group.entries()) places.set(id, { at: index + 1, of: group.length });
-  return places;
+  return new Map(
+    rows.map(({ id, orderId, sequence }) => {
+      const { count, last } = totals.get(orderId)!;
+      return [id, { at: sequence, of: Math.max(count, last) }];
+    }),
+  );
 }
 
 /** The agreed amount less the discount that never depends on the day, and less any credit. */

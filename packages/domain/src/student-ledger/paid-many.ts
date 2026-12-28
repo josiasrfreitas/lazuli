@@ -10,6 +10,8 @@ export type PaidMany<T> = EditedMany<T> & {
   received: number;
   /** What the discount for paying on time takes off, or would. */
   punctual: number;
+  /** The first and the last day that money comes in; null when none does. */
+  span: { from: string; to: string } | null;
 };
 
 /** The day of each one: its due date, or today when that is still to come. */
@@ -42,6 +44,7 @@ export function withPaidOnDue<T extends LedgerFacts>(
     kept: [],
     received: 0,
     punctual: 0,
+    span: null,
   };
   const rows = ledger.charges.filter(({ id }) => ids.includes(id));
   for (const [index, charge] of rows.entries()) {
@@ -69,6 +72,8 @@ export function withPaidOnDue<T extends LedgerFacts>(
       continue;
     }
     result.ledger = next;
+    const { from, to } = result.span ?? { from: on, to: on };
+    result.span = { from: on < from ? on : from, to: on > to ? on : to };
     result.received += cents;
     result.punctual += whole - total;
   }
