@@ -3,6 +3,7 @@ import { useEffect, type ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
+import { ContractWindow } from "./enrollment-ways";
 import { FinanceHeader } from "./finance-header";
 import { READ_ONLY, useStudentLedger } from "./logic";
 import { useMaterialLink, usePlaceLink } from "./material-link";
@@ -66,6 +67,7 @@ function Workspace(): ReactElement {
           <Side />
         </aside>
       </div>
+      {ready ? <ContractWindow /> : null}
       {ready && sheet ? (
         <SheetFrame key={`${sheet.mode}:${sheet.enrollmentId ?? ""}`} target={sheet} />
       ) : null}

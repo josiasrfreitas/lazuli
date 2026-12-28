@@ -11,13 +11,15 @@ import {
   type ReactNode,
 } from "react";
 import type { LedgerChange, LedgerFacts } from "@lazuli/domain/student-ledger";
+import type { ContractTab } from "../profile/contract-editor-dialog";
 import { lastSheetDraft } from "./sheet-draft";
 import type { SheetDraft } from "./sheet-state";
 import type { Ledger, LedgerExtras, LedgerSaving } from "./use-ledger-saving";
 
 export type Target =
   | { kind: "home" }
-  | { kind: "enrollment"; id: string }
+  /** With a part of its contract, that opens over it to be changed. */
+  | { kind: "enrollment"; id: string; edit?: ContractTab }
   | { kind: "charge"; id: string; tab?: "edit" }
   | { kind: "add"; stageId?: string }
   | { kind: "close"; id: string }
