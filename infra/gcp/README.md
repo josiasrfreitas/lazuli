@@ -302,12 +302,22 @@ Conferir esse nome ao recriar o serviço. Manter o ingresso restrito e mínimo z
    Promover via Pulumi em staging e prod. Abortar em caso de troca de VM ou IP.
 2. Aplicar edge com `prepareDirectHttps`. Apenas a validação ACME em HTTP segue
    para as VMs. Conferir o redirecionamento das demais URLs e o HTTPS anterior.
-3. Na revisão aprovada, executar `bash infra/deploy/gcp/direct/deploy.sh staging`
-   e depois `bash infra/deploy/gcp/direct/deploy.sh prod`. Repetir após reconstrução
+3. Na revisão aprovada, executar `bash infra/deploy/gcp/direct/deploy.sh staging`.
+   Em produção, a instalação do proxy do host não atualiza o Caddy interno.
+   Na primeira troca, seguir a [ativação da VM](../deploy/gcp/README.md) na
+   janela de manutenção. Confirmar o mesmo digest no host e no Job, suspender
+   despachos e drenar tarefas antes de reiniciar a aplicação com
+   `node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain`.
+   Conferir a saúde e um único consumidor antes de reabrir os despachos.
+4. Executar `bash infra/deploy/gcp/direct/deploy.sh prod`. A instalação exige
+   que o Caddy interno já confie no gateway Docker. Repetir após reconstrução
    do host ou atualização do Caddy. O serviço usa o binário da imagem implantada
    e guarda as chaves em diretório privado persistente. A renovação exige TCP 80.
-4. Verificar os backends de validação, certificado e login com curl --resolve,
-   origem e redirecionamentos. Confirmar a confiança no gateway local pelo proxy
-   interno de produção antes do corte. Trocar os registros A na GoDaddy, um por
+5. Verificar os backends de validação, certificado e login com curl --resolve,
+   origem e redirecionamentos. Antes do corte, testar a cadeia de proxies
+   com `bash infra/deploy/gcp/direct/test-http.sh` e confirmar que o IP de um
+   cliente externo chega à aplicação mesmo com um X-Forwarded-For forjado.
+   Interromper se chegar o IP do gateway ou o IP forjado.
+6. Trocar os registros A na GoDaddy, um por
    vez. Restaurar o IP global anterior em caso de falha. Preservar o balanceador
    até passar o TTL observado e validar o acesso público nos dois ambientes.

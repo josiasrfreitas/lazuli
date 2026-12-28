@@ -22,3 +22,29 @@ for STAGE in prod staging; do
   wait "$pid" || true
   unset pid
 done
+
+# Emulate the web bridge with loopback and replace Next with a header echo.
+export DOMAIN=lazuli.fisklagarto.com.br
+sed -e 's/172.30.0.1\/32/127.0.0.1\/32/' -e 's/LOAD_BALANCER_IP/192.0.2.1/' \
+  -e 's/:8181/:18682/' -e 's/:3000/:18683/' -e '/^http:.*{/a\
+  bind 127.0.0.1
+' ../vm/Caddyfile >"$tmp/Caddyfile"
+cat >>"$tmp/Caddyfile" <<'EOF2'
+
+http://:18681 {
+  bind 127.0.0.1
+  import prod.caddy
+}
+http://:18683 {
+  bind 127.0.0.1
+  respond "{http.request.header.X-Forwarded-For}"
+}
+EOF2
+sed 's/:8181/:18682/' prod.caddy >"$tmp/prod.caddy"
+caddy run --config "$tmp/Caddyfile" &
+pid=$!
+# The client reaches the front proxy over loopback. Never trust its supplied IP.
+test "$(curl -sS --retry 3 --retry-delay 1 --retry-connrefused -H "Host: $DOMAIN" \
+  -H 'X-Forwarded-For: 203.0.113.99' http://127.0.0.1:18681/login)" = 127.0.0.1
+test "$(curl -fsS -H "Host: $DOMAIN" -H 'X-Forwarded-For: 203.0.113.42' \
+  http://127.0.0.1:18682/login)" = 203.0.113.42

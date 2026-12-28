@@ -8,6 +8,12 @@ case "$stage" in
   *) exit 2 ;;
 esac
 test "$(hostname -s)" = "lazuli-$stage-vm"
+if [[ $stage == prod ]]; then
+  docker exec lazuli-web-1 grep -Fq 'trusted_proxies static 172.30.0.1/32' /app/infra/deploy/gcp/Caddyfile || {
+    echo 'Activate the updated production web runtime before installing direct HTTPS.' >&2
+    exit 1
+  }
+fi
 image=$(cd /opt/lazuli && python3 -B prepare.py image)
 # Extract the same pinned Caddy binary as the app without reading the running container.
 container=$(docker create "$image")
