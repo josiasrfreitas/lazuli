@@ -38,7 +38,7 @@ void test("a forged return never leaves this site", () => {
   const forged = [
     "https://other.example/alunos",
     "//other.example",
-    "/\\other.example",
+    String.raw`/\other.example`,
     "/.//other.example",
     "/\t/other.example",
     "javascript:alert(1)",

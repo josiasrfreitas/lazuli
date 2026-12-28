@@ -23,7 +23,12 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
 };
 
-type LoginParams = { error?: string; mode?: string; token?: string; retorno?: string };
+type LoginParams = {
+  error?: string;
+  mode?: string;
+  token?: string;
+  retorno?: string | string[];
+};
 const REGISTER_MODE = "register";
 const SET_PASSWORD_MODE = "set-password";
 

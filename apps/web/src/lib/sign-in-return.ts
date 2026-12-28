@@ -5,7 +5,7 @@ const HOME_AFTER_SIGN_IN = "/?entrada=1";
 const NOT_A_DESTINATION = new Set(["/", SIGN_IN, "/cadastrar-senha", "/403"]);
 
 /** The page someone asked for before signing in; null when it is just the home page. */
-export function signInReturn(value: unknown): string | null {
+export function signInReturn(value: string | string[] | null | undefined): string | null {
   const page = typeof value === "string" ? localPage(value) : null;
   if (page === null || NOT_A_DESTINATION.has(page.split(/[?#]/u, 1)[0] ?? "")) return null;
   return page;
