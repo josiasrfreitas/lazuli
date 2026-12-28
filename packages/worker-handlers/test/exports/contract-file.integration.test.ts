@@ -11,8 +11,7 @@ import {
   type LedgerEnrollment,
   type LedgerSheet,
 } from "@lazuli/validators";
-import { finance } from "../../../api/src/finance/index.js";
-import { readContractDraftTerms } from "../../../api/src/finance/internal/student-summary.js";
+import { finance, readContractDraftTerms } from "../../../api/src/finance/index.js";
 import { ledgerPage, newCharge } from "../../../api/test/support/ledger-scenario.js";
 import { now, type Scene } from "../../../api/test/support/restructure-scenario.js";
 import { rolledBack, siblingsFixture } from "../../../api/test/support/termination-fixture.js";
@@ -134,7 +133,7 @@ async function contractFile(
         const snapshot = contractPreviewSnapshotSchema.parse(printable);
         const bytes = await studentContractDocx(previewStudentContract(snapshot), randomUUID());
         const xml = strFromU8(unzipSync(bytes)["word/document.xml"]!);
-        return xml.replaceAll(/<\/w:p>/gu, "\n").replaceAll(/<[^>]+>/gu, "");
+        return xml.replaceAll("</w:p>", "\n").replaceAll(/<[^>]+>/gu, "");
       },
     });
   });
@@ -150,7 +149,7 @@ const tuitions = (own: Own): LedgerCharge[] =>
   );
 const book =
   (own: Own) =>
-  (description: string, due: string, cents = 20_000): LedgerCharge =>
+  (description: string, { due, cents = 20_000 }: { due: string; cents?: number }): LedgerCharge =>
     own({ kind: "MATERIAL", description, due, cents });
 
 void test("the Word file asks for what the sheet does, with each discount apart", async () => {
@@ -160,8 +159,8 @@ void test("the Word file asks for what the sheet does, with each discount apart"
         ...tuitions(own),
         own({ kind: "ENROLLMENT_FEE", due: "2026-02-05", cents: 12_000 }),
         ...["BOOK1", "BOOK2"].flatMap((code) => [
-          book(own)(code, "2026-02-10"),
-          book(own)(code, "2026-03-10"),
+          book(own)(code, { due: "2026-02-10" }),
+          book(own)(code, { due: "2026-03-10" }),
         ]),
       ],
     },
@@ -224,9 +223,9 @@ void test("books paid on other days or in other amounts are told apart", async (
       terms: NO_TERMS,
       charges: (own) => [
         ...tuitions(own),
-        book(own)("BOOK1", "2026-02-10"),
-        book(own)("BOOK1", "2026-03-10"),
-        book(own)("BOOK2", "2026-04-15", 35_000),
+        book(own)("BOOK1", { due: "2026-02-10" }),
+        book(own)("BOOK1", { due: "2026-03-10" }),
+        book(own)("BOOK2", { due: "2026-04-15", cents: 35_000 }),
       ],
     },
     async (file) => {
@@ -248,7 +247,10 @@ void test("a full scholarship has its file, with the scholarship and the book", 
       monthly: null,
       terms: NO_TERMS,
       sheet: { scholarship: { pct: 100, monthly: 30_000, agreement: "Convênio" } },
-      charges: (own) => [book(own)("BOOK1", "2026-02-10"), book(own)("BOOK1", "2026-03-10")],
+      charges: (own) => [
+        book(own)("BOOK1", { due: "2026-02-10" }),
+        book(own)("BOOK1", { due: "2026-03-10" }),
+      ],
     },
     async (file) => {
       assert.deepEqual(file.missing, []);
