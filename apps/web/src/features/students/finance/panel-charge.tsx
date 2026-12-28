@@ -24,7 +24,7 @@ import { Choice } from "./inputs";
 import { Line, Notice, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
 import { HeldReceiptPanel } from "./panel-held";
-import { receiptKey } from "./kept";
+import { editKey, receiptKey } from "./kept";
 import { owedAfter, refundOf, refundText } from "./refund";
 import { PaymentReversalDialog } from "../profile/payment-reversal-dialog";
 import { ReceivePanel } from "./panel-receive";
@@ -37,7 +37,12 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
   const { open, target } = useStore();
   const ledger = useLedger();
   const [tab, setTab] = useState<"receive" | "edit">(
-    charge.canceled || (target.kind === "charge" && target.tab) ? "edit" : "receive",
+    charge.canceled ||
+      (target.kind === "charge" && target.tab) ||
+      // A change left half typed is where the person was.
+      typedDraft(ledger.studentId, editKey(charge.id))
+      ? "edit"
+      : "receive",
   );
   const [step, setStep] = useState<"view" | "more" | "fix" | "withdraw" | "refund">("view");
   const account = accountOf(ledger, charge);

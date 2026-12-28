@@ -8980,6 +8980,8 @@
   "ledgerRenewTo": "Renew for {0}",
   "ledgerAfterEnrollment": "{0}, after enrollment {1}",
   "ledgerDropDraft": "Discard draft",
+  "ledgerResumedHere": "What you typed was kept.",
+  "ledgerResumedOther": "The charge changed since you typed. Check before saving.",
   "ledgerReadOnly": "View only for now: saving does not work here yet.",
   "ledgerReceivedIn": "Received in {0}",
   "ledgerReceivedOf": "Received: {0}",

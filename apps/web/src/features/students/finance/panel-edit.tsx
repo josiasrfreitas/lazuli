@@ -40,8 +40,10 @@ import {
   type Fields,
 } from "./edit-parts";
 import { Choice, DueStep, Field, Money } from "./inputs";
+import { editKey, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
 import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
+import { Resumed } from "./resumed";
 import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
 import { chargeLabel, movedWords, plural } from "./texts";
@@ -61,24 +63,40 @@ function staysOf(
   });
 }
 
+type Typed = {
+  fields: Fields;
+  reach: "one" | "next" | null;
+  /** The day somebody wrote stays the day of every month the steps go through. */
+  day: number;
+  stepped: boolean;
+  why: DateReading;
+  reason: string;
+};
 /** The whole state of the panel: what was typed, what it means and what it leaves behind. */
 function useEdit(charge: Charge) {
   const { today } = useStore();
   const ledger = useLedger();
-  const [fields, setFields] = useState<Fields>({
+  const saved: Fields = {
     cents: charge.cents,
     due: charge.due,
     kind: charge.kind,
     description: charge.description,
     enrollmentId: charge.enrollmentId ?? "",
     own: charge.own,
-  });
-  const [reach, setReach] = useState<"one" | "next" | null>(null);
-  // The day somebody wrote stays the day of every month the steps go through.
-  const [day, setDay] = useState(() => dayOfDue(ledger.charges, charge));
-  const [stepped, setStepped] = useState(false);
-  const [why, setWhy] = useState<DateReading>("more");
-  const [reason, setReason] = useState("");
+  };
+  // Closed by the X, by Esc or by opening something else, what was typed waits here.
+  const kept = useKept<Typed>(
+    { owner: ledger.studentId, key: editKey(charge.id), seen: saved, inMemory: true },
+    {
+      fields: saved,
+      reach: null,
+      day: dayOfDue(ledger.charges, charge),
+      stepped: false,
+      why: "more",
+      reason: "",
+    },
+  );
+  const { fields, reach, day, stepped, why, reason } = kept.value;
   const { cents, due } = fields;
   const after = followersOf(ledger, charge);
   const dateChanged = due !== "" && due !== charge.due;
@@ -111,25 +129,29 @@ function useEdit(charge: Charge) {
   const what = dateChanged ? "date" : "cents";
   const length = amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0;
   return {
+    kept,
     fields,
-    set: (patch: Partial<Fields>): void => setFields((now) => ({ ...now, ...patch })),
+    set: (patch: Partial<Fields>): void =>
+      kept.set((now) => ({ fields: { ...now.fields, ...patch } })),
     months: due ? monthsBetween(charge.due, due) : 0,
-    setDue: (iso: string): void => {
-      setFields((now) => ({ ...now, due: iso }));
-      setStepped(false);
-      if (iso) setDay(dayOf(iso));
-    },
+    setDue: (iso: string): void =>
+      kept.set((now) => ({
+        fields: { ...now.fields, due: iso },
+        stepped: false,
+        ...(iso && { day: dayOf(iso) }),
+      })),
     /** One press takes it and the ones after it, unless the person said only this one. */
-    step: (months: number): void => {
-      setFields((now) => ({ ...now, due: addMonths(charge.due, months, day) }));
-      setStepped(true);
-    },
+    step: (months: number): void =>
+      kept.set((now) => ({
+        fields: { ...now.fields, due: addMonths(charge.due, months, now.day) },
+        stepped: months !== 0,
+      })),
     dateChanged,
     amountChanged,
     after,
     sharable,
     scope,
-    setReach,
+    setReach: (next: "one" | "next"): void => kept.set({ reach: next }),
     wide,
     stays: wide ? staysWords(staysOf(ledger, { charge, what }), what) : null,
     ...chosen,
@@ -137,10 +159,10 @@ function useEdit(charge: Charge) {
     changed:
       !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments),
     why,
-    setWhy,
+    setWhy: (next: DateReading): void => kept.set({ why: next }),
     facts: whyFacts({ before: ledger, more: more.ledger, wrong: wrong.ledger }, more.asked, today),
     reason,
-    setReason,
+    setReason: (next: string): void => kept.set({ reason: next }),
     length,
     ready: cents !== null && cents > 0 && reasonGiven(reason, length),
   };
@@ -202,10 +224,18 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
       {...(changed ? { action: copyPt.saveTransferToReview } : {})}
       // Whom it reaches is said beside the choice, and one sentence is enough.
       sentence={changed && !reached ? copyPt.ledgerInPencil : ""}
-      note={<Subtitle charge={charge} fields={fields} />}
+      note={
+        <>
+          <Subtitle charge={charge} fields={fields} />
+          <Resumed kept={form.kept} />
+        </>
+      }
       onSubmit={() =>
-        save(next, didWords(form, chargeLabel(charge)), () =>
-          open({ kind: "charge", id: charge.id, tab: "edit" }),
+        save(
+          next,
+          didWords(form, chargeLabel(charge)),
+          () => open({ kind: "charge", id: charge.id, tab: "edit" }),
+          { saved: form.kept.forget },
         )
       }
       ready={form.ready}
