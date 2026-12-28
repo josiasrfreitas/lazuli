@@ -6,6 +6,7 @@ import { FinancialDialogLoading } from "~/features/financial-treatments/financia
 import { NarrativeField, TaskDialog } from "~/features/shared/task-form";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
+import { AgreedAmount, withAgreedAmount, type AgreedChange } from "./contract-agreed-amount";
 import { ConflictNotice, RefreshedNotice } from "./contract-conflict";
 import { ContractHistory } from "./contract-history";
 import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
@@ -17,6 +18,7 @@ import {
   scheduleSummary,
   scheduleTotal,
   startSchedule,
+  type RestructureInput,
   type ScheduleLine,
   type ScheduleSource,
 } from "./contract-schedule-model";
@@ -111,17 +113,24 @@ function Editor({
   const [nothing, setNothing] = useState(false);
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState<TermsScope>("UPCOMING");
+  const [applied, setApplied] = useState(false);
   const change = useContractChange(contractId, {
     base,
     saved: copyPt.scheduleSaved,
     onSaved: onClose,
   });
   const endsOn = typedEnd ?? resultingEnd(lines, source);
+  const agreed: AgreedChange | null = change.review && {
+    beforeCents: change.review.preview.terms.before.monthlyAmountCents,
+    afterCents: change.review.preview.terms.after.monthlyAmountCents,
+    today,
+  };
+  const reviewed = agreed && applied ? withAgreedAmount(lines, agreed) : lines;
   const reach = change.review?.preview.termsReach;
   const reached = reach && reachText(reach);
   // Once reviewed, the server has the last word on how far the term goes.
   const summary = scheduleSummary(
-    lines,
+    reviewed,
     source,
     change.review ? change.review.preview.resultingEndsOn : endsOn,
   );
@@ -156,13 +165,26 @@ function Editor({
       setTab("terms");
       return;
     }
-    const input = scheduleInput(lines, source, endsOn);
-    const patch = scopedPatch({ before: terms, patch: next.patch }, scope);
-    if (Object.keys(patch).length > 0)
-      input.operations.push({ type: "SET_TERMS", terms: patch, scope });
+    const input = inputFor(lines);
     const empty = input.operations.length === 0 && !input.extendEndsOn;
     setNothing(empty);
+    setApplied(false);
     if (!empty) void change.prepare(input);
+  }
+
+  function inputFor(asked: readonly ScheduleLine[]): RestructureInput {
+    const input = scheduleInput(asked, source, endsOn);
+    const patch = scopedPatch({ before: terms, patch: termsPatch(terms, form).patch }, scope);
+    if (Object.keys(patch).length > 0)
+      input.operations.push({ type: "SET_TERMS", terms: patch, scope });
+    return input;
+  }
+
+  /** Previewed again, so what is confirmed is always what the review shows. */
+  async function apply(next: boolean): Promise<void> {
+    if (!agreed) return;
+    const input = inputFor(next ? withAgreedAmount(lines, agreed) : lines);
+    if (await change.prepare(input)) setApplied(next);
   }
 
   return (
@@ -182,7 +204,7 @@ function Editor({
       footerSummary={
         <div>
           {summary && <p className="pt-3 text-control font-medium">{summary}</p>}
-          <RestructureTotal total={scheduleTotal(lines, source)} />
+          <RestructureTotal total={scheduleTotal(reviewed, source)} />
         </div>
       }
     >
@@ -194,6 +216,14 @@ function Editor({
             <RestructureReview preview={change.review.preview} />
             <TermsChanges {...change.review.preview.terms} />
             {reached && <p>{reached}</p>}
+            {agreed && (
+              <AgreedAmount
+                {...{ lines, applied }}
+                change={agreed}
+                disabled={change.pending || change.conflict !== null}
+                onApply={(next) => void apply(next)}
+              />
+            )}
             <NarrativeField
               name={REASON}
               label={copyPt.scheduleReasonOptional}

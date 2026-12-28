@@ -155,6 +155,64 @@ for (const moment of ["review", "save"] as const)
     assert.match(page(), /Confira o que você digitou antes de salvar/);
   });
 
+void it("says what the posted installments keep and offers the new tuition only to those that followed it", async () => {
+  const own = { amountCents: 17_500, nominalCents: 17_500, openPrincipalCents: 17_500 };
+  const rows = [installment(1), installment(4), installment(5), installment(6, own)];
+  const schedule = { ...EMPTY_SCHEDULE, orderId: id(9), dueDay: 10, rows };
+  const asked: { operations: { type: string }[] }[] = [];
+  const saved: unknown[] = [];
+  unmount = await mount(<CachedEditor />, (path, input) => {
+    if (path === "finance.contractTerms") return { data: terms };
+    if (path === "finance.contractRestructureSchedule") return { data: schedule };
+    if (path === "finance.confirmContractRestructure") {
+      saved.push(input);
+      return { data: {} };
+    }
+    if (path !== "finance.previewContractRestructure") return { refused: `Unexpected ${path}` };
+    asked.push(input as (typeof asked)[number]);
+    return {
+      data: {
+        contractId: CONTRACT,
+        version: `v${asked.length}`,
+        startsOn: null,
+        endsOn: "2026-12-31",
+        resultingEndsOn: "2026-12-31",
+        resultingDurationMonths: 12,
+        shift: null,
+        orders: [],
+        terms: { before: terms, after: { ...terms, monthlyAmountCents: 18_000 } },
+        warnings: [],
+      },
+    };
+  });
+  await waitFor("the contract loads", () => page().includes("Condições"));
+  await settle(() => press("Condições"));
+  await waitFor("the terms", () => document.querySelector("#baseMonthlyAmountCents") !== null);
+  await settle(() => type("#baseMonthlyAmountCents", "180,00"));
+  await settle(() => press("Revisar mudanças"));
+  await waitFor("the review", () => page().includes("As 4 em aberto"));
+  assert.match(page(), /continuam com o valor que têm: 3 de R\$ 200,00 e 1 de R\$ 175,00\./);
+  assert.match(page(), /Aplicar R\$ 180,00 às 2 próximas que estão em R\$ 200,00/);
+  const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
+  assert.equal(box().getAttribute("aria-checked"), "false");
+  assert.deepEqual(
+    asked[0]!.operations.map((row) => row.type),
+    ["SET_TERMS"],
+  );
+  await settle(() => box().click());
+  await waitFor("the second preview", () => box().getAttribute("aria-checked") === "true");
+  assert.deepEqual(asked[1]!.operations.slice(0, -1), [
+    { type: "MOVE", installmentId: id(4), amountCents: 18_000 },
+    { type: "MOVE", installmentId: id(5), amountCents: 18_000 },
+  ]);
+  assert.match(page(), /As 2 em aberto continuam com o valor que têm: 1 de R\$ 200,00 e 1 de/);
+  assert.match(page(), /R\$ 775,00 → R\$ 735,00/);
+  await settle(() => press("Salvar mudanças"));
+  await waitFor("the save", () => saved.length === 1);
+  const sent = saved[0] as { version: string; operations: unknown };
+  assert.deepEqual([sent.version, sent.operations], ["v2", asked[1]!.operations]);
+});
+
 void it("names every installment whose number follows a move", async () => {
   unmount = await mount(
     <RestructureReview

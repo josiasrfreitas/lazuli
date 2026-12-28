@@ -252,6 +252,23 @@ export function editMany<T extends LedgerFacts>(
   return { ...workedOut({ before: ledger, after: next }, input), kept };
 }
 
+/** The open tuition that goes back or ahead together, and the one that stays, with the reason. */
+export function movableTuition(
+  ledger: LedgerFacts,
+  enrollmentId: string,
+): { rows: Charge[]; kept: Kept[] } {
+  const owed = tuitionOf(ledger.charges, enrollmentId).filter((row) =>
+    takesMoney(accountOf(ledger, row)),
+  );
+  const stays = (row: Charge): boolean => isPaid(row) || Boolean(row.extended);
+  return {
+    rows: owed.filter((row) => !stays(row)),
+    kept: owed
+      .filter((row) => stays(row))
+      .map((charge) => ({ charge, why: isPaid(charge) ? "partial" : "agreed" })),
+  };
+}
+
 /**
  * Every open tuition of an enrollment some months later, or earlier with a negative number, and the
  * end of the period with them. One paid in part or with a date agreed on its own stays, and is in
@@ -262,20 +279,13 @@ export function shiftTuition<T extends LedgerFacts>(
   input: Clock & { enrollmentId: string; months: number },
 ): (Edited<T> & Pick<EditedMany<T>, "kept">) | null {
   const { enrollmentId, months, ...clock } = input;
-  const owed = tuitionOf(ledger.charges, enrollmentId).filter((row) =>
-    takesMoney(accountOf(ledger, row)),
-  );
-  const stays = (row: Charge): boolean => isPaid(row) || Boolean(row.extended);
-  const rows = owed.filter((row) => !stays(row));
+  const { rows, kept } = movableTuition(ledger, enrollmentId);
   const [first] = rows;
   const before = ledger.enrollments.find(({ id }) => id === enrollmentId);
   if (!first || !before || months === 0) return null;
   const ids = rows.map(({ id }) => id);
   const deed = { do: "months", months } as const;
   const { kept: _none, ...edited } = editMany(ledger, { ...clock, ids, deed, isWhole: true });
-  const kept = owed
-    .filter((row) => stays(row))
-    .map((charge) => ({ charge, why: isPaid(charge) ? "partial" : "agreed" }) as const);
   const count = rows.length;
   const end = edited.ledger.enrollments.find(({ id }) => id === enrollmentId)?.end ?? before.end;
   const to = edited.ledger.charges.find(({ id }) => id === first.id)?.due ?? first.due;

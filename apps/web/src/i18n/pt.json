@@ -9089,5 +9089,15 @@
   "formatPastEnrollment": "Última matrícula, {0}",
   "formatNextPeriod": "Próximo período, {0}",
   "formationBookNamedLate": "Cobrança do livro {0} venceu em {1}",
-  "formationBookToBuy": "Comprar o livro de {0}"
+  "formationBookToBuy": "Comprar o livro de {0}",
+  "ledgerShiftNone": "Adiar ou adiantar parcelas",
+  "ledgerShiftEach": "Para mudar a data de uma delas, abra a parcela.",
+  "ledgerShiftSettled": "Não há mensalidade em aberto para mover.",
+  "contractOpenKeepsOne": "A parcela em aberto continua em {0}.",
+  "contractOpenKeepsSame": "As {0} em aberto continuam em {1}.",
+  "contractOpenKeepsMany": "As {0} em aberto continuam com o valor que têm: {1}.",
+  "contractOpenKeepsGroup": "{0} de {1}",
+  "contractOpenHowToChange": "Para mudar ou tirar alguma, volte à aba Parcelas.",
+  "contractApplyAgreedOne": "Aplicar {0} à próxima que está em {2}",
+  "contractApplyAgreedMany": "Aplicar {0} às {1} próximas que estão em {2}"
 }
