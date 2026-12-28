@@ -9185,5 +9185,9 @@
   "ledgerAlreadyRemoved": "The removal was already made on another screen.",
   "ledgerAlreadyNothing": "There is nothing left to save. The list already shows how it is now.",
   "ledgerSeeCharge": "See the charge",
-  "ledgerOwesAgain": "{0} of {1} owes {2} again."
+  "ledgerOwesAgain": "{0} of {1} owes {2} again.",
+  "ledgerPaidAll": "{0} comes in altogether.",
+  "ledgerPaidWithDiscount": "With a discount of {0}",
+  "ledgerPaidWithout": "Without the discount",
+  "ledgerForgivenRest": "{0} let go"
 }

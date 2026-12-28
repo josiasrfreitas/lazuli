@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   accountOf,
+  baseOf,
   chargeStatus,
   classNow,
   expectedOn,
@@ -12,6 +13,7 @@ import {
   creditOf,
   receivedOf,
   sameFacts,
+  termOf,
   type Account,
   type Charge,
   type LedgerEnrollment,
@@ -88,8 +90,16 @@ function situation(account: Account, today: string): { text: string; detail?: st
             : formatMessage(copyPt.formatPayTotalMissing, money(total)),
       };
     }
-    case "paid":
-      return { text: copyPt.paidFeminine };
+    case "paid": {
+      // Closed without all of the money: what was let go is part of how it ended.
+      const forgiven = account.charge.settled?.forgiven ?? 0;
+      return forgiven > 0
+        ? {
+            text: copyPt.ledgerPartial,
+            detail: formatMessage(copyPt.ledgerForgivenRest, money(forgiven)),
+          }
+        : { text: copyPt.paidFeminine };
+    }
     case "late": {
       const { daysLate } = expectedOn(account, today);
       return {
@@ -141,10 +151,10 @@ export const ChargeRow = memo(function ChargeRow({
     if (!idle) open({ kind: "charge", id: charge.id });
   };
   const cuts = [
-    [copyPt.ledgerLessDiscount, charge.own.discount ?? 0] as const,
+    [copyPt.ledgerLessDiscount, termOf(charge, account.enrollment, "discount") ?? 0] as const,
     [copyPt.ledgerLessCredit, creditOf(charge)] as const,
   ].filter(([, cents]) => cents > 0);
-  const left = cuts.reduce((cents, [, cut]) => cents - cut, charge.cents);
+  const left = baseOf(charge, account.enrollment);
   const last = charge.receipts.findLast(({ cents }) => cents > 0);
   return (
     <TableRow
@@ -186,7 +196,7 @@ export const ChargeRow = memo(function ChargeRow({
         ))}
         {cuts.length > 0 ? (
           <small className={styles.under}>
-            {formatMessage(copyPt.ledgerLeftToPay, money(Math.max(0, left)))}
+            {formatMessage(copyPt.ledgerLeftToPay, money(left))}
           </small>
         ) : null}
       </TableCell>

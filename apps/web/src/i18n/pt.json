@@ -9185,5 +9185,9 @@
   "ledgerAlreadyRemoved": "A exclusão já foi feita em outra tela.",
   "ledgerAlreadyNothing": "Não falta salvar nada. A lista ao lado já mostra como ficou.",
   "ledgerSeeCharge": "Ver a cobrança",
-  "ledgerOwesAgain": "{0} de {1} volta a dever {2}."
+  "ledgerOwesAgain": "{0} de {1} volta a dever {2}.",
+  "ledgerPaidAll": "Entram {0} ao todo.",
+  "ledgerPaidWithDiscount": "Com desconto de {0}",
+  "ledgerPaidWithout": "Sem desconto",
+  "ledgerForgivenRest": "{0} dispensados"
 }

@@ -137,7 +137,8 @@ void test("money that also paid another charge says what that one owes again", a
   const ledger = studentLedger();
   const charge = ledger.charges.find(({ id }) => id === chargeId(2))!;
   const { expected } = receivableOn(accountOf(ledger, charge), TODAY);
-  const cents = expected.total + 3000;
+  // Only what is above the agreed amount goes to the next one.
+  const cents = expected.base + 3000;
   const paid = withReceipt(ledger, charge, {
     id: chargeId(72),
     on: TODAY,
@@ -154,6 +155,28 @@ void test("money that also paid another charge says what that one owes again", a
   await settle(() => press("O dinheiro foi devolvido"));
   assert.match(text(), /de 10\/02\/2027 volta a dever R\$ 30,00/u);
   assert.equal(fieldOf("Motivo").placeholder, "");
+});
+
+void test("a next one already paid with that credit owes again only what the credit was worth", async () => {
+  const ledger = studentLedger();
+  const charge = ledger.charges.find(({ id }) => id === chargeId(2))!;
+  const { expected } = receivableOn(accountOf(ledger, charge), TODAY);
+  const cents = expected.base + 3000;
+  const over = withReceipt(ledger, charge, {
+    id: chargeId(72),
+    on: TODAY,
+    cents,
+    method: "PIX",
+    expected,
+    reading: readReceipt({ expected, received: cents, typedFee: null, withoutFees: false }),
+    answer: "next",
+    agreeFrom: null,
+    apart: { id: chargeId(80), description: "" },
+  });
+  await openPage(() => received(over, 3, TODAY));
+  await openCharge("11/01/2027");
+  await settle(() => press("O dinheiro foi devolvido"));
+  assert.match(text(), /de 10\/02\/2027 volta a dever R\$ 30,00/u);
 });
 
 /** The other screen did the same first, so this one is refused over what it reads next. */

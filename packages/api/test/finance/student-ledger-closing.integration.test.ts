@@ -234,6 +234,12 @@ void test("the rest of a charge paid in part is forgiven, and the money stays wh
     assert.equal(page.ledger.balances[id], 0);
     assert.equal(page.charge(id).settled?.forgiven, 20_000);
     assert.equal(page.charge(id).receipts.length, 1);
+    // The history has the charge itself, to tell how much was let go.
+    const told = page.ledger.changes.at(-1)!.charges.find((row) => row.id === id);
+    assert.deepEqual(
+      [told?.before?.settled?.forgiven, told?.after?.settled?.forgiven],
+      [0, 20_000],
+    );
     await assertComesBack(input, before);
   });
 });

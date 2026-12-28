@@ -10,6 +10,7 @@ import {
   forgiveCharges,
   shiftTuition,
   takeTimeBack,
+  withPaidOnDue,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
@@ -406,6 +407,52 @@ void test("installments of a fee change enrollment one by one or together, and g
     await assertSaves(page, both);
     assert.equal(page.ledger.details.sales[first.id], page.ledger.details.sales[second.id]);
   });
+});
+
+void test("several already paid are recorded for what the panel says, each as if paid alone", async () => {
+  for (const takesDiscount of [true, false])
+    await run(async (page, scene) => {
+      const ids = idsOf(scene);
+      const [late, partly, ahead] = ids;
+      await page.receive({ id: partly, on: TODAY, cents: 10_000, answer: "open" });
+      // One overdue, one paid in part and one still to come, chosen together.
+      const work = (): ReturnType<typeof withPaidOnDue<StudentLedger>> =>
+        withPaidOnDue(page.ledger, { ids, today: TODAY, takesDiscount, newId: () => randomUUID() });
+      const paying = work();
+      const alone = [late, ahead].map((id) => {
+        const on = page.charge(id).due < TODAY ? page.charge(id).due : TODAY;
+        const { base, total } = expectedOn(accountOf(page.ledger, page.charge(id)), on);
+        return { id, on, cents: takesDiscount ? total : base };
+      });
+      assert.deepEqual(
+        alone.map(({ cents }) => cents),
+        takesDiscount ? [27_000, 27_000] : [30_000, 30_000],
+      );
+      assert.equal(paying.received, takesDiscount ? 54_000 : 60_000);
+      assert.equal(paying.punctual, 6_000);
+      assert.deepEqual(
+        paying.kept.map(({ charge, why }) => [charge.id, why]),
+        [[partly, "partial"]],
+      );
+      await page.save(paying.ledger);
+      const written = await scene.tx.paymentEntry.findMany({
+        where: { allocations: { some: { installmentId: { in: [late, ahead] } } } },
+        select: { amountCents: true },
+      });
+      assert.equal(
+        written.reduce((sum, { amountCents }) => sum + amountCents, 0),
+        paying.received,
+      );
+      await page.revert(page.ledger.changes.at(-1)!.id);
+      await assertSaves(page, work().ledger);
+      for (const { id, on, cents } of alone) {
+        assert.deepEqual(
+          page.charge(id).receipts.map((row) => [row.on, row.cents]),
+          [[on, cents]],
+        );
+        assert.equal(page.ledger.balances[id], 0);
+      }
+    });
 });
 
 /** More time given on an earlier day, by the screen of today. */
