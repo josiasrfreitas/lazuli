@@ -8881,6 +8881,7 @@
   "ledgerSearchClass": "Buscar por professor, estágio, dia ou horário",
   "ledgerNoClassFound": "Nenhuma turma com essas palavras.",
   "ledgerShiftDue": "Mover o vencimento",
+  "ledgerFeeNoteWhere": "Aparece nesta página e pode aparecer em Recebíveis.",
   "ledgerNoteWhere": "Aparece na lista e no histórico desta página. Não vai para Recebíveis, contrato nem recibo.",
   "ledgerAddNoteLine": "Adicionar observação",
   "ledgerNoteIs": "Observação: {0}",
@@ -9151,13 +9152,13 @@
   "formatNextPeriod": "Próximo período, {0}",
   "formationBookNamedLate": "Cobrança do livro {0} venceu em {1}",
   "formationBookToBuy": "Comprar o livro de {0}",
+  "refundPart": "Devolver só uma parte",
+  "refundPartSaved": "Devolução registrada",
   "ledgerShiftNone": "Adiar ou adiantar parcelas",
   "ledgerShiftEach": "Para mudar a data de uma delas, abra a parcela.",
   "ledgerShiftSettled": "Não há mensalidade em aberto para mover.",
   "contractOpenHowToChange": "Para mudar ou tirar alguma, volte à aba Parcelas.",
   "contractApplyAgreedOne": "Aplicar {0} à próxima de {2}",
   "contractApplyAgreedMany": "Aplicar {0} às {1} próximas de {2}",
-  "contractOpenKeeps": "Parcelas em aberto que continuam como estão: {0}.",
-  "refundPart": "Devolver só uma parte",
-  "refundPartSaved": "Devolução registrada"
+  "contractOpenKeeps": "Parcelas em aberto que continuam como estão: {0}."
 }
