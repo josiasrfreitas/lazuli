@@ -67,7 +67,7 @@ function flipRows<T extends { id: string }>(
 }
 
 /** Whether the terms of an enrollment became others after a change was saved. */
-function termsMovedSince(
+export function termsMovedSince(
   ledger: RecordedLedger,
   change: LedgerChange,
   enrollmentId: string,
