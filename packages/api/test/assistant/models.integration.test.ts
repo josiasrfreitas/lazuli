@@ -3,9 +3,11 @@ import { after, before, beforeEach, it, type TestContext } from "node:test";
 import { db } from "@lazuli/db";
 import type { StaffUser } from "@lazuli/api";
 import { answerLog } from "../../src/assistant/diagnostics.js";
+import { nameLists } from "../../src/assistant/names/load.js";
 import { assistantResponse } from "../../src/assistant/production.js";
 import { DEFAULT_CHAT_SETTINGS } from "../../src/chat/settings.js";
 import { serializedBody } from "../support/catalog-provider.js";
+import { lists } from "../support/name-lists.js";
 import {
   ADMIN,
   cleanStudentsListFixture,
@@ -26,6 +28,7 @@ async function clean(): Promise<void> {
   await db.chatSession.deleteMany({ where: own });
 }
 before(async () => {
+  nameLists.read = () => Promise.resolve(lists);
   await clean();
   await cleanStudentsListFixture();
   await seedStudentsListFixture();

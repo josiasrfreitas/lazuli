@@ -38,8 +38,15 @@ export type AnswerFailure =
   | "size"
   | "budget"
   | "running"
+  /** The lists that tell a name from a word are missing: nothing may be asked without them. */
+  | "names_unavailable"
+  /** The person asked to let through something that never may be. */
+  | "release_refused"
   /** Nothing the assistant reads is open to this person. */
   | "sources";
+
+/** Something of the question the model did not see. A contact, document or address stays hidden. */
+export type HiddenTerm = { text: string; releasable: boolean };
 
 /**
  * What the engine emits while it answers. `position` orders the parts, so a late one takes its
@@ -69,6 +76,8 @@ export type AnswerDetails = {
 export type AnswerEvent =
   | { type: "reading"; source: string; subject?: string }
   | { type: "calculating" }
+  /** Goes only to who asked; no log and no stored conversation keeps it. */
+  | { type: "hidden"; terms: HiddenTerm[] }
   | { type: "text"; position: number; delta: string }
   | { type: "part"; position: number; part: Exclude<AnswerPart, { type: "text" }> }
   /** A chart or table the server refused to deliver; the rest of the answer stands. */

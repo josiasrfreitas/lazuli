@@ -7,6 +7,13 @@ import {
   personalName,
 } from "./name-parts.js";
 import { createHmac, randomBytes } from "node:crypto";
+import { AssistantError } from "./failure.js";
+import type { HiddenTerm } from "./answer.js";
+import type { Lists } from "./names/lists.js";
+import { hiddenContact, Sealed, withoutSeals } from "./names/sealed.js";
+import { unknownIn } from "./names/unknown.js";
+import { readable } from "./names/typed.js";
+import { plain } from "./names/words.js";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
 import {
@@ -29,6 +36,7 @@ type Entry = {
 };
 type Directory = Map<string, Entry>;
 export type Revealed = { text: string; unknown: readonly string[] };
+export type Protected = { text: string; hidden: HiddenTerm[] };
 
 export async function directory(tx: TransactionClient, sources: Source[]): Promise<Directory> {
   const entries: Directory = new Map();
@@ -144,17 +152,22 @@ export type AliasBook = {
   reads: Map<string, Set<string>>;
   ids: Map<string, string>;
   salt: string;
+  /** Keys of the terms the person let through in this conversation; never the terms. */
+  released: Set<string>;
 };
 export function createAliasBook(): AliasBook {
   return {
     mentions: new Set(),
     reads: new Map(),
     ids: new Map(),
+    released: new Set(),
     salt: randomBytes(keyBytes).toString("hex"),
   };
 }
 const ordinalWidth = 3;
 const maxChoices = 8;
+/** From this length on, a surname is recognized inside a longer word: "wunschdeve". */
+const gluedLength = 5;
 function documentKey(value: string, salt: string): string {
   return createHmac("sha256", salt).update(value).digest("hex");
 }
@@ -164,6 +177,8 @@ export class Aliases implements References {
   readonly stages = new Map<string, string>();
   readonly names = new Map<string, string>();
   private readonly literals: Map<string, string>;
+  /** What `mask` took out of the last question without knowing whose it is. */
+  private taken: HiddenTerm[] = [];
   constructor(
     readonly book: AliasBook & { literals?: Map<string, string> },
     readonly entries: Directory,
@@ -172,8 +187,8 @@ export class Aliases implements References {
     this.indexDocuments();
     for (const [id, token] of book.ids) {
       if (token.startsWith("BUSCA_")) this.searches.set(token, id);
-      if (/^(?:PESSOA|BUSCA)_/u.test(token) && /^(?:PESSOA|BUSCA)[_:]/u.test(id))
-        this.literals.set(token, this.literals.get(token) ?? "esse nome");
+      const unnamed = standIn(token, id);
+      if (unnamed) this.literals.set(token, this.literals.get(token) ?? unnamed);
       const entry = entries.get(id);
       if (entry) this.names.set(token, entry.maskOnly ? "Ex-colaborador" : entry.name);
     }
@@ -251,24 +266,99 @@ export class Aliases implements References {
       : normalize(name).includes(normalize(term));
   }
   private protectedTerms?: Set<string>;
-  containsName(code: string): boolean {
+  /** Every word of every registered name, the former ones included. */
+  private nameParts(): ReadonlySet<string> {
     this.protectedTerms ??= new Set(
       [...this.entries.values()].flatMap((entry) =>
         entry.kind === "TURMA" || entry.kind === "DOCUMENTO"
           ? []
-          : components(personalName(entry.name)),
+          : [entry.name, ...(entry.formerNames ?? [])].flatMap((name) =>
+              components(personalName(name)),
+            ),
       ),
     );
-    const terms = this.protectedTerms;
+    return this.protectedTerms;
+  }
+  /** Holds part of a registered name that is no everyday word, as "wunsch" is and "rosa" is not. */
+  private registered(literal: string, lists: Lists): boolean {
+    const words = components(literal);
+    const inside = (part: string): boolean =>
+      words.some((word) => word === part || (part.length >= gluedLength && word.includes(part)));
+    return [...this.nameParts()].some((part) => inside(part) && lists.reading(part) === "hidden");
+  }
+  containsName(code: string): boolean {
+    const terms = this.nameParts();
     const parts = code
       .replaceAll(/([a-z])([A-Z])/gu, "$1 $2")
       .replaceAll(/([A-Z])([A-Z][a-z])/gu, "$1 $2");
     return components(parts).some((part) => part.length >= minimumNameLength && terms.has(part));
   }
+  /** The whole protection: registered people become codes, then only known words go on. */
+  protect(
+    text: string,
+    options: { lists: Lists; offered?: ReadonlySet<string>; release?: readonly string[] },
+  ): Protected {
+    const { release = [] } = options;
+    if (release.length > 0) this.release(release, this.hideUnknown(text, options).hidden);
+    return this.hideUnknown(text, options);
+  }
+  /** Only what this very question hid as a term: a contact, whatever it is called, never. */
+  private release(wanted: readonly string[], hidden: HiddenTerm[]): void {
+    const open = new Set(
+      hidden.filter((term) => term.releasable).map((term) => this.termKey(term.text)),
+    );
+    const keys = wanted.map((term) => this.termKey(term));
+    if (keys.some((key) => !open.has(key) && !this.book.released.has(key)))
+      throw new AssistantError("release_refused");
+    for (const key of keys) this.book.released.add(key);
+  }
+  private termKey(literal: string): string {
+    return documentKey(plain(literal).replaceAll(/[^\p{L}\p{N}]+/gu, " "), this.book.salt);
+  }
+  private hideUnknown(
+    text: string,
+    { lists, offered }: { lists: Lists; offered?: ReadonlySet<string> },
+  ): Protected {
+    const clean = readable(withoutSeals(text));
+    const sealed = new Sealed(this.mask(clean, offered));
+    const hidden = this.taken;
+    const { text: whole } = sealed.codes;
+    let output = "",
+      cursor = 0;
+    for (const cut of sealed.whole(unknownIn(sealed.codes, lists))) {
+      const { start, end, contact } = cut;
+      const literal = sealed.open(cut, (value) => this.typed(value));
+      const releasable = !contact && !sealed.holds(cut) && !this.registered(literal, lists);
+      if (releasable && this.book.released.has(this.termKey(literal))) continue;
+      // An underscore beside a code would join the two in one word, which no answer could read.
+      output += sealed.open({ start: cursor, end: start }).replace(/(?<!_)_+$/u, " ");
+      hidden.push({ text: literal, releasable });
+      output += contact ? hiddenContact : this.marker("TERMO", literal);
+      cursor = end;
+      while (whole[cursor] === "_") cursor++;
+      if (cursor > end) output += " ";
+    }
+    return {
+      text: output + sealed.open({ start: cursor, end: whole.length }),
+      hidden: [...new Map(hidden.map((term) => [term.text, term])).values()].toSorted(
+        (left, right) => clean.indexOf(left.text) - clean.indexOf(right.text),
+      ),
+    };
+  }
+  /** The words behind a code inside a hidden address, for the person who typed them. */
+  private typed(value: string): string {
+    return this.deliver(aliasPattern.exec(value)?.[0] ?? "").text;
+  }
+  private hideContact(literal: string): string {
+    this.taken.push({ text: literal.trim(), releasable: false });
+    return hiddenContact;
+  }
+  /** Takes out registered people and what has the shape of a contact. Alone it is not enough. */
   mask(text: string, offered?: ReadonlySet<string>): string {
+    this.taken = [];
     const clean = text
       .normalize("NFKC")
-      .replaceAll(/\S+@\S+/gu, hidden)
+      .replaceAll(/\S+@\S+/gu, (literal) => this.hideContact(literal))
       .replaceAll(
         /\b(come[cç](?:a|am|ando) com|inicia(?:m)? com|cont[eé]m|nome com|sobrenome)\s+["“']?([\p{L}]+)["”']?/giu,
         (...parts: string[]) => String(parts[1]) + " " + this.marker("BUSCA", parts[2] ?? ""),
@@ -289,6 +379,7 @@ export class Aliases implements References {
           (...parts: string[]) =>
             String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
         ),
+      (literal) => this.hideContact(literal),
     );
   }
   private marker(kind: string, literal: string): string {
@@ -300,6 +391,7 @@ export class Aliases implements References {
     this.book.ids.set(key, value);
     if (kind === "BUSCA") this.searches.set(value, key);
     this.literals.set(value, literal);
+    if (kind === "PESSOA_NAO_LOCALIZADA") this.taken.push({ text: literal, releasable: false });
     return value;
   }
   private choice(ids: Set<string>, mention: Mention): string {
@@ -393,7 +485,14 @@ export class Aliases implements References {
   }
 }
 
-const hidden = "[contato não localizado]";
+type Hide = (literal: string) => string;
+/** What is said of something typed in an earlier question: the words themselves are not kept. */
+function standIn(token: string, id: string): string | undefined {
+  if (token.startsWith("TERMO_")) return "esse termo";
+  return /^(?:PESSOA|BUSCA)_/u.test(token) && /^(?:PESSOA|BUSCA)[_:]/u.test(id)
+    ? "esse nome"
+    : undefined;
+}
 function compact(value: string): string {
   return normalize(value.normalize("NFKC")).replaceAll(/[^\p{L}\p{N}]/gu, "");
 }
@@ -474,7 +573,7 @@ export const bulletedPhone = new RegExp(
     String.raw`(?!\d|\s{0,3}${bullet}\s{0,3}\d)`,
   "gu",
 );
-function redactContacts(text: string): string {
+function redactContacts(text: string, hide: Hide): string {
   // Keep dates, currency and existing references separate from adjacent phone numbers.
   const values: string[] = [];
   return text
@@ -483,8 +582,8 @@ function redactContacts(text: string): string {
       /(?<![\d./-])(?:\d{4}-\d{2}-\d{2}|\d{1,2}([/-])\d{1,2}\1(?:\d{4}|\d{2})|R\$\s*(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|[a-z]+_\d{1,6}|r\d{1,6})(?!\d|[./-]\d)/giu,
       (value) => "\uE000" + String(values.push(value) - 1) + "\uE001",
     )
-    .replaceAll(bulletedPhone, hidden)
-    .replaceAll(/\+?\(?(?:\d[\s()./‐‑‒–—-]*){6,}\d/gu, hidden)
+    .replaceAll(bulletedPhone, hide)
+    .replaceAll(/\+?\(?(?:\d[\s()./‐‑‒–—-]*){6,}\d/gu, hide)
     .replaceAll(
       /\uE000(\d+)\uE001/gu,
       (match: string, index: string) => values[Number(index)] ?? match,

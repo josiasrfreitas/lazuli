@@ -21,6 +21,7 @@ const conversation: Conversation = {
   result: () => Promise.reject(new SourceError("Missing result")),
   window: unavailable,
   mask: (text) => Promise.resolve(text),
+  protect: (text) => Promise.resolve({ text, hidden: [] }),
   deliver: (text) => Promise.resolve({ text, unknown: [] }),
 };
 void test("answers with checked text through an injected provider", async () => {
@@ -79,7 +80,10 @@ void test("keeps text, omits foreign tables and only sends the masked question",
     new Map([["first", { name: "Maria Beatriz Fagundes", kind: "ALUNO" }]]),
   );
   const turn = {
-    conversation: { ...conversation, mask: (raw: string) => Promise.resolve(aliases.mask(raw)) },
+    conversation: {
+      ...conversation,
+      protect: (raw: string) => Promise.resolve({ text: aliases.mask(raw), hidden: [] }),
+    },
     question: "Quanto Beatriz Fagundes deve?",
     history,
   };

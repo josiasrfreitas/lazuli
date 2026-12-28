@@ -3,6 +3,7 @@ export type StoredFileReference = { bucket: string; key: string };
 export type StoredFile = { bytes: Uint8Array; contentType: string };
 export type Storage = {
   put(file: StoredFile & { key: string }): Promise<StoredFileReference>;
-  read(file: StoredFileReference): Promise<StoredFile>;
+  /** An aborted signal stops the request and the body. */
+  read(file: StoredFileReference, options?: { signal?: AbortSignal }): Promise<StoredFile>;
   remove(file: StoredFileReference): Promise<void>;
 };

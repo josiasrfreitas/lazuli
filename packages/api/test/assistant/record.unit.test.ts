@@ -74,7 +74,9 @@ const conversation: Conversation = {
   keep: () => Promise.reject(new Error("unexpected keep")),
   result: () => Promise.reject(new SourceError("Resultado indisponível.")),
   window: () => Promise.reject(new Error("unexpected window")),
-  mask: (text) => Promise.resolve(text.replace(secret, "PESSOA_NAO_LOCALIZADA_001")),
+  mask: (text) => Promise.resolve(text),
+  protect: (text) =>
+    Promise.resolve({ text: text.replace(secret, "PESSOA_NAO_LOCALIZADA_001"), hidden: [] }),
   deliver: (text) => Promise.resolve({ text, unknown: [] }),
 };
 

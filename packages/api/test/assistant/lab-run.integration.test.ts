@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { db } from "@lazuli/db";
 import type { AnswerEvent } from "../../src/assistant/answer.js";
+import { nameLists } from "../../src/assistant/names/load.js";
 import { runLabTurn } from "../../src/assistant/lab-run.js";
 import { createConversation, openConversation } from "../../src/assistant/session.js";
+import { lists } from "../support/name-lists.js";
 import {
   ADMIN,
   cleanStudentsListFixture,
@@ -12,6 +14,7 @@ import {
 } from "../support/students-list-test-support.js";
 
 before(async () => {
+  nameLists.read = () => Promise.resolve(lists);
   await cleanStudentsListFixture();
   await seedStudentsListFixture();
 });

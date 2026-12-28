@@ -7,7 +7,9 @@ import type { Events } from "./tools.js";
 const maxColumns = 8,
   maxRows = 1000,
   maxPoints = 120,
-  pageSize = 25;
+  pageSize = 25,
+  maxTerm = 200,
+  maxReleases = 20;
 const identifier = z.string().uuid();
 export const input = z.discriminatedUnion("type", [
   z.object({
@@ -15,6 +17,7 @@ export const input = z.discriminatedUnion("type", [
     question: chatQuestionSchema,
     turn: identifier.optional(),
     conversation: identifier.optional(),
+    release: z.array(z.string().min(1).max(maxTerm)).max(maxReleases).optional(),
     model: z.enum(lapisModelIds).optional(),
   }),
   z.object({

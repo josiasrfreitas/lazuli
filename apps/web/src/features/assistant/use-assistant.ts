@@ -30,6 +30,8 @@ export type Assistant = {
   stop: () => void;
   /** Asks the last question again, in the place of its answer. */
   retry: () => void;
+  /** Lets Lápis read a word it hid from the last question, and asks it again. */
+  release: (text: string) => void;
   restart: () => void;
 };
 
@@ -46,10 +48,20 @@ type Run = {
   controller: AbortController;
 };
 
-type Question = { text: string; model: ChatModelId | undefined; asking?: Asking | null };
+/** What asking again may change; the model is always the one chosen now. */
+type Again = { asking?: Asking | null; hidden?: Turn["hidden"]; release?: Turn["release"] };
+type Question = Again & { text: string; model: ChatModelId | undefined };
 
-function newRun(conversation: string, { text, model, asking }: Question): Run {
-  const turn = startTurn(newId(), text);
+/** An answer the server already has comes back without saying again what it hid. */
+function repeated(turn: Turn): Again {
+  return { asking: askingToRepeat(turn), hidden: turn.hidden, release: turn.release };
+}
+
+function newRun(
+  conversation: string,
+  { text, model, asking, hidden = [], release = [] }: Question,
+): Run {
+  const turn = { ...startTurn(newId(), text), hidden, release };
   return {
     turn: asking ? { ...turn, asking } : turn,
     conversation,
@@ -78,8 +90,8 @@ async function* answers(
   { run, renew }: { run: Run; renew: (asking: Asking) => void },
 ): AsyncGenerator<AnswerEvent> {
   const { signal } = run.controller;
-  const { asking, question } = run.turn;
-  const input = { conversation: run.conversation, question, model: run.model };
+  const { asking, question, release } = run.turn;
+  const input = { conversation: run.conversation, question, release, model: run.model };
   // Only the first word can say it: after any other, the server is answering it now.
   let mayBeGone = asking.repeated;
   for await (const event of engine.answer({ ...input, turn: asking.id }, signal)) {
@@ -203,10 +215,11 @@ export function useAssistant(engine: AssistantEngine, model?: ChatModelId): Assi
     update(run.turn.id, stopTurn);
   }
 
-  function retry(): void {
+  /** Asks the last question again, in its place. */
+  function again(changes: (turn: Turn) => Again): void {
     // The button of a conversation that has just been left has nothing to ask in the new one.
     if (!last || shown.id !== conversation.current) return;
-    const run = reserve({ text: last.question, model, asking: askingToRepeat(last) });
+    const run = reserve({ text: last.question, model, ...changes(last) });
     if (run) begin(run, (before) => before.slice(0, -1));
   }
 
@@ -226,7 +239,8 @@ export function useAssistant(engine: AssistantEngine, model?: ChatModelId): Assi
     landing,
     ask,
     stop,
-    retry,
+    retry: () => again(repeated),
+    release: (term) => again((turn) => ({ release: [...turn.release, term] })),
     restart,
   };
 }

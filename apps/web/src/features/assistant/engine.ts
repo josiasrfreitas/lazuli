@@ -17,6 +17,8 @@ export type AssistantEngine = {
       conversation: string;
       turn: string;
       question: string;
+      /** Words of this question the person lets Lápis read, from now on in this conversation. */
+      release?: readonly string[];
       model?: ChatModelId | undefined;
     },
     signal: AbortSignal,
