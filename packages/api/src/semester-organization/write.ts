@@ -355,6 +355,33 @@ async function assertNoDuplicatePlacement(
     throw badRequest(
       "Este aluno já tem uma proposta nesta trilha e semestre. Revise a proposta existente.",
     );
+  if (!previous && input.mode === "ENTRY") await assertNotEntered(context, { input, trackId });
+}
+
+/** The class may have been chosen on the student page: a proposal could never be published. */
+async function assertNotEntered(
+  context: OrganizationContext,
+  { input, trackId }: { input: SemesterPlacementInput; trackId: string },
+): Promise<void> {
+  const entered = await context.database.enrollment.findFirst({
+    where: {
+      studentId: input.studentId,
+      deletedAt: null,
+      exitDate: null,
+      class: { semesterId: input.semesterId },
+      progressRecords: {
+        some: { deletedAt: null, endDate: null, stage: { trackId } },
+      },
+      actions: {
+        none: { status: "SCHEDULED", kind: { in: ["PAUSE", "EXIT"] } },
+      },
+    },
+    select: { class: { select: { portalClassName: true } } },
+  });
+  if (entered)
+    throw badRequest(
+      `Este aluno já está na turma ${entered.class.portalClassName} neste semestre. Para trocar, abra a matrícula na ficha do aluno.`,
+    );
 }
 
 async function placementSource(

@@ -9,12 +9,21 @@ export type RegisteredStudent = RouterOutputs["semesterOrganization"]["students"
 export const bornOn = (birthDate: string | null | undefined): string | null =>
   birthDate ? formatMessage(copyPt.formatBornOn, formatDateOnlyBR(birthDate)) : null;
 
-const currentClasses = ({ current }: RegisteredStudent): string =>
-  current
-    .map(({ className, stageCode, scheduleType }) =>
-      scheduleType === "PERSONALIZED" ? `${className} · ${stageCode}` : className,
-    )
-    .join(" / ") || copyPt.noCurrentClass;
+const currentClasses = ({ current, entered }: RegisteredStudent): string => {
+  const known = new Set(current.map(({ className }) => className));
+  return (
+    [
+      ...current.map(({ className, stageCode, scheduleType }) =>
+        scheduleType === "PERSONALIZED" ? `${className} · ${stageCode}` : className,
+      ),
+      ...entered
+        .filter(({ className }) => !known.has(className))
+        .map(({ className, entryDate }) =>
+          formatMessage(copyPt.formatClassFrom, className, formatDateOnlyBR(entryDate)),
+        ),
+    ].join(" / ") || copyPt.noCurrentClass
+  );
+};
 
 /** What tells this student from another with the same name, and why they may not be active. */
 export function studentDetails(student: RegisteredStudent): string {

@@ -24,6 +24,8 @@ type StudentListRow = {
     className: string;
     scheduleType: ClassModel["scheduleType"];
   }>;
+  /** The classes of this semester the student is already in, even if the first day is ahead. */
+  entered: Array<{ className: string; entryDate: string }>;
 };
 type StudentList = { rows: StudentListRow[]; total: number; page: number; pageSize: number };
 const progressInclude = {
@@ -109,6 +111,20 @@ export async function organizationStudents(
             .where(sql<boolean>`(enrollment.exit_date IS NULL OR enrollment.exit_date > ${today})`)
             .where(sql<boolean>`(progress.end_date IS NULL OR progress.end_date >= ${today})`),
         ).as("current"),
+      )
+      .select((eb) =>
+        jsonArrayFrom(
+          eb
+            .selectFrom("Enrollment as entry")
+            .innerJoin("Class as room", "room.id", "entry.class_id")
+            .select("room.portal_class_name as className")
+            .select(sql<string>`entry.entry_date::text`.as("entryDate"))
+            .whereRef("entry.student_id", "=", STUDENT_ID)
+            .where("entry.deleted_at", "is", null)
+            .where("room.semester_id", "=", input.semesterId)
+            .where(sql<boolean>`(entry.exit_date IS NULL OR entry.exit_date > ${today})`)
+            .orderBy("entry.entry_date"),
+        ).as("entered"),
       )
       .orderBy("student.full_name")
       .orderBy(STUDENT_ID)

@@ -8435,6 +8435,8 @@
   "renewalPublishPendingMany": "{0} students join with the contract pending:",
   "formatBornOn": "born {0}",
   "formatGuardianIs": "guardian {0}",
+  "renewalAlreadyIn": "Already has a class this semester",
+  "formatClassFrom": "{0}, from {1}",
   "renewalIncludeHere": "Include in this semester",
   "renewalPrepareFrom": "Bring every student from {0} at once. Then remove only who is not staying.",
   "renewalLeftOutOne": "1 student was left out",

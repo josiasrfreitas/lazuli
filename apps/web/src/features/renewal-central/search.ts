@@ -65,6 +65,7 @@ function placedPeople(board: Board, { query, place }: Search): Found[] {
 function otherStudents(board: Board, { query, students, stale }: Search): Found[] {
   const matches = matcher(query);
   const over = isOver(board);
+  const invite = over ? copyPt.renewalNotPlaced : copyPt.renewalIncludeHere;
   const placed = new Set(board.people.map((person) => person.studentId));
   const registered = new Map(
     students.filter(({ name }) => !stale || matches(name)).map((student) => [student.id, student]),
@@ -87,7 +88,7 @@ function otherStudents(board: Board, { query, students, stale }: Search): Found[
       return {
         id,
         label: name,
-        description: [over ? copyPt.renewalNotPlaced : copyPt.renewalIncludeHere, details]
+        description: [student?.entered.length ? copyPt.renewalAlreadyIn : invite, details]
           .filter(Boolean)
           .join(" · "),
         ...(over ? { href: `/alunos/${id}` } : { studentId: id }),

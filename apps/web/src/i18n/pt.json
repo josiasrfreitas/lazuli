@@ -8435,6 +8435,8 @@
   "renewalPublishPendingMany": "{0} alunos entram com o contrato pendente:",
   "formatBornOn": "nasc. {0}",
   "formatGuardianIs": "resp. {0}",
+  "renewalAlreadyIn": "Já tem turma neste semestre",
+  "formatClassFrom": "{0}, desde {1}",
   "renewalIncludeHere": "Incluir neste semestre",
   "renewalPrepareFrom": "Traga de uma vez os alunos de {0}. Depois, retire só quem não fica.",
   "renewalLeftOutOne": "1 aluno ficou de fora",

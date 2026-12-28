@@ -278,6 +278,39 @@ for (const { moment, today } of MOMENTS)
       assert.equal(await publish(scope, { id }), 1);
     });
 
+    void it("tells who already has a class here and refuses a second proposal on that track", async () => {
+      const scope = await scene(today);
+      const [entered, late] = [await scope.student("Escolhida"), await scope.student("Escolheu")];
+      const { id: classId } = await createRegularClassFor(config, {
+        code: "chosen",
+        semesterId: scope.semesterId,
+        sharedStageId: scope.firstId,
+      });
+      // Proposed first and given the class on the student page afterwards.
+      const id = await propose(scope, { studentId: late });
+      for (const studentId of [entered, late])
+        await scope.enroll(studentId, { classId, entry: "2091-08-20" });
+      const found = await search(scope, "escolhida");
+      assert.deepEqual(found.rows[0]?.entered, [
+        { className: `${config.prefix}portal-chosen`, entryDate: "2091-08-20" },
+      ]);
+      await assert.rejects(
+        propose(scope, { studentId: entered }),
+        /já está na turma Entries489 portal-chosen neste semestre/,
+      );
+      await assert.rejects(publish(scope, { id }), /Já tem matrícula aberta em/);
+      assert.equal(await db.enrollment.count({ where: { studentId: late } }), 1);
+
+      // Undone on the student page, the formation takes them again.
+      await db.enrollment.updateMany({
+        where: { studentId: entered },
+        data: { deletedAt: new Date() },
+      });
+      const { rows } = await search(scope, "escolhida");
+      assert.deepEqual(rows[0]?.entered, []);
+      await propose(scope, { studentId: entered });
+    });
+
     void it("clears the conflict when that enrollment becomes the origin", async () => {
       const scope = await scene(today);
       const studentId = await scope.student("Origem");

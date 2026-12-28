@@ -22,6 +22,7 @@ const student = (values: Partial<RegisteredStudent>): RegisteredStudent => ({
   birthDate: null,
   guardianName: null,
   current: [],
+  entered: [],
   ...values,
 });
 const board = (values: Partial<Board> = {}): Board =>
@@ -79,6 +80,13 @@ void it("offers each registered student once, with what tells equal names apart"
     found[2]?.description,
     `${copyPt.renewalIncludeHere} · Trancado · ${copyPt.noCurrentClass} · nasc. 02/01/2009`,
   );
+});
+
+void it("says the class of who is already in the semester instead of inviting them", () => {
+  const entered = [{ className: "MWB", entryDate: "2027-02-22" }];
+  const students = [student({ id: "s3", name: "Ana Escolhida", entered })];
+  const found = findPeople(board({ unprepared: [] }), { ...search, students });
+  assert.equal(found.at(-1)?.description, "Já tem turma neste semestre · MWB, desde 22/02/2027");
 });
 
 void it("matches words in any order and drops an earlier answer that no longer fits", () => {
