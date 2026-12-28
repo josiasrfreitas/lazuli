@@ -5,6 +5,8 @@ import { db, type Prisma, type TransactionClient } from "@lazuli/db";
 import { settleRegistrations } from "@lazuli/db/registrations";
 import {
   closeEnrollment,
+  givenBack,
+  lastHeld,
   leavingOn,
   owedAround,
   removeEnrollment,
@@ -600,6 +602,14 @@ void test("a wrong record that keeps its attended classes comes back whole, and 
       }, attended(classes));
 });
 
+/** A refusal takes back what it had begun, as the request of the page does. */
+async function assertRefused({ tx, page }: World, changeId: string, why: RegExp): Promise<void> {
+  await tx.$executeRaw`SAVEPOINT refused`;
+  await assert.rejects(page.revert(changeId), why);
+  await tx.$executeRaw`ROLLBACK TO SAVEPOINT refused`;
+  await page.reload();
+}
+
 void test("a wrong record whose class got something of its own says what to do first", async () => {
   await world(async (input) => {
     const { tx, page, school } = input;
@@ -621,17 +631,21 @@ void test("a wrong record whose class got something of its own says what to do f
     const { enrollments, charges } = facts(page.ledger);
     await page.save({ enrollments, charges: [...charges, charge] }, { payerId });
     const charged = page.ledger.changes.at(-1)!.id;
-    await assert.rejects(page.revert(changeId), /já tem cobrança.*Exclua ou mude de matrícula/);
+    await assertRefused(input, changeId, /já tem cobrança.*Exclua ou mude de matrícula/);
     await page.revert(charged);
 
     const contract = { studentId: page.studentId, payerId, registrationId: own!.id };
     const { id } = await tx.contract.create({ data: { ...contract, startsOn: new Date(TODAY) } });
     await page.reload();
-    await assert.rejects(page.revert(changeId), /ganhou contrato ou outros dados.*Tire/);
+    await assertRefused(input, changeId, /ganhou contrato ou outros dados.*Tire/);
     await tx.contract.delete({ where: { id } });
     await page.reload();
     await page.revert(changeId);
     assert.deepEqual(seen(page.ledger), seen(before.ledger));
+    // And both can be done again, in the order they were.
+    await page.revert(changeId);
+    await page.revert(charged);
+    assert.equal(page.charge(charge.id).enrollmentId, own!.id);
   }, attended(1));
 });
 
@@ -717,6 +731,57 @@ const bookOrders = async (input: World): Promise<boolean[]> => {
     .filter(({ kind, principalAmountCents }) => kind === "MATERIAL" && principalAmountCents > 0)
     .map(({ cancelledAt }) => cancelledAt !== null);
 };
+
+/** All or part of the last receipt of a charge, handed back today. */
+async function giveBack({ page }: World, id: string, cents: number): Promise<void> {
+  const receipt = lastHeld(page.charge(id))!;
+  const next = givenBack(page.ledger, id, { on: TODAY, cents });
+  assert.notEqual(next, page.ledger);
+  await page.save(facts(next), {
+    refunds: [{ receiptId: receipt.id, on: TODAY, method: "PIX", cents }],
+  });
+}
+
+void test("a charge whose money was all given back can be cancelled, and comes back with it", async () => {
+  for (const paid of [[30_000], [10_000, 20_000]])
+    await world(async (input) => {
+      const { page, school } = input;
+      const id = school.installmentIds[1]!;
+      for (const cents of paid)
+        await page.receive({ id, on: TODAY, cents, ...(cents < 30_000 && { answer: "open" }) });
+      const full = page.charge(id);
+      // From the last receipt to the first, each on its own.
+      for (const cents of paid.toReversed()) await giveBack(input, id, cents);
+      assert.deepEqual(
+        page.charge(id).receipts.map((row) => [row.id, row.cents]),
+        full.receipts.map((row) => [row.id, 0]),
+      );
+      const before = await snapshot(input);
+      await end(input, { reason: "DROPPED", overdue: "cancel" });
+      assert.equal(page.charge(id).canceled, true);
+      await assertComesBack(input, before);
+      await page.revert(page.ledger.changes.at(-1 - paid.length)!.id, "SINCE");
+      assert.deepEqual(page.charge(id).receipts, full.receipts);
+    });
+});
+
+void test("a charge given back only in part is still paid, and is not cancelled", async () => {
+  await world(async (input) => {
+    const { page, school } = input;
+    const id = school.installmentIds[1]!;
+    await page.receive({ id, on: TODAY, cents: 30_000 });
+    await giveBack(input, id, 10_000);
+    const before = await snapshot(input);
+    await assert.rejects(
+      page.change(id, { canceled: true }),
+      /tem recebimento. Desfaça o recebimento antes de cancelar/u,
+    );
+    await page.reload();
+    await end(input, { reason: "DROPPED", overdue: "cancel" });
+    assert.equal(page.charge(id).canceled, false);
+    await assertComesBack(input, before);
+  });
+});
 
 void test("a book is only out of order when none of it is charged, and comes back", async () => {
   await world(async (input) => {
