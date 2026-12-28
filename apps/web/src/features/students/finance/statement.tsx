@@ -154,7 +154,7 @@ export function Statement(): ReactElement {
   const blank = ledger?.charges.length === 0 && list.groups.length === 0;
   return (
     <section aria-label={copyPt.collectionsAndReceipts} className={styles.card}>
-      <div className={styles.toolbar}>
+      <div className={styles.toolbar} data-many={filters !== FILTERS || undefined}>
         <div className={styles.kinds}>
           <Choice
             hidden

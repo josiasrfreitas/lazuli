@@ -299,6 +299,16 @@
 
 /* Little room beside the menus and the panel: how it stands takes two lines, so the name fits. */
 @media (min-width: 52.0625rem) and (max-width: 86rem) {
+  /* One kind more does not fit beside the button, so they are picked from a list. */
+  .toolbar[data-many] .kinds {
+    display: none;
+  }
+
+  .toolbar[data-many] .kind {
+    display: block;
+    min-width: 9rem;
+  }
+
   .table {
     min-width: 43.75rem;
   }
@@ -426,7 +436,13 @@
     margin-left: 0;
   }
 
+  .foot {
+    flex-wrap: wrap;
+    padding-block: 0.375rem;
+  }
+
   .foot p {
+    flex-basis: 100%;
     white-space: normal;
   }
 }
