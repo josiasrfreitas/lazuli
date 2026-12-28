@@ -16,6 +16,7 @@ import {
   type StudentFinanceSummary,
   type StudentContractPreviewInput,
 } from "@lazuli/domain";
+import { classNow } from "@lazuli/domain/student-ledger";
 import type { Prisma } from "@lazuli/db";
 import type { ChargeSource, ContractEndingKind, SignedPlanNow } from "@lazuli/validators";
 import { chargeDescription, chargeSource } from "./charge-source.js";
@@ -194,8 +195,22 @@ type ItemBalance = {
   collectibleBalanceCents: number;
   status: string;
 };
+const classStay = {
+  entryDate: true,
+  exitDate: true,
+  class: { select: { portalClassName: true } },
+} satisfies Prisma.EnrollmentSelect;
 const studentContractSelect = {
   id: true,
+  registration: {
+    select: {
+      enrollments: {
+        where: { enrollment: { deletedAt: null, class: { deletedAt: null } } },
+        orderBy: { enrollmentId: "asc" },
+        select: { enrollmentId: true, enrollment: { select: classStay } },
+      },
+    },
+  },
   signedOn: true,
   commandId: true,
   scholarshipPct: true,
@@ -219,7 +234,7 @@ const studentContractSelect = {
       },
       enrollments: {
         where: { deletedAt: null, class: { deletedAt: null } },
-        select: { entryDate: true, exitDate: true, class: { select: { portalClassName: true } } },
+        select: classStay,
       },
     },
   },
@@ -568,12 +583,28 @@ type DraftTerms = Omit<
   | "contractualObservations"
   | "materialOffers"
 >;
+/** Today, or the nearest day of the contract when it is over or still to start. */
+function referenceDay({ startsOn, endsOn }: StudentContract, asOf: string): string {
+  if (endsOn && toDateOnlyString(endsOn) < asOf) return toDateOnlyString(endsOn);
+  if (startsOn && toDateOnlyString(startsOn) > asOf) return toDateOnlyString(startsOn);
+  return asOf;
+}
+/**
+ * The class of the contract's own enrollment, the one its page shows: never the class of another
+ * period. Contracts from before enrollments existed only have what the student attends that day.
+ */
 function referenceClass(contract: StudentContract, asOf: string): string | null {
-  let reference = asOf;
-  if (contract.startsOn && toDateOnlyString(contract.startsOn) > asOf)
-    reference = toDateOnlyString(contract.startsOn);
-  if (contract.endsOn && toDateOnlyString(contract.endsOn) < asOf)
-    reference = toDateOnlyString(contract.endsOn);
+  const reference = referenceDay(contract, asOf);
+  if (contract.registration) {
+    const classes = contract.registration.enrollments.map(({ enrollmentId, enrollment }) => ({
+      id: enrollmentId,
+      classId: enrollmentId,
+      name: enrollment.class.portalClassName,
+      from: toDateOnlyString(enrollment.entryDate),
+      to: enrollment.exitDate && toDateOnlyString(enrollment.exitDate),
+    }));
+    return classNow({ classes }, reference)?.name ?? null;
+  }
   const classes = contract.student.enrollments.filter(
     (row) =>
       toDateOnlyString(row.entryDate) <= reference &&
