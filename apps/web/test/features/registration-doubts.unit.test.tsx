@@ -3,7 +3,7 @@ import { afterEach, it } from "node:test";
 import copyPt from "../../src/i18n/pt";
 import { closePage, openPage, said } from "../support/student-finance-page.js";
 import { ENROLLMENT, OPEN, studentLedger } from "../support/student-ledger.js";
-import { mount, press, settle } from "../support/trpc-dom.js";
+import { mount, press, settle, waitFor } from "../support/trpc-dom.js";
 
 const { RiskFlag } = await import("../../src/features/renewal-central/risk-flag.js");
 const { CaseForm } = await import("../../src/features/class-formation/case-form.js");
@@ -92,6 +92,7 @@ void it("does not resolve one of several risks before somebody says which", asyn
   assert.ok(document.body.textContent.includes(copyPt.renewalChooseRisk));
   await settle(() => press(FIRST));
   await settle(submit);
+  await waitFor("the request", () => sent.length > 0);
   assert.deepEqual(
     sent.map((input) => input?.risks),
     [[OLD.id]],

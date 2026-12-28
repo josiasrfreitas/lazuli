@@ -3,7 +3,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { afterEach, it } from "node:test";
 
 import copyPt from "../../../src/i18n/pt";
-import { mount, press, settle } from "../../support/trpc-dom.js";
+import { mount, press, settle, waitFor } from "../../support/trpc-dom.js";
 
 const { CloseMembershipDialog } = await import("../../../src/features/classes/close-dialog.js");
 const { ConflictNotice } = await import("../../../src/features/renewal-central/conflict-notice.js");
@@ -82,6 +82,8 @@ void it("sends the publication once when the button gets a double click", async 
     confirm.click();
     confirm.click();
   });
+  await waitFor("the request", () => sent > 0);
+  await settle();
   assert.equal(sent, 1);
 });
 

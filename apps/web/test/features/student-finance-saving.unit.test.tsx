@@ -445,9 +445,12 @@ for (const { blocker, undone } of [
     const list = document.querySelector("aside")!;
     assert.match(said(list), /Editar contrato, .*Motivo: Pedido da família/u);
     assert.match(said(list), /para 15\/01\/2027/u);
-    const button = [...list.querySelectorAll("button")].find((row) => said(row) === "Desfazer");
+    const undo = (): HTMLButtonElement | undefined =>
+      [...list.querySelectorAll("button")].find((row) => said(row) === "Desfazer");
+    // Why it cannot go back comes after the list.
+    if (blocker) await waitFor("the reason", () => said(list).includes(blocker));
+    const button = undo();
     assert.equal(button !== undefined, !undone && blocker === null);
-    if (blocker) assert.ok(said(list).includes(blocker));
     if (undone) assert.match(said(list), /Alteração do contrato desfeita/u);
     if (!button) return;
     await settle(() => button.click());

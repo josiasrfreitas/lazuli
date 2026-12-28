@@ -76,10 +76,14 @@ function answerCalls(answer: Answer): void {
   };
 }
 
+const TURNS = 10;
+const TURN_MS = 3;
 export async function settle(work: () => void = () => {}): Promise<void> {
   await act(async () => {
     work();
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 30));
+    // Many short waits: on a busy machine a single one ends before the work that was queued.
+    for (let turn = 0; turn < TURNS; turn++)
+      await new Promise((resolve) => globalThis.setTimeout(resolve, TURN_MS));
   });
 }
 
@@ -130,13 +134,13 @@ export function type(selector: string, value: string): void {
 }
 
 export async function waitFor(what: string, ready: () => boolean): Promise<void> {
-  let cause: unknown;
+  let cause: Error | undefined;
   for (let attempt = 0; attempt < 50; attempt++) {
     try {
       if (ready()) return;
     } catch (error) {
       // What it looks for may not be on the page yet.
-      cause = error;
+      cause = error instanceof Error ? error : undefined;
     }
     await settle();
   }

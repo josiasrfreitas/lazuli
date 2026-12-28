@@ -272,6 +272,10 @@ void it("undoes a later negotiation from the payment without registering the pay
   await waitFor("the dialog to close", () => !document.querySelector("#undo-treatment"));
   assert.deepEqual(undone, [{ agreementId: AGREEMENT.id, reason: "Pagou antes do acordo" }]);
   assert.equal(paid.length, 0);
+  await waitFor(
+    "the charge without it",
+    () => !(document.body.textContent ?? "").includes("Desfazer a negociação"),
+  );
   assert.match(document.body.textContent ?? "", /30\/09\/2026/u);
   assert.doesNotMatch(document.body.textContent ?? "", /Desfazer a negociação/u);
 });
