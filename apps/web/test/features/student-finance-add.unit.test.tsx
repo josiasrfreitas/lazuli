@@ -24,8 +24,10 @@ import {
   said,
   submit,
 } from "../support/student-finance-page.js";
-import { ENROLLMENT, OPEN, chargeId, studentLedger } from "../support/student-ledger.js";
+import { ENROLLMENT, OPEN, STUDENT, chargeId, studentLedger } from "../support/student-ledger.js";
 
+const { ADD_KEY } = await import("../../src/features/students/finance/kept.js");
+const { keepTyped } = await import("../../src/lib/typed-drafts.js");
 afterEach(closePage);
 
 const [BOOK, OWNED] = [chargeId(41), chargeId(42)];
@@ -213,16 +215,59 @@ void test("the installment with the odd cents is said, and saved as shown", asyn
   assert.match(said({ textContent: text } as Element), /2 × R\$ 33,33 \+ R\$ 33,35/u);
 });
 
-void test("a tuition over a full scholarship is warned about, not blocked", async () => {
-  const [first] = studentLedger().enrollments;
-  const ledger = studentLedger([], { enrollments: [{ ...first!, monthly: null }] });
-  await openPage(() => ledger, { answers });
+/** Agreed with all of it paid by the school. */
+const sponsored = (charges: StudentLedger["charges"] = []): StudentLedger => {
+  const ledger = studentLedger(charges);
+  const agreement = {
+    payer: PAYER,
+    signedOn: null,
+    signatureVersion: 0,
+    signedPlan: null,
+    scholarshipPct: 100,
+    scholarshipAgreement: null,
+  };
+  return {
+    ...ledger,
+    enrollments: [{ ...ledger.enrollments[0]!, monthly: null }],
+    details: { ...ledger.details, contracts: { [ENROLLMENT]: agreement } },
+  };
+};
+for (const [name, charges] of [
+  ["the first tuition", []],
+  ["another tuition, with one already charged,", [OPEN[2]!]],
+] as [string, StudentLedger["charges"]][])
+  void test(`${name} over a full scholarship is warned about, not blocked`, async () => {
+    await openPage(() => sponsored(charges), { answers });
+    assert.match(said(panel()), /Bolsa integral, sem mensalidade/u);
+    await settle(() => press("Lançar cobrança"));
+    assert.doesNotMatch(said(panel()), /bolsa integral/u);
+    await kind("Mensalidade");
+    assert.match(said(panel()), /tem bolsa integral/u);
+    await fill("Valor", "10000");
+    assert.equal(submit().disabled, false);
+  });
+
+void test("a tuition after the end says that the period goes along, before it is launched", async () => {
+  const { books, onWrite } = server(studentLedger());
+  // The suggestion follows the due date, so past the end the enrollment is chosen by hand.
+  keepTyped(STUDENT, ADD_KEY, { seen: null, value: { choice: ENROLLMENT }, inMemory: true });
+  await openPage(() => books.now, { answers, onWrite });
   await settle(() => press("Lançar cobrança"));
-  assert.doesNotMatch(said(panel()), /bolsa integral/u);
   await kind("Mensalidade");
-  assert.match(said(panel()), /tem bolsa integral/u);
-  await fill("Valor", "10000");
+  await fill("Valor", "5000");
+  assert.doesNotMatch(said(panel()), /o fim passa/u);
+  await fill("Vencimento", "10/10/2027");
+  assert.match(said(panel()), /Ao lançar, o fim passa de 10\/08\/2027 para 10\/10\/2027/u);
   assert.equal(submit().disabled, false);
+  // A book does not take the period along.
+  await kind("Outra");
+  assert.doesNotMatch(said(panel()), /o fim passa/u);
+  await kind("Mensalidade");
+  const { enrollments } = await send(books.sent);
+  assert.deepEqual(
+    enrollments.put.map(({ end }) => end),
+    ["2027-10-10"],
+  );
 });
 
 void test("a book the student already has is said, and can be sold all the same", async () => {
@@ -313,4 +358,35 @@ void test("a refusal is said in the panel, and the new price is read again", asy
   await waitFor("the reason", () => said(panel()).includes("O preço registrado mudou."));
   await waitFor("the new price", () => fieldOf("Preço do livro").value.includes("350,00"));
   assert.equal(asked.length, 1);
+});
+
+for (const link of ["?material=vender", "?material=1"])
+  void test(`one draft for every way into a new charge, from ${link}`, async () => {
+    await openPage(() => known(), { answers, search: link });
+    await waitFor("the panel", () => said(panel()).includes("Preço do livro"));
+    await kind("Outra");
+    await fill("Valor", "2500");
+    await fill("Descrição", "Oficina inventada");
+    await fill("Em quantas vezes", "3");
+    await settle(() => press("Fechar"));
+    await settle(() => press("Lançar cobrança"));
+    assert.match(said(panel()), /Ficou guardado/u);
+    assert.deepEqual(
+      ["Descrição", "Em quantas vezes"].map((label) => fieldOf(label).value),
+      ["Oficina inventada", "3"],
+    );
+  });
+
+void test("a link to a book shows the draft of something else, and the book once it is dropped", async () => {
+  keepTyped(STUDENT, ADD_KEY, {
+    seen: null,
+    value: { kind: "OTHER", description: "Oficina inventada", cents: 2500 },
+    inMemory: true,
+  });
+  await openPage(() => known(), { answers, search: "?material=vender" });
+  await waitFor("the draft", () => said(panel()).includes("Ficou guardado"));
+  assert.equal(fieldOf("Descrição").value, "Oficina inventada");
+  await kind("Descartar");
+  assert.ok(fieldOf("Preço do livro"));
+  assert.doesNotMatch(said(panel()), /Descrição/u);
 });

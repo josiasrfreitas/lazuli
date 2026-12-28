@@ -16,6 +16,8 @@ export function forgetVisit(): void {
   visit = null;
 }
 
+/** The new charge being written. */
+export const ADD_KEY = "add";
 /** What was typed to change a charge. */
 export const editKey = (chargeId: string): string => `edit:${chargeId}`;
 /** Why the money of a charge went back, and what became of it. */

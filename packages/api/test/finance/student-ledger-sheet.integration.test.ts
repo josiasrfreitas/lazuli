@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, type TransactionClient } from "@lazuli/db";
 import { settleRegistrations } from "@lazuli/db/registrations";
-import { closeEnrollment, leavingOn } from "@lazuli/domain/student-ledger";
+import { closeEnrollment, leavingOn, stretched } from "@lazuli/domain/student-ledger";
 import {
   saveStudentLedgerInputSchema,
   studentLedgerSchema,
@@ -312,6 +312,43 @@ void test("no part is required: a period alone, a free book, and a full scholars
     assert.equal(scholarshipPct, 100);
     assert.equal(await tx.contract.count({ where: { id: free.contractId! } }), 1);
     await assertOneChange(input, middle);
+  }, true);
+});
+
+void test("a tuition past the end of a full scholarship moves the end, and undoing brings it back", async () => {
+  await world(async (input) => {
+    const { page, school, tx } = input;
+    const none = { lateFee: null, interest: null, punctuality: null, discount: null };
+    const row = enrollment({ monthly: null, rules: [{ from: null, terms: none }] });
+    await saved(input, {
+      row,
+      sheet: { scholarship: { pct: 100, monthly: 30_000 } },
+      extra: { payerId: school.payerId },
+    });
+    const before = await snapshot(input);
+    const ends = async (): Promise<(string | undefined)[]> => {
+      const select = { endsOn: true, registration: { select: { endsOn: true } } } as const;
+      const { endsOn, registration } = await tx.contract.findUniqueOrThrow({
+        where: { id: row.contractId! },
+        select,
+      });
+      return [endsOn, registration?.endsOn].map((day) => day?.toISOString().slice(0, 10));
+    };
+    const { enrollments, charges } = page.ledger;
+    const late = newCharge({
+      kind: "TUITION",
+      description: "",
+      enrollmentId: row.id,
+      due: "2026-08-10",
+      cents: 5_000,
+    });
+    await page.save(stretched({ enrollments, charges: [...charges, late] }, row.id));
+    assert.deepEqual(await ends(), ["2026-08-10", "2026-08-10"]);
+    // Still a full scholarship for the page, with a tuition over it.
+    assert.equal(page.ledger.details.contracts[row.id]!.scholarshipPct, 100);
+    await assertOneChange(input, before);
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    assert.deepEqual(await ends(), ["2026-06-30", "2026-06-30"]);
   }, true);
 });
 

@@ -2,15 +2,7 @@ import { useState, type FormEvent, type ReactElement } from "react";
 
 import { Check } from "lucide-react";
 
-import {
-  Button,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-  toastManager,
-} from "@lazuli/ui";
+import { Button, Input, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
@@ -18,42 +10,129 @@ import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { toDateOnlySaoPaulo } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { signedPlanWords } from "../shared/signed-plan";
-import { offerUndo, failureOf, useFailure } from "./commands";
+import { offerUndo, failureOf, say, useFailure } from "./commands";
 import { fullDate, type Person } from "./model";
 
 type Finance = NonNullable<Person["finance"]>;
+/** Of one contract, with the version the person is looking at. */
+type Signed = { contractId: string; version: number };
 
-function useSignature(contractId: string | null): {
+function useSignature(contractId: string): {
   save: (version: number, signedOn: string | null) => Promise<Finance["signature"] | null>;
   busy: boolean;
 } {
   const utils = trpc.useUtils();
-  const failure = useFailure();
-  const mutation = trpc.finance.setContractSignature.useMutation();
+  const failure = useFailure(copyPt.signatureChangedMeanwhile);
+  const { mutateAsync } = trpc.finance.setContractSignature.useMutation();
+  const [busy, setBusy] = useState(false);
+  // The student's page and the class formation tell the same signature, and stay busy until they do.
+  const refresh = (): Promise<unknown> =>
+    Promise.all([utils.semesterOrganization.invalidate(), utils.finance.invalidate()]);
   return {
-    busy: mutation.isPending,
+    busy,
     save: async (version, signedOn) => {
-      if (!contractId) return null;
+      setBusy(true);
       try {
-        const signature = await mutation.mutateAsync({ contractId, version, signedOn });
-        await utils.semesterOrganization.invalidate();
+        const signature = await mutateAsync({ contractId, version, signedOn });
+        await refresh();
         return signature;
       } catch (error) {
         failure(failureOf(error instanceof Error ? error : null));
+        void refresh();
         return null;
+      } finally {
+        setBusy(false);
       }
     },
   };
 }
 
+/** Takes back a signature recorded by mistake. */
+export function UndoSignature({ contractId, version }: Signed): ReactElement {
+  const { save, busy } = useSignature(contractId);
+  return (
+    <Button
+      aria-label={copyPt.undoSignature}
+      disabled={busy}
+      onClick={() =>
+        void save(version, null).then((back) => back && say(copyPt.renewalSignatureCleared))
+      }
+      size="inline"
+      type="button"
+      variant="link"
+    >
+      {copyPt.undo}
+    </Button>
+  );
+}
+
+/** Recorded by someone who has seen it signed, with the day it was. */
+export function RecordSignature({
+  contractId,
+  version,
+  label = copyPt.renewalRecordSignature,
+}: Signed & { label?: string }): ReactElement {
+  const { save, busy } = useSignature(contractId);
+  const [open, setOpen] = useState(false);
+  const today = toDateOnlySaoPaulo(new Date());
+  const [typed, setTyped] = useState(fullDate(today));
+  const iso = parseDateBR(typed);
+  const ahead = Boolean(iso && iso > today);
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    if (!iso || ahead || busy) return;
+    void save(version, iso).then((saved) => {
+      if (!saved) return;
+      setOpen(false);
+      offerUndo(copyPt.renewalSignatureRecorded, () => void save(saved.version, null));
+    });
+  };
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger
+        render={
+          <Button
+            aria-label={copyPt.renewalRecordSignature}
+            size="inline"
+            type="button"
+            variant="link"
+          />
+        }
+      >
+        {label}
+      </PopoverTrigger>
+      <PopoverContent align="start" size="sm">
+        <form className="grid gap-3" noValidate onSubmit={submit}>
+          <PopoverTitle>{copyPt.renewalSignedOn}</PopoverTitle>
+          <Input
+            aria-invalid={!iso || ahead}
+            aria-label={copyPt.renewalSignedOn}
+            autoComplete="off"
+            inputMode="numeric"
+            name="signedOn"
+            onChange={(event) => setTyped(maskDateBR(event.currentTarget.value))}
+            placeholder={copyPt.ddMmYyyyLabel}
+            size="sm"
+            value={typed}
+          />
+          {ahead ? (
+            <p className="text-caption text-destructive" role="alert">
+              {copyPt.theDateCannotBeFuture}
+            </p>
+          ) : null}
+          <Button disabled={busy || !iso || ahead} size="sm" type="submit">
+            {copyPt.record2}
+          </Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** The contract's signature, recorded by someone who has seen it signed, and undone the same way. */
 export function SignatureValue({ finance }: { finance: Finance }): ReactElement {
   const { signature, contractId } = finance;
-  const { save, busy } = useSignature(contractId);
-  const [open, setOpen] = useState(false);
-  const today = fullDate(toDateOnlySaoPaulo(new Date()));
-  const [typed, setTyped] = useState(today);
-  const iso = parseDateBR(typed);
+  const { version } = signature;
   if (signature.state === "signed" && signature.date)
     return (
       <span className="flex min-h-8 flex-wrap items-center gap-x-3">
@@ -64,20 +143,7 @@ export function SignatureValue({ finance }: { finance: Finance }): ReactElement 
           <Check aria-hidden="true" className="size-4 text-success" />
           {formatMessage(copyPt.renewalSignedAt, fullDate(signature.date))}
         </span>
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void save(signature.version, null).then(
-              (back) =>
-                back &&
-                toastManager.add({ title: copyPt.renewalSignatureCleared, type: "job-success" }),
-            )
-          }
-          size="inline"
-          variant="link"
-        >
-          {copyPt.undo}
-        </Button>
+        {contractId ? <UndoSignature contractId={contractId} version={version} /> : null}
         {signature.signedPlan ? (
           <span className="basis-full text-caption text-muted-foreground">
             {signature.signedPlan === "unknown" ? null : `${copyPt.ledgerPlanChangedSince} `}
@@ -86,46 +152,12 @@ export function SignatureValue({ finance }: { finance: Finance }): ReactElement 
         ) : null}
       </span>
     );
-  const submit = (event: FormEvent): void => {
-    event.preventDefault();
-    if (!iso) return;
-    void save(signature.version, iso).then((saved) => {
-      if (!saved) return;
-      setOpen(false);
-      offerUndo(copyPt.renewalSignatureRecorded, () => void save(saved.version, null));
-    });
-  };
   return (
     <span className="flex min-h-8 flex-wrap items-center gap-x-3">
       <span className="lz-arrive text-control text-muted-foreground">
         {copyPt.renewalNoInformation}
       </span>
-      {contractId && (
-        <Popover onOpenChange={setOpen} open={open}>
-          <PopoverTrigger render={<Button size="inline" variant="link" />}>
-            {copyPt.renewalRecordSignature}
-          </PopoverTrigger>
-          <PopoverContent align="start" size="sm">
-            <form className="grid gap-3" noValidate onSubmit={submit}>
-              <PopoverTitle>{copyPt.renewalSignedOn}</PopoverTitle>
-              <Input
-                aria-invalid={!iso}
-                aria-label={copyPt.renewalSignedOn}
-                autoComplete="off"
-                inputMode="numeric"
-                name="signedOn"
-                onChange={(event) => setTyped(maskDateBR(event.currentTarget.value))}
-                placeholder={copyPt.ddMmYyyyLabel}
-                size="sm"
-                value={typed}
-              />
-              <Button disabled={busy || !iso} size="sm" type="submit">
-                {copyPt.record2}
-              </Button>
-            </form>
-          </PopoverContent>
-        </Popover>
-      )}
+      {contractId ? <RecordSignature contractId={contractId} version={version} /> : null}
     </span>
   );
 }
