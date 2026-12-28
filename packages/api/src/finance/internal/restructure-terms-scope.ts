@@ -1,7 +1,6 @@
 import { Prisma } from "@lazuli/db/prisma";
 import type { ContractRestructurePreview } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
-import { reductionLine } from "./contract-renegotiation.js";
 import {
   agreedTerms,
   installmentTerms,
@@ -17,6 +16,7 @@ import {
 import type { previewTerms } from "./restructure-terms.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { listedBalanceCents, settlementTerms } from "./settlement-history.js";
+import { owedOn } from "./settlement-owed.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Operation = ContractRestructurePreview["operations"][number];
@@ -110,8 +110,8 @@ function addOverdue(
   const { item, revised, correction, clock } = input;
   const corrected = withInterest(revised, { correction, now: clock.now });
   overdue.count += 1;
-  overdue.beforeCents += reductionLine(item, clock).balanceCents;
-  overdue.afterCents += reductionLine(corrected, clock).balanceCents;
+  overdue.beforeCents += owedOn(item, clock.today);
+  overdue.afterCents += owedOn(corrected, clock.today);
 }
 
 /**

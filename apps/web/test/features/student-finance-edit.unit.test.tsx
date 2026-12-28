@@ -111,6 +111,21 @@ void test("the enrollment puts all its open installments off, with the end and t
   assert.deepEqual(dues(sent[0]!), ["2027-02-11", "2027-03-10"]);
 });
 
+void test("with none to put off the enrollment says why, instead of leaving the section out", async () => {
+  const receipts = [{ id: chargeId(80), on: TODAY, cents: 10_000, method: "PIX" as const }];
+  const partial = tuition(4, "2027-03-10", { receipts, settled: NOTHING_SETTLED });
+  const agreed = tuition(5, "2027-04-12", {
+    extended: { on: TODAY, owed: 0, from: "2027-04-12" },
+  });
+  await openPage(() => studentLedger([partial, agreed]));
+  assert.match(said(panel()), /Adiar ou adiantar parcelas/u);
+  assert.match(
+    said(panel()),
+    /2 ficam na data delas: uma paga em parte, uma com prazo combinado\. Para mudar a data de uma delas, abra a parcela\./u,
+  );
+  assert.equal(panel().querySelector('[aria-label="Um mês depois"]'), null);
+});
+
 void test("an overdue one put off by the enrollment asks why, and each answer writes its own", async () => {
   const { sent, read, answer } = saving(studentLedger());
   await openPage(read, { onWrite: answer });
