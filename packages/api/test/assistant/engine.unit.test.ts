@@ -248,6 +248,30 @@ void test("tells the provider which id was omitted without echoing the rows", as
   assert.match(feedback, /r1.*uma chamada por resultado.*UNION ALL/u);
   assert.doesNotMatch(feedback, /private-value/u);
 });
+void test("returns actionable SQL column errors without exposing cells or saved filters", async () => {
+  const ids = ["r1"];
+  const archive = [{ ids, question: "oi", answer: "oi", calls: new Map(), table: undefined }];
+  const row = { aluno: "private-cell" };
+  const result: Conversation["result"] = () =>
+    Promise.resolve({
+      name: "lista_alunos",
+      columns: [{ name: "aluno", type: "text" }],
+      rows: [row],
+      total: 1,
+      cut: false,
+      filters: { aluno: "private-filter" },
+    });
+  const feedback = await calculationFeedback(
+    { ids, motor: "sql", sql: "SELECT ausente FROM r1" },
+    { conversation: { ...conversation, result }, history: { messages: [], archive } },
+  );
+  assert.doesNotMatch(feedback, /private-cell/u);
+  // History includes the saved filters. The diagnostic itself needs only the schema.
+  const body = JSON.parse(feedback) as { input: { type?: string; output?: string }[] };
+  const diagnostic = body.input.find((item) => item.type === "function_call_output")?.output ?? "";
+  assert.match(diagnostic, /Coluna inexistente.*ausente.*r1\(aluno\)/u);
+  assert.doesNotMatch(diagnostic, /private-filter/u);
+});
 void test("does not reload the entire archive before each question", async () => {
   const reads: string[] = [];
   const archive = Array.from({ length: 20 }, (_value, index) => ({

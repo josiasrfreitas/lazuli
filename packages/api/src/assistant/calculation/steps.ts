@@ -13,6 +13,7 @@ export const guide =
 export type Filter = { op: "filter"; column: string; test: string; value: Cell | Cell[] };
 type Step =
   | Filter
+  | { op: "derive" | "compute"; column: string; expression: string }
   | { op: "sort"; column: string; direction?: string; limit?: number }
   | { op: "select"; columns: string[] }
   | { op: "distinct"; by: string[] }
@@ -28,9 +29,19 @@ type Step =
       by?: string[];
       as?: string;
     };
-import { check, safe, pick, key, grouped, metric, compare, round, num } from "./metrics.js";
+import {
+  check,
+  safe,
+  pick,
+  key,
+  grouped,
+  stepMetric as metric,
+  compare,
+  round,
+  num,
+} from "./metrics.js";
 import { matchesFilter, onBusinessDay, validateFilter } from "./filter.js";
-const maxSteps = 32;
+import { validate, arithmeticValue, parseArithmetic } from "./shorthand.js";
 const maxRows = 30_000;
 const maxColumns = 256;
 const maxAxes = 3;
@@ -38,7 +49,7 @@ const maxLabels = 128;
 
 const monthWidth = 7;
 const percent = 100;
-const relativeFields = "column base by as";
+
 type Relative = Extract<Step, { op: "share" | "diff" | "variation" }>;
 export type Output = {
   additive?: string[] | undefined;
@@ -56,75 +67,25 @@ export type Output = {
   included: string[] | undefined;
 };
 export function steps(
-  raw: JsonValue | undefined,
+  list: JsonValue[],
   {
     tables,
     signal,
     groupFilters,
   }: { tables: Result[]; signal: AbortSignal | undefined; groupFilters: ReadonlySet<object> },
 ): Output {
-  let list: JsonValue | undefined;
-  try {
-    list = typeof raw === "string" ? (JSON.parse(raw) as JsonValue) : raw;
-  } catch {
-    throw new CalculationError(
-      "calc_steps_invalid",
-      "Corrija o JSON de steps. Use um array de objetos com op.",
-    );
-  }
-  check(
-    Array.isArray(list) && list.length > 0 && list.length <= maxSteps,
-    "Informe de 1 a 32 passos em um array.",
-  );
-
   const runner = new StepRunner(tables, signal);
   for (const [index, step] of (list as Step[]).entries()) {
     signal?.throwIfAborted();
-    runner.apply(step, index);
+    try {
+      runner.apply(step, index);
+    } catch (error) {
+      if (!(error instanceof CalculationError)) throw error;
+      throw new CalculationError(error.code, "Passo " + (index + 1) + ". " + error.message);
+    }
     if (step.op === "filter" && groupFilters.has(step)) runner.groupColumns.add(step.column);
   }
   return runner.output();
-}
-function validate(step: Step, index: number): void {
-  check(step && typeof step.op === "string", "Cada passo precisa de op.");
-  if (step.op === "group" && step.metrics) {
-    const expressions = Object.values(step.metrics);
-    check(
-      new Set(expressions).size === expressions.length,
-      "Duas métricas fazem a mesma conta. Filtre antes ou use a coluna própria.",
-    );
-  }
-  const allowed: Record<string, string> = {
-    filter: "column test value",
-    sort: "column direction limit",
-    distinct: "by",
-    select: "columns",
-    join: "by right rightBy kind",
-    group: "by metrics",
-    pivot: "by axis metric",
-    totals: "metrics",
-    share: relativeFields,
-    period: "column unit as",
-    diff: relativeFields,
-    variation: relativeFields,
-  };
-  if (Object.hasOwn(allowed, step.op)) {
-    const keys = allowed[step.op]!.split(" ");
-    check(
-      Object.keys(step).every((field) => field === "op" || keys.includes(field)),
-      "Campos não aceitos: " +
-        Object.keys(step)
-          .filter((field) => field !== "op" && !keys.includes(field))
-          .join(", ") +
-        ". Passo " +
-        (index + 1) +
-        " (" +
-        step.op +
-        ") aceita apenas " +
-        keys.join(", ") +
-        ". Separe operações em passos.",
-    );
-  }
 }
 /** A count of rows adds up, and so does a sum of what already did. */
 function additiveMetric(spec: string, additive: readonly string[]): boolean {
@@ -185,7 +146,11 @@ class StepRunner {
   }
   private source(id: string): Result {
     const table = this.tables.find((table) => table.name === id);
-    check(table, "Inclua a fonte em ids e use seu nome r1, r2 etc.");
+    check(
+      table,
+      "Inclua a fonte de right ou de totals em ids" +
+        (/^r[1-9]\d*$/u.test(id) ? ": " + id : " com seu nome r1, r2 etc."),
+    );
     this.used.add(id);
     return table;
   }
@@ -195,7 +160,9 @@ class StepRunner {
       Array.isArray(cols) &&
         cols.every((columnName) => available.includes(columnName)) &&
         new Set(cols).size === cols.length,
-      "Use colunas sem repetição dentre " + available.join(", "),
+      "Use colunas sem repetição dentre " +
+        available.join(", ") +
+        ". Após group só restam as chaves e métricas. Em join, colisões recebem o prefixo do id à direita.",
     );
     rejectAmbiguous(cols, { names: available, rows: right?.rows ?? this.rows });
     return cols;
@@ -237,6 +204,11 @@ class StepRunner {
   }
   private derive(step: Step, index: number): void {
     switch (step.op) {
+      case "compute":
+      case "derive": {
+        this.expression(step);
+        break;
+      }
       case "totals":
       case "group": {
         this.aggregate(step, index);
@@ -259,7 +231,7 @@ class StepRunner {
       default: {
         throw new CalculationError(
           "calc_steps_unknown_operation",
-          "Operação desconhecida. Use filter, select, sort, join, period, group, distinct, totals, pivot, share, diff ou variation.",
+          "Operação desconhecida. Use filter, select, sort, join, period, group, distinct, totals, pivot, share, diff, variation ou compute. Para outras expressões use motor sql.",
         );
       }
     }
@@ -373,7 +345,7 @@ class StepRunner {
       on = this.columns(step.rightBy ?? by, right);
     check(
       by.length > 0 && by.length === on.length && ["inner", "left"].includes(step.kind ?? "inner"),
-      "Informe chaves correspondentes e kind inner ou left.",
+      "Informe chaves correspondentes e kind inner ou left. Para totais independentes retire os joins e comece com totals.",
     );
     const extras = other
       .filter((fieldName) => !on.includes(fieldName))
@@ -534,6 +506,32 @@ class StepRunner {
               ]!,
       });
     });
+    this.names = [...this.names, out];
+  }
+  // Accept only arithmetic with a defined unit and lineage. Never evaluate free-form code.
+  private expression({
+    column: out,
+    expression,
+  }: Extract<Step, { op: "compute" | "derive" }>): void {
+    const { scale, column, operator, base } = parseArithmetic(expression);
+    if (scale || (operator === "-" && safe(base))) {
+      this.relative({ op: scale ? "share" : "diff", column, base, as: out });
+      return;
+    }
+    const ratio = operator === "/";
+    check(
+      ratio ? safe(base) && this.known.get(base) === "count" : Number.isSafeInteger(Number(base)),
+      "Divida por uma coluna de contagem. Para média use avg:coluna, sem dividir reais por 100.",
+    );
+    const inputs = this.columns(ratio ? [column, base] : [column]);
+    if (ratio) checkRelative(this.rows, { op: "share", column, base });
+    check(safe(out) && !this.names.includes(out), "Escolha column com nome novo.");
+    this.rows = this.rows.map((record) => {
+      this.checkCancellation();
+      const result = arithmeticValue(record, { column, base, ratio });
+      return derive(record, { output: out, inputs, value: result });
+    });
+    this.known.set(out, this.known.get(column));
     this.names = [...this.names, out];
   }
   private relative(step: Extract<Step, { op: "share" | "diff" | "variation" }>): void {

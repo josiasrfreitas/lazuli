@@ -6,22 +6,24 @@ import type { Column, Result, Row, Results } from "../result.js";
 import { coverage, OutOfScope, source } from "./coverage.js";
 import { steps, guide, type Output } from "./steps.js";
 import { origin, projectOrigins, joined, retainJoinMarker } from "./lineage.js";
+import { normalizeSteps, groupInputs } from "./shorthand.js";
 import { assertStepLimits } from "./limits.js";
 import { displayGroups } from "./groups.js";
 import { additiveColumns, label, told } from "./units.js";
 import type { Context, Engine, Input } from "./contract.js";
 import { VerificationUnavailable } from "./verification-unavailable.js";
 import { Busy } from "./busy.js";
+import { maxSql } from "./workspace.js";
 import { runSql } from "./sql.js";
 const maxInputs = 10;
 const both = (engine: Engine): boolean => engine !== "sql" && engine !== "steps";
 export function description(engine: Engine): string {
   const common =
-    "Calcule nas linhas completas dos ids lidos. Confira recorte e unidade. _reais já é R$, nunca divida por 100. Preserve sufixos. ";
+    "Confira recorte e unidade. _reais já é R$, nunca divida por 100. Omita :nome e :unidade da coluna. ";
   const closed =
-    'steps é texto com array JSON ordenado a partir de ids[0]. Filtro test eq/ne/in/contains/gt/gte/lt/lte. Ex.: [{"op":"filter","column":"saldo_reais","test":"gt","value":0},{"op":"group","by":["turma"],"metrics":{"n":"distinct:aluno","total_reais":"sum:saldo_reais"}},{"op":"sort","column":"total_reais","direction":"desc","limit":5}]. Para cruzar, ids ["r4","r7"]: [{"op":"join","right":"r7","by":["aluno"]}].';
+    'steps é um array JSON em texto a partir de ids[0]. group reúne períodos disjuntos da mesma lista com filtros iguais. Contas independentes começam com {"op":"totals","metrics":{"a":"r1:count","b":"r2:count"}}. sum de booleanos conta true. Filtro eq/ne/in/contains/gt/gte/lt/lte/isnull/notnull. Ex.: [{"op":"filter","column":"saldo_reais","test":"gt","value":0},{"op":"group","by":["turma"],"metrics":{"n":"distinct:aluno","total_reais":"sum:saldo_reais","media_reais":"avg:saldo_reais"}},{"op":"sort","column":"total_reais","direction":"desc","limit":5}]. Para cruzar, ids ["r4","r7"]: [{"op":"join","right":"r7","by":["aluno"]}].';
   const sql =
-    'sql é SELECT SQLite usando exatamente os ids, sem renumerar ou comentar. Nomeie expressões com AS sem espaços ou acentos e use 100.0 nas divisões. Ex.: SELECT mes, SUM(valor_reais) AS total_reais FROM r8 GROUP BY mes para ids ["r8"].';
+    "sql é SELECT SQLite nos ids exatos, sem comentários. Use AS sem espaços ou acentos, AVG(coluna) para médias e 100.0 * parte / total só para percentuais.";
   if (!both(engine)) return common + (engine === "sql" ? sql : closed);
   return (
     common +
@@ -96,9 +98,15 @@ export async function calculate(input: Input, context: Context): Promise<Result>
       return await calculateSql(input, { tables, signal, groups: context.groups });
     assertStepLimits(tables, input.steps);
     const groupFilters = new Set<object>();
-    const raw = intersect(input.steps, { tables, groups: context.groups, groupFilters });
-    const covered = coverage(input, { tables, engine: selected, groups: context.groups });
-    return assemble(steps(raw, { tables, signal, groupFilters }), { tables, covered });
+    const list = normalizeSteps(input.steps, tables);
+    const inputs = groupInputs(list, { tables, results: context.results });
+    if (inputs !== tables) assertStepLimits(inputs, list);
+    const raw = intersect(list, { tables: inputs, groups: context.groups, groupFilters });
+    const covered = coverage(
+      { steps: list },
+      { tables: inputs, engine: selected, groups: context.groups },
+    );
+    return assemble(steps(raw, { tables: inputs, signal, groupFilters }), { tables, covered });
   } catch (error) {
     if (signal?.aborted) throw error;
     if (!(error instanceof Error)) {
@@ -174,10 +182,24 @@ async function calculateSql(
       "Para recortar um grupo use steps filter com test eq sobre o resultado anterior.",
     );
 
-  coverage(input, { tables, engine: "sql", groups });
   if (typeof input.sql !== "string")
     throw new CalculationError("calc_sql_invalid", "Informe sql com SELECT sobre os ids.");
-  const { output, covered } = await runSql(input, { sql: input.sql, tables, signal, groups });
+  if (input.sql.length > maxSql)
+    throw new CalculationError("calc_sql_denied", "Reduza o SELECT a 10 mil caracteres.");
+  // The catalog annotates person columns. Leave quoted values and other identifiers intact.
+  const sql = input.sql.replaceAll(
+    /'(?:''|[^'])*'|"([a-zA-Z_]\w*):nome"/gu,
+    (token, name: string | undefined) =>
+      name &&
+      tables.some((table) =>
+        table.columns.some((column) => column.name === name && column.type === "text"),
+      )
+        ? name
+        : token,
+  );
+  const normalized = { ...input, sql };
+  coverage(normalized, { tables, engine: "sql", groups });
+  const { output, covered } = await runSql(normalized, { sql, tables, signal, groups });
   return assemble(output, { tables, covered });
 }
 function assemble(
@@ -260,20 +282,13 @@ function isFilter(step: JsonValue): step is Input & { column: string } {
   );
 }
 function intersect(
-  raw: JsonValue | undefined,
+  list: JsonValue[],
   {
     tables,
     groups,
     groupFilters,
   }: { tables: Result[]; groups: Context["groups"]; groupFilters: Set<object> },
-): JsonValue | undefined {
-  let list: JsonValue | undefined;
-  try {
-    list = typeof raw === "string" ? (JSON.parse(raw) as JsonValue) : raw;
-  } catch {
-    return raw;
-  }
-  if (!Array.isArray(list)) return raw;
+): JsonValue[] {
   return list.map((step) => {
     if (!isFilter(step)) return step;
     const values: JsonValue[] = Array.isArray(step.value) ? step.value : [step.value ?? null];

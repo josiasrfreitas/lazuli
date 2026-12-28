@@ -27,7 +27,7 @@ export async function requireProof(request: SqlRequest, proved: number): Promise
   }
   for (const block of blocks) {
     if (distinctRowsOnly && /^\s*select\s+distinct\b/iu.test(block.projection)) continue;
-    await verify(request, prefix + (await probe(block, { request, prefix })));
+    await verify(request, await probe(block, { request, prefix }));
   }
 }
 
@@ -135,7 +135,8 @@ async function sourceColumns(source: string, { request, prefix }: ProbeContext):
     throw new CalculationError("calc_sql_unknown_column", qualify);
   return result.columns.map((name) => name.toLowerCase());
 }
-async function probe({ projection, relation }: Block, context: ProbeContext): Promise<string> {
+type Probe = { sql: string; selected: Relation[] };
+async function probe({ projection, relation }: Block, context: ProbeContext): Promise<Probe> {
   const inputs = relations(relation);
   const columns = new Map<Relation, string[]>();
   if (hasMeasure(projection)) {
@@ -146,7 +147,10 @@ async function probe({ projection, relation }: Block, context: ProbeContext): Pr
     const id = alias + "." + key;
     return "count(" + id + ")-count(distinct " + id + ") AS " + key;
   });
-  return "SELECT " + checks.join(",") + " " + numbered(relation, selected);
+  return {
+    sql: context.prefix + "SELECT " + checks.join(",") + " " + numbered(relation, selected),
+    selected,
+  };
 }
 export function numbered(relation: string, selected: Relation[]): string {
   for (const { start, end, source, alias, key } of selected.toReversed()) {
@@ -165,15 +169,21 @@ export function numbered(relation: string, selected: Relation[]): string {
   }
   return relation;
 }
-async function verify({ tables, signal }: SqlRequest, sql: string): Promise<void> {
+async function verify({ tables, signal }: SqlRequest, { sql, selected }: Probe): Promise<void> {
   const result = await new Workspace(tables, signal).verify(sql);
   if (result.status !== "ok" || result.truncated || result.rows.length !== 1 || !result.rows[0])
     throw new CalculationError("calc_join_unproven", unverified);
-  if (Object.values(result.rows[0]).some((value) => Number(value) > 0))
+  for (const [field, value] of Object.entries(result.rows[0])) {
+    if (!(Number(value) > 0)) continue;
+    const alias = selected.find((item) => item.key === field)?.alias ?? "";
+    const source = /^[a-zA-Z_]\w{0,127}$/u.test(alias) ? " de " + alias : " da fonte";
     throw new CalculationError(
       "calc_join_repeats_rows",
-      "A junção repetiu linhas da fonte. Agregue a outra tabela pela chave antes de juntar.",
+      "A junção repetiu linhas" +
+        source +
+        ". Agrupe a outra tabela pela chave antes do JOIN. Para testar apenas existência, use WHERE EXISTS.",
     );
+  }
 }
 function hasMeasure(projection: string): boolean {
   return [...maskLiterals(projection).matchAll(aggregate)].length > 0;

@@ -1,4 +1,7 @@
 import type { ToolDetail } from "./answer.js";
+import { CalculationError } from "./codes.js";
+import { OutOfScope } from "./calculation/coverage.js";
+import { VerificationUnavailable } from "./calculation/verification-unavailable.js";
 import { AmbiguousColumn } from "./calculation/ambiguous-column.js";
 import {
   describeCalculation,
@@ -171,16 +174,36 @@ export function tools(conversation: Conversation, state: State): ToolSet {
           } catch (error) {
             if (signal.aborted || error instanceof Busy || !(error instanceof Error)) throw error;
             if (error instanceof SourceError) throw error;
-            if (error instanceof AmbiguousColumn || error instanceof UnusedResults)
-              throw new SourceError(error.message, toolCode(error, "calc_refused"));
-            throw new SourceError(
-              "Não consegui concluir o cálculo. Verifique os dados e os passos.",
-              toolCode(error, "calc_refused"),
-            );
+            throw calculationFeedback(error);
           }
           return conversation.keep(result, ids);
         },
       }),
   });
   return { consultar, calcular };
+}
+
+function calculationFeedback(error: Error): SourceError {
+  // Only calculator-authored diagnostics may reach the provider. A wrapper
+  // or an unexpected exception can contain raw data or SQL.
+  const reason = error.cause instanceof CalculationError ? error.cause : error;
+  if (reason instanceof OutOfScope)
+    return new SourceError(
+      "O filtro está fora do recorte. Consulte a lista de novo com os filtros pedidos antes de calcular. Fora do recorte não significa zero.",
+      "calc_out_of_scope",
+    );
+  if (
+    reason instanceof CalculationError ||
+    reason instanceof AmbiguousColumn ||
+    reason instanceof UnusedResults ||
+    reason instanceof VerificationUnavailable
+  )
+    return new SourceError(
+      "Não consegui concluir o cálculo. " + reason.message,
+      toolCode(reason, "calc_refused"),
+    );
+  return new SourceError(
+    "Não consegui concluir o cálculo. Verifique os dados e os passos.",
+    toolCode(error, "calc_refused"),
+  );
 }

@@ -17,7 +17,7 @@ export type Outcome =
 const maxBytes = 12_000_000;
 const maxTables = 10;
 const maxRows = 30_000;
-const maxSql = 10_000;
+export const maxSql = 10_000;
 const startupDeadline = 2000;
 const deadline = 1500;
 
@@ -29,7 +29,7 @@ function allowed(sql: string, catalog: Table[]): boolean {
   if (sql.includes("--") || sql.includes("/*")) return false;
   sql = sql.replaceAll(/"[a-zA-Z_][a-zA-Z0-9_.]*"/gu, (token) => token.slice(1, -1));
   const tokens =
-    sql.match(/'(?:''|[^'])*'|[a-zA-Z_][a-zA-Z_0-9]*|\d+(?:\.\d+)?|<>|>=|<=|!=|\s+|./gu) ?? [];
+    sql.match(/'(?:''|[^'])*'|[a-zA-Z_][a-zA-Z_0-9]*|\d+(?:\.\d+)?|\|\||<>|>=|<=|!=|\s+|./gu) ?? [];
   return validTokens(tokens, catalog);
 }
 function validTokens(tokens: string[], catalog: Table[]): boolean {
@@ -38,7 +38,7 @@ function validTokens(tokens: string[], catalog: Table[]): boolean {
   for (const token of tokens) {
     if (/^\s+$/u.test(token)) continue;
     if (/^'(?:''|[^'])*'$/u.test(token) || /^\d/u.test(token)) continue;
-    if (/^(?:[()+*/=<>.,%-]|<>|>=|<=|!=)$/u.test(token)) continue;
+    if (token === "||" || /^(?:[()+*/=<>.,%-]|<>|>=|<=|!=)$/u.test(token)) continue;
     const word = token.toLowerCase();
     if (!/^[a-z_][a-z_0-9]*$/u.test(word) || denied.test(word)) return false;
     if (catalog.some((table) => table.name === word)) referencesResult = true;
