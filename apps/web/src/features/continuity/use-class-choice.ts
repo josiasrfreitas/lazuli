@@ -111,8 +111,7 @@ export function useClassChoice(data: Continuity, start: Start): ClassChoice {
   const [progressId, setProgressId] = useState(start.progressId);
   const study = data.studies.find((row) => row.progressId === progressId) ?? data.studies[0];
   const [answer, setAnswer] = useState<ClassAnswer>(() =>
-    // A class nobody agreed on is not suggested to who came to change it.
-    start.kind ? { kind: start.kind, key: NO_CLASS } : initialAnswer(study, data.classes),
+    initialAnswer(study, data.classes, start.kind),
   );
   const [date, setDate] = useState(() => firstDay(data, answer.key));
   const [errors, setErrors] = useState<ClassChoice["errors"]>({});

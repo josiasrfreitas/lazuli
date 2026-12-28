@@ -8,7 +8,10 @@ import { formatDateOnlyBR as date } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { firstClassHref } from "~/features/continuity/class-links";
+import { usePlannedClass } from "~/features/continuity/planned-class";
 import type { ContractTab } from "../profile/contract-editor-dialog";
+import { Line } from "./panel";
 import { useLedger, useStore } from "./store";
 import styles from "./panel.module.css";
 
@@ -94,9 +97,18 @@ export function AgreeTuition(): ReactElement {
 export function ChangeClass({ some }: { some: boolean }): ReactElement {
   const { studentId } = useLedger();
   const [opened, setOpened] = useState(false);
+  const planned = usePlannedClass(studentId, { enabled: !some });
+  if (!some && planned)
+    return (
+      <Line label={formatMessage(copyPt.ledgerPlannedClass, planned.name)}>
+        <Link className={styles.link} href={planned.href}>
+          {copyPt.continuityReview}
+        </Link>
+      </Line>
+    );
   if (!some)
     return (
-      <Link className={styles.link} href={`/alunos/${studentId}?secao=pedagogico&definirTurma=1`}>
+      <Link className={styles.link} href={firstClassHref(studentId)}>
         {copyPt.ledgerChooseClass}
       </Link>
     );
