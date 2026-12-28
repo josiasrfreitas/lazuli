@@ -297,7 +297,7 @@ const MANY = {
   total: {
     added: copyPt.ledgerInstallmentsAdded,
     removed: copyPt.ledgerInstallmentsRemoved,
-    span: copyPt.ledgerInstallmentsSpan,
+    span: copyPt.formatInstallmentsFromTo,
     canceled: copyPt.ledgerInstallmentsCanceled,
   },
 };
@@ -330,7 +330,7 @@ function totalLine(id: string, { charges }: LedgerChange): Line {
   );
   const cents = money(rows.reduce((sum, row) => sum + row.cents, 0));
   const count = plural(rows.length, [copyPt.blocksInstallment, copyPt.formatInstallments]);
-  const after = formatMessage(copyPt.ledgerTotalIn, cents, count);
+  const after = formatMessage(copyPt.ledgerReceivedOn, cents, count);
   return {
     id: `${id}:total`,
     label: copyPt.totalValue,
