@@ -259,7 +259,7 @@ void test("money given back leaves the charge open, canceled or for another day 
       const refunds = [{ receiptId: receipt!.id, on: TODAY, method: "PIX" as const }];
       const change = { receipts: [{ ...receipt!, cents: 0 }] };
       const after = await page.preview({ id, change, extra: { refunds } });
-      await assertSaves(page, then(after), { refunds });
+      await assertSaves(page, { ...then(after), extra: { refunds } });
       await page.revert(page.ledger.changes.at(-1)!.id);
     };
     await page.receive({ id: soon, on: TODAY, cents: 27_000 });
@@ -542,7 +542,7 @@ void test("an installment keeps its number when it is given time, on every scree
       months: 1,
       today: TODAY,
     });
-    await page.save(shifted!.ledger as StudentLedger);
+    await page.save(shifted!.ledger);
     assert.deepEqual(await numbers(), before);
     // An old order that lost a row without numbering the rest again.
     await scene.tx.installment.update({ where: { id: soon }, data: { deletedAt: now } });

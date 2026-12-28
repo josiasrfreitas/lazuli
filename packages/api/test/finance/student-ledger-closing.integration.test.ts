@@ -499,8 +499,10 @@ void test("an enrollment without a contract ends and comes back too, with or wit
 
 async function removeWrong(
   input: World,
-  enrollment: LedgerEnrollment,
-  classes = enrollment.classes.map(({ id }) => id),
+  {
+    enrollment,
+    classes = enrollment.classes.map(({ id }) => id),
+  }: { enrollment: LedgerEnrollment; classes?: string[] },
 ): Promise<void> {
   const { page } = input;
   const leaving = classes.map((id) => ({ stayId: id, on: null }));
@@ -515,7 +517,7 @@ void test("a wrong record leaves with its class and what nobody paid, and the mo
     const [id] = school.installmentIds as [string];
     await page.receive({ id, on: TODAY, cents: 30_000 });
     const before = await snapshot(input);
-    await removeWrong(input, page.ledger.enrollments[0]!);
+    await removeWrong(input, { enrollment: page.ledger.enrollments[0]! });
     assert.deepEqual(page.ledger.enrollments, []);
     assert.deepEqual(
       page.ledger.charges.map((row) => [row.id, row.enrollmentId, row.receipts.length]),
@@ -527,7 +529,7 @@ void test("a wrong record leaves with its class and what nobody paid, and the mo
   });
   await withoutContract(async (input) => {
     const before = await snapshot(input);
-    await removeWrong(input, input.page.ledger.enrollments[0]!);
+    await removeWrong(input, { enrollment: input.page.ledger.enrollments[0]! });
     assert.deepEqual(input.page.ledger.enrollments, []);
     await assertComesBack(input, before);
   });
@@ -537,7 +539,7 @@ void test("a wrong record cannot take away a class with presence", async () => {
   await world(
     async (input) => {
       await assert.rejects(
-        removeWrong(input, input.page.ledger.enrollments[0]!),
+        removeWrong(input, { enrollment: input.page.ledger.enrollments[0]! }),
         /já teve presença/,
       );
     },
@@ -597,7 +599,7 @@ void test("a wrong record that keeps its attended classes comes back whole, and 
         const before = await snapshot(input);
         const [wrong] = page.ledger.enrollments;
         assert.equal(wrong!.classes.length, classes);
-        await removeWrong(input, wrong!, []);
+        await removeWrong(input, { enrollment: wrong!, classes: [] });
         // Each class is left with an enrollment of its own, without a contract.
         assert.deepEqual(
           page.ledger.enrollments.map((row) => [row.contractId, row.classes.map(({ id }) => id)]),
@@ -609,7 +611,10 @@ void test("a wrong record that keeps its attended classes comes back whole, and 
 });
 
 /** A refusal takes back what it had begun, as the request of the page does. */
-async function assertRefused({ tx, page }: World, changeId: string, why: RegExp): Promise<void> {
+async function assertRefused(
+  { tx, page }: World,
+  { changeId, why }: { changeId: string; why: RegExp },
+): Promise<void> {
   await tx.$executeRaw`SAVEPOINT refused`;
   await assert.rejects(page.revert(changeId), why);
   await tx.$executeRaw`ROLLBACK TO SAVEPOINT refused`;
@@ -621,7 +626,7 @@ void test("a wrong record whose class got something of its own says what to do f
     const { tx, page, school } = input;
     const { payerId } = await tx.contract.findUniqueOrThrow({ where: { id: school.contractId } });
     const before = await snapshot(input);
-    await removeWrong(input, page.ledger.enrollments[0]!, []);
+    await removeWrong(input, { enrollment: page.ledger.enrollments[0]!, classes: [] });
     const changeId = page.ledger.changes.at(-1)!.id;
     const [own] = page.ledger.enrollments;
     // Being there again belongs to the class, and goes back with it.
@@ -637,13 +642,13 @@ void test("a wrong record whose class got something of its own says what to do f
     const { enrollments, charges } = facts(page.ledger);
     await page.save({ enrollments, charges: [...charges, charge] }, { payerId });
     const charged = page.ledger.changes.at(-1)!.id;
-    await assertRefused(input, changeId, /já tem cobrança.*Exclua ou mude de matrícula/);
+    await assertRefused(input, { changeId, why: /já tem cobrança.*Exclua ou mude de matrícula/ });
     await page.revert(charged);
 
     const contract = { studentId: page.studentId, payerId, registrationId: own!.id };
     const { id } = await tx.contract.create({ data: { ...contract, startsOn: new Date(TODAY) } });
     await page.reload();
-    await assertRefused(input, changeId, /ganhou contrato ou outros dados.*Tire/);
+    await assertRefused(input, { changeId, why: /ganhou contrato ou outros dados.*Tire/ });
     await tx.contract.delete({ where: { id } });
     await page.reload();
     await page.revert(changeId);
@@ -661,7 +666,7 @@ void test("what was ended after a wrong record is undone in order, one by one or
       await world(async (input) => {
         const { page } = input;
         const before = await snapshot(input);
-        await removeWrong(input, page.ledger.enrollments[0]!, []);
+        await removeWrong(input, { enrollment: page.ledger.enrollments[0]!, classes: [] });
         const removed = await snapshot(input);
         const removal = page.ledger.changes.at(-1)!.id;
         await end(input, { reason });
@@ -739,7 +744,10 @@ const bookOrders = async (input: World): Promise<boolean[]> => {
 };
 
 /** All or part of the last receipt of a charge, handed back today. */
-async function giveBack({ page }: World, id: string, cents: number): Promise<void> {
+async function giveBack(
+  { page }: World,
+  { id, cents }: { id: string; cents: number },
+): Promise<void> {
   const receipt = lastHeld(page.charge(id))!;
   const next = givenBack(page.ledger, { chargeId: id, on: TODAY, cents });
   assert.notEqual(next, page.ledger);
@@ -757,7 +765,7 @@ void test("a charge whose money was all given back can be cancelled, and comes b
         await page.receive({ id, on: TODAY, cents, ...(cents < 30_000 && { answer: "open" }) });
       const full = page.charge(id);
       // From the last receipt to the first, each on its own.
-      for (const cents of paid.toReversed()) await giveBack(input, id, cents);
+      for (const cents of paid.toReversed()) await giveBack(input, { id, cents });
       assert.deepEqual(
         page.charge(id).receipts.map((row) => [row.id, row.cents]),
         full.receipts.map((row) => [row.id, 0]),
@@ -772,7 +780,7 @@ void test("a charge whose money was all given back can be cancelled, and comes b
       // The same with the ending still in force: back to before the refunds, or the last receipt.
       const received = page.ledger.changes[paid.length - 1]!.id;
       for (const back of ["REFUNDS", "RECEIPT"]) {
-        for (const cents of paid.toReversed()) await giveBack(input, id, cents);
+        for (const cents of paid.toReversed()) await giveBack(input, { id, cents });
         const given = page.ledger.changes.at(-paid.length)!.id;
         await end(input, { reason: "DROPPED", overdue: "cancel" });
         await page.revert(back === "REFUNDS" ? given : received, "SINCE");
@@ -789,20 +797,19 @@ const AMOUNTS = [[30_000], [10_000, 20_000], [5000, 10_000, 15_000]];
 /** Every way an enrollment ends over money given back: it all returns, in any order. */
 async function assertEndsOver(
   input: World,
-  { paid, state }: GivenBack,
-  reason: ClosingReason,
+  { paid, state, reason }: GivenBack & { reason: ClosingReason },
 ): Promise<void> {
   const { page, school } = input;
   const id = school.installmentIds[1]!;
   for (const cents of paid)
     await page.receive({ id, on: TODAY, cents, ...(cents < 30_000 && { answer: "open" }) });
-  if (state === "PART") await giveBack(input, id, 4000);
-  else for (const cents of paid.toReversed()) await giveBack(input, id, cents);
+  if (state === "PART") await giveBack(input, { id, cents: 4000 });
+  else for (const cents of paid.toReversed()) await giveBack(input, { id, cents });
   if (state === "CANCELED") await page.change(id, { canceled: true });
   const before = await snapshot(input);
   const steps = before.ledger.changes.map((row) => row.id);
   await (reason === "MISTAKE"
-    ? removeWrong(input, page.ledger.enrollments[0]!)
+    ? removeWrong(input, { enrollment: page.ledger.enrollments[0]! })
     : end(input, { reason, overdue: "cancel" }));
   await assertComesBack(input, before);
   // With the ending in force again, back to each earlier moment at once, and forward one by one.
@@ -822,7 +829,7 @@ for (const reason of ["MISTAKE", "DROPPED", "SUSPENDED", "COMPLETED"] as const)
   for (const state of ["OPEN", "CANCELED", "PART"] as const)
     for (const paid of AMOUNTS)
       void test(`${reason} over ${paid.length} receipts given back (${state}) comes back whole`, async () => {
-        await world((input) => assertEndsOver(input, { paid, state }, reason));
+        await world((input) => assertEndsOver(input, { paid, state, reason }));
       });
 
 void test("a wrong record brings back the discount of money given back, also when it was saved before", async () => {
@@ -834,12 +841,12 @@ void test("a wrong record brings back the discount of money given back, also whe
         // Twice received and given back, and only then cancelled: the first kept the discount.
         for (let turn = 0; turn < 2; turn += 1) {
           await page.receive({ id, on: TODAY, cents: 27_000 });
-          await giveBack(input, id, 27_000);
+          await giveBack(input, { id, cents: 27_000 });
         }
         await page.change(id, { canceled: true });
         assert.equal(page.charge(id).settled?.punctual, 3000);
         const before = await snapshot(input);
-        await removeWrong(input, page.ledger.enrollments[0]!);
+        await removeWrong(input, { enrollment: page.ledger.enrollments[0]! });
         if (savedBefore) {
           const where = { id, deletedAt: {} };
           const { deletedAt } = await tx.installment.findFirstOrThrow({ where });
@@ -864,7 +871,7 @@ void test("a charge given back only in part is still paid, and is not cancelled"
     const { page, school } = input;
     const id = school.installmentIds[1]!;
     await page.receive({ id, on: TODAY, cents: 30_000 });
-    await giveBack(input, id, 10_000);
+    await giveBack(input, { id, cents: 10_000 });
     const before = await snapshot(input);
     await assert.rejects(
       page.change(id, { canceled: true }),
@@ -889,7 +896,7 @@ void test("a book is only out of order when none of it is charged, and comes bac
     await end(input, { reason: "DROPPED", coming: books.map(({ id }) => id) });
     assert.deepEqual(await bookOrders(input), [true]);
     await assertComesBack(input, before);
-    await removeWrong(input, page.ledger.enrollments[0]!);
+    await removeWrong(input, { enrollment: page.ledger.enrollments[0]! });
     assert.deepEqual(page.ledger.charges, []);
     await assertComesBack(input, before);
   }, withBook);

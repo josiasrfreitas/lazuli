@@ -16,7 +16,7 @@ type Receipt = { on: string; cents: number; fee?: boolean; back?: number };
 /** R$ 300, a late fee of R$ 5 or none, interest of R$ 6 a month and R$ 30 off when paid on time. */
 const run = (
   { due, lateFee, others = [] }: { due: string; lateFee: number; others?: [string, number][] },
-  work: (page: LedgerPage, id: string, scene: Scene) => Promise<void>,
+  work: (page: LedgerPage, row: { id: string; scene: Scene }) => Promise<void>,
 ): Promise<void> =>
   scenario(
     {
@@ -29,11 +29,11 @@ const run = (
       const id = scene.ids[0]!;
       const page = await ledgerPage(scene);
       await page.change(id, { own: { ...page.charge(id).own, lateFee } });
-      await work(page, id, scene);
+      await work(page, { id, scene });
     },
   );
 const feeOf = (receipts: Receipt[]): number => (receipts.some(({ fee }) => fee) ? LATE_FEE : 0);
-const totalOf = (ledger: LedgerFacts, id: string, on = TODAY): number =>
+const totalOf = (ledger: LedgerFacts, { id, on = TODAY }: { id: string; on?: string }): number =>
   expectedOn(
     accountOf(
       ledger,
@@ -42,7 +42,10 @@ const totalOf = (ledger: LedgerFacts, id: string, on = TODAY): number =>
     on,
   ).total;
 
-async function receiveAll(page: LedgerPage, id: string, receipts: Receipt[]): Promise<void> {
+async function receiveAll(
+  page: LedgerPage,
+  { id, receipts }: { id: string; receipts: Receipt[] },
+): Promise<void> {
   for (const { on, cents, fee } of receipts)
     await page.receive({ id, on, cents, ...(fee ? { lateFee: LATE_FEE } : { answer: "open" }) });
 }
@@ -119,28 +122,28 @@ const CASES: { name: string; receipts: Receipt[]; due: string; total: number }[]
 for (const { name, receipts, due, total } of CASES)
   void test(`the right date after a refund charges what it always would have: ${name}`, async () => {
     let twin: object[] = [];
-    await run({ due, lateFee: feeOf(receipts) }, async (page, id) => {
+    await run({ due, lateFee: feeOf(receipts) }, async (page, { id }) => {
       const kept = receipts
         .map(({ on, cents, back = 0 }) => ({ on, cents: cents - back }))
         .filter(({ cents }) => cents > 0);
-      await receiveAll(page, id, kept);
-      assert.equal(totalOf(page.ledger, id), total);
+      await receiveAll(page, { id, receipts: kept });
+      assert.equal(totalOf(page.ledger, { id }), total);
       twin = pricesOf(page.ledger).map((row) => ({ ...row, id: "" }));
     });
     for (const together of [true, false])
-      await run({ due: "2025-12-31", lateFee: feeOf(receipts) }, async (page, id) => {
-        await receiveAll(page, id, receipts);
+      await run({ due: "2025-12-31", lateFee: feeOf(receipts) }, async (page, { id }) => {
+        await receiveAll(page, { id, receipts });
         const { after: given, extra } = await returned(page, { id, receipts });
-        if (!together) await assertSaves(page, given, extra);
+        if (!together) await assertSaves(page, { ...given, extra });
         const { ledger } = editCharge(together ? given : page.ledger, {
           id,
           fields: { due },
           reading: "wrong",
           today: TODAY,
         });
-        assert.equal(totalOf(ledger, id), total);
-        await assertSaves(page, ledger, together ? extra : {});
-        assert.equal(totalOf(page.ledger, id), total);
+        assert.equal(totalOf(ledger, { id }), total);
+        await assertSaves(page, { ...ledger, extra: together ? extra : {} });
+        assert.equal(totalOf(page.ledger, { id }), total);
         assert.deepEqual(
           pricesOf(page.ledger).map((row) => ({ ...row, id: "" })),
           twin,
@@ -149,9 +152,9 @@ for (const { name, receipts, due, total } of CASES)
   });
 
 void test("more time after a refund keeps what the delay cost until then", async () => {
-  await run({ due: "2025-12-31", lateFee: LATE_FEE }, async (page, id) => {
+  await run({ due: "2025-12-31", lateFee: LATE_FEE }, async (page, { id }) => {
     const receipts = [{ on: "2026-01-20", cents: 30_900, fee: true, back: 30_900 }];
-    await receiveAll(page, id, receipts);
+    await receiveAll(page, { id, receipts });
     const { after: given, extra } = await returned(page, { id, receipts });
     const { ledger } = editCharge(given, {
       id,
@@ -159,15 +162,15 @@ void test("more time after a refund keeps what the delay cost until then", async
       reading: "more",
       today: TODAY,
     });
-    await assertSaves(page, ledger, extra);
-    assert.equal(totalOf(page.ledger, id), 30_900);
+    await assertSaves(page, { ...ledger, extra });
+    assert.equal(totalOf(page.ledger, { id }), 30_900);
   });
 });
 
 void test("a short receipt that covers all by the right date leaves the rest as credit", async () => {
-  await run({ due: "2025-12-31", lateFee: 0 }, async (page, id) => {
-    await receiveAll(page, id, [{ on: "2026-01-20", cents: 29_000 }]);
-    assert.equal(totalOf(page.ledger, id), 1_409);
+  await run({ due: "2025-12-31", lateFee: 0 }, async (page, { id }) => {
+    await receiveAll(page, { id, receipts: [{ on: "2026-01-20", cents: 29_000 }] });
+    assert.equal(totalOf(page.ledger, { id }), 1_409);
     const { ledger, surplus } = editCharge(page.ledger, {
       id,
       fields: { due: "2026-04-20" },
@@ -176,7 +179,7 @@ void test("a short receipt that covers all by the right date leaves the rest as 
     });
     assert.equal(surplus, 2_000);
     await assertSaves(page, ledger);
-    assert.equal(totalOf(page.ledger, id), 0);
+    assert.equal(totalOf(page.ledger, { id }), 0);
     assert.equal(page.charge(id).settled!.punctual, 3_000);
     assert.deepEqual(page.ledger.enrollments[0]!.credits, [{ from: id, cents: 2_000 }]);
   });
@@ -190,11 +193,11 @@ const PART_BACK: { back: number; total: number; credit: number }[] = [
 for (const { back, total, credit } of PART_BACK)
   void test(`the right date after ${back} cents went back leaves ${total} to pay and ${credit} of credit`, async () => {
     for (const together of [true, false])
-      await run({ due: "2025-12-31", lateFee: LATE_FEE }, async (page, id) => {
+      await run({ due: "2025-12-31", lateFee: LATE_FEE }, async (page, { id }) => {
         const receipts = [{ on: "2026-01-20", cents: 30_900, fee: true, back }];
-        await receiveAll(page, id, receipts);
+        await receiveAll(page, { id, receipts });
         const { after: given, extra } = await returned(page, { id, receipts });
-        if (!together) await assertSaves(page, given, extra);
+        if (!together) await assertSaves(page, { ...given, extra });
         const { ledger, surplus } = editCharge(together ? given : page.ledger, {
           id,
           fields: { due: "2026-04-20" },
@@ -202,8 +205,8 @@ for (const { back, total, credit } of PART_BACK)
           today: TODAY,
         });
         assert.equal(surplus, credit);
-        await assertSaves(page, ledger, together ? extra : {});
-        assert.equal(totalOf(page.ledger, id), total);
+        await assertSaves(page, { ...ledger, extra: together ? extra : {} });
+        assert.equal(totalOf(page.ledger, { id }), total);
         assert.deepEqual(
           page.ledger.enrollments[0]!.credits,
           credit > 0 ? [{ from: id, cents: credit }] : [],
@@ -216,13 +219,13 @@ void test("the credit left by a refund and a corrected date is used once", async
     ["2026-05-20", 30_000],
     ["2026-06-20", 30_000],
   ];
-  await run({ due: "2025-12-31", lateFee: LATE_FEE, others }, async (page, id, scene) => {
+  await run({ due: "2025-12-31", lateFee: LATE_FEE, others }, async (page, { id, scene }) => {
     const receipts = [{ on: "2026-01-20", cents: 30_900, fee: true, back: 900 }];
-    await receiveAll(page, id, receipts);
+    await receiveAll(page, { id, receipts });
     const { after: given, extra } = await returned(page, { id, receipts });
     const fields = { due: "2026-04-20" };
     const redated = editCharge(given, { id, fields, reading: "wrong", today: TODAY });
-    await assertSaves(page, redated.ledger, extra);
+    await assertSaves(page, { ...redated.ledger, extra });
     const spentOn = (target: string, from: LedgerFacts): LedgerFacts => ({
       ...from,
       enrollments: from.enrollments.map((row) => ({ ...row, credits: [] })),
@@ -231,9 +234,9 @@ void test("the credit left by a refund and a corrected date is used once", async
       ),
     });
     const [, may, june] = scene.ids as [string, string, string];
-    const before = totalOf(page.ledger, may, "2026-05-25");
+    const before = totalOf(page.ledger, { id: may, on: "2026-05-25" });
     await assertSaves(page, spentOn(may, page.ledger));
-    assert.ok(totalOf(page.ledger, may, "2026-05-25") <= before - 3_000);
+    assert.ok(totalOf(page.ledger, { id: may, on: "2026-05-25" }) <= before - 3_000);
     assert.deepEqual(page.ledger.enrollments[0]!.credits, []);
     await assert.rejects(
       page.save(spentOn(june, page.ledger) as StudentLedger),
@@ -243,42 +246,45 @@ void test("the credit left by a refund and a corrected date is used once", async
 });
 
 void test("money given back in the older window also becomes credit with the right date", async () => {
-  await run({ due: "2025-12-31", lateFee: LATE_FEE }, async (page, id, { tx, service }) => {
-    await receiveAll(page, id, [{ on: "2026-01-20", cents: 30_900, fee: true }]);
-    const paid = await tx.paymentAllocation.findFirstOrThrow({ where: { installmentId: id } });
-    await service.reversePayment(
-      {
-        commandId: randomUUID(),
-        paymentEntryId: paid.paymentEntryId,
-        kind: "REFUND",
-        occurredOn: new Date(TODAY),
-        refundMethod: "PIX",
-        seenAvailableCents: paid.amountCents,
-        allocations: [{ paymentAllocationId: paid.id, amountCents: 900 }],
-      },
-      now,
-    );
-    await page.reload();
-    const fields = { due: "2026-04-20" };
-    const { ledger, surplus } = editCharge(page.ledger, {
-      id,
-      fields,
-      reading: "wrong",
-      today: TODAY,
-    });
-    assert.equal(surplus, 3_000);
-    await assertSaves(page, ledger);
-    assert.deepEqual(page.ledger.enrollments[0]!.credits, [{ from: id, cents: 3_000 }]);
-  });
+  await run(
+    { due: "2025-12-31", lateFee: LATE_FEE },
+    async (page, { id, scene: { tx, service } }) => {
+      await receiveAll(page, { id, receipts: [{ on: "2026-01-20", cents: 30_900, fee: true }] });
+      const paid = await tx.paymentAllocation.findFirstOrThrow({ where: { installmentId: id } });
+      await service.reversePayment(
+        {
+          commandId: randomUUID(),
+          paymentEntryId: paid.paymentEntryId,
+          kind: "REFUND",
+          occurredOn: new Date(TODAY),
+          refundMethod: "PIX",
+          seenAvailableCents: paid.amountCents,
+          allocations: [{ paymentAllocationId: paid.id, amountCents: 900 }],
+        },
+        now,
+      );
+      await page.reload();
+      const fields = { due: "2026-04-20" };
+      const { ledger, surplus } = editCharge(page.ledger, {
+        id,
+        fields,
+        reading: "wrong",
+        today: TODAY,
+      });
+      assert.equal(surplus, 3_000);
+      await assertSaves(page, ledger);
+      assert.deepEqual(page.ledger.enrollments[0]!.credits, [{ from: id, cents: 3_000 }]);
+    },
+  );
 });
 
 void test("new terms for the whole contract leave what is already paid as it was", async () => {
   const others: [string, number][] = [["2026-05-20", 30_000]];
-  await run({ due: "2025-12-31", lateFee: LATE_FEE, others }, async (page, id, scene) => {
-    await receiveAll(page, id, [{ on: "2026-01-20", cents: 30_900, fee: true }]);
+  await run({ due: "2025-12-31", lateFee: LATE_FEE, others }, async (page, { id, scene }) => {
+    await receiveAll(page, { id, receipts: [{ on: "2026-01-20", cents: 30_900, fee: true }] });
     const { settled, receipts, cents, due } = page.charge(id);
     const next = scene.ids[1]!;
-    const later = totalOf(page.ledger, next, "2026-06-20");
+    const later = totalOf(page.ledger, { id: next, on: "2026-06-20" });
     await scene.confirm([
       {
         type: "SET_TERMS",
@@ -292,7 +298,7 @@ void test("new terms for the whole contract leave what is already paid as it was
       { settled: paid.settled, receipts: paid.receipts, cents: paid.cents, due: paid.due },
       { settled, receipts, cents, due },
     );
-    assert.equal(totalOf(page.ledger, id), 0);
-    assert.ok(totalOf(page.ledger, next, "2026-06-20") > later);
+    assert.equal(totalOf(page.ledger, { id }), 0);
+    assert.ok(totalOf(page.ledger, { id: next, on: "2026-06-20" }) > later);
   });
 });

@@ -22,11 +22,11 @@ const factsOf = ({ charges, enrollments, balances }: StudentLedger): object => (
   balances,
 });
 
+type Extra = Parameters<LedgerPage["save"]>[1];
 /** Saved as it was previewed, on any later day too; undone and redone to the cent. */
 export async function assertSaves(
   page: LedgerPage,
-  preview: LedgerFacts,
-  extra?: Parameters<LedgerPage["save"]>[1],
+  { extra, ...preview }: LedgerFacts & { extra?: Extra },
 ): Promise<void> {
   const before = page.ledger;
   const charges = preview.charges.map((row) => ({ ...row, extended: row.extended ?? null }));

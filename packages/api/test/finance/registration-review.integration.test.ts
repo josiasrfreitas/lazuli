@@ -265,14 +265,16 @@ void it("undoing a risk that the formation already closed says that nothing is l
     where: { studentId: student },
     data: { risk: false },
   });
-  const revert = async (): Promise<StudentLedger> =>
-    as().finance.revertStudentLedger({
+  const revert = async (): Promise<StudentLedger> => {
+    const { version } = await school.page(student);
+    return as().finance.revertStudentLedger({
       studentId: student,
       commandId: randomUUID(),
-      version: (await school.page(student)).version,
+      version,
       changeId,
       reach: "ONLY",
     });
+  };
   await assert.rejects(revert(), {
     message: "O sinal de risco já foi tirado na Formação de turmas. Não há o que desfazer.",
   });

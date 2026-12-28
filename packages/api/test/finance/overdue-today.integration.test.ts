@@ -6,9 +6,9 @@ import { ledgerSummary } from "@lazuli/domain/student-ledger";
 import {
   financialPendingStudentFacts,
   readOverdueContracts,
+  readStudentLedgers,
   withDebtToday,
 } from "../../src/finance/index.js";
-import { readStudentLedgers } from "../../src/finance/internal/student-ledger.js";
 import { scenario, type Scene } from "../support/restructure-scenario.js";
 
 const DUE = "2025-12-10";

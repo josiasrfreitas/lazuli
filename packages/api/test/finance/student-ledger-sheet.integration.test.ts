@@ -13,8 +13,7 @@ import {
   type SaveStudentLedgerInput,
   type StudentLedger,
 } from "@lazuli/validators";
-import { finance } from "../../src/finance/index.js";
-import { readContractDraftTerms } from "../../src/finance/internal/student-summary.js";
+import { finance, readContractDraftTerms } from "../../src/finance/index.js";
 import { ledgerPage, newCharge, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, type Scene } from "../support/restructure-scenario.js";
 import {
@@ -116,8 +115,13 @@ const feeOf = (row: LedgerEnrollment, due: string): LedgerCharge =>
     due,
     cents: 12_000,
   });
-const bookOf = (row: LedgerEnrollment, description: string, due: string): LedgerCharge =>
+const bookOf = (
+  row: LedgerEnrollment,
+  { description, due }: { description: string; due: string },
+): LedgerCharge =>
   newCharge({ kind: "MATERIAL", description, enrollmentId: row.id, due, cents: 20_000 });
+const byId = (rows: LedgerCharge[]): LedgerCharge[] =>
+  rows.toSorted((left, right) => left.id.localeCompare(right.id));
 
 type Sent = {
   row: LedgerEnrollment;
@@ -146,8 +150,9 @@ const seen = ({ enrollments, charges, balances, unlinkedClasses }: StudentLedger
 /** What the student has outside the charges, from the tables themselves. */
 async function around({ tx, page: { studentId } }: World): Promise<object> {
   const own = { where: { studentId }, orderBy: { id: "asc" } } as const;
+  const { status } = await tx.student.findUniqueOrThrow({ where: { id: studentId } });
   return {
-    status: (await tx.student.findUniqueOrThrow({ where: { id: studentId } })).status,
+    status,
     contracts: await tx.contract.findMany({ ...own, select: { id: true, terminatedAt: true } }),
     registrations: await tx.registration.findMany({
       ...own,
@@ -224,9 +229,9 @@ void test("a new enrollment is saved whole: period, class, contract, books, fee 
     };
     const fee = feeOf(row, "2026-02-05");
     const books = [
-      bookOf(row, "Second book", "2026-02-10"),
-      bookOf(row, "Second book", "2026-03-10"),
-      bookOf(row, "Third book", "2026-04-10"),
+      bookOf(row, { description: "Second book", due: "2026-02-10" }),
+      bookOf(row, { description: "Second book", due: "2026-03-10" }),
+      bookOf(row, { description: "Third book", due: "2026-04-10" }),
     ];
     const order = [books[2]!.id, fee.id, books[0]!.id, books[1]!.id];
     const wanted = [...tuitions, fee, ...books];
@@ -243,8 +248,6 @@ void test("a new enrollment is saved whole: period, class, contract, books, fee 
       },
     });
     assert.deepEqual(ledger.enrollments, [row]);
-    const byId = (rows: LedgerCharge[]): LedgerCharge[] =>
-      rows.toSorted((left, right) => left.id.localeCompare(right.id));
     assert.deepEqual(byId(ledger.charges), byId(wanted));
     assert.deepEqual(ledger.details.order, { [row.id]: order });
     const contract = await tx.contract.findUniqueOrThrow({
@@ -469,8 +472,10 @@ void test("the open proposal of the class formation is confirmed and opens again
         recordedById: school.actorId,
       },
     });
-    const confirmed = async (): Promise<boolean> =>
-      (await tx.semesterPlacement.findUniqueOrThrow({ where: { id } })).confirmedAt !== null;
+    const confirmed = async (): Promise<boolean> => {
+      const { confirmedAt } = await tx.semesterPlacement.findUniqueOrThrow({ where: { id } });
+      return confirmedAt !== null;
+    };
     const before = await snapshot(input);
     const sent = await renewal(input, false);
     const row = { ...sent.row, classes: [] };
@@ -715,8 +720,11 @@ void test("the printed contract asks for the same amounts as the sheet", async (
     const row = enrollment();
     const tuitions = monthsOf(row, ["2026-02-10", "2026-03-10", "2026-04-10"]);
     const fees = [feeOf(row, "2026-02-05"), feeOf(row, "2026-03-05")];
-    const book = bookOf(row, "Second book", "2026-02-10");
-    const books = [book, { ...bookOf(row, "Second book", "2026-03-10"), cents: 15_000 }];
+    const book = bookOf(row, { description: "Second book", due: "2026-02-10" });
+    const books = [
+      book,
+      { ...bookOf(row, { description: "Second book", due: "2026-03-10" }), cents: 15_000 },
+    ];
     await saved(input, {
       row,
       charges: [...tuitions, ...fees, ...books],
@@ -960,7 +968,7 @@ void test("a book already sold stays with the enrollment when the contract comes
   await world(async (input) => {
     const { page, school, stages } = input;
     const row = enrollment(withoutContract);
-    const book = bookOf(row, "Second book", "2026-02-10");
+    const book = bookOf(row, { description: "Second book", due: "2026-02-10" });
     await saved(input, {
       row,
       charges: [book],

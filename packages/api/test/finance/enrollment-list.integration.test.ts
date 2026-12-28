@@ -194,8 +194,9 @@ void test("the filters of the book to choose and of who renews keep exactly the 
       where: { contractId_semester: { contractId, semester: slot.semester } },
       data: { stageId: tracks[0]!.stages[0]!.id },
     });
-    assert.deepEqual((await told(near))[1], []);
-    assert.ok(!(await told(near)).flat().includes(waiting));
+    const filled = await told(near);
+    assert.deepEqual(filled[1], []);
+    assert.ok(!filled.flat().includes(waiting));
     // Ended, there is nothing left to choose.
     assert.deepEqual(await told(new Date("2027-02-01T15:00:00Z")), [[], [], [], []]);
   });

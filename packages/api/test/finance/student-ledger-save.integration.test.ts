@@ -21,7 +21,7 @@ import {
   type LedgerCharge,
   type StudentLedger,
 } from "@lazuli/validators";
-import { readStudentLedgers } from "../../src/finance/internal/student-ledger.js";
+import { readStudentLedgers } from "../../src/finance/index.js";
 import { ledgerPage, newCharge, sibling, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, scenario, type Scene } from "../support/restructure-scenario.js";
 
@@ -697,7 +697,10 @@ async function twoReceipts(page: LedgerPage, id: string): Promise<void> {
   await page.receive({ id, on: "2026-01-10", cents: 5_000 });
   await page.receive({ id, on: TODAY, cents: 7_000, lateFee: 300 });
 }
-const bookedWith = ({ timelines }: StudentLedger, id: string, receiptId: string): object[] => {
+const bookedWith = (
+  { timelines }: StudentLedger,
+  { id, receiptId }: { id: string; receiptId: string },
+): object[] => {
   const { payments, postedInterest, chargeAdjustments } = timelines[id]!;
   return [payments, postedInterest, chargeAdjustments].map((rows) =>
     rows.filter((row) => row.sourceId === receiptId),
@@ -717,7 +720,8 @@ void test("correcting the second receipt leaves the first as it was booked, on l
     await page.change(id, { settled: wanted });
     assert.deepEqual(page.charge(id).settled, wanted);
     assert.deepEqual(pricesOf(page.ledger), pricesOf(before));
-    assert.deepEqual(bookedWith(page.ledger, id, first!.id), bookedWith(before, id, first!.id));
+    const booked = { id, receiptId: first!.id };
+    assert.deepEqual(bookedWith(page.ledger, booked), bookedWith(before, booked));
     await assertUndoes(page, before);
   });
 });

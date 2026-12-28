@@ -43,7 +43,7 @@ async function ledger(run: (input: Input) => Promise<void>): Promise<void> {
 const lastChange = ({ ledger: { changes } }: LedgerPage): string => changes.at(-1)!.id;
 async function saved(page: LedgerPage, { enrollments, charges }: LedgerFacts): Promise<string> {
   await page.save({
-    enrollments: enrollments as LedgerPage["ledger"]["enrollments"],
+    enrollments,
     charges: charges.map((row) => ({ ...row, extended: row.extended ?? null })),
   });
   return lastChange(page);
@@ -91,6 +91,9 @@ const deeds: Record<string, (input: Input) => Promise<string>> = {
   },
 };
 
+const owed = (facts: LedgerFacts, charge: LedgerFacts["charges"][number]): number =>
+  expectedOn(accountOf(facts, charge), TODAY).total;
+
 type Terms = Record<string, number | string | null>;
 const TERMS: [string, Terms][] = [
   ["a late fee", { fixedLateFeeCents: 700 }],
@@ -126,8 +129,6 @@ for (const [deed, act] of Object.entries(deeds))
             await page.revert(change);
             // The books are what the page showed first, down to the cent.
             const reached = page.charge(id);
-            const owed = (facts: LedgerFacts, charge: LedgerFacts["charges"][number]): number =>
-              expectedOn(accountOf(facts, charge), TODAY).total;
             assert.equal(
               owed(page.ledger, reached),
               owed({ ...page.ledger, charges: [preview] }, preview),
@@ -189,12 +190,14 @@ void test("an installment that the contract's edition took out is refused in the
 
 void test("what was done in Editar contrato is told with its reason, and as undone once it is", async () => {
   await ledger(async ({ scene, page, id }) => {
-    const told = async (): Promise<unknown[]> =>
-      ((await page.reload()).details.contractEdits ?? []).map(({ undone, isUndo, changes }) => [
+    const told = async (): Promise<boolean[][]> => {
+      const { details } = await page.reload();
+      return (details.contractEdits ?? []).map(({ undone, isUndo, changes }) => [
         undone,
         isUndo,
         changes !== null,
       ]);
+    };
     await scene.confirm([
       { type: "MOVE", installmentId: id, dueDate: "2026-02-15", amountCents: 26_000 } as never,
     ]);
@@ -206,6 +209,6 @@ void test("what was done in Editar contrato is told with its reason, and as undo
     const rows = await told();
     assert.equal(rows.length, 2);
     assert.ok(rows.some((row) => JSON.stringify(row) === JSON.stringify([true, false, true])));
-    assert.ok(rows.some((row) => (row as boolean[])[1]));
+    assert.ok(rows.some((row) => row[1]));
   });
 });
