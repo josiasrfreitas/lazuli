@@ -20,7 +20,7 @@ export type Target =
   | { kind: "home" }
   | { kind: "enrollment"; id: string }
   | { kind: "charge"; id: string; tab?: "edit" }
-  | { kind: "add"; stageId?: string; book?: true }
+  | { kind: "add"; stageId?: string; book?: true; enrollmentId?: string }
   | { kind: "close"; id: string }
   | { kind: "class"; id: string }
   | { kind: "log" };

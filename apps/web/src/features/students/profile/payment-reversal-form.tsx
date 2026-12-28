@@ -110,13 +110,13 @@ function initialAmounts({
   attempt,
   studentId,
   asked,
+  part,
   kind,
-}: Pick<FormProps, "options" | "attempt" | "studentId" | "asked"> & { kind: Kind }): Record<
-  string,
-  number | null
-> {
-  // How much went back is what only the person knows; what is available is told beside it.
-  if (!attempt && kind === "REFUND")
+}: Pick<FormProps, "options" | "attempt" | "studentId" | "asked" | "part"> & {
+  kind: Kind;
+}): Record<string, number | null> {
+  // Asked to give back only a part: how much is what only the person knows.
+  if (!attempt && kind === "REFUND" && part?.paymentEntryId === options.paymentEntryId)
     return Object.fromEntries(options.allocations.map((row) => [row.id, null]));
   if (!attempt && asked?.paymentEntryId === options.paymentEntryId)
     return Object.fromEntries(

@@ -7,14 +7,22 @@ import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
 import { useStore, type SheetTarget, type Target } from "./store";
 
+/** The lists may only know the contract of an enrollment, so its id serves too. */
+const enrollmentAt = (ledger: LedgerFacts, asked: string | null): string | undefined =>
+  ledger.enrollments.find(({ id, contractId }) => id === asked || contractId === asked)?.id;
+
 /**
  * `?material=1`, from the home and the list of enrollments: opens the book still owed or, without
- * one, the charge of the book the student needs. `?material=vender` always sells. Answered once, and
- * never over a choice already made.
+ * one, the charge of the book the student needs. `?material=vender` always sells. With `matricula`,
+ * the one it came from is looked at first and goes already chosen. Answered once, and never over a
+ * choice already made.
  */
 export function useMaterialLink(): void {
   const { ledger, open, target, picked } = useStore();
-  const [requested, setRequested] = useQueryState("material");
+  const [{ material: requested, matricula: from }, setAsked] = useQueryStates({
+    material: parseAsString,
+    matricula: parseAsString,
+  });
   const sells = requested === "vender";
   const asked = requested === "1" || sells;
   const books = trpc.finance.studentBooks.useQuery(
@@ -23,20 +31,29 @@ export function useMaterialLink(): void {
   );
   const answer = useRef(() => {});
   answer.current = () => {
-    void setRequested(null);
+    void setAsked(null);
     if (!ledger || target.kind !== "home" || picked.length > 0) return;
-    const owed = sells
-      ? undefined
-      : byDate(ledger.charges).find(
+    const enrollmentId = enrollmentAt(ledger, from);
+    const waiting = sells
+      ? []
+      : byDate(ledger.charges).filter(
           (charge) => charge.kind === "MATERIAL" && takesMoney(accountOf(ledger, charge)),
         );
+    const owed = waiting.find((charge) => charge.enrollmentId === enrollmentId) ?? waiting[0];
     if (owed) {
       open({ kind: "charge", id: owed.id });
       return;
     }
-    const planned = books.data?.planned.find(({ stageId }) => stageId)?.stageId;
-    const stageId = planned ?? books.data?.suggestedStageId;
-    open({ kind: "add", book: true, ...(stageId && { stageId }) });
+    const contractId = ledger.enrollments.find(({ id }) => id === enrollmentId)?.contractId;
+    const planned = (books.data?.planned ?? []).filter(({ stageId }) => stageId);
+    const next = planned.find((book) => book.contractId === contractId) ?? planned[0];
+    const stageId = next?.stageId ?? books.data?.suggestedStageId;
+    open({
+      kind: "add",
+      book: true,
+      ...(stageId && { stageId }),
+      ...(enrollmentId && { enrollmentId }),
+    });
   };
   const settled = asked && ledger !== undefined && !books.isPending;
   useEffect(() => {
@@ -45,10 +62,8 @@ export function useMaterialLink(): void {
 }
 
 type Asked = { charge: string | null; enrollment: string | null };
-const enrollmentAt = (ledger: LedgerFacts, asked: string | null): string | undefined =>
-  ledger.enrollments.find(({ id, contractId }) => id === asked || contractId === asked)?.id;
 
-/** Null when it is gone. The lists only know the contract of an enrollment, so its id serves too. */
+/** Null when it is gone. */
 function placeOf(ledger: LedgerFacts, { charge, enrollment }: Asked): Target | null {
   if (charge) {
     const found = ledger.charges.find(({ id }) => id === charge);
@@ -93,6 +108,8 @@ export function usePlaceLink(): void {
     renovarContrato: parseAsString,
   });
   const [back] = useQueryState("voltar");
+  // There the enrollment only says where the book goes.
+  const [material] = useQueryState("material");
   const { cobranca: charge, matricula: enrollment, renovarContrato: renewed } = asked;
   const { novaMatricula: added, escolherTurma: classless } = asked;
   const answer = useRef(() => {});
@@ -121,7 +138,9 @@ export function usePlaceLink(): void {
       });
   };
   const settled =
-    Boolean(charge ?? enrollment ?? renewed ?? added ?? classless) && ledger !== undefined;
+    Boolean(charge ?? enrollment ?? renewed ?? added ?? classless) &&
+    material === null &&
+    ledger !== undefined;
   useEffect(() => {
     if (settled) answer.current();
   }, [settled]);

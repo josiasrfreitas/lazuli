@@ -68,7 +68,14 @@ export async function saveSignature(
     signedOn,
     version,
     actorId,
-  }: { contractId: string; signedOn: string | null; version: number; actorId: string },
+    today,
+  }: {
+    contractId: string;
+    signedOn: string | null;
+    version: number;
+    actorId: string;
+    today: string;
+  },
 ): Promise<Signature> {
   // Undoing forgets who signed when, not what the plan was: it is there if the same one comes back.
   if (!signedOn)
@@ -95,13 +102,15 @@ export async function saveSignature(
       message: "Confira o registro de assinatura e atualize o contrato.",
     });
   // An old signature recorded today cannot take a plan that changed in between for the signed one,
-  // unless it is the one just undone, of the same day and with nothing changed since.
+  // unless it is the one just undone, of the same day and with nothing changed since. One of today
+  // is of the plan as it is now, whatever changed earlier in the day.
   await (signedOn
     ? db.$executeRaw`
         update "Contract" set undone_signature = null, signed_plan = case
           when undone_signature->>'signedOn' = signed_on::text
             and undone_signature->'current' = contract_plan(id) then undone_signature->'plan'
-          when not contract_changed_since(id, signed_on) then contract_plan(id) end
+          when signed_on = ${today}::date or not contract_changed_since(id, signed_on)
+            then contract_plan(id) end
         where id = ${contractId}::uuid`
     : db.contract.update({ where: { id: contractId }, data: { signedPlan: Prisma.DbNull } }));
   const plans = await signedPlans(db, [contractId]);

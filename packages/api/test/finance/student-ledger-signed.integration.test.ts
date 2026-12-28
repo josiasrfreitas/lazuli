@@ -33,7 +33,7 @@ void test("a signed contract keeps what was signed and says when the plan is ano
   await run(async (page, { tx, contractId, ids, service }) => {
     const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
     const sign = async (signedOn: string | null, version: number): Promise<void> => {
-      await saveSignature(tx, { contractId, signedOn, version, actorId });
+      await saveSignature(tx, { today: TODAY, contractId, signedOn, version, actorId });
       await page.reload();
     };
     await sign("2025-12-01", 0);
@@ -88,7 +88,13 @@ void test("the same signature undone and recorded again has the plan it had", as
     const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
     let version = 0;
     const sign = async (signedOn: string | null): Promise<unknown> => {
-      const saved = await saveSignature(tx, { contractId, signedOn, version, actorId });
+      const saved = await saveSignature(tx, {
+        today: TODAY,
+        contractId,
+        signedOn,
+        version,
+        actorId,
+      });
       ({ version } = saved);
       await page.reload();
       return saved.signedPlan;
@@ -119,22 +125,69 @@ void test("a plan that changed after the signature was undone is not the one tha
   await run(async (page, { tx, contractId, ids }) => {
     const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
     const signedOn = "2025-12-01";
-    await saveSignature(tx, { contractId, signedOn, version: 0, actorId });
-    await saveSignature(tx, { contractId, signedOn: null, version: 1, actorId });
+    await saveSignature(tx, { today: TODAY, contractId, signedOn, version: 0, actorId });
+    await saveSignature(tx, { today: TODAY, contractId, signedOn: null, version: 1, actorId });
     await page.reload();
     await assertSaves(
       page,
       editCharge(page.ledger, { id: ids[2]!, fields: { cents: 25_000 }, today: TODAY }).ledger,
     );
-    const again = await saveSignature(tx, { contractId, signedOn, version: 2, actorId });
+    const again = await saveSignature(tx, {
+      today: TODAY,
+      contractId,
+      signedOn,
+      version: 2,
+      actorId,
+    });
     assert.equal(again.signedPlan, "unknown");
+  });
+});
+
+void test("a signature of today is of the plan as it is now, also when it changed earlier today", async () => {
+  await run(async (page, { tx, contractId, ids }) => {
+    const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
+    // Changes are stamped by the database, with the real day.
+    const today = saoPauloDateOnly(new Date());
+    let version = 0;
+    const sign = async (signedOn: string | null): Promise<unknown> => {
+      const saved = await saveSignature(tx, { today, contractId, signedOn, version, actorId });
+      ({ version } = saved);
+      await page.reload();
+      return saved.signedPlan;
+    };
+    const change = (cents: number): Promise<void> =>
+      assertSaves(
+        page,
+        editCharge(page.ledger, { id: ids[2]!, fields: { cents }, today: TODAY }).ledger,
+      );
+    await change(25_000);
+    assert.equal(await sign("2025-12-01"), "unknown");
+    await sign(null);
+    // Null says that what was signed is what there is.
+    assert.equal(await sign(today), null);
+    const signed = { count: 3, totalCents: 85_000, endsOn: "2026-12-30" };
+    await change(20_000);
+    assert.deepEqual(signedOf(page), signed);
+    // Undone by mistake, it comes back with the plan it had, not with the one of now.
+    await sign(null);
+    assert.deepEqual(await sign(today), signed);
+    // Changed while undone, it is another signature, of the plan as it is now.
+    await sign(null);
+    await change(28_000);
+    assert.equal(await sign(today), null);
   });
 });
 
 void test("the signature beside the enrollment of a semester is of its own contract", async () => {
   await run(async (page, { tx, contractId }) => {
     const { id: actorId } = await tx.user.findFirstOrThrow({ select: { id: true } });
-    await saveSignature(tx, { contractId, signedOn: "2025-12-01", version: 0, actorId });
+    await saveSignature(tx, {
+      today: TODAY,
+      contractId,
+      signedOn: "2025-12-01",
+      version: 0,
+      actorId,
+    });
     const { studentId } = page;
     const { payerId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
     const read = async (): Promise<unknown[]> => {

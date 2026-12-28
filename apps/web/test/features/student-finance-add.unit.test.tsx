@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import type { Charge } from "@lazuli/domain/student-ledger";
 import {
   saveStudentLedgerInputSchema,
   type SaveStudentLedgerInput,
@@ -216,8 +217,32 @@ void test("the installment with the odd cents is said, and saved as shown", asyn
   assert.match(said({ textContent: text } as Element), /2 × R\$ 33,33 \+ R\$ 33,35/u);
 });
 
+void test("a book sold from an enrollment goes to it, and can still go to another", async () => {
+  const ledger = known();
+  const [current] = ledger.enrollments;
+  const later = { start: "2027-08-11", end: "2028-07-10" };
+  const next = { ...current!, ...later, id: chargeId(71), contractId: chargeId(72) };
+  const { books, onWrite } = server({ ...ledger, enrollments: [current!, next] });
+  await openPage(() => books.now, {
+    answers,
+    onWrite,
+    search: `?material=vender&matricula=${next.contractId}`,
+  });
+  await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
+  assert.match(said(panel()), /2027\.2, 11\/08\/2027/u);
+  const { charges } = await send(books.sent);
+  assert.equal(charges.put[0]!.enrollmentId, next.id);
+});
+
+void test("what may change the decision is said beside the button", async () => {
+  await openPage(() => sponsored([OPEN[2]!]), { answers });
+  await settle(() => press("Lançar cobrança"));
+  await kind("Mensalidade");
+  assert.match(said(panel().querySelector("footer")), /tem bolsa integral/u);
+});
+
 /** Agreed with all of it paid by the school. */
-const sponsored = (charges: StudentLedger["charges"] = []): StudentLedger => {
+const sponsored = (charges: Charge[] = []): StudentLedger => {
   const ledger = studentLedger(charges);
   const agreement = {
     payer: PAYER,
@@ -236,7 +261,7 @@ const sponsored = (charges: StudentLedger["charges"] = []): StudentLedger => {
 for (const [name, charges] of [
   ["the first tuition", []],
   ["another tuition, with one already charged,", [OPEN[2]!]],
-] as [string, StudentLedger["charges"]][])
+] as [string, Charge[]][])
   void test(`${name} over a full scholarship is warned about, not blocked`, async () => {
     await openPage(() => sponsored(charges), { answers });
     assert.match(said(panel()), /Bolsa integral, sem mensalidade/u);
@@ -256,13 +281,13 @@ void test("a tuition after the end says that the period goes along, before it is
   await settle(() => press("Lançar cobrança"));
   await kind("Mensalidade");
   await fill("Valor", "5000");
-  assert.doesNotMatch(said(panel()), /o fim passa/u);
+  assert.doesNotMatch(said(panel()), /O fim da matrícula passa/u);
   await fill("Vencimento", "10/10/2027");
-  assert.match(said(panel()), /Ao lançar, o fim passa de 10\/08\/2027 para 10\/10\/2027/u);
+  assert.match(said(panel()), /O fim da matrícula passa de 10\/08\/2027 para 10\/10\/2027/u);
   assert.equal(submit().disabled, false);
   // A book does not take the period along.
   await kind("Outra");
-  assert.doesNotMatch(said(panel()), /o fim passa/u);
+  assert.doesNotMatch(said(panel()), /O fim da matrícula passa/u);
   await kind("Mensalidade");
   const { enrollments } = await send(books.sent);
   assert.deepEqual(
