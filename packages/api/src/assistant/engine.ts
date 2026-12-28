@@ -16,6 +16,7 @@ import {
 import type { AnswerPart, AnswerEvent } from "./answer.js";
 import {
   previousChoices,
+  settledPeople,
   retainAccepted,
   resultIndex,
   compact,
@@ -307,7 +308,10 @@ async function prepare(
   if (first && !recent.includes(first)) recent.unshift(first);
   const results = await load(conversation, { ids: recent, signal });
   signal.throwIfAborted();
-  const question = await conversation.mask(raw, previousChoices(history));
+  const question = await conversation.mask(raw, {
+    offered: previousChoices(history),
+    settled: settledPeople(history.archive),
+  });
   return {
     catalog,
     results,

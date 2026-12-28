@@ -198,3 +198,58 @@ void it("resolves a return to a previously named class without replacing stage c
   people.mask("Z8-QUA-10:00");
   assert.match(people.mask("Volte à Z8"), /PESSOA_AMBIGUA_/u);
 });
+
+void it("turns short capitalized first-name fragments into masked prefix-only searches", () => {
+  const book = createAliasBook();
+  const entries = new Map([
+    ["teacher", { name: "Profa. Letícia Pereira", kind: "PROFESSOR" as const }],
+    ["student", { name: "Helena Costa", kind: "ALUNO" as const }],
+    ["second", { name: "Gustavo Sousa", kind: "ALUNO" as const }],
+    ["private:staff", { name: "Letícia Silva", kind: "COLABORADOR" as const }],
+  ]);
+  const aliases = new Aliases(book, entries);
+  const masked = aliases.mask("A Lê vem hoje? E o Gusta?");
+  assert.doesNotMatch(masked, /Lê|Gusta|PROFESSOR_|ALUNO_|COLABORADOR_/u);
+  const [first, second] = masked.match(/BUSCA_\d+/gu) ?? [];
+  assert.ok(first && second);
+  const next = new Aliases(book, entries);
+  assert.equal(next.matchesName(next.token("teacher"), first, true), true);
+  assert.equal(next.matchesName(next.token("student"), first, false), false);
+  assert.equal(next.matchesName(next.token("second"), second, false), true);
+  assert.match(next.mask("professora Lê"), /^professora BUSCA_\d+/u);
+  assert.equal(book.mentions.size, 0);
+  assert.equal(next.deliver(next.token("private:staff")).text, "");
+  assert.ok(!JSON.stringify([...book.ids]).includes("Gusta"));
+});
+
+void it("keeps ordinary words and exact names out of prefix search", () => {
+  const aliases = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["first", { name: "Diana Lopes", kind: "ALUNO" }],
+      ["other", { name: "Dionísio Brito", kind: "ALUNO" }],
+      ["third", { name: "Dianael Oliveira", kind: "ALUNO" }],
+    ]),
+  );
+  for (const phrase of ["O Dia da aula", "A di não vem", "Di houve aula?", "O dia da aula"])
+    assert.equal(aliases.mask(phrase), phrase);
+  assert.equal(aliases.mask("A Diana"), "A " + aliases.token("first"));
+});
+
+void it("distinguishes a teacher implied by class ownership from students with the same first name", () => {
+  const entries = new Map<string, { name: string; kind: "ALUNO" | "PROFESSOR" }>([
+    ["one", { name: "Daniel Ribeiro", kind: "ALUNO" }],
+    ["two", { name: "Daniel Abreu", kind: "ALUNO" }],
+  ]);
+  const people = new Aliases(createAliasBook(), entries);
+  for (const phrase of ["turma do Daniel", "o professor Daniel", "as turmas do Daniel"]) {
+    const question = people.mask(phrase);
+    assert.match(question, /Nenhum docente com esse nome/u);
+    assert.doesNotMatch(question, /ALUNO_|Daniel|PESSOA_AMBIGUA/u);
+  }
+  assert.match(people.mask("o professor Inexistente"), /Nenhum docente com esse nome/u);
+  assert.match(people.mask("a mensalidade do Daniel"), /PESSOA_AMBIGUA_/u);
+  entries.set("teacher", { name: "Daniel Carvalho", kind: "PROFESSOR" });
+  assert.equal(people.mask("a turma do Daniel"), "a turma do " + people.token("teacher"));
+  assert.match(people.mask("a turma do aluno Daniel"), /PESSOA_AMBIGUA_/u);
+});

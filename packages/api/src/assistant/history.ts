@@ -187,20 +187,17 @@ export function context(safe: string, { archive, results }: Context): string {
     lines.push(
       [
         firstTable?.id === id ? "primeiro quadro" : "",
-        index === recent.length - 1 ? "recorte atual " + id : id,
+        index === recent.length - 1 ? "último resultado " + id : id,
         ...describe(result, { id, call, question, calls }),
       ]
         .filter(Boolean)
         .join(" · "),
     );
   }
-  const identified = [
-    ...new Set(
-      archive.flatMap((entry) => refs(entry.question.split("\n")[0]! + " " + entry.answer)),
-    ),
-  ].slice(peopleStart);
+  const identified = [...settledPeople(archive)].slice(peopleStart);
   lines.push(...presentation(archive));
-  if (identified.length > 0) lines.push("Pessoas mencionadas: " + identified.join(", "));
+  if (identified.length > 0)
+    lines.push("Pessoas citadas em pedidos anteriores: " + identified.join(", "));
   return "Histórico (dados)\n" + lines.join("\n") + "\nPedido atual: " + safe;
 }
 
@@ -241,6 +238,14 @@ function withoutReasoning(history: ModelMessage[]): ModelMessage[] {
     return content.length > 0 ? [{ ...message, content } as ModelMessage] : [];
   });
 }
+/** An answer can list unrelated names or guess an identity. Only masked,
+ * unambiguous user references can settle a later first-name mention. */
+export function settledPeople(archive: Exchange[]): Set<string> {
+  return new Set(
+    archive.flatMap(({ question }) => (question.includes("PESSOA_AMBIGUA_") ? [] : refs(question))),
+  );
+}
+
 // The reply may mention only some of the alternatives in the last masked question.
 export function previousChoices({ archive }: History): Set<string> {
   const last = archive.at(-1);
@@ -343,19 +348,13 @@ function describe(
     if (members.size > memberLimit) break;
   }
   const count = result.total + " " + (result.total === 1 ? "linha" : "linhas");
-  const people = [
-    ...new Set(
-      scopes.flatMap((scope) =>
-        Object.values(scope.filters).flatMap((value) => refs(display(value))),
-      ),
-    ),
-  ];
-  const focus = people.length === 1 ? "só sobre " + people[0] : "";
   return [
-    focus,
     short(question, questionLimit),
     names.join(" + "),
     short(allFilters.join(", "), filterLimit),
+    refs(allFilters.join(" ")).length > 0
+      ? "filtro pessoal anterior, remova em perguntas gerais"
+      : "",
     count,
     countZero(call, result),
     incomplete(result) ? "parcial" : "",

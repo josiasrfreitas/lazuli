@@ -10,7 +10,14 @@ import type { Context, StaffUser } from "../trpc/context.js";
 import { holdsCapability, isAdministrator } from "../trpc/rbac.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Result, Results } from "./result.js";
-import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } from "./aliases.js";
+import {
+  Aliases,
+  createAliasBook,
+  type AliasBook,
+  type NameHints,
+  directory,
+  type Revealed,
+} from "./aliases.js";
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
@@ -34,7 +41,7 @@ export type Conversation = {
   /** On cancellation or failure discard this turn’s ids. An id is never reassigned. */
   discard(ids: readonly string[]): Promise<void>;
   result(id: string): Promise<Result>;
-  mask(text: string, offered?: ReadonlySet<string>): Promise<string>;
+  mask(text: string, hints?: NameHints): Promise<string>;
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
@@ -285,10 +292,10 @@ export async function openConversation(
       return Promise.resolve();
     },
     result: (id) => checked(() => Promise.resolve(saved(state, id))),
-    mask: (text, offered) =>
+    mask: (text, hints) =>
       checked(async ({ aliases }) => {
         const directoryEntries = await aliases();
-        return directoryEntries.mask(text, offered);
+        return directoryEntries.mask(text, hints);
       }),
     deliver: (text) =>
       checked(async ({ aliases, visible }) => {

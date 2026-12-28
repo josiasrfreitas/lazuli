@@ -153,6 +153,8 @@ export function createAliasBook(): AliasBook {
     salt: randomBytes(keyBytes).toString("hex"),
   };
 }
+const noTeacher =
+  " [sem correspondência como PROFESSOR. Nenhum docente com esse nome entre os professores disponíveis.]";
 const ordinalWidth = 3;
 const maxChoices = 8;
 function documentKey(value: string, salt: string): string {
@@ -241,9 +243,13 @@ export class Aliases implements References {
     if (!name) return false;
     if (term.startsWith("BUSCA_")) {
       const key = this.searches.get(term);
-      return (
-        key !== undefined && searchMatches(normalize(name), { key, prefix, salt: this.book.salt })
-      );
+      if (!key) return false;
+      const nickname = key.startsWith("BUSCA_PREFIXO:");
+      return searchMatches(normalize(nickname ? personalName(name) : name), {
+        key,
+        prefix: nickname || prefix,
+        salt: this.book.salt,
+      });
     }
     if (this.personRef(term)) return value === this.personRef(term);
     return prefix
@@ -265,7 +271,8 @@ export class Aliases implements References {
       .replaceAll(/([A-Z])([A-Z][a-z])/gu, "$1 $2");
     return components(parts).some((part) => part.length >= minimumNameLength && terms.has(part));
   }
-  mask(text: string, offered?: ReadonlySet<string>): string {
+  mask(text: string, hints?: NameHints): string {
+    const prior = hints && "has" in hints ? { offered: hints } : hints;
     const clean = text
       .normalize("NFKC")
       .replaceAll(/\S+@\S+/gu, hidden)
@@ -277,10 +284,10 @@ export class Aliases implements References {
     this.previousClasses(clean, options);
     const masked = substitute(clean, {
       options,
-      choice: (ids, mention) => this.choice(ids, { ...mention, offered }),
+      choice: (ids, mention) => this.choice(ids, { ...mention, ...prior }),
     });
     return redactContacts(
-      masked
+      this.maskPrefixes(masked)
         .replaceAll(
           /\b(negociadora?)\s+(?![A-Z_]+_\d+)([\p{L}\p{M}]+(?:\s+(?!(?:em|entre|no|na|desde|durante|até|para|por|hoje)\b)[\p{L}\p{M}]+)*)/giu,
           (...parts: string[]) =>
@@ -289,8 +296,30 @@ export class Aliases implements References {
         .replaceAll(
           /\b(alun[oa]|professora?|pagador[a]?|responsável|estudante|interessad[oa])\s+(\p{Lu}[\p{Ll}\p{M}]+(?:\s+\p{Lu}[\p{Ll}\p{M}]+)*)/gu,
           (...parts: string[]) =>
-            String(parts[1]) + " " + this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? ""),
+            String(parts[1]) +
+            " " +
+            this.marker("PESSOA_NAO_LOCALIZADA", parts[2] ?? "") +
+            (parts[1]?.startsWith("professor") ? noTeacher : ""),
         ),
+    );
+  }
+  // A nickname is a search, never a grant. Resolve it in the requested
+  // source so its authorization and role filters still apply.
+  private maskPrefixes(text: string): string {
+    return text.replaceAll(
+      /(?<![\p{L}\p{N}_])\p{Lu}[\p{Ll}\p{M}]{1,4}(?![\p{L}\p{M}\p{N}_])/gu,
+      (word: string, index: number) => {
+        const before = normalize(text.slice(0, index));
+        const term = normalize(word);
+        if (!prefixContext(term, before)) return word;
+        const match = [...this.entries].some(([id, entry]) => {
+          if (entry.maskOnly || id.startsWith(privatePrefix)) return false;
+          if (entry.kind === "TURMA" || entry.kind === "DOCUMENTO") return false;
+          const first = components(personalName(entry.name))[0];
+          return first && first.length > term.length && first.startsWith(term);
+        });
+        return match ? this.marker("BUSCA_PREFIXO", word) + " [apelido, use nomeComeca]" : word;
+      },
     );
   }
   private previousClasses(text: string, options: Map<string, Set<string>>): void {
@@ -319,11 +348,12 @@ export class Aliases implements References {
   private marker(kind: string, literal: string): string {
     const term = normalize(literal);
     const key = kind + ":" + String(term.length) + ":" + documentKey(term, this.book.salt);
+    const label = kind === "BUSCA_PREFIXO" ? "BUSCA" : kind;
     const value =
       this.book.ids.get(key) ??
-      kind + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
+      label + "_" + String(this.book.ids.size + 1).padStart(ordinalWidth, "0");
     this.book.ids.set(key, value);
-    if (kind === "BUSCA") this.searches.set(value, key);
+    if (label === "BUSCA") this.searches.set(value, key);
     this.literals.set(value, literal);
     return value;
   }
@@ -334,18 +364,22 @@ export class Aliases implements References {
     if (visible.size === 0) return this.marker("PESSOA_NAO_LOCALIZADA", mention.literal);
     return this.select(visible, mention);
   }
-  private select(ids: Set<string>, { before, literal, offered }: Mention): string {
+  private select(ids: Set<string>, mention: Mention): string {
+    const { before, literal } = mention;
     const kinds = new Set(Array.from(ids, (id) => this.entries.get(id)?.kind));
     const requested = roleAtEnd(before, kinds);
-    if (requested && !kinds.has(requested))
+    if (requested && !kinds.has(requested)) {
+      const missing = this.marker("PESSOA_NAO_LOCALIZADA", literal);
+      if (requested === "PROFESSOR") return missing + noTeacher;
       return (
-        this.marker("PESSOA_NAO_LOCALIZADA", literal) +
+        missing +
         " [sem correspondência como " +
         requested +
         ", consta como " +
         [...kinds].join(", ") +
         "]"
       );
+    }
     if (!requested && ordinaryWord({ before, literal })) return literal;
     const groups: string[][] = [];
     for (const id of ids) {
@@ -356,7 +390,7 @@ export class Aliases implements References {
     const candidates = groups.filter(
       (group) => !requested || group.some((id) => this.entries.get(id)?.kind === requested),
     );
-    const narrowed = this.narrow(candidates, { literal, offered });
+    const narrowed = this.narrow(candidates, mention);
     const choices = narrowed.slice(0, maxChoices).map((group) => {
       const tokens = group
         .map((id) => {
@@ -376,17 +410,31 @@ export class Aliases implements References {
       "] [Não deduza a identidade pela ocorrência relatada.]"
     );
   }
-  private narrow(
-    groups: string[][],
-    { literal, offered }: Pick<Mention, "literal" | "offered">,
-  ): string[][] {
-    if (!offered?.size || groups.length < 2) return groups;
+  private narrow(groups: string[][], { literal, offered, settled }: Mention): string[][] {
+    if (groups.length < 2) return groups;
+    const prior = this.byFirstName(groups, { literal, settled });
+    if (!offered?.size) return prior;
     const exact = groups.filter((group) =>
       group.some((id) => compact(this.entries.get(id)!.name) === compact(literal)),
     );
     if (exact.length === 1) return exact;
     const matches = groups.filter((group) =>
       group.some((id) => offered.has(this.book.ids.get(id) ?? "")),
+    );
+    return matches.length === 1 ? matches : prior;
+  }
+  private byFirstName(
+    groups: string[][],
+    { literal, settled }: Pick<Mention, "literal" | "settled">,
+  ): string[][] {
+    if (!settled?.size) return groups;
+    const matches = groups.filter((group) =>
+      group.some((id) => {
+        const token = this.book.ids.get(id);
+        if (!token || !this.book.mentions.has(token) || !settled.has(token)) return false;
+        const first = components(personalName(this.entries.get(id)!.name))[0];
+        return first === normalize(literal);
+      }),
     );
     return matches.length === 1 ? matches : groups;
   }
@@ -423,7 +471,12 @@ function compact(value: string): string {
   return normalize(value.normalize("NFKC")).replaceAll(/[^\p{L}\p{N}]/gu, "");
 }
 
-type Mention = { before: string; literal: string; offered?: ReadonlySet<string> | undefined };
+type PriorNames = {
+  offered?: ReadonlySet<string> | undefined;
+  settled?: ReadonlySet<string> | undefined;
+};
+export type NameHints = ReadonlySet<string> | PriorNames;
+type Mention = { before: string; literal: string } & PriorNames;
 function searchMatches(
   name: string,
   { key, prefix, salt }: { key: string; prefix: boolean; salt: string },
@@ -436,12 +489,25 @@ function searchMatches(
   }
   return false;
 }
+function prefixContext(term: string, before: string): boolean {
+  if (
+    !/\b(?:[ao]|d[ao]|professora?|profa?\.?|docente|alun[oa]|estudante|responsavel|pagadora?|interessad[oa])$/u.test(
+      before,
+    )
+  )
+    return false;
+  return !/^(?:de|da|do|dos|das|em|na|no|nas|nos|ou|se|ao|aos|um|uma|com|por|sem|para|pra|que|quem|quando|qual|onde|hoje|mes|ano|dia|hora|aula|turma|curso|sala|nota|pago|valor|total|mais|menos|manha|tarde|noite|escola)$/u.test(
+    term,
+  );
+}
+
 function roleAtEnd(
   before: string,
   kinds: ReadonlySet<Entry["kind"] | undefined>,
 ): PersonKind | undefined {
   if (/\bnegociadora?$/u.test(before)) return kinds.has("PROFESSOR") ? "PROFESSOR" : "COLABORADOR";
   if (/\b(?:professora?|profa?\.?|docente)$/u.test(before)) return "PROFESSOR";
+  if (!kinds.has("TURMA") && /\bturmas? d[oa]$/u.test(before)) return "PROFESSOR";
   if (/\b(?:alun[oa]|estudante)$/u.test(before)) return "ALUNO";
   if (/\binteressad[oa]$/u.test(before)) return "INTERESSADO";
   if (/\bpagadora?$/u.test(before)) return "PAGADOR";
