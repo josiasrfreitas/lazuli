@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
-import { lastDayOf, semestersOf } from "@lazuli/domain/registration-semesters";
+import { lastDayOf, semestersWithComing } from "@lazuli/domain/registration-semesters";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { holdsBack } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
@@ -132,7 +132,10 @@ function creditsOf({ holdings }: LedgerRows, frame: Frame): LedgerEnrollment["cr
     .toSorted((left, right) => left.from.localeCompare(right.from));
 }
 
-/** The ones on record; a contract nobody recorded an enrollment of has them worked out here. */
+/**
+ * The ones on record, and the ones it goes on to that the school has not registered yet. A contract
+ * nobody recorded an enrollment of has all of them worked out here.
+ */
 function semestersIn(
   { registrations, stays, semesters }: LedgerRows,
   enrollments: LedgerEnrollment[],
@@ -143,11 +146,12 @@ function semestersIn(
     enrollments.map(({ id, start, end, endedOn, classes }) => {
       const known = saved.get(id) ?? [];
       const classSemesterIds = classes.flatMap((stay) => semesterOf.get(stay.id) ?? []);
-      const names = semestersOf(
+      const all = semestersWithComing(
         { start, end: lastDayOf({ end, endedOn }), classSemesterIds },
         semesters,
       );
-      return [id, known.length > 0 ? known : names.map(({ name }) => name)];
+      const rest = known.length > 0 ? all.filter(({ recorded }) => !recorded) : all;
+      return [id, [...known, ...rest.map(({ name }) => name)]];
     }),
   );
 }

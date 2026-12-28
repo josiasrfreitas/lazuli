@@ -56,18 +56,42 @@ const HALVES = [
   { half: 1, from: "01-17", to: "06-19" },
   { half: 2, from: "07-18", to: "12-18" },
 ];
-/** The names of the semesters of a period from before the school registered any. */
-export function assumedSemesterNames({ start, end }: { start: string; end: string }): string[] {
+/** By the calendar of the school, every semester of the years a period goes through. */
+function assumedSemesters({ start, end }: { start: string; end: string }): SemesterDates[] {
   const [first, last] = [start, later(start, end)].map((day) => Number(day.slice(0, YEAR_END)));
   const years = Array.from({ length: last! - first! + 1 }, (_year, index) => first! + index);
-  const assumed = years.flatMap((year) =>
+  return years.flatMap((year) =>
     HALVES.map(({ half, from, to }) => {
       const name = `${year}.${half}`;
       return { id: name, name, start: `${year}-${from}`, end: `${year}-${to}` };
     }),
   );
-  const names = semestersOf({ start, end, classSemesterIds: [] }, assumed).map(({ name }) => name);
-  return names.length > 0 ? names : [nameOfDay(start)];
+}
+
+/**
+ * The semesters of a registration, oldest first, with the ones the school will only register later:
+ * a contract of a whole year goes past the last one on record. `recorded` is false for those.
+ */
+export function semestersWithComing(
+  span: RegistrationSpan,
+  semesters: readonly SemesterDates[],
+): (SemesterDates & { recorded: boolean })[] {
+  const recorded = semesters.map((semester) => ({ ...semester, recorded: true }));
+  const newest = recorded.toSorted((left, right) => left.start.localeCompare(right.start)).at(-1);
+  if (!newest || span.start === null || span.end === null) return semestersOf(span, recorded);
+  const names = new Set(recorded.map(({ name }) => name));
+  const coming = assumedSemesters({ start: span.start, end: span.end })
+    .filter(({ name, start }) => start > newest.start && !names.has(name))
+    .map((semester) => ({ ...semester, recorded: false }));
+  return semestersOf(span, [...recorded, ...coming]);
+}
+
+/** The names of the semesters of a period from before the school registered any. */
+export function assumedSemesterNames(period: { start: string; end: string }): string[] {
+  const names = semestersOf({ ...period, classSemesterIds: [] }, assumedSemesters(period)).map(
+    ({ name }) => name,
+  );
+  return names.length > 0 ? names : [nameOfDay(period.start)];
 }
 const JULY = "07";
 const nameOfDay = (day: string): string =>

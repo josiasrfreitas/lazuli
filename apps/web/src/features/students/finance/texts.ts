@@ -1,7 +1,7 @@
 import {
   assumedSemesterNames,
   lastDayOf,
-  semestersOf,
+  semestersWithComing,
 } from "@lazuli/domain/registration-semesters";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
@@ -86,7 +86,7 @@ export function enrollmentName(enrollment: Named, ledger: Naming): string {
   );
   const semesters =
     ledger.details.semesters[id] ??
-    semestersOf({ start, end, classSemesterIds }, ledger.semesters).map(({ name }) => name);
+    semestersWithComing({ start, end, classSemesterIds }, ledger.semesters).map(({ name }) => name);
   return semesterWords({ start, end, semesters });
 }
 export function enrollmentTitle(enrollment: Named, ledger: Naming): string {

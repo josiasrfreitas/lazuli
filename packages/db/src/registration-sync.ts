@@ -1,7 +1,7 @@
 // Runs in plain Node as well, from infra/deploy: types aside, it imports nothing that needs a build.
 import { planRegistrations } from "@lazuli/domain/registration-links";
 import type { RegistrationFacts, RegistrationPlan } from "@lazuli/domain/registration-links";
-import { semestersOf } from "@lazuli/domain/registration-semesters";
+import { semestersWithComing } from "@lazuli/domain/registration-semesters";
 import type { RegistrationSpan, SemesterDates } from "@lazuli/domain/registration-semesters";
 
 type Value = string | string[] | boolean | null;
@@ -207,7 +207,9 @@ export async function syncSemesters(query: Query, studentIds: string[] | null): 
   const add: SemesterLink[] = [];
   const remove: SemesterLink[] = [];
   for (const { id: registrationId, saved, ...span } of read.spans) {
-    const wanted = semestersOf(span, read.semesters).map(({ id }) => id);
+    const wanted = semestersWithComing(span, read.semesters).flatMap(({ id, recorded }) =>
+      recorded ? [id] : [],
+    );
     const row = (semesterId: string): SemesterLink => ({ registrationId, semesterId });
     add.push(...wanted.filter((id) => !saved.includes(id)).map((id) => row(id)));
     remove.push(...saved.filter((id) => !wanted.includes(id)).map((id) => row(id)));

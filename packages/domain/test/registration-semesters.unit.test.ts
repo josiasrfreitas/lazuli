@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { assumedSemesterNames, lastDayOf, semestersOf } from "../src/registration-semesters.js";
+import {
+  assumedSemesterNames,
+  lastDayOf,
+  semestersOf,
+  semestersWithComing,
+} from "../src/registration-semesters.js";
 
 const SEMESTERS = [
   { id: "c", name: "2027.1", start: "2027-01-16", end: "2027-06-19" },
@@ -10,6 +15,11 @@ const SEMESTERS = [
 type Day = string | null;
 const of = (...[start, end, ...classes]: [Day, Day, ...string[]]): string[] =>
   semestersOf({ start, end, classSemesterIds: classes }, SEMESTERS).map(({ name }) => name);
+/** With a mark on the ones the school has not registered. */
+const all = (...[start, end, ...classes]: [Day, Day, ...string[]]): string[] =>
+  semestersWithComing({ start, end, classSemesterIds: classes }, SEMESTERS).map(
+    ({ name, recorded }) => (recorded ? name : `${name}?`),
+  );
 const names = (start: string, end: string): string[] => assumedSemesterNames({ start, end });
 
 void it("a contract signed in December is of the semester that starts in January", () => {
@@ -52,4 +62,13 @@ void it("one that ended early goes only until the day before", () => {
   assert.deepEqual(names("2024-01-10", lastDayOf({ end: "2024-12-20", endedOn: "2024-03-25" })), [
     "2024.1",
   ]);
+});
+
+void it("a contract that goes past the last semester on record is also of the ones to come", () => {
+  assert.deepEqual(all("2027-01-20", "2027-12-20", "c"), ["2027.1", "2027.2?"]);
+  assert.deepEqual(all("2027-07-20", "2028-06-20"), ["2027.2?", "2028.1?"]);
+  assert.deepEqual(all("2027-01-10", "2027-08-10", "c"), ["2027.1"]);
+  // What came before the first one on record is left as it is known.
+  assert.deepEqual(all("2025-07-04", "2026-01-27", "a"), ["2026.1"]);
+  assert.deepEqual(all(null, null, "b"), ["2026.2"]);
 });
