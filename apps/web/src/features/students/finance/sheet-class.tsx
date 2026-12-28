@@ -3,7 +3,7 @@ import { useEffect, type ReactElement } from "react";
 import Link from "next/link";
 import { Badge, Button, InlineSkeleton, Switch } from "@lazuli/ui";
 import { CONTINUITY_KINDS, type ContinuityKind } from "@lazuli/domain";
-import { addMonths, type ClassStay } from "@lazuli/domain/student-ledger";
+import { addMonths, stayOutside, type ClassStay } from "@lazuli/domain/student-ledger";
 import { FORMATION_PATH } from "~/features/class-formation/links";
 import { sameClass, type Study } from "~/features/continuity/continuity-model";
 import { formatDateOnlyBR as date } from "~/lib/format";
@@ -159,6 +159,7 @@ function ChooseRoom({
           />
           <DateBox
             disabled={!stay || same}
+            {...(stay && { id: entryId(stay) })}
             label={copyPt.ledgerInClassSince}
             onCommit={(from) =>
               setState((now) =>
@@ -188,10 +189,8 @@ function ChooseRoom({
           {formatMessage(copyPt.ledgerRoomOutside, date(wrong.opensOn), date(wrong.closesOn))}
         </p>
       ) : null}
-      {!wrong && stay && !same && (stay.from < period.start || stay.from > period.end) ? (
-        <p className={styles.quiet} data-warn role="status">
-          {formatMessage(copyPt.ledgerClassOutsidePeriod, date(period.start), date(period.end))}
-        </p>
+      {!wrong && stay && !same ? (
+        <Outside closesOn={room?.semesterEnd} {...{ period, setState, stay }} />
       ) : null}
       {same ? <p className={styles.quiet}>{copyPt.continuityStageChangesToday}</p> : null}
       {offered.suggested ? null : (
@@ -207,6 +206,46 @@ function ChooseRoom({
         </p>
       )}
     </>
+  );
+}
+
+const entryId = ({ id }: ClassStay): string => `entrada-${id}`;
+/** A class entered before or after the enrollment, with both ways out one press away. */
+function Outside({
+  stay,
+  period,
+  closesOn,
+  setState,
+}: Pick<Part, "setState"> & {
+  stay: ClassStay;
+  period: Period;
+  closesOn: string | null | undefined;
+}): ReactElement | null {
+  const outside = stayOutside(stay, period);
+  if (!outside) return null;
+  const { start, end } = outside.extend;
+  // The enrollment goes to the end of the class, when that day is known.
+  const last = end && closesOn && closesOn > end ? closesOn : end;
+  return (
+    <p className={`${styles.quiet} ${styles.outside}`} data-wrong role="alert">
+      {outside.message}{" "}
+      <button
+        className={styles.again}
+        onClick={() =>
+          setState((now) => ({ ...now, ...(start && { start }), ...(last && { end: last }) }))
+        }
+        type="button"
+      >
+        {copyPt.ledgerExtendPeriod}
+      </button>{" "}
+      <button
+        className={styles.again}
+        onClick={() => document.querySelector<HTMLElement>(`#${entryId(stay)}`)?.focus()}
+        type="button"
+      >
+        {copyPt.ledgerFixEntry}
+      </button>
+    </p>
   );
 }
 
@@ -310,6 +349,7 @@ export function Classes({ state, setState, period }: Part & { period: Period }):
             value={stay.classId}
           />
           <DateBox
+            id={entryId(stay)}
             label={copyPt.ledgerInClassSince}
             onCommit={(from) =>
               set(
@@ -326,6 +366,12 @@ export function Classes({ state, setState, period }: Part & { period: Period }):
                 setState((now) => ({ ...now, stages: { ...now.stages, [stay.id]: stageId } }))
               }
               value={state.stages[stay.id] ?? ""}
+            />
+          ) : null}
+          {stay.classId ? (
+            <Outside
+              closesOn={options.find(({ key }) => key === stay.classId)?.room?.semesterEnd}
+              {...{ period, setState, stay }}
             />
           ) : null}
         </div>

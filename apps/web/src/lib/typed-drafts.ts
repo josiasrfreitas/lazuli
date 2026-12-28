@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 /** What was typed in a form, and what the person was seeing when they started. */
-export type TypedDraft = { seen: unknown; value: Record<string, unknown> };
+export type TypedDraft = {
+  seen: unknown;
+  value: Record<string, unknown>;
+  /** Has personal data, and the school's computers are shared: it lives only as long as the tab. */
+  inMemory?: true;
+};
 type Drafts = Map<string, TypedDraft>;
 
 const PREFIX = "lazuli:typed:";
@@ -37,9 +42,10 @@ function warn(event: BeforeUnloadEvent): void {
   event.preventDefault();
 }
 function written(owner: string, drafts: Drafts): void {
+  const stored = [...drafts].filter(([, { inMemory }]) => !inMemory);
   storage((session) => {
-    if (drafts.size === 0) session.removeItem(PREFIX + owner);
-    else session.setItem(PREFIX + owner, JSON.stringify(Object.fromEntries(drafts)));
+    if (stored.length === 0) session.removeItem(PREFIX + owner);
+    else session.setItem(PREFIX + owner, JSON.stringify(Object.fromEntries(stored)));
   });
   const some = [...owners.values()].some(({ size }) => size > 0);
   // Added twice it is still one.
@@ -50,8 +56,14 @@ function written(owner: string, drafts: Drafts): void {
 export function typedDraft(owner: string, key: string): TypedDraft | null {
   return draftsOf(owner).get(key) ?? null;
 }
+/** The last one kept with this beginning of key. */
+export function lastTyped(owner: string, prefix: string): TypedDraft | null {
+  const known = [...draftsOf(owner)].findLast(([key]) => key.startsWith(prefix));
+  return known?.[1] ?? null;
+}
 export function keepTyped(owner: string, key: string, draft: TypedDraft): void {
   const drafts = draftsOf(owner);
+  drafts.delete(key);
   drafts.set(key, draft);
   written(owner, drafts);
 }

@@ -13,6 +13,9 @@ import { PayerPick } from "./payer-pick";
 import { Classes, NextClass } from "./sheet-class";
 import {
   MAX_COUNT,
+  YEAR,
+  asFree,
+  discountOver,
   enrollmentFrom,
   firstOf,
   isFree,
@@ -25,7 +28,7 @@ import {
 } from "./sheet-state";
 import { chargesSomeone, endingToday, fullMonthly } from "./sheet-save";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
-import { TERM_LABEL, plural } from "./texts";
+import { TERM_LABEL, plural, tooMuchWords } from "./texts";
 import styles from "./sheet.module.css";
 
 export type Part = {
@@ -70,17 +73,18 @@ export function Conditions({
   const { payer } = useLedger().details;
   const count = tuitionIn(state.rows).length;
   const [typing, setTyping] = useState<string | null>(null);
+  const tooMany = Number(typing) > MAX_COUNT;
+  const [writing, setWriting] = useState(false);
+  const over = fixing || writing ? null : discountOver(state);
   const first = firstOf(state);
   const free = !fixing && isFree(state);
   const enrollment = enrollmentFrom(state, undefined);
   const none = TERM_NAMES.every((name) => !state.terms[name]);
   const recount = (text: string): void => {
-    const digits = text.replaceAll(/\D/gu, "").slice(0, 2);
+    const digits = text.replaceAll(/\D/gu, "");
     setTyping(digits);
-    if (digits !== "")
-      setState((now) =>
-        replan(now, { first: firstOf(now), count: Math.min(MAX_COUNT, Number(digits)) }, fixing),
-      );
+    if (digits !== "" && Number(digits) <= MAX_COUNT)
+      setState((now) => replan(now, { first: firstOf(now), count: Number(digits) }, fixing));
   };
   return (
     <>
@@ -127,7 +131,12 @@ export function Conditions({
           )}
         </label>
         {state.agreed ? (
-          <div className={styles.agreement} data-enter>
+          <div
+            className={styles.agreement}
+            data-enter
+            onBlur={() => setWriting(false)}
+            onInput={() => setWriting(true)}
+          >
             <div className={styles.three}>
               <Field
                 id="mensalidade"
@@ -148,7 +157,10 @@ export function Conditions({
                     <Input
                       id={id}
                       inputMode="numeric"
-                      onBlur={() => setTyping(null)}
+                      // Too many stays written, with the reason beside it, and is not saved.
+                      data-unsettled={tooMany || undefined}
+                      invalid={tooMany}
+                      onBlur={() => setTyping((now) => (tooMany ? now : null))}
                       onChange={(event) => recount(event.target.value)}
                       onFocus={(event) => event.currentTarget.select()}
                       size="sm"
@@ -169,9 +181,29 @@ export function Conditions({
                 )}
               </Field>
             </div>
+            {tooMany ? (
+              <p className={styles.quiet} data-wrong role="alert">
+                {formatMessage(copyPt.ledgerAtMostInstallments, MAX_COUNT)}
+              </p>
+            ) : null}
             {count === 0 ? (
               <>
-                <p className={styles.quiet}>{copyPt.ledgerFullScholarshipSheet}</p>
+                <p className={styles.quiet}>
+                  {free ? copyPt.ledgerFullScholarshipSheet : copyPt.ledgerNoInstallments}{" "}
+                  <button
+                    className={styles.again}
+                    onClick={() =>
+                      setState((now) =>
+                        free
+                          ? replan(now, { first: firstOf(now), count: YEAR }, false)
+                          : asFree(now),
+                      )
+                    }
+                    type="button"
+                  >
+                    {free ? copyPt.ledgerChargeTuition : copyPt.ledgerIsFullScholarship}
+                  </button>
+                </p>
                 {free ? <WhyFree setState={setState} state={state} /> : null}
               </>
             ) : (
@@ -181,6 +213,7 @@ export function Conditions({
                     {(id) => (
                       <Money
                         id={id}
+                        invalid={over?.term === name}
                         of={state.monthly}
                         onChange={(cents) =>
                           setState((now) => withTerms(now, { ...now.terms, [name]: cents }))
@@ -193,6 +226,11 @@ export function Conditions({
                 ))}
               </div>
             )}
+            {over && count > 0 ? (
+              <p className={styles.quiet} data-wrong role="alert">
+                {tooMuchWords(over)}
+              </p>
+            ) : null}
             {unset ? <NoSchoolTerms /> : null}
             {none && count > 0 && !awaitingTerms ? (
               <p className={styles.quiet}>{copyPt.ledgerNothingCounted}</p>

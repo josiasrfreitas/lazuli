@@ -14,7 +14,7 @@ import {
 } from "@lazuli/domain/student-ledger";
 import type { LedgerClosing, StudentLedger } from "@lazuli/validators";
 import copyPt from "../../../i18n/pt";
-import type { Payer } from "./payer-pick";
+import type { Payer } from "./payer";
 import type { Ledger } from "./use-ledger-saving";
 
 export type Fate = "cancel" | "keep" | "pick";

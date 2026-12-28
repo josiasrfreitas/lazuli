@@ -352,6 +352,8 @@ function changedElsewhere(
   const { before, after } = change.enrollments.find((pair) => pair.id === id)!;
   const wanted = change.undone ? after : before;
   const now = ledger.enrollments.find((row) => row.id === id);
+  if (!wanted && now)
+    return "A matrícula que ficou no lugar ganhou contrato ou outros dados em outra tela. Tire o que foi posto nela e desfaça de novo.";
   const riskOnly = before && after && sameFacts({ ...before, risk: after.risk }, after);
   if (!riskOnly || !now || now.risk !== wanted?.risk)
     return "Esta matrícula mudou depois, em outra tela. Ajuste a matrícula à mão.";

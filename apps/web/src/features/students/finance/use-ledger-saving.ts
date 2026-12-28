@@ -11,7 +11,15 @@ export type Ledger = StudentLedger;
 /** What a save does besides the money itself. */
 export type LedgerExtras = Pick<
   SaveStudentLedgerInput,
-  "others" | "payments" | "refunds" | "risks" | "closing" | "sheet" | "books"
+  | "others"
+  | "payments"
+  | "refunds"
+  | "risks"
+  | "closing"
+  | "sheet"
+  | "books"
+  | "newPayer"
+  | "payerIsAnother"
 > & {
   /** Asked only when the student's record has nobody. */
   payerId?: string;

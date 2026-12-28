@@ -217,12 +217,15 @@ async function writeFields(
   });
 }
 
+const LOOSE_KINDS = new Set<LedgerCharge["kind"]>(["ENROLLMENT_FEE", "OTHER"]);
+
 /** The name of a single charge is the name of its order, which every other list reads. */
 async function writeName(
   { database, actor }: LedgerContext,
   { change: { now, wanted }, orderId }: { change: Change; orderId: string },
 ): Promise<void> {
-  if (wanted.description === now.description || wanted.kind !== "OTHER") return;
+  const same = wanted.description === now.description && wanted.kind === now.kind;
+  if (same || !LOOSE_KINDS.has(wanted.kind)) return;
   const others = await database.installment.count({
     where: { orderId, id: { not: now.id }, deletedAt: null },
   });
@@ -232,8 +235,6 @@ async function writeName(
     data: { description: wanted.description || null, updatedById: actor.id },
   });
 }
-
-const LOOSE_KINDS = new Set<LedgerCharge["kind"]>(["ENROLLMENT_FEE", "OTHER"]);
 
 /** Only a loose charge nobody paid changes kind; a contract's rules depend on the kind. */
 async function writeKind(
