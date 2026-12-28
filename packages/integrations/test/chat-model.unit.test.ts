@@ -76,7 +76,7 @@ void it("does not count sealed reasoning against the assistant's question size",
       return Promise.reject(new Error("captured"));
     },
   });
-  const ask = (text: string, sealed: string) =>
+  const ask = (text: string, sealed: string): Promise<object> =>
     Promise.resolve(
       model.doStream({
         prompt: [

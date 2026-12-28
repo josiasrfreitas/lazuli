@@ -406,10 +406,7 @@ export class Aliases implements References {
       choices.join("; ") +
       (narrowed.length > maxChoices ? " e outras opções" : "") +
       "] [Não deduza a identidade pela ocorrência relatada.]" +
-      // "A turma do Marcos" usually names who teaches it, but may also name a student.
-      (/\bturmas? d[oa]$/u.test(before) && !kinds.has("PROFESSOR")
-        ? " [Nenhum docente com esse nome entre os professores disponíveis.]"
-        : "")
+      classOwner(before, kinds)
     );
   }
   private narrow(groups: string[][], { literal, offered, settled }: Mention): string[][] {
@@ -501,6 +498,13 @@ function prefixContext(term: string, before: string): boolean {
   return !/^(?:de|da|do|dos|das|em|na|no|nas|nos|ou|se|ao|aos|um|uma|com|por|sem|para|pra|que|quem|quando|qual|onde|hoje|mes|ano|dia|hora|aula|turma|curso|sala|nota|pago|valor|total|mais|menos|manha|tarde|noite|escola)$/u.test(
     term,
   );
+}
+
+/** "A turma do Marcos" usually names who teaches it, but may also name a student. */
+function classOwner(before: string, kinds: ReadonlySet<Entry["kind"] | undefined>): string {
+  return /\bturmas? d[oa]$/u.test(before) && !kinds.has("PROFESSOR")
+    ? " [Nenhum docente com esse nome entre os professores disponíveis.]"
+    : "";
 }
 
 function roleAtEnd(

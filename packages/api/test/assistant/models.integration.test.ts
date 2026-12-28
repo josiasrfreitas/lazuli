@@ -139,7 +139,7 @@ void it("refuses a model outside the list, and any model asked by who is not the
       [LUNA],
     );
     // Offering the better model in the settings is all it takes to answer everyone with it.
-    const offer = (offeredModelIds: string[]) =>
+    const offer = (offeredModelIds: string[]): Promise<object> =>
       db.chatSettings.update({
         where: settings,
         data: { offeredModelIds, defaultModelId: offeredModelIds[0]! },

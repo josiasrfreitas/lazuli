@@ -114,7 +114,8 @@ export async function begin(session: Session, admission: Admission): Promise<Lea
     const existing = await prior(tx, { ...admission, staffUser, now });
     if (existing) return existing;
     const { sessionId, fresh, turn } = admission;
-    const model = admission.model ?? schoolLapisModel((await readChatSettings(tx)).offeredModelIds);
+    const settings = await readChatSettings(tx);
+    const model = admission.model ?? schoolLapisModel(settings.offeredModelIds);
     const price = chatModelPrice(model);
     if (!price) throw new Error("Unavailable");
     await claim(tx, { sessionId, staffUser, now, fresh });
