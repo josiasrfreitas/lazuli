@@ -8883,7 +8883,7 @@
   "ledgerManyFees": "{0} fees",
   "ledgerOneLoose": "1 one-off charge",
   "ledgerManyLoose": "{0} one-off charges",
-  "ledgerSearchClass": "Search by teacher, stage, day or time",
+  "ledgerSearchClass": "Teacher, stage, day or time",
   "ledgerNoClassFound": "No class matches these words.",
   "ledgerShiftDue": "Move the due date",
   "ledgerFeeNoteWhere": "Shows on this page and may show in Receivables.",
