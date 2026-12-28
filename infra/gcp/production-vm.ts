@@ -104,7 +104,27 @@ export function applicationVm({
     ),
   ];
   const target = { network: subnet.network, targetServiceAccounts: [host.email] };
+  // Promote the existing ephemeral IP in place before changing DNS.
+  const directIp = config.get("directHttpsIp");
+  const address = directIp
+    ? new gcp.compute.Address(
+        "vm-direct",
+        { name: name + "-direct", region, address: directIp },
+        { protect: true },
+      )
+    : undefined;
   const firewall = [
+    ...(address
+      ? [
+          new gcp.compute.Firewall("vm-direct", {
+            ...target,
+            name: name + "-direct",
+            priority: 900,
+            sourceRanges: ["0.0.0.0/0"],
+            allows: [{ protocol: "tcp", ports: ["80", "443"] }],
+          }),
+        ]
+      : []),
     new gcp.compute.Firewall("vm-iap", {
       ...target,
       name: name + "-iap",
@@ -150,7 +170,9 @@ export function applicationVm({
         enableVtpm: true,
         enableIntegrityMonitoring: true,
       },
-      networkInterfaces: [{ subnetwork: subnet.id, accessConfigs: [{}] }],
+      networkInterfaces: [
+        { subnetwork: subnet.id, accessConfigs: [address ? { natIp: address.address } : {}] },
+      ],
       serviceAccount: { email: host.email, scopes: ["cloud-platform"] },
       metadata: {
         "enable-oslogin": "TRUE",

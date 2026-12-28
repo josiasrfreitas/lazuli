@@ -1,0 +1,14 @@
+# private.googleapis.com VIPs via Private Google Access on the staging subnet.
+reverse_proxy 199.36.153.8:443 199.36.153.9:443 199.36.153.10:443 199.36.153.11:443 {
+	transport http {
+		tls
+		tls_server_name lazuli-staging-web-oglru4clnq-uc.a.run.app
+	}
+	header_up Host lazuli-staging-web-oglru4clnq-uc.a.run.app
+	header_up -Forwarded
+	header_up -X-Real-IP
+	header_up -X-Serverless-Authorization
+	header_up X-Forwarded-For {remote_host}
+	header_up X-Forwarded-Proto https
+	header_up X-Forwarded-Host {$DOMAIN}
+}

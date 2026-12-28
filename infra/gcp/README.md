@@ -288,3 +288,26 @@ O destino de staging deve permanecer no Cloud Run. Para voltar a web ao backend
 anterior, reaplicar `edge` com `routeProductionVm=false` após verificar a revisão
 compatível. A rota não controla o worker. Drenar o consumidor ativo e confirmar
 sua desconexão antes de reativar o outro em qualquer sentido.
+
+## HTTPS direto nas VMs
+
+A decisão de usar Caddy direto substitui a exigência de entrada pelo balanceador
+acima. Cada ambiente mantém seu próprio IP regional e seu próprio serviço
+`lazuli-direct`, independente dos reinícios do Compose. A VM de produção atende
+a web local em 8181. Em staging, somente o proxy e o worker ficam na e2-micro.
+O proxy usa o VIP privado do Google com TLS e o nome do serviço Cloud Run.
+Conferir esse nome ao recriar o serviço. Manter o ingresso restrito e mínimo zero.
+
+1. Confirmar que `directHttpsIp` ainda corresponde ao IP da VM em cada ambiente.
+   Promover via Pulumi em staging e prod. Abortar em caso de troca de VM ou IP.
+2. Aplicar edge com `prepareDirectHttps`. Apenas a validação ACME em HTTP segue
+   para as VMs. Conferir o redirecionamento das demais URLs e o HTTPS anterior.
+3. Na revisão aprovada, executar `bash infra/deploy/gcp/direct/deploy.sh staging`
+   e depois `bash infra/deploy/gcp/direct/deploy.sh prod`. Repetir após reconstrução
+   do host ou atualização do Caddy. O serviço usa o binário da imagem implantada
+   e guarda as chaves em diretório privado persistente. A renovação exige TCP 80.
+4. Verificar os backends de validação, certificado e login com curl --resolve,
+   origem e redirecionamentos. Confirmar a confiança no gateway local pelo proxy
+   interno de produção antes do corte. Trocar os registros A na GoDaddy, um por
+   vez. Restaurar o IP global anterior em caso de falha. Preservar o balanceador
+   até passar o TTL observado e validar o acesso público nos dois ambientes.

@@ -6,6 +6,48 @@ const domains = {
   prod: "lazuli.fisklagarto.com.br",
 };
 
+// Let Caddy complete HTTP-01 while DNS still points at the Google load balancer.
+function acmeBackend(env: string, domain: string, region: string) {
+  const name = `lazuli-${env}-acme`;
+  const zone = region + "-a";
+  const project = new pulumi.Config("gcp").require("project");
+  const instance = `lazuli-${env}-vm`;
+  const vm = gcp.compute.getInstanceOutput({ name: instance, zone });
+  const group = new gcp.compute.NetworkEndpointGroup(name, {
+    name,
+    zone,
+    networkEndpointType: "GCE_VM_IP_PORT",
+    network: `projects/${project}/global/networks/lazuli-private`,
+    subnetwork: `projects/${project}/regions/${region}/subnetworks/lazuli-${env}`,
+  });
+  const endpoint = new gcp.compute.NetworkEndpoint(name, {
+    zone,
+    networkEndpointGroup: group.name,
+    instance,
+    ipAddress: vm.networkInterfaces.apply(([nic]) => {
+      if (!nic?.networkIp) throw new Error("Missing internal IP for " + instance);
+      return nic.networkIp;
+    }),
+    port: 80,
+  });
+  const health = new gcp.compute.HealthCheck(name, {
+    name,
+    httpHealthCheck: { host: domain, port: 80, requestPath: "/healthz" },
+  });
+  return new gcp.compute.BackendService(
+    name,
+    {
+      name,
+      protocol: "HTTP",
+      loadBalancingScheme: "EXTERNAL_MANAGED",
+      enableCdn: false,
+      healthChecks: health.id,
+      backends: [{ group: group.selfLink, balancingMode: "RATE", maxRatePerEndpoint: 10 }],
+    },
+    { dependsOn: [endpoint] },
+  ).id;
+}
+
 export function edge(region: string) {
   const config = new pulumi.Config();
   const certificates = config.getObject<string[]>("certificates") ?? [];
@@ -16,6 +58,7 @@ export function edge(region: string) {
   ) {
     throw new Error("Each route requires a certificate for the corresponding environment.");
   }
+  const prepareDirectHttps = config.getBoolean("prepareDirectHttps") ?? false;
   const productionVm = config.getBoolean("routeProductionVm") ?? false;
   if (productionVm && !routes.includes("prod")) {
     throw new Error("The VM requires the production HTTPS route.");
@@ -122,9 +165,17 @@ export function edge(region: string) {
         stripQuery: true,
       },
       hostRules: backends.map(({ env, domain }) => ({ hosts: [domain], pathMatcher: env })),
-      pathMatchers: backends.map(({ env }) => ({
+      pathMatchers: backends.map(({ env, domain }) => ({
         name: env,
         defaultUrlRedirect: { httpsRedirect: true, stripQuery: false },
+        pathRules: prepareDirectHttps
+          ? [
+              {
+                paths: ["/.well-known/acme-challenge/*"],
+                service: acmeBackend(env, domain, region),
+              },
+            ]
+          : undefined,
       })),
     });
     const http = new gcp.compute.TargetHttpProxy("http", {
