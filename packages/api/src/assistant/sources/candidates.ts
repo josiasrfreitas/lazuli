@@ -50,7 +50,7 @@ export const candidates: Source = {
   key: "lista_interessados",
   example: "situacao=WAITING",
   meaning:
-    "Cadastro por chegada, até hoje por padrão. Só fila atual, sem histórico de saídas, semestre de interesse ou turno desejado.",
+    "Cadastro por chegada. Só fila atual, sem histórico de saídas, semestre de interesse ou turno desejado.",
   date: {
     column: "data",
     basis: "snapshot",
@@ -111,13 +111,12 @@ export const candidates: Source = {
   },
   async query(context) {
     const { tx, references, now, personIds } = context;
-    const today = saoPauloDateOnly(now);
     const ids = personIds?.get("interessado");
     const students = personIds?.get("aluno");
     const rows = await tx.admissionCandidate.findMany({
       where: {
         deletedAt: null,
-        createdAt: instantRange({ ...context, to: context.to ?? today }),
+        createdAt: instantRange(context),
         ...(ids && { id: { in: [...ids] } }),
         ...(students && { studentId: { in: [...students] } }),
       },
@@ -140,6 +139,7 @@ export const candidates: Source = {
     const queue = await tx.$queryRaw<{ id: string; queue: string }[]>(allocationQueue);
     const queues = new Map(queue.map((row) => [row.id, row.queue]));
     const labels = await catalogLabels(context);
+    const today = saoPauloDateOnly(now);
     return complete(rows).map((row) => ({
       ...calendarDate(saoPauloDateOnly(row.createdAt)),
       interessado: references.token(row.id),
