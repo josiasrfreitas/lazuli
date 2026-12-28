@@ -57,7 +57,7 @@ export function keptAmounts(lines: readonly ScheduleLine[], change: AgreedChange
   const counts = new Map<number, number>();
   for (const cents of amounts) counts.set(cents, (counts.get(cents) ?? 0) + 1);
   const groups = [...counts].map(([cents, count]) =>
-    formatMessage(copyPt.contractOpenKeepsGroup, count, money(cents)),
+    formatMessage(copyPt.formatOf3, count, money(cents)),
   );
   return formatMessage(copyPt.contractOpenKeeps, listed.format(groups));
 }
