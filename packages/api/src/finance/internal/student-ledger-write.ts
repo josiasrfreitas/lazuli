@@ -11,6 +11,7 @@ import {
   isAgreedAgain,
   isRecharged,
   replayReceipts,
+  returnEntries,
   writeUncounted,
 } from "./student-ledger-recharge.js";
 import { sellBooks } from "./student-ledger-books.js";
@@ -113,7 +114,8 @@ const chargedAgain = (context: LedgerContext, plan: ChargePlan): boolean =>
 function fits(plan: ChargePlan, context: LedgerContext): boolean {
   const { now, wanted, sent, targets } = plan;
   if (!now) return true;
-  if (!wanted) return now.receipts.length === 0;
+  // Money that all went back is history: it leaves with the charge and returns with it, untouched.
+  if (!wanted) return now.receipts.every(({ cents }) => cents === 0);
   if (now.receipts.length === 0 || chargedAgain(context, plan)) return true;
   // The receipt has to be entered again for its late fee to be another.
   if (movesSplit(now, wanted)) return false;
@@ -197,7 +199,7 @@ async function takeBackMoney(
       paymentAllocationIds,
     });
     for (const student of students) {
-      const now = await readFacts(context, student.studentId);
+      const now = await afterRefunds(context, student);
       student.now = { ...now, charges: withoutEmptied(now.charges, taken) };
     }
   }
@@ -206,7 +208,7 @@ async function takeBackMoney(
 
 /**
  * A canceled charge whose money came back reads as paid, but it still has to be opened again, with
- * its book, before that money is settled.
+ * its book, before that money is settled or a receipt after it leaves.
  */
 async function afterRefunds(context: LedgerContext, { studentId, now }: Student): Promise<Known> {
   const canceled = new Set(now.charges.filter((row) => row.canceled).map(({ id }) => id));
@@ -221,7 +223,30 @@ async function restoreRemoved(context: LedgerContext, student: Student): Promise
   const known = byId(student.now.charges);
   const missing = student.wanted.charges.filter(({ id }) => !known.has(id));
   const ids = missing.map(({ id }) => id);
-  if (await restoreCharges(context, ids)) student.now = await readFacts(context, student.studentId);
+  const removed = await context.database.installment.findMany({
+    where: { id: { in: ids }, deletedAt: {} },
+    select: { id: true, deletedAt: true },
+  });
+  if (!(await restoreCharges(context, ids))) return;
+  student.now = await readFacts(context, student.studentId);
+  // Removed with receipts given back, it lost for a time what they had on the books.
+  const back = byId(student.now.charges);
+  const emptied = new Set(
+    missing
+      .filter(
+        ({ id, settled, receipts }) =>
+          receipts.length > 0 &&
+          receipts.every(({ cents }) => cents === 0) &&
+          !sameFacts(back.get(id)?.settled, settled),
+      )
+      .map(({ id }) => id),
+  );
+  if (!context.reverting || emptied.size === 0) return;
+  await returnEntries(
+    context,
+    removed.filter(({ id }) => emptied.has(id)),
+  );
+  student.now = await readFacts(context, student.studentId);
 }
 
 const isOwn = ({ studentId }: Student, context: LedgerContext): boolean =>

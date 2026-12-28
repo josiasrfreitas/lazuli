@@ -91,6 +91,20 @@ async function restoreEntries(
   });
 }
 
+type Removed = { id: string; deletedAt: Date | null };
+/** What the receipts of these charges had on the books, taken off in the instant they were removed. */
+export async function returnEntries(
+  { database, actor }: LedgerContext,
+  removed: Removed[],
+): Promise<void> {
+  for (const { id: installmentId, deletedAt } of removed)
+    if (deletedAt)
+      await database.installmentAdjustment.updateMany({
+        where: { installmentId, paymentAllocationId: { not: null }, deletedAt },
+        data: { deletedAt: null, updatedById: actor.id },
+      });
+}
+
 async function leaveOutOne(context: LedgerContext, change: Uncounted): Promise<void> {
   const { database, actor, now: clock } = context;
   const { cents, ...receipt } = change;
