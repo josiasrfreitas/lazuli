@@ -266,7 +266,7 @@ function Classes({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement
           {formatMessage(copyPt.formatSince3, date(stay.from))}
         </Line>
       ))}
-      {over ? null : <ChangeClass some={classes.length > 0} />}
+      {over ? null : <ChangeClass enrollmentId={enrollment.id} some={classes.length > 0} />}
       {over && classes.length === 0 ? <p className={styles.quiet}>{copyPt.noClass}</p> : null}
     </section>
   );

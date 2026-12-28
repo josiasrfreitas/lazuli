@@ -9178,5 +9178,6 @@
   "contractOpenHowToChange": "Para mudar ou tirar alguma, volte à aba Parcelas.",
   "contractApplyAgreedOne": "Aplicar {0} à próxima de {2}",
   "contractApplyAgreedMany": "Aplicar {0} às {1} próximas de {2}",
-  "contractOpenKeeps": "Parcelas em aberto que continuam como estão: {0}."
+  "contractOpenKeeps": "Parcelas em aberto que continuam como estão: {0}.",
+  "ledgerDidChooseClass": "{0} na turma {1}, desde {2}"
 }

@@ -22,6 +22,7 @@ export type Target =
   | { kind: "charge"; id: string; tab?: "edit" }
   | { kind: "add"; stageId?: string; book?: true }
   | { kind: "close"; id: string }
+  | { kind: "class"; id: string }
   | { kind: "log" };
 /** A part of the contract of an enrollment, open over the page to be changed. */
 export type ContractTarget = { enrollmentId: string; tab: ContractTab };

@@ -12,7 +12,11 @@ void test("a student without a class is sent to where the class is chosen", () =
   );
   assert.equal(classDestination({ ...base, intake: false, enrollments: [] }), "/turmas");
   const former = [{ current: false, entryDate: "2025-02-01" }];
-  assert.equal(classDestination({ ...base, enrollments: former }), "/turmas");
+  assert.equal(
+    classDestination({ ...base, enrollments: former }),
+    "/alunos/aluno?secao=financeiro&escolherTurma=1",
+  );
+  assert.equal(classDestination({ ...base, intake: false, enrollments: former }), "/turmas");
 });
 
 void test("a current or upcoming class needs no notice", () => {

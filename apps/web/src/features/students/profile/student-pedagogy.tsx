@@ -25,6 +25,8 @@ import { OccurrenceClassContext } from "~/features/pedagogical-follow-up/occurre
 import { classOutsideHeader } from "./pedagogy/stage-model";
 import { PedagogyPanel } from "./pedagogy/pedagogy-panel";
 import { ContractTerminationNotice } from "./contract-termination-notice";
+import { chooseClassHref } from "~/features/continuity/class-links";
+import { useIntakeAvailable } from "../new-student/intake-access";
 import { StudentChooseClass } from "./student-choose-class";
 import type { RouterOutputs } from "@lazuli/api";
 
@@ -181,7 +183,7 @@ function NoCurrentEnrollment({
   );
 }
 
-/** The first class has its own step here; a returning student joins from the class itself. */
+/** The first class has its own step here; a returning student joins from the enrollment. */
 function ChooseClassAction({
   hasHistory,
   studentId,
@@ -191,9 +193,13 @@ function ChooseClassAction({
   studentId: string;
   active: boolean;
 }): ReactElement | null {
+  const intake = useIntakeAvailable();
   if (!hasHistory) return <StudentChooseClass studentId={studentId} />;
   return active ? (
-    <Button nativeButton={false} render={<Link href="/turmas" />}>
+    <Button
+      nativeButton={false}
+      render={<Link href={intake ? chooseClassHref(studentId) : "/turmas"} />}
+    >
       {copyPt.chooseStudentClass} <ArrowRight aria-hidden="true" />
     </Button>
   ) : null;

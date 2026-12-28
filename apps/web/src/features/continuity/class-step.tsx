@@ -16,7 +16,7 @@ import { formatMessage } from "../../i18n/format-message";
 import { formatDateOnlyBR } from "~/lib/format";
 import { FORMATION_PATH } from "~/features/class-formation/links";
 import { CancelEntry } from "./cancel-entry";
-import { firstClassHref, placementHref } from "./class-links";
+import { chooseClassHref, placementHref } from "./class-links";
 import { ClassOptions, roomSchedule, roomStage } from "./class-options";
 import {
   openProposal,
@@ -109,7 +109,7 @@ function NoStudy({
     return (
       <p className={styles.quiet}>
         {copyPt.continuityNoEnrollment}{" "}
-        <Link className={styles.link} href={firstClassHref(studentId)}>
+        <Link className={styles.link} href={chooseClassHref(studentId)}>
           {copyPt.chooseStudentClass}
         </Link>
       </p>
@@ -127,9 +127,11 @@ function NoStudy({
         </span>
       </p>
       {entry.placement && (
-        <Link className={styles.link} href={placementHref(entry.placement)}>
-          {copyPt.continuityAnotherInFormation}
-        </Link>
+        <p className={styles.quiet}>
+          <Link className={styles.link} href={placementHref(entry.placement)}>
+            {copyPt.continuityAnotherInFormation}
+          </Link>
+        </p>
       )}
       {entry.entryActionId && (
         <CancelEntry
