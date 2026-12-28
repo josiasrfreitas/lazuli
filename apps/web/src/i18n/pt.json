@@ -8881,6 +8881,7 @@
   "ledgerSearchClass": "Buscar por professor, estágio, dia ou horário",
   "ledgerNoClassFound": "Nenhuma turma com essas palavras.",
   "ledgerShiftDue": "Mover o vencimento",
+  "ledgerFeeNoteWhere": "Aparece nesta página e pode aparecer em Recebíveis.",
   "ledgerNoteWhere": "Aparece na lista e no histórico desta página. Não vai para Recebíveis, contrato nem recibo.",
   "ledgerAddNoteLine": "Adicionar observação",
   "ledgerNoteIs": "Observação: {0}",

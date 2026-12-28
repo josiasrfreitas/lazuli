@@ -173,6 +173,16 @@ void test("one press moves this and the next ones a month, or only this one", as
   assert.equal(fieldOf("Novo vencimento").value, "31/03/2027");
 });
 
+void test("the note of a fee says it may show in the receivables", async () => {
+  await openPage(() =>
+    studentLedger([tuition(2, "2027-01-11", { kind: "ENROLLMENT_FEE", enrollmentId: null })]),
+  );
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  await settle(() => press("Adicionar observação"));
+  assert.match(said(panel()), /pode aparecer em Recebíveis/u);
+  assert.doesNotMatch(said(panel()), /Não vai para Recebíveis/u);
+});
+
 void test("tuition has a note, a loose charge has a name, and only what can change offers it", async () => {
   await openPage(() =>
     studentLedger([
