@@ -48,7 +48,10 @@ export function Panel({
 }): ReactElement {
   const { open, saving, unsure, readOnly, dismiss, sheet, ...store } = useStore();
   // What the sheet could not save is said there, and not behind it as well.
-  const failure = sheet ? null : store.failure;
+  const { failure: refused } = store;
+  const isTold = typeof refused === "object" && refused?.done;
+  // What was already done is told by the whole panel, once.
+  const failure = sheet || isTold ? null : refused;
   const blocked = readOnly && !saves;
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
