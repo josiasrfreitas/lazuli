@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { normalizeSteps } from "../../src/assistant/calculation/shorthand.js";
 import { calculate } from "../../src/assistant/calculation/index.js";
 import type { Result, Results } from "../../src/assistant/result.js";
 
@@ -136,4 +137,13 @@ void it("accepts annotated SQL identifiers and concatenation without rewriting l
     { engine: "sql", results: reads() },
   );
   assert.deepEqual(result.rows, [{ amount: 2, literal: '"aluno:nome"' }]);
+});
+void it("keeps a later column whose own name ends like the right side of a join", () => {
+  const tables = [...reads().values()];
+  const own = { op: "filter", column: "valor_reais_right", test: "gt", value: 1 };
+  const join = { op: "join", right: tables[1]!.name, by: ["aluno"] };
+  const group = { op: "group", by: ["aluno"], metrics: { valor_reais_right: "count" } };
+  assert.deepEqual(normalizeSteps([join, group, own], tables).at(-1), own);
+  const [, direct] = normalizeSteps([join, own], tables) as { column: string }[];
+  assert.equal(direct?.column, tables[1]!.name + "_valor_reais");
 });

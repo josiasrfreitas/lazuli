@@ -95,9 +95,15 @@ export function normalizeSteps(raw: JsonValue | undefined, tables: Result[]): Js
   );
   const first = list[0];
   const join = object(first) && first.op === "join" && first.right === tables[1]?.name;
-  const expanded = list
-    .flatMap((item, index) => expand(item, index))
-    .map((step) => (join ? rightColumn(step, tables) : step));
+  const steps = list.flatMap((item, index) => expand(item, index));
+  // Later steps may name a column of their own that way, so only filters right after the join count.
+  const later = steps.findIndex(
+    (step, index) => index > 0 && !(object(step) && step.op === "filter"),
+  );
+  const last = later === -1 ? steps.length : later;
+  const expanded = steps.map((step, index) =>
+    join && index < last ? rightColumn(step, tables) : step,
+  );
   check(expanded.length <= maxSteps, "Use até 32 passos contando filter e group separadamente.");
   return expanded;
 }
