@@ -8861,6 +8861,7 @@
   "ledgerWithFeesIn": "{0}, including {1} of late fee and interest",
   "ledgerDidGiveBack": "Money given back: {0}, {1}",
   "ledgerTypedAlreadyPaid": "You had typed {0}, and someone else has already received this charge.",
+  "ledgerBackUnderTerms": "Under today’s terms, {0} of {1} comes to {2}.",
   "ledgerLosesMoney": "{0}: {1} less",
   "ledgerGainsMoney": "{0}: {1} more",
   "ledgerReadElsewhereDiscount": "{0} stay in this charge, with a discount of {2}. {1} are left.",

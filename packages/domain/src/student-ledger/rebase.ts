@@ -1,0 +1,152 @@
+import { expectedOn, forgiveCharges, giveMoreTime } from "./charges.js";
+import { recharged } from "./recharge.js";
+import { readReceipt, withReceipt } from "./receipt.js";
+import { accountOf, balanceOf } from "./account.js";
+import { takeTimeBack } from "./redate.js";
+import { sameFacts } from "./same-facts.js";
+import { termsAt } from "./terms.js";
+import { TERM_NAMES, type Charge, type LedgerFacts, type TermName } from "./types.js";
+
+/** The side of a change that is undone, or redone, and the one it goes back to. */
+export type Flip = {
+  left: Charge;
+  to: Charge;
+  /** The contract gave new terms since then to what was unpaid on this date. */
+  isReached: boolean;
+};
+type Own = Charge["own"];
+
+/** The charge without what a change of terms works out again by itself. */
+function apartFromTerms({ own, extended, settled, ...charge }: Charge): object {
+  const { owed: _owed, ...agreed } = extended ?? { owed: 0 };
+  const { interest: _interest, lateFee: _fee, pending: _pending, ...divided } = settled ?? {};
+  // A discount for any day is part of the amount, and no term of the contract's edition.
+  return { ...charge, discount: own.discount ?? 0, agreed, divided };
+}
+
+/** Whether only late fee, interest or the discount for paying on time are others by now. */
+export const onlyTermsMoved = (now: Charge, left: Charge): boolean =>
+  sameFacts(apartFromTerms(now), apartFromTerms(left));
+
+/** Interest and the discount for paying on time are a share of the amount; a late fee is not. */
+const follows = (name: TermName): boolean => name === "interest" || name === "punctuality";
+
+/** Paid or canceled when the contract was edited, it kept old terms that it only had for being so. */
+function restated(ledger: LedgerFacts, { to, isReached }: Flip): Own | null {
+  const now = rowOf(ledger, to.id);
+  const enrollment = ledger.enrollments.find(({ id }) => id === to.enrollmentId);
+  const wasClosed = now.canceled || balanceOf(accountOf(ledger, now)) <= 0;
+  const isOpen = !to.canceled && balanceOf(accountOf(put(ledger, to), to)) > 0;
+  if (!isReached || !wasClosed || !isOpen || to.kind !== "TUITION" || !enrollment?.monthly)
+    return null;
+  const terms = termsAt(enrollment, to.due);
+  const share = (cents: number | null): number | null =>
+    cents && Math.round((cents * to.cents) / enrollment.monthly!);
+  return {
+    ...(to.own.discount !== undefined && { discount: to.own.discount }),
+    lateFee: terms.lateFee,
+    interest: share(terms.interest),
+    punctuality: share(terms.punctuality),
+  };
+}
+
+/** The terms of today, except where the change itself had moved one. */
+function ownNow(now: Charge, { left, to }: Flip): Own {
+  const own: Own = {};
+  for (const name of TERM_NAMES) {
+    const kept = now.own[name];
+    const isOfToday = left.own[name] === to.own[name] && kept !== left.own[name];
+    const value =
+      isOfToday && kept && follows(name) && now.cents > 0
+        ? Math.round((kept * to.cents) / now.cents)
+        : kept;
+    const chosen = isOfToday ? value : to.own[name];
+    if (chosen !== undefined) own[name] = chosen;
+  }
+  return own;
+}
+
+const rowOf = ({ charges }: LedgerFacts, id: string): Charge =>
+  charges.find((row) => row.id === id)!;
+const put = <T extends LedgerFacts>(ledger: T, charge: Charge): T => ({
+  ...ledger,
+  charges: ledger.charges.map((row) => (row.id === charge.id ? charge : row)),
+});
+
+type Extended = Charge["extended"];
+const sameAgreement = (a: Extended, b: Extended): boolean =>
+  (a?.on ?? null) === (b?.on ?? null) && (a?.forgiven ?? 0) === (b?.forgiven ?? 0);
+
+/** The agreement goes or comes back, with what the delay costs under the terms of today. */
+function agreed<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
+  const row = rowOf(ledger, to.id);
+  const { extended } = to;
+  if (left.due === to.due && sameAgreement(left.extended, extended)) return ledger;
+  if (!extended || (left.extended && left.extended.on > extended.on))
+    return takeTimeBack(ledger, row, to.due);
+  const next =
+    left.due === to.due ? ledger : giveMoreTime(ledger, row, { due: to.due, today: extended.on });
+  const before = left.extended?.on === extended.on ? (left.extended.forgiven ?? 0) : 0;
+  const cents = (extended.forgiven ?? 0) - before;
+  if (cents < 0) return takeTimeBack(ledger, row, to.due);
+  return cents === 0
+    ? next
+    : forgiveCharges(next, rowOf(next, to.id), { cents, today: extended.on });
+}
+
+/** The receipts of the side it goes back to, divided under the terms of today while it is owed. */
+function received<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
+  const row = rowOf(ledger, to.id);
+  if (sameFacts(left.receipts, to.receipts)) {
+    const isSame = left.cents === to.cents || row.receipts.length === 0;
+    return isSame ? ledger : recharged(ledger, { id: to.id, isRedated: false }).ledger;
+  }
+  const { receipts, settled, credits } = to;
+  const known = new Set(row.receipts.map(({ id }) => id));
+  const fresh = receipts.filter(({ id }) => !known.has(id));
+  const back = put(ledger, { ...row, receipts, settled, credits });
+  if (receipts.length === 0 || fresh.length === 0)
+    return recharged(back, { id: to.id, isRedated: false }).ledger;
+  const [receipt] = fresh;
+  const isShort =
+    receipt &&
+    receipts.length === row.receipts.length + 1 &&
+    receipt.cents > 0 &&
+    settled &&
+    settled.excess + settled.forgiven + settled.punctual === 0 &&
+    receipts.reduce((sum, { cents }) => sum + cents, 0) <
+      to.cents - (to.own.discount ?? 0) + settled.lateFee + settled.interest + settled.pending;
+  // What was settled keeps how its money was divided.
+  if (!isShort) return back;
+  const expected = expectedOn(accountOf(ledger, row), receipt.on);
+  const reading = readReceipt({
+    expected,
+    received: receipt.cents,
+    typedFee: null,
+    withoutFees: false,
+  });
+  if (!reading.answers.includes("open")) return back;
+  return withReceipt(ledger, row, {
+    ...receipt,
+    reading,
+    expected,
+    answer: "open",
+    agreeFrom: null,
+    apart: { id: receipt.id, description: "" },
+  });
+}
+
+/**
+ * Takes one charge back to a side of a change after the terms of its contract became others: what
+ * the change did goes back, and late fee, interest and discounts follow the terms of today.
+ */
+export function rebased<T extends LedgerFacts>(ledger: T, flip: Flip): T {
+  const { to } = flip;
+  const now = rowOf(ledger, to.id);
+  const { due, extended, receipts, settled, credits } = now;
+  const own = restated(ledger, flip) ?? ownNow(now, flip);
+  const start = put(ledger, { ...to, own, due, extended, receipts, settled, credits });
+  const next = received(agreed(start, flip), flip);
+  const row = rowOf(next, to.id);
+  return put(next, { ...row, due: to.due, credits: to.credits });
+}
