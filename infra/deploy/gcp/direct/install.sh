@@ -53,7 +53,7 @@ UNIT
 systemctl daemon-reload
 systemctl enable lazuli-direct.service
 systemctl restart lazuli-direct.service
-test "$(curl -o /dev/null -w '%{http_code}' --retry 8 --retry-connrefused --retry-delay 1 -fsS -H "Host: $domain" http://127.0.0.1/healthz)" = 200
+test "$(curl -o /dev/null -w '%{http_code}' --retry 60 --retry-connrefused --retry-delay 1 --max-time 3 -fsS -H "Host: $domain" http://127.0.0.1/healthz)" = 200
 
 if [[ $stage == prod ]]; then
   install -m 0644 http_errors.py "$dir/"
