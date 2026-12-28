@@ -3,13 +3,8 @@ import { useState, type ReactElement } from "react";
 import { Download, Paperclip } from "lucide-react";
 import { Button, FileUpload, InlineSkeleton, ToastAlert, formatFileSize } from "@lazuli/ui";
 import type { RouterOutputs } from "@lazuli/api";
-import {
-  MAX_PAYMENT_PROOF_BYTES,
-  PAYMENT_PROOF_ACCEPT,
-  type FinanceInstallmentRow,
-} from "@lazuli/validators";
+import { MAX_PAYMENT_PROOF_BYTES, PAYMENT_PROOF_ACCEPT } from "@lazuli/validators";
 import { uploadPaymentProof } from "~/features/installments/payment/payment-proof";
-import { chargeLabel } from "~/features/installments/view-model";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
@@ -23,14 +18,17 @@ const LOADING_FACTS = 6;
 /** How one charge was paid: the facts of each receipt, its proofs and a place to attach another. */
 export function ReceiptDialog({
   open,
-  row,
-  attach,
+  installmentId,
+  subject,
+  attach = false,
   onClose,
 }: {
   open: boolean;
-  row: FinanceInstallmentRow;
+  installmentId: string;
+  /** The charge it paid, in words. */
+  subject: string;
   /** Opened by the clip of the list: start at the file. */
-  attach: boolean;
+  attach?: boolean;
   onClose: () => void;
 }): ReactElement {
   const [uploading, setUploading] = useState(false);
@@ -38,23 +36,16 @@ export function ReceiptDialog({
     <RecordDialog
       open={open}
       title={copyPt.receipt2}
-      description={receiptSubject(row)}
+      description={subject}
       onClose={() => {
         if (!uploading) onClose();
       }}
     >
       <RecordDialogBody>
-        <Receipts {...{ attach, uploading, setUploading }} installmentId={row.installmentId} />
+        <Receipts {...{ attach, uploading, setUploading, installmentId }} />
       </RecordDialogBody>
     </RecordDialog>
   );
-}
-
-function receiptSubject(row: FinanceInstallmentRow): string {
-  const name = row.material?.name ?? chargeLabel(row);
-  return row.scheduleTotal === 1
-    ? name
-    : formatMessage(copyPt.formatInstallmentOf2, name, row.sequenceNumber, row.scheduleTotal);
 }
 
 type UploadState = { uploading: boolean; setUploading: (value: boolean) => void };

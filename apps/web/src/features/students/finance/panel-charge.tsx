@@ -7,10 +7,12 @@ import {
   chargeStatus,
   expectedOn,
   isCoveredByCredit,
+  isOverdue,
   isPaid,
   ledgerSummary,
   takesMoney,
   hasLaterFacts,
+  lastHeld,
   withoutLastReceipt,
   type Charge,
 } from "@lazuli/domain/student-ledger";
@@ -27,13 +29,15 @@ import { RefundPanel, useRefundKept } from "./panel-refund";
 import { ReasonField, withReason } from "./reason";
 import { owedAfter } from "./refund";
 import { PaymentReversalDialog } from "../profile/payment-reversal-dialog";
+import { ReceiptDialog } from "../profile/receipt-dialog";
+import { Negotiate } from "./finance-more";
 import { ReceivePanel } from "./panel-receive";
 import { useLedger, useStore } from "./store";
 import { chargeLabel, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
 export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
-  const { open, target } = useStore();
+  const { open, target, today } = useStore();
   const ledger = useLedger();
   const [tab, setTab] = useState<"receive" | "edit">(
     charge.canceled ||
@@ -52,7 +56,7 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
   const typed = typedDraft(ledger.studentId, receiptKey(charge.id)) !== null;
   const resuming = step === "view" && typed && takesMoney(account);
 
-  const tabs = (
+  const choice = (
     <Choice
       hidden
       label={copyPt.ledgerWhatToDo}
@@ -66,6 +70,14 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
       ]}
       value={tab}
     />
+  );
+  const tabs = isOverdue(account, today) ? (
+    <>
+      {choice}
+      <Negotiate chargeIds={[charge.id]} />
+    </>
+  ) : (
+    choice
   );
   if (tab === "edit") return <EditPanel charge={charge} tabs={tabs} />;
   if (paid && step === "view" && !resuming)
@@ -130,7 +142,7 @@ function PaidView({
   const account = accountOf(ledger, charge);
   const partial = chargeStatus(account, today) === "partial";
   const owed = expectedOn(account, today);
-  const last = charge.receipts.at(-1);
+  const last = lastHeld(charge);
   const next = ledgerSummary(
     { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
     today,
@@ -169,8 +181,29 @@ function PaidView({
         today={today}
         total={partial ? copyPt.ledgerOpenToday : copyPt.remaining}
       />
-      {last && last.cents > 0 ? <TakeBack charge={charge} {...takeBack} /> : null}
+      {charge.receipts.length > 0 ? <ReceiptDetails charge={charge} /> : null}
+      {last ? <TakeBack charge={charge} {...takeBack} /> : null}
     </Panel>
+  );
+}
+
+/** Who paid and who recorded it, which few look for. */
+function ReceiptDetails({ charge }: { charge: Charge }): ReactElement {
+  const [opened, setOpened] = useState(false);
+  return (
+    <>
+      <button className={styles.link} onClick={() => setOpened(true)} type="button">
+        {copyPt.ledgerReceiptDetails}
+      </button>
+      {opened ? (
+        <ReceiptDialog
+          installmentId={charge.id}
+          onClose={() => setOpened(false)}
+          open
+          subject={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -195,7 +228,7 @@ function TakeBack({
   const ledger = useLedger();
   const [asked, setAsked] = useState(false);
   const [reversing, setReversing] = useState<"REFUND" | "CANCELLATION" | null>(null);
-  const last = charge.receipts.at(-1);
+  const last = lastHeld(charge);
   const payment = ledger.details.payments[last?.id ?? ""];
   // Money that already went back did come in, so only the rest of the receipt can be a mistake.
   const { refunds } = accountOf(ledger, charge).history;

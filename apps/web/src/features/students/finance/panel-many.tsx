@@ -7,6 +7,7 @@ import {
   baseOf,
   editMany,
   enrollmentOf,
+  isOverdue,
   isPaid,
   receivedOf,
   sameFacts,
@@ -24,6 +25,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { effectOf } from "./edit-deed";
 import { WHY_LABEL, WhyChanged, owedOf, whyFacts } from "./edit-parts";
+import { Negotiate } from "./finance-more";
 import { Choice, Field, Money, MonthStep } from "./inputs";
 import { Notice, Panel } from "./panel";
 import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
@@ -113,6 +115,7 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
   const newId = useNewIds();
   const rows: Charge[] = ledger.charges.filter(({ id }) => ids.includes(id));
   const paid = rows.filter((row) => isPaid(row));
+  const late = rows.filter((row) => isOverdue(accountOf(ledger, row), today)).map(({ id }) => id);
   const [deed, setDeed] = useState<Deed>(paid.length === rows.length ? "cents" : "paid");
   const [cents, setCents] = useState<number | null>(null);
   const [months, setMonths] = useState(0);
@@ -165,6 +168,7 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
         options={DEEDS}
         value={deed}
       />
+      {late.length > 0 ? <Negotiate chargeIds={late} /> : null}
       {deed === "cents" ? (
         <Field label={copyPt.ledgerNewAmountEach}>
           {(id) => <Money autoFocus id={id} onChange={setCents} value={cents} />}

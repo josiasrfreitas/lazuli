@@ -66,6 +66,7 @@ export const contractPreviewSnapshotSchema = z
     nominalMonthlyCents: cents,
     onTimeMonthlyCents: cents,
     fixedDiscountCents: cents.optional(),
+    fixedDiscountVaries: z.boolean().optional(),
     fullScholarship: z.object({ monthlyCents: cents.nullable() }).optional(),
     materialInstallmentsCents: z.array(cents),
     materialSales: z

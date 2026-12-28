@@ -8,6 +8,7 @@ import {
   dayOf,
   givenBack,
   hasLaterFacts,
+  lastHeld,
   isPaid,
   monthsBetween,
   receivedOf,
@@ -71,11 +72,12 @@ function useReturned(charge: Charge, refunds: ReturnType<typeof refundOf>) {
   const { today } = useStore();
   const ledger = useLedger();
   const held = hasLaterFacts(accountOf(ledger, charge));
-  const last = charge.receipts.at(-1);
+  const last = lastHeld(charge);
   const preview = useHeldPreview({
     charge,
-    receipts:
-      held && last ? [...charge.receipts.slice(0, -1), { ...last, cents: 0 }] : charge.receipts,
+    receipts: held
+      ? charge.receipts.map((row) => (row === last ? { ...row, cents: 0 } : row))
+      : charge.receipts,
     text: copyPt.reversal,
     refunds,
   });
@@ -213,7 +215,7 @@ export function RefundPanel({
 /** One payment of several charges, or of siblings: only the part of this one goes back. */
 function Shared({ charge }: { charge: Charge }): ReactElement | null {
   const { details } = useLedger();
-  const last = charge.receipts.at(-1);
+  const last = lastHeld(charge);
   if (!last || !details.payments[last.id]?.shared) return null;
   return (
     <Notice>
