@@ -64,7 +64,7 @@ services:
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/lazuli-worker-ready"]
       interval: 10s
-      start_period: 60s
+      start_period: ${WORKER_START_PERIOD:-60s}
       retries: 3
 
 networks:

@@ -61,7 +61,7 @@ def prepare(config):
     if config.get('enableWorker'):
         compose += 'COMPOSE_PROFILES=worker\n'
     if staging:
-        compose += 'WORKER_MEMORY=640m\n'
+        compose += 'WORKER_MEMORY=640m\nWORKER_START_PERIOD=210s\n'
     (RUN / 'compose.env').write_text(compose)
     for role in (['worker'] if staging else ['web', 'worker']):
         if role == 'worker' and not config.get('enableWorker'):
