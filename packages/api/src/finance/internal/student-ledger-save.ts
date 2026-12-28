@@ -407,6 +407,13 @@ function assertFlips(ledger: StudentLedger, change: LedgerChange): StudentLedger
   const later = ledger.changes
     .slice(position + 1)
     .findLast((row) => !row.undone && touches(row, missing.id));
+  const negotiated = ledger.details.agreements.find(
+    (row) => row.chargeId === charge?.id && row.negotiation && !row.undone && row.at > change.at,
+  );
+  if (!later && negotiated)
+    throw conflict(
+      `Esta cobrança foi negociada em ${dateBR(negotiated.on)}, depois desta alteração. Em Ver mudanças, desfaça primeiro a negociação.`,
+    );
   if (!later)
     throw conflict(
       charge

@@ -17,12 +17,13 @@ import {
 import copyPt from "../../../i18n/pt";
 import { Choice, Pick } from "./inputs";
 import { COLUMNS, ChargeRow, GroupRow, WaitingRows, settledOf } from "./statement-rows";
+import { UndoNegotiation, negotiationWords, negotiationsOf } from "./negotiations";
 import { useStore } from "./store";
 import styles from "./statement.module.css";
 
 const LOOSE = "loose";
 const FADE = 160;
-type Filter = "all" | "due" | "late" | "paid" | LedgerKind;
+type Filter = "all" | "due" | "late" | "paid" | "canceled" | LedgerKind;
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: copyPt.all },
   { id: "due", label: copyPt.receivable },
@@ -33,6 +34,11 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "ENROLLMENT_FEE", label: copyPt.feesLabelAlt },
   { id: "OTHER", label: copyPt.ledgerLooseMany },
 ];
+/** Offered only when there is one. */
+const CANCELED: { id: Filter; label: string } = {
+  id: "canceled",
+  label: copyPt.ledgerCanceledMany,
+};
 const EMPTY: LedgerFacts = { enrollments: [], charges: [] };
 type Group = { key: string; enrollment: LedgerEnrollment | null; rows: Charge[]; touched: boolean };
 
@@ -59,6 +65,7 @@ function groupsOf(input: {
   const visible = byDate([...view.charges, ...goneRows]).filter((row) => {
     // What the open panel is changing never hides behind a filter.
     if (filter === "all" || changed.has(row.id)) return true;
+    if (filter === "canceled") return row.canceled;
     if (filter !== "due" && filter !== "late" && filter !== "paid") return row.kind === filter;
     const status = chargeStatus(accountOf(view, row), today);
     if (filter === "late") return isOverdue(accountOf(view, row), today);
@@ -135,8 +142,11 @@ function useFolds(groups: readonly Group[]): {
 /** Everything that was charged and everything that came in. It is also the preview of any change. */
 export function Statement(): ReactElement {
   const { ledger, proposal, open, today, load } = useStore();
-  const [filter, setFilter] = useState<Filter>("all");
+  const [chosen, setFilter] = useState<Filter>("all");
   const saved = ledger ?? EMPTY;
+  const filters = saved.charges.some(({ canceled }) => canceled) ? [...FILTERS, CANCELED] : FILTERS;
+  // The last canceled charge may be charged again while they are what is shown.
+  const filter = filters.some(({ id }) => id === chosen) ? chosen : "all";
   const list = useMemo(
     () => groupsOf({ saved, proposal, filter, today }),
     [saved, proposal, filter, today],
@@ -144,21 +154,21 @@ export function Statement(): ReactElement {
   const blank = ledger?.charges.length === 0 && list.groups.length === 0;
   return (
     <section aria-label={copyPt.collectionsAndReceipts} className={styles.card}>
-      <div className={styles.toolbar}>
+      <div className={styles.toolbar} data-many={filters !== FILTERS || undefined}>
         <div className={styles.kinds}>
           <Choice
             hidden
             label={copyPt.show}
             onChange={setFilter}
-            options={FILTERS}
+            options={filters}
             value={filter}
           />
         </div>
         <div className={styles.kind}>
           <Pick
             label={copyPt.ledgerKindOfCharge}
-            onChange={(id) => setFilter(FILTERS.find((item) => item.id === id)?.id ?? "all")}
-            options={FILTERS}
+            onChange={(id) => setFilter(filters.find((item) => item.id === id)?.id ?? "all")}
+            options={filters}
             value={filter}
           />
         </div>
@@ -277,7 +287,31 @@ function Groups({
 /** The last thing that was done, always with its way back. */
 function Foot(): ReactElement {
   const { ledger, open, revert, saving } = useStore();
+  const [undoing, setUndoing] = useState<string | null>(null);
   const last = ledger?.changes.findLast(({ undone }) => !undone);
+  const negotiation = ledger && negotiationsOf(ledger).find(({ undone }) => !undone);
+  if (ledger && negotiation && (!last || negotiation.at > last.at))
+    return (
+      <div aria-live="polite" className={styles.foot}>
+        <p key={negotiation.id}>{negotiationWords(ledger, negotiation)}</p>
+        <Button
+          disabled={saving}
+          onClick={() => {
+            const [row, ...others] = negotiation.rows;
+            // Each charge of it is undone by itself, so with several the person chooses.
+            if (row && others.length === 0) setUndoing(row.chargeId);
+            else open({ kind: "log" });
+          }}
+          size="sm"
+          type="button"
+          variant="link"
+        >
+          <Undo2 aria-hidden="true" /> {copyPt.undo}
+        </Button>
+        <SeeChanges />
+        {undoing ? <UndoNegotiation chargeId={undoing} onClose={() => setUndoing(null)} /> : null}
+      </div>
+    );
   return (
     <div aria-live="polite" className={styles.foot}>
       {last ? (
@@ -298,15 +332,21 @@ function Foot(): ReactElement {
       ) : (
         <p>{copyPt.ledgerCanUndo}</p>
       )}
-      <Button
-        disabled={!ledger}
-        onClick={() => open({ kind: "log" })}
-        size="sm"
-        type="button"
-        variant="link"
-      >
-        {copyPt.ledgerSeeChanges}
-      </Button>
+      <SeeChanges />
     </div>
+  );
+}
+function SeeChanges(): ReactElement {
+  const { ledger, open } = useStore();
+  return (
+    <Button
+      disabled={!ledger}
+      onClick={() => open({ kind: "log" })}
+      size="sm"
+      type="button"
+      variant="link"
+    >
+      {copyPt.ledgerSeeChanges}
+    </Button>
   );
 }

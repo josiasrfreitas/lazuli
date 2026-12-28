@@ -5,6 +5,7 @@ import { formatDateOnlyBR as date } from "~/lib/format";
 import { UndoTerminationDialog } from "../profile/undo-termination-dialog";
 import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
+import { Negotiations, negotiatedAfter, negotiationsOf, type Negotiation } from "./negotiations";
 import { Panel } from "./panel";
 import { useLedger, useStore } from "./store";
 import { changeLines, enrollmentTitle, lineWords, otherLines, plural } from "./texts";
@@ -41,21 +42,27 @@ export function LogPanel(): ReactElement {
   };
   const oldUntil = (at: string | undefined, from: string | undefined): Ended[] =>
     endedElsewhere.filter((row) => (!at || row.at > at) && (!from || row.at <= from));
+  const negotiations = negotiationsOf(ledger);
+  const negotiatedUntil = (at: string | undefined, from: string | undefined): Negotiation[] =>
+    negotiations.filter((row) => (!at || row.at > at) && (!from || row.at <= from));
+  // Going back to before a change undoes the ones after it too, so one held back holds it.
+  const held = changes.map((change) => !change.undone && negotiatedAfter(ledger, change));
   return (
     <Panel note={copyPt.ledgerLogNote} title={copyPt.ledgerLog}>
-      {changes.length + endedElsewhere.length === 0 ? (
+      {changes.length + endedElsewhere.length + negotiations.length === 0 ? (
         <p className={styles.quiet}>{copyPt.ledgerNoChanges}</p>
       ) : null}
       {changes.map((change, index) => {
         const lines = changeLines(change);
         const more = lines.length - SHOWN;
         const effects = undoEffects(ledger, { change, since: false, studentName, today });
-        const since = index > 0 && !change.undone;
+        const since = index > 0 && !change.undone && !held.slice(0, index + 1).some(Boolean);
         const back = since ? undoEffects(ledger, { change, since, studentName, today }) : null;
         const only = change.undone ? null : situation(change.id, "only");
         return (
           <Fragment key={change.id}>
             <EndedBefore rows={oldUntil(change.at, changes[index - 1]?.at)} />
+            <Negotiations rows={negotiatedUntil(change.at, changes[index - 1]?.at)} />
             <div className={styles.entry} data-undone={change.undone || undefined}>
               <p>{change.text}</p>
               <ul className={styles.values}>
@@ -69,20 +76,24 @@ export function LogPanel(): ReactElement {
                   <li key={line.id}>{lineWords(line)}</li>
                 ))}
               </ul>
-              <WayBack
-                disabled={saving}
-                effects={words(
-                  effects.reachesOthers ? effects.words : null,
-                  effects.terms,
-                  only,
-                  change.newPayer && !change.undone
-                    ? formatMessage(copyPt.ledgerPayerStays, change.newPayer)
-                    : null,
-                )}
-                onPress={() => revert(change)}
-              >
-                {change.undone ? copyPt.scheduleRemakeApply : copyPt.undo}
-              </WayBack>
+              {held[index] ? (
+                <p className={styles.quiet}>{copyPt.ledgerNegotiatedAfter}</p>
+              ) : (
+                <WayBack
+                  disabled={saving}
+                  effects={words(
+                    effects.reachesOthers ? effects.words : null,
+                    effects.terms,
+                    only,
+                    change.newPayer && !change.undone
+                      ? formatMessage(copyPt.ledgerPayerStays, change.newPayer)
+                      : null,
+                  )}
+                  onPress={() => revert(change)}
+                >
+                  {change.undone ? copyPt.scheduleRemakeApply : copyPt.undo}
+                </WayBack>
+              )}
               {since ? (
                 <WayBack
                   disabled={saving}
@@ -97,6 +108,7 @@ export function LogPanel(): ReactElement {
         );
       })}
       <EndedBefore rows={oldUntil(undefined, changes.at(-1)?.at)} />
+      <Negotiations rows={negotiatedUntil(undefined, changes.at(-1)?.at)} />
     </Panel>
   );
 }
