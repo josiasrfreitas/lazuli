@@ -155,6 +155,28 @@ function poseOf(turn: Turn): LapisPose {
   return turn.progress ? "thinking" : "answering";
 }
 
+/** The parts in their grid; the last one is still being written while nothing else is in progress. */
+function Parts({ running, turn }: { running: boolean; turn: Turn }): ReactElement | null {
+  if (turn.parts.length === 0) return null;
+  const last = turn.parts.at(-1);
+  return (
+    <div className={styles.parts}>
+      {turn.parts.map((part) => (
+        <div
+          className={cn(styles.part, motion.enter)}
+          data-part={part.type}
+          data-width={"width" in part ? part.width : undefined}
+          key={part.position}
+        >
+          <PartBoundary message={failureOf(part)}>
+            <PartView part={part} streaming={running && part === last && !turn.progress} />
+          </PartBoundary>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Answer({
   turn,
   landing,
@@ -166,7 +188,6 @@ function Answer({
 }): ReactElement {
   const running = turn.status === "running";
   const text = turnText(turn);
-  const last = turn.parts.at(-1);
   return (
     <Message>
       <MessageContent>
@@ -179,22 +200,7 @@ function Answer({
             </span>
           ) : null}
         </div>
-        {turn.parts.length > 0 ? (
-          <div className={styles.parts}>
-            {turn.parts.map((part) => (
-              <div
-                className={cn(styles.part, motion.enter)}
-                data-part={part.type}
-                data-width={"width" in part ? part.width : undefined}
-                key={part.position}
-              >
-                <PartBoundary message={failureOf(part)}>
-                  <PartView part={part} streaming={running && part === last && !turn.progress} />
-                </PartBoundary>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <Parts running={running} turn={turn} />
         {running && turn.progress ? <Waiting progress={turn.progress} /> : null}
         {turn.status === "stopped" || turn.status === "failed" ? (
           <Ending landing={landing} onRetry={onRetry} turn={turn} />
