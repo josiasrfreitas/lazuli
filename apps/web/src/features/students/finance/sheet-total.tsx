@@ -10,6 +10,7 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { SheetTotals } from "./sheet-state";
 import { plural } from "./texts";
+import panel from "./panel.module.css";
 import styles from "./sheet.module.css";
 
 type Summary = Omit<SheetTotals, "missing"> & { missing?: number };
@@ -46,14 +47,7 @@ function looseLines(some: readonly Extra[]): [string, string][] {
 }
 
 /** What the enrollment adds up to, one line for each part of it. */
-export function linesOf({
-  count,
-  tuition,
-  extras,
-  received,
-  free,
-  byTotal,
-}: Summary): [string, string][] {
+export function linesOf({ count, tuition, extras, free, byTotal }: Summary): [string, string][] {
   const of = (kind: Extra["kind"]): Extra[] => extras.filter((row) => row.kind === kind);
   const [books, fees] = [of("MATERIAL"), of("ENROLLMENT_FEE")];
   const book = books.length === 1 ? books[0]!.name.trim() : "";
@@ -70,9 +64,6 @@ export function linesOf({
     ...lineOf(books, book || plural(books.length, BOOKS)),
     ...lineOf(fees, plural(fees.length, FEES)),
     ...looseLines(of("OTHER")),
-    ...(received > 0
-      ? [[copyPt.ledgerAlreadyReceived, money(received)] satisfies [string, string]]
-      : []),
   ];
 }
 
@@ -113,37 +104,62 @@ export function RecordedTotal({
   }
   // As in the sheet: whoever still pays some installments sees them counted, not a scholarship.
   totals.free = free && totals.count === 0;
-  return <Total before={null} totals={totals} />;
+  return (
+    <>
+      <Lines className={panel.lines} totals={totals} />
+      <Sum before={null} className={panel.sum} totals={totals} />
+    </>
+  );
 }
 
-export function Total({
+export function Total(props: { totals: SheetTotals; before: SheetTotals | null }): ReactElement {
+  return (
+    <div aria-live="polite" className={styles.total}>
+      <Lines totals={props.totals} />
+      <Sum {...props} />
+    </div>
+  );
+}
+
+function Lines({ totals, className }: { totals: Summary; className?: string }): ReactElement {
+  return (
+    <dl className={className}>
+      {linesOf(totals).map(([label, value], index) => (
+        <div key={index}>
+          <dt title={label}>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** What was received comes after the sum: it is not one of its parts. */
+function Sum({
   totals,
   before,
+  className,
 }: {
   totals: Summary;
   before: SheetTotals | null;
+  className?: string;
 }): ReactElement {
   const partial = totals.extras.some(({ open }) => open);
   return (
-    <div aria-live="polite" className={styles.total}>
-      <dl>
-        {linesOf(totals).map(([label, value], index) => (
-          <div key={index}>
-            <dt title={label}>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p>
-        <span>{partial ? copyPt.ledgerTotalSoFar : copyPt.ledgerEnrollmentTotal}</span>
-        <strong key={totals.total}>{money(totals.total)}</strong>
-        {totals.onTime === totals.total ? null : (
-          <small>{formatMessage(copyPt.ledgerAlwaysOnTime, money(totals.onTime))}</small>
-        )}
-        {before && before.total !== totals.total ? (
-          <small>{formatMessage(copyPt.ledgerBefore, money(before.total))}</small>
-        ) : null}
-      </p>
-    </div>
+    <p className={className}>
+      <span>{partial ? copyPt.ledgerTotalSoFar : copyPt.ledgerEnrollmentTotal}</span>
+      <strong key={totals.total}>{money(totals.total)}</strong>
+      {totals.onTime === totals.total ? null : (
+        <small>{formatMessage(copyPt.ledgerAlwaysOnTime, money(totals.onTime))}</small>
+      )}
+      {before && before.total !== totals.total ? (
+        <small>{formatMessage(copyPt.ledgerBefore, money(before.total))}</small>
+      ) : null}
+      {totals.received > 0 ? (
+        <small data-received>
+          {copyPt.ledgerAlreadyReceived} {money(totals.received)}
+        </small>
+      ) : null}
+    </p>
   );
 }

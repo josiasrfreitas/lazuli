@@ -127,11 +127,7 @@ function EnrollmentSummary({
 }): ReactElement | null {
   const rows = useLedger().charges.filter((row) => row.enrollmentId === enrollment.id);
   if (!free && !rows.some((row) => !row.canceled)) return null;
-  return (
-    <div className={styles.summary}>
-      <RecordedTotal enrollment={enrollment} free={free} rows={rows} />
-    </div>
-  );
+  return <RecordedTotal enrollment={enrollment} free={free} rows={rows} />;
 }
 
 /** What an enrollment that is over left to be paid. */
