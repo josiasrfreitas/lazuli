@@ -155,7 +155,7 @@ void test("a catalog book brings its price, and splits it in installments", asyn
   assert.match(fieldOf("Preço do livro").value.replaceAll("\u00A0", " "), /300,00/u);
   await fill("Vencimento", "20/01/2027");
   await fill("Em quantas vezes", "3");
-  assert.match(said(panel()), /3 parcelas de R\$ 100,00: total de R\$ 300,00, até 20\/03\/2027/u);
+  assert.match(said(panel()), /3 × R\$ 100,00: total de R\$ 300,00, até 20\/03\/2027/u);
   assert.match(said(rowOf("20/03/2027")), /Livro Livro 2.*100,00/u);
 });
 
