@@ -79,7 +79,9 @@ export function termsMovedSince(
     ) ||
     later.some(({ enrollments }) =>
       enrollments.some(
-        ({ id, before, after }) => id === enrollmentId && !sameFacts(before?.rules, after?.rules),
+        // One that only came or left, as with a wrong record, had no other terms.
+        ({ id, before, after }) =>
+          id === enrollmentId && before && after && !sameFacts(before.rules, after.rules),
       ),
     )
   );

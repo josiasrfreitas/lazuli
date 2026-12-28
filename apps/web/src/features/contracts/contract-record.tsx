@@ -117,8 +117,13 @@ function Plan({ row }: { row: ContractRow }): ReactElement {
   );
 }
 
-type Links = { renew: string; sell: string; enrollment: string; choose: string };
-function Book({ line, sell }: { line: MaterialLine; sell: string }): ReactElement {
+type Links = {
+  renew: string;
+  sell: (stageId?: string | null) => string;
+  enrollment: string;
+  choose: string;
+};
+function Book({ line, sell }: { line: MaterialLine; sell: Links["sell"] }): ReactElement {
   const label = (
     <>
       {line.label}
@@ -133,7 +138,10 @@ function Book({ line, sell }: { line: MaterialLine; sell: string }): ReactElemen
     <>
       <Badge variant={line.variant}>{label}</Badge>
       {line.toBuy ? (
-        <Link className={buttonVariants({ variant: "link", size: "inline" })} href={sell}>
+        <Link
+          className={buttonVariants({ variant: "link", size: "inline" })}
+          href={sell(line.stageId)}
+        >
           {copyPt.sellBook}
         </Link>
       ) : null}
@@ -204,7 +212,8 @@ function EnrollmentRecord({
     enrollment: link({ matricula: enrollment.id }),
     choose: link({ matricula: enrollment.id, escolherTurma: "1" }),
     renew: link({ renovarContrato: row.id }),
-    sell: link({ matricula: enrollment.id, material: "vender" }),
+    sell: (livro) =>
+      link({ matricula: enrollment.id, material: "vender", ...(livro && { livro }) }),
   };
   return (
     <div className={styles.record}>
@@ -224,7 +233,7 @@ function EnrollmentRecord({
           <Link
             aria-label={copyPt.sellBook}
             className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-            href={links.sell}
+            href={links.sell()}
             title={copyPt.sellBook}
           >
             <BookOpen aria-hidden />

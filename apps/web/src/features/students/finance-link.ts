@@ -1,6 +1,7 @@
 type Place =
   | "cobranca"
   | "escolherTurma"
+  | "livro"
   | "matricula"
   | "material"
   | "novaMatricula"

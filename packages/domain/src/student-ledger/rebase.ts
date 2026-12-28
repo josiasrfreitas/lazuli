@@ -105,6 +105,11 @@ function received<T extends LedgerFacts>(ledger: T, { left, to }: Flip): T {
   const known = new Set(row.receipts.map(({ id }) => id));
   const fresh = receipts.filter(({ id }) => !known.has(id));
   const back = put(ledger, { ...row, receipts, settled, credits });
+  const isGivenBack = receipts.some(
+    ({ id, cents }) => cents < (row.receipts.find((held) => held.id === id)?.cents ?? 0),
+  );
+  // Money given back charges nobody again: its receipts keep how they were divided.
+  if (fresh.length === 0 && isGivenBack) return back;
   if (receipts.length === 0 || fresh.length === 0)
     return recharged(back, { id: to.id, isRedated: false }).ledger;
   const [receipt] = fresh;

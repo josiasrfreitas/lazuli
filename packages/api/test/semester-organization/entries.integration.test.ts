@@ -301,6 +301,64 @@ for (const { moment, today } of MOMENTS)
       await assert.rejects(publish(scope, { id }), /Já tem matrícula aberta em/);
       assert.equal(await db.enrollment.count({ where: { studentId: late } }), 1);
 
+      // Whoever studies now would come in as advancing, and it is refused all the same.
+      const renewed = await scope.student("Renovada");
+      const { track } = await db.stage.findUniqueOrThrow({
+        where: { id: scope.firstId },
+        select: { track: { select: { productLineId: true } } },
+      });
+      const elsewhere = await db.track.create({
+        data: {
+          ...track,
+          name: `${config.prefix}outra`,
+          stages: { create: { name: "Anterior", internalCode: "ANT", sequence: 1 } },
+        },
+        select: { stages: { select: { id: true } } },
+      });
+      const stageId = elsewhere.stages[0]!.id;
+      const { id: studied } = await createRegularClassFor(config, {
+        code: "studied",
+        semesterId: scope.previousId,
+        sharedStageId: stageId,
+      });
+      const origin = await scope.enroll(renewed, { classId: studied, stageId });
+      await scope.enroll(renewed, { classId, entry: "2091-08-20" });
+      const { id: sourceProgressId } = await db.pedagogicalProgress.findFirstOrThrow({
+        where: { enrollmentId: origin },
+      });
+      await assert.rejects(
+        scope.service.savePlacement({
+          semesterId: scope.semesterId,
+          studentId: renewed,
+          planId: scope.plans.get("first")!,
+          stageId: scope.firstId,
+          sourceProgressId,
+          mode: "ADVANCE",
+        }),
+        /já está na turma Entries489 portal-chosen neste semestre/,
+      );
+
+      // Proposed before for the class they are in by now: moved by mistake, it still goes back.
+      const roomOf = async (): Promise<Person> => (await personOf(scope, late))!;
+      const first = scope.plans.get("first")!;
+      await db.semesterClassPlan.update({ where: { id: first }, data: { classId } });
+      const other = [...scope.plans.values()].find((plan) => plan !== first)!;
+      const { version: planVersion } = await db.semesterClassPlan.findUniqueOrThrow({
+        where: { id: other },
+      });
+      const { version } = await roomOf();
+      const semester = { semesterId: scope.semesterId };
+      const selection = await scope.service.central.decide({
+        ...semester,
+        action: "move",
+        planId: other,
+        planVersion,
+        selection: [{ id, version }],
+      });
+      await scope.service.central.decide({ ...semester, action: "undoMove", selection });
+      const { planId } = await db.semesterPlacement.findUniqueOrThrow({ where: { id } });
+      assert.equal(planId, first);
+
       // Undone on the student page, the formation takes them again.
       await db.enrollment.updateMany({
         where: { studentId: entered },

@@ -219,6 +219,11 @@ async function afterRefunds(context: LedgerContext, { studentId, now }: Student)
   return { ...read, charges };
 }
 
+const isEmptied = (charge: LedgerCharge | undefined): boolean =>
+  charge !== undefined &&
+  charge.receipts.length > 0 &&
+  charge.receipts.every(({ cents }) => cents === 0);
+
 async function restoreRemoved(context: LedgerContext, student: Student): Promise<void> {
   const known = byId(student.now.charges);
   const missing = student.wanted.charges.filter(({ id }) => !known.has(id));
@@ -234,10 +239,9 @@ async function restoreRemoved(context: LedgerContext, student: Student): Promise
   const emptied = new Set(
     missing
       .filter(
-        ({ id, settled, receipts }) =>
-          receipts.length > 0 &&
-          receipts.every(({ cents }) => cents === 0) &&
-          !sameFacts(back.get(id)?.settled, settled),
+        ({ id, settled }) =>
+          // Going further back, to before the money was returned, it needs them all the same.
+          isEmptied(back.get(id)) && !sameFacts(back.get(id)?.settled, settled),
       )
       .map(({ id }) => id),
   );

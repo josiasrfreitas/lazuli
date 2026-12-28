@@ -14,12 +14,14 @@ const enrollmentAt = (ledger: LedgerFacts, asked: string | null): string | undef
 /**
  * `?material=1`, from the home and the list of enrollments: opens the book still owed or, without
  * one, the charge of the book the student needs. `?material=vender` always sells. With `matricula`,
- * the one it came from is looked at first and goes already chosen. Answered once, and never over a
+ * the one it came from is looked at first and goes already chosen, and `livro` is the book it named.
+ * Answered once, and never over a
  * choice already made.
  */
 export function useMaterialLink(): void {
   const { ledger, open, target, picked } = useStore();
-  const [{ material: requested, matricula: from }, setAsked] = useQueryStates({
+  const [{ material: requested, matricula: from, livro: named }, setAsked] = useQueryStates({
+    livro: parseAsString,
     material: parseAsString,
     matricula: parseAsString,
   });
@@ -49,7 +51,7 @@ export function useMaterialLink(): void {
     const contractId = ledger.enrollments.find(({ id }) => id === enrollmentId)?.contractId;
     const planned = (books.data?.planned ?? []).filter(({ stageId }) => stageId);
     const next = planned.find((book) => book.contractId === contractId) ?? planned[0];
-    const stageId = next?.stageId ?? books.data?.suggestedStageId;
+    const stageId = named ?? next?.stageId ?? books.data?.suggestedStageId;
     open({
       kind: "add",
       book: true,

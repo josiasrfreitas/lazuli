@@ -27,6 +27,8 @@ export type MaterialLine = Status & {
   id: string;
   code: string | null;
   name: string | null;
+  /** The book of the line, for the sale to open on it. */
+  stageId?: string | null;
   toBuy: boolean;
 };
 type Books = {
@@ -59,6 +61,7 @@ export function materialLines({ row, purchases, outlook }: Books): MaterialLine[
       id: item.enrollmentId,
       code: SHOWS_NEXT_BOOK.has(item.status) ? item.code : null,
       name: item.name,
+      stageId: item.stageId,
       toBuy: item.status === "ACQUIRE",
     }));
   const status = contractStatus({ row, purchases });

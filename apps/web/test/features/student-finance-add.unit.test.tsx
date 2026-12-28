@@ -234,6 +234,31 @@ void test("a book sold from an enrollment goes to it, and can still go to anothe
   assert.equal(charges.put[0]!.enrollmentId, next.id);
 });
 
+void test("the book the list named is the one that opens, over what this page would suggest", async () => {
+  const [first, second] = [chargeId(81), chargeId(82)];
+  const track = { name: "Connect" };
+  await openPage(() => known(), {
+    answers: {
+      ...answers,
+      "finance.contractMaterialOptions": [
+        { id: first, name: "Connect 1", internalCode: "C1", track },
+        { id: second, name: "Connect 2", internalCode: "C2", track },
+      ],
+      "finance.studentBooks": {
+        groups: [],
+        planned: [],
+        soldStageIds: [],
+        suggestedStageId: first,
+      },
+    },
+    search: `?material=vender&livro=${second}`,
+  });
+  await waitFor("the field", () => said(panel()).includes("Preço do livro"));
+  const shown = [...panel().querySelectorAll("input")].map(({ value }) => value).join("|");
+  assert.match(`${shown}${said(panel())}`, /Connect 2/u);
+  assert.doesNotMatch(`${shown}${said(panel())}`, /Connect 1/u);
+});
+
 void test("what may change the decision is said beside the button", async () => {
   await openPage(() => sponsored([OPEN[2]!]), { answers });
   await settle(() => press("Lançar cobrança"));

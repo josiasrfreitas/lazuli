@@ -287,7 +287,8 @@ async function placementRelations(
   const plan = await placementPlan(context, input);
   const { source, trackId } = await placementSource(context, input);
   const previous = requested ?? (await endedOnTrack(context, { ended, trackId }));
-  await assertNoDuplicatePlacement(context, { input, previous, trackId });
+  const sourceEnrollmentId = source?.enrollmentId ?? null;
+  await assertNoDuplicatePlacement(context, { input, previous, trackId, sourceEnrollmentId });
   const reentry = previous !== null && ended.has(previous.id);
   return { student, previous, reentry, source, trackId, plan };
 }
@@ -336,10 +337,12 @@ async function assertNoDuplicatePlacement(
     input,
     previous,
     trackId,
+    sourceEnrollmentId,
   }: {
     input: SemesterPlacementInput;
     previous: Placement | null;
     trackId: string;
+    sourceEnrollmentId: string | null;
   },
 ): Promise<void> {
   const duplicate = await context.database.semesterPlacement.findFirst({
@@ -355,17 +358,23 @@ async function assertNoDuplicatePlacement(
     throw badRequest(
       "Este aluno já tem uma proposta nesta trilha e semestre. Revise a proposta existente.",
     );
-  if (!previous && input.mode === "ENTRY") await assertNotEntered(context, { input, trackId });
+  if (!previous) await assertNotEntered(context, { input, trackId, sourceEnrollmentId });
 }
 
 /** The class may have been chosen on the student page: a proposal could never be published. */
 async function assertNotEntered(
   context: OrganizationContext,
-  { input, trackId }: { input: SemesterPlacementInput; trackId: string },
+  {
+    input,
+    trackId,
+    sourceEnrollmentId,
+  }: { input: SemesterPlacementInput; trackId: string; sourceEnrollmentId: string | null },
 ): Promise<void> {
   const entered = await context.database.enrollment.findFirst({
     where: {
       studentId: input.studentId,
+      // The one it starts from may be of this same semester.
+      ...(sourceEnrollmentId && { id: { not: sourceEnrollmentId } }),
       deletedAt: null,
       exitDate: null,
       class: { semesterId: input.semesterId },

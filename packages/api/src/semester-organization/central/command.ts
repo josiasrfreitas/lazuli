@@ -83,7 +83,9 @@ async function destinations(
     if (!room) throw notFound("Turma indisponível.");
     validateDestination(destinationRow(row, { previous, stages }), { input, room });
     const next = used.get(id) ?? new Set<string>();
-    if (next.has(row.studentId)) throw badRequest("Aluno já ocupa uma vaga nesta turma.");
+    // Undoing takes the proposal back to where it was, even if the student is in that class by now.
+    if (next.has(row.studentId) && !input.action.startsWith("undo"))
+      throw badRequest("Aluno já ocupa uma vaga nesta turma.");
     next.add(row.studentId);
     // Other rooms may go over: the screen shows it, and the team decides.
     if (room.scheduleType === "VIP" && next.size > room.capacity)
