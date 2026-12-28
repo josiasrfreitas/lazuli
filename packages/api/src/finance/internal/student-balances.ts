@@ -2,6 +2,7 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import { ledgerSummary } from "@lazuli/domain/student-ledger";
 import { sql, type QueryCreator, type SelectQueryBuilder } from "kysely";
 import type { KyselyDatabase } from "@lazuli/db";
+import { leftoverSql } from "./canceled-leftovers.js";
 import type { FinanceDatabase } from "./shared.js";
 import { readStudentLedgers } from "./student-ledger.js";
 
@@ -123,6 +124,7 @@ function installmentBalances(
         .selectFrom("InstallmentAdjustment as a")
         .whereRef("a.installment_id", "=", "i.id")
         .where("a.deleted_at", "is", null)
+        .where(sql<boolean>`not ${sql.raw(leftoverSql("a"))}`)
         .select((amount) =>
           amount.fn.coalesce(amount.fn.sum<number>("a.amount_cents"), amount.val(0)).as("amount"),
         )

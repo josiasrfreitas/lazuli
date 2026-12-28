@@ -3,6 +3,7 @@ import { searchMatchSql } from "../../search.js";
 import { Prisma } from "@lazuli/db/prisma";
 import { saoPauloDateOnly, type ContractFinancialStatus } from "@lazuli/domain";
 
+import { leftoverSql } from "./canceled-leftovers.js";
 import type { FinanceDatabase } from "./shared.js";
 import { bookToSet, needsBook } from "./upcoming-material.js";
 
@@ -38,6 +39,7 @@ export const statusFacts = (own: Prisma.Sql): Prisma.Sql => Prisma.sql`
       SELECT COALESCE(SUM(a.amount_cents), 0) AS amount
       FROM "InstallmentAdjustment" a
       WHERE a.installment_id = i.id AND a.deleted_at IS NULL
+        AND NOT ${Prisma.raw(leftoverSql("a"))}
     ) adjustment ON true
     LEFT JOIN LATERAL (
       SELECT COALESCE(SUM(a.amount_cents - COALESCE((

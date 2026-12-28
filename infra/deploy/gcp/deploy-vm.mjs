@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { isIPv4 } from "node:net";
 import { fileURLToPath } from "node:url";
 
 const cwd = fileURLToPath(new URL("../../../", import.meta.url));
@@ -15,7 +14,7 @@ function run(command, args) {
   return execFileSync(command, args, { cwd, encoding: "utf8" }).trim();
 }
 
-export function deployment(stack, image, mode, loadBalancerIp) {
+export function deployment(stack, image, mode) {
   const prefix = `${registry}/lazuli@sha256:`;
   if (
     stack.environment !== "prod" ||
@@ -25,7 +24,6 @@ export function deployment(stack, image, mode, loadBalancerIp) {
     stack.productionVmName !== "lazuli-prod-vm" ||
     !/^us-central1-[a-z]$/.test(stack.productionVmZone) ||
     stack.appUrl !== `https://${domain}` ||
-    !isIPv4(loadBalancerIp) ||
     !image?.startsWith(prefix) ||
     !/^[a-f0-9]{64}$/.test(image.slice(prefix.length)) ||
     ![undefined, "--worker-after-drain", "--rollback"].includes(mode)
@@ -39,7 +37,6 @@ export function deployment(stack, image, mode, loadBalancerIp) {
     image,
     project,
     domain,
-    loadBalancerIp,
     emailFrom: stack.emailFrom,
     legacyBuckets: stack.legacyBuckets,
     optionalSecrets: stack.optionalSecrets,
@@ -234,6 +231,43 @@ export function onVm(stack, command, options) {
   );
 }
 
+export async function verifyWeb(image, { read, resolvePlatform }) {
+  const service = "services/lazuli-staging-web";
+  const web = await read(service);
+  const traffic = web.trafficStatuses;
+  const revision = traffic?.[0]?.revision;
+  if (
+    web.reconciling ||
+    !web.generation ||
+    web.observedGeneration !== web.generation ||
+    web.terminalCondition?.state !== "CONDITION_SUCCEEDED" ||
+    web.template?.containers?.[0]?.image !== image ||
+    traffic?.length !== 1 ||
+    traffic[0].percent !== 100 ||
+    !/^lazuli-staging-web-[a-z0-9-]+$/.test(revision) ||
+    web.latestCreatedRevision !== web.latestReadyRevision ||
+    !web.latestReadyRevision?.endsWith("/revisions/" + revision)
+  )
+    throw new Error("Staging web has not converged on the requested release");
+  const running = await read(service + "/revisions/" + revision);
+  const actual = running.containers?.[0]?.image;
+  if (!actual || (actual !== image && actual !== (await resolvePlatform(image))))
+    throw new Error("Staging revision does not match the release image");
+}
+
+export async function verifyPair(stack, image, inspect = onVm) {
+  const staging = stack.environment === "staging";
+  const roles = staging ? ["worker"] : ["worker", "web"];
+  const containers = roles.map((role) => "lazuli-" + role + "-1").join(" ");
+  const command = `sudo -n docker inspect --format '{{.Config.Image}} {{.State.Status}} {{.State.Health.Status}}' ${containers}`;
+  const rows = inspect(stack, command, { encoding: "utf8" }).trim().split("\n");
+  if (rows.length !== roles.length || rows.some((row) => row !== image + " running healthy"))
+    throw new Error(
+      "VM release mismatch or unhealthy container. Check both processes before resuming dispatch.",
+    );
+  if (staging) await verifyWeb(image, cloud());
+}
+
 async function deploy() {
   const [image, mode, ...extra] = process.argv.slice(2);
   if (!image || extra.length) {
@@ -253,23 +287,10 @@ async function deploy() {
       "--json",
     ]),
   );
-  const ip = staging
-    ? undefined
-    : run("gcloud", [
-        "compute",
-        "addresses",
-        "describe",
-        "lazuli-web",
-        "--global",
-        "--project",
-        project,
-        "--format=value(address)",
-      ]);
-  const config = staging
-    ? stagingWorkerDeployment(stack, image)
-    : deployment(stack, image, mode, ip);
+  const config = staging ? stagingWorkerDeployment(stack, image) : deployment(stack, image, mode);
   const rollback = mode === "--rollback";
   if (!rollback) await verifyWithCloud(config);
+  if (staging) await verifyWeb(image, cloud());
 
   // Pin both the remote command and runtime files to the same revision.
   const revision = run("git", ["rev-parse", "--verify", "HEAD"]);
@@ -282,6 +303,7 @@ async function deploy() {
   const payload = Buffer.from(JSON.stringify(config)).toString("base64");
   const command = `sudo -n flock -n /run/lazuli-deploy.lock bash -c "$(echo ${activate} | base64 -d)" -- ${payload} ${rollback ? "rollback" : "deploy"}`;
   onVm(stack, command, { input: archive, stdio: ["pipe", "inherit", "inherit"] });
+  if (config.enableWorker) await verifyPair(stack, image);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await deploy();

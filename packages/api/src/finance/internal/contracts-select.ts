@@ -14,6 +14,7 @@ import {
 } from "@lazuli/domain";
 
 import { responsibilitySelect, usualTeacherOn } from "../../teachers/responsibility.js";
+import { withoutLeftovers } from "./canceled-leftovers.js";
 import { toDateOnlyString } from "./shared.js";
 
 export type ContractListRow = {
@@ -143,15 +144,21 @@ export const contractSelect = {
           waivedAt: true,
           adjustments: {
             where: { deletedAt: null },
-            select: { amountCents: true, renegotiationId: true },
+            select: {
+              amountCents: true,
+              renegotiationId: true,
+              role: true,
+              paymentAllocationId: true,
+            },
           },
           allocations: {
             where: { deletedAt: null, paymentEntry: { deletedAt: null } },
             select: {
+              id: true,
               amountCents: true,
               reversals: {
                 where: { deletedAt: null, reversal: { deletedAt: null } },
-                select: { amountCents: true },
+                select: { amountCents: true, reversal: { select: { kind: true } } },
               },
             },
           },
@@ -370,6 +377,7 @@ export function orderFinancialSummary(
     installments:
       order?.installments.map((installment) => ({
         ...installment,
+        adjustments: withoutLeftovers(installment.adjustments, installment.allocations),
         allocations: installment.allocations.map((allocation) => ({
           amountCents: allocation.amountCents - sumReversals(allocation.reversals),
         })),

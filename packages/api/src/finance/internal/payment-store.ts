@@ -8,6 +8,7 @@ import { linkAdjustments } from "@lazuli/db/adjustment-links";
 
 import type { ManualCharges, PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
+import { releaseLeftovers } from "./canceled-leftovers.js";
 import { assertFeeFitsMethod } from "./card-fee.js";
 import { reconcileAfterPayment } from "./settlement-corrections.js";
 import { moneyBRL, type FinanceDatabase, toDateOnlyString } from "./shared.js";
@@ -227,8 +228,9 @@ async function claimEntries(
     });
 }
 
+/** Holds the installments until the end, already without what cancelled receipts left on them. */
 export async function lockInstallments(
-  database: Pick<FinanceDatabase, "$queryRaw">,
+  database: Pick<FinanceDatabase, "$queryRaw" | "$executeRawUnsafe">,
   installmentIds: string[],
 ): Promise<void> {
   await database.$queryRaw`
@@ -238,6 +240,7 @@ export async function lockInstallments(
     ORDER BY id
     FOR UPDATE
   `;
+  await releaseLeftovers(database, installmentIds);
 }
 
 /**

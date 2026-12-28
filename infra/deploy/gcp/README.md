@@ -32,10 +32,10 @@ mantém o índice OCI e os metadados de proveniência. Antes do push, o script c
 local e testa essa mesma imagem sem rede externa. Após publicar, confere o digest remoto.
 O workflow não implanta a aplicação.
 
-## VM de produção atrás do balanceador
+## VM de produção com Caddy
 
 A candidata requer a stack `prod` aplicada com `productionVm=true`, host preparado,
-OS Login administrativo via IAP e permissão de leitura do balanceador, Job, execuções,
+OS Login administrativo via IAP e permissão de leitura do Job, execuções,
 Worker Pool e Artifact Registry. Usar uma revisão aprovada e limpa. O operador envia
 `infra/deploy/gcp/vm/` do **HEAD** por SSH e as configurações públicas das stacks.
 A VM lê os segredos com as identidades delegadas e monta os valores em memória.
@@ -43,7 +43,7 @@ O smoke local usa variáveis sintéticas e rede desativada. Na VM, o systemd rec
 o conjunto Compose se um dos processos terminar. O encerramento do worker pode
 levar até 340 segundos. Testar a indisponibilidade conjunta antes de promover.
 A aplicação aponta para os dados e integrações reais de produção mesmo antes de
-receber tráfego do balanceador. Limitar o ensaio a operações sem efeitos externos.
+receber tráfego público. Limitar o ensaio a operações sem efeitos externos.
 
 1. Reservar a janela e serializar toda a operação, incluindo Pulumi. O lock na VM cobre
    somente a ativação remota. Registrar o digest anterior e confirmar compatibilidade
@@ -68,7 +68,7 @@ image=$(pulumi -C infra/gcp stack output currentMigrationImage --stack prod)
 node infra/deploy/gcp/deploy-vm.mjs "$image"
 ```
 
-4. Conferir o backend saudável e validar a candidata antes da mudança de rota conforme
+4. Conferir a saúde da web local e validar a candidata antes da mudança de rota conforme
    o [guia de infraestrutura](../../gcp/README.md). Para o corte, suspender gravações,
    drenar o consumidor anterior, aplicar `workerCount=0` na stack `prod` e confirmar
    a desconexão no Hatchet. A opção abaixo declara essa confirmação. O script exige
@@ -293,7 +293,7 @@ a tarefa explicitamente. Verifica a falha segura da exportação, a exclusão do
 ## Worker de staging na VM
 
 A stack staging com `stagingWorkerVm=true` prepara o host. A VM aceita SSH por
-IAP, sem entrada HTTP. A conta do host pode obter credenciais temporárias apenas
+IAP e usa Caddy para encaminhar HTTPS à web no Cloud Run. A conta do host pode obter credenciais temporárias apenas
 do worker de staging. O pool do Cloud Run fica em zero sem o token do Hatchet.
 O deploy habitual de staging executa o Job, aplica a imagem da web e atualiza o
 worker via IAP com o mesmo digest quando a saída `stagingWorkerVm.active` é
@@ -320,3 +320,28 @@ Para voltar ao Cloud Run, interromper promoções, drenar o worker, executar
 `sudo systemctl disable --now lazuli.service` no host de staging, confirmar
 zero consumidores no Hatchet e só então aplicar `workerCount=1` em staging.
 Confirmar um consumidor com heartbeat recente. A web e a rota não mudam.
+
+## Conferência da versão da web e do worker
+
+O workflow de build publica a imagem. A promoção é uma etapa explícita com as
+credenciais do operador. Em staging, usar `node infra/deploy/gcp/deploy.mjs staging "$image"`
+para executar migração, promoção da web e ativação do worker via IAP. Não atualizar
+a web isoladamente pelo console. Em produção, usar o procedimento de ativação da
+VM após a migração. A mesma imagem imutável inicia os dois contêineres.
+
+A promoção de staging verifica se a revisão pronta atende 100% do tráfego com
+o digest esperado antes e depois da ativação na VM. O Cloud Run pode resolver
+um índice OCI para o manifesto Linux amd64 correspondente. A verificação final
+consulta também a imagem e a saúde dos contêineres ativos pelo Docker.
+
+Para conferir novamente sem implantar ou executar migrações, na raiz do repositório:
+
+```sh
+node infra/deploy/gcp/check-release.mjs staging
+node infra/deploy/gcp/check-release.mjs prod
+```
+
+As duas plataformas não mudam atomicamente. Manter os despachos suspensos durante
+a troca. Em caso de erro, a promoção falha e não reverte o banco. Verificar o
+estado do consumidor no Hatchet e corrigir a ativação com o mesmo digest antes
+de retomar os despachos. A conferência da versão não substitui a do Hatchet.

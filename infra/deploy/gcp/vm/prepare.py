@@ -1,6 +1,5 @@
 """Run as root before starting Compose. Only the bind-mounted files leave /run."""
 import base64
-import ipaddress
 import json
 import re
 import sys
@@ -31,8 +30,6 @@ def validate(config):
             or config['workerAccount'] != f'lazuli-{stage}-worker@{project}.iam.gserviceaccount.com'
             or type(config.get('enableWorker', False)) is not bool):
         raise ValueError('Invalid runtime config')
-    if not staging:
-        ipaddress.IPv4Address(config['loadBalancerIp'])
 
 
 def prepare(config):
@@ -56,7 +53,7 @@ def prepare(config):
 
     if not staging:
         caddy = Path(__file__).with_name('Caddyfile').read_text()
-        write('Caddyfile', caddy.replace('LOAD_BALANCER_IP', config['loadBalancerIp']))
+        write('Caddyfile', caddy)
     compose = 'IMAGE=' + config['image'] + '\n'
     if config.get('enableWorker'):
         compose += 'COMPOSE_PROFILES=worker\n'

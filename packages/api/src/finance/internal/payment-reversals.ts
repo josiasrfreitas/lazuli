@@ -6,7 +6,6 @@ import type { financeReversePaymentInputSchema, z } from "@lazuli/validators";
 
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { loadNamesakes, namedStudent, type NamedStudent } from "../../students/namesakes.js";
-import { lockInstallments } from "./payment-store.js";
 import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { moneyBRL, sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { inLedgerHistory } from "./student-ledger-outside.js";
@@ -353,7 +352,6 @@ async function reverseHeld(
   const installmentIds = payment.allocations
     .filter((row) => reversed.has(row.id))
     .map((row) => row.installmentId);
-  await lockInstallments(database, sortStrings(installmentIds));
   const settle = values.kind === "CANCELLATION" ? settleCancellation : settleRefund;
   await settle(database, {
     installmentIds,
