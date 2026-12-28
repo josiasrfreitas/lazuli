@@ -3,7 +3,7 @@ import { RecordTabs } from "~/components/record-tabs";
 
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { parseAsStringLiteral, useQueryState } from "nuqs";
+import { parseAsString, parseAsStringLiteral, useQueryState, useQueryStates } from "nuqs";
 import type { RouterOutputs } from "@lazuli/api";
 import { DetailHeader, InlineSkeleton, TabsPanel, cn, useArrival } from "@lazuli/ui";
 import { namesakeHint } from "~/features/shared/namesake";
@@ -168,6 +168,11 @@ function LinkedContract({
   finance: ReturnType<typeof useStudentSectionData>["finance"];
   navigate: (section: "financeiro") => void;
 }): ReactElement | null {
+  const [, setPlace] = useQueryStates({
+    escolherTurma: parseAsString,
+    material: parseAsString,
+    matricula: parseAsString,
+  });
   if (!contract.requested) return null;
   return (
     <StudentContractDialog
@@ -179,6 +184,16 @@ function LinkedContract({
       onFinance={() => {
         contract.close();
         navigate("financeiro");
+      }}
+      // The same addresses the lists use, answered by the financial section.
+      onPlace={(id, place) => {
+        contract.close();
+        navigate("financeiro");
+        void setPlace({
+          matricula: id,
+          escolherTurma: place === "class" ? "1" : null,
+          material: place === "book" ? "vender" : null,
+        });
       }}
     />
   );

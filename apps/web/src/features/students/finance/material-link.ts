@@ -32,7 +32,9 @@ export function useMaterialLink(): void {
   const answer = useRef(() => {});
   answer.current = () => {
     void setAsked(null);
-    if (!ledger || target.kind !== "home" || picked.length > 0) return;
+    // The contract of an enrollment sells its book from here too, with that enrollment open.
+    const free = target.kind === "home" || (sells && target.kind === "enrollment");
+    if (!ledger || !free || picked.length > 0) return;
     const enrollmentId = enrollmentAt(ledger, from);
     const waiting = sells
       ? []
