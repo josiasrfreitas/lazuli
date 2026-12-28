@@ -9189,5 +9189,10 @@
   "ledgerUndoRefund": "Desfazer esta devolução",
   "ledgerRefundWas": "{0} devolvidos em {1}.",
   "ledgerUndoRefundOthers": "As outras devoluções ficam como estão.",
-  "ledgerUndoRefundNote": "Multa, juros e desconto são refeitos como se ela nunca tivesse existido. Para corrigir, desfaça e registre de novo."
+  "ledgerUndoRefundNote": "Multa, juros e desconto são refeitos como se ela nunca tivesse existido. Para corrigir, desfaça e registre de novo.",
+  "ledgerNegotiated": "Negociação: {0}",
+  "ledgerFeesGivenUp": "{0} de multa e juros perdoados",
+  "ledgerNegotiationUndone": "Negociação desfeita.",
+  "ledgerNegotiatedAfter": "Negociada depois disto. Desfaça a negociação primeiro.",
+  "ledgerCanceledMany": "Canceladas"
 }

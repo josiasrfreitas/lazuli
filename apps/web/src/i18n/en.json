@@ -9189,5 +9189,10 @@
   "ledgerUndoRefund": "Undo this refund",
   "ledgerRefundWas": "{0} given back on {1}.",
   "ledgerUndoRefundOthers": "The other refunds stay as they are.",
-  "ledgerUndoRefundNote": "Late fee, interest and discount are worked out as if it had never been. To correct it, undo it and record it again."
+  "ledgerUndoRefundNote": "Late fee, interest and discount are worked out as if it had never been. To correct it, undo it and record it again.",
+  "ledgerNegotiated": "Negotiation: {0}",
+  "ledgerFeesGivenUp": "{0} of late fee and interest given up",
+  "ledgerNegotiationUndone": "Negotiation undone.",
+  "ledgerNegotiatedAfter": "Negotiated after this. Undo the negotiation first.",
+  "ledgerCanceledMany": "Canceled"
 }

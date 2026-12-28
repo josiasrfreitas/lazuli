@@ -332,6 +332,12 @@ const ledgerDetailsSchema = z
           reason: z.string(),
           actorName: z.string(),
           undone: z.boolean(),
+          at: z.string().datetime(),
+          /**
+           * Of a negotiation made outside this page: the same for all its charges. It is no change
+           * of the history here, and it is undone by itself, with `undoTreatment`.
+           */
+          negotiation: id.nullable(),
         })
         .strict(),
     ),

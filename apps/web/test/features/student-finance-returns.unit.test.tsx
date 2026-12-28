@@ -290,3 +290,68 @@ void test("one refund among others is undone by itself, from its own line", asyn
   assert.deepEqual(asked.at(-1)!.undoneRefunds, [chargeId(92)]);
   assert.equal(asked.at(-1)!.charges.put[0]!.receipts[0]!.cents, receipt.cents - 3500);
 });
+
+void test("a negotiation made elsewhere is told in its order, and holds what it stands on", async () => {
+  const now = received(studentLedger(), 3, YESTERDAY);
+  const paid = now.charges.find(({ id }) => id === chargeId(3))!;
+  const { extended: _extended, ...before } = paid;
+  const change = {
+    id: chargeId(95),
+    at: "2026-12-25T12:00:00.000Z",
+    text: "Pix recebido",
+    undone: false,
+    newPayer: null,
+    enrollments: [],
+    charges: [{ id: paid.id, before: { ...before, receipts: [], extended: null }, after: paid }],
+    others: [],
+  } as unknown as StudentLedger["changes"][number];
+  const agreed: StudentLedger = {
+    ...now,
+    charges: now.charges.map((row) => (row.id === paid.id ? { ...row, due: "2027-03-10" } : row)),
+    changes: [change],
+    details: {
+      ...now.details,
+      agreements: [
+        {
+          id: chargeId(96),
+          chargeId: paid.id,
+          on: TODAY,
+          previousDue: paid.due,
+          newDue: "2027-03-10",
+          reductionCents: 0,
+          reason: "Pediu prazo",
+          actorName: "Financeiro",
+          undone: false,
+          at: "2026-12-26T12:00:00.000Z",
+          negotiation: chargeId(97),
+        },
+      ],
+    },
+  };
+  await openPage(() => agreed);
+  assert.match(
+    said(document.body),
+    /Negociação: mensalidade de 10\/03\/2027. Motivo: Pediu prazo/u,
+  );
+  await settle(() => press("Ver mudanças"));
+  assert.match(
+    text(),
+    /Negociação: mensalidade.*Vencimento: 10\/02\/2027 → 10\/03\/2027\s*Desfazer negociação\s*Pix recebido.*Desfaça a negociação primeiro/u,
+  );
+});
+
+void test("canceled charges are a filter only when there is one", async () => {
+  const filters = (): string => said(document.querySelector('[role="group"]')!);
+  const now = studentLedger();
+  await openPage(() => now);
+  assert.doesNotMatch(said(document.body), /Canceladas/u);
+  await closePage();
+  await openPage(() => ({
+    ...now,
+    charges: now.charges.map((row) => (row.id === chargeId(3) ? { ...row, canceled: true } : row)),
+  }));
+  assert.match(filters(), /./u);
+  await settle(() => press("Canceladas"));
+  assert.ok(rowOf("10/02/2027"));
+  assert.throws(() => said(rowOf("26/11/2026")));
+});

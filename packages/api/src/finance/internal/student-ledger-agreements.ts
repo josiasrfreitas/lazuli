@@ -8,6 +8,7 @@ import { settlementHistory } from "./settlement-history.js";
 import { replayReceipts } from "./student-ledger-recharge.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
+import { LEDGER_AGREEMENT } from "./student-ledger-query.js";
 import { dateBR, moneyBRL, toDateOnlyString } from "./shared.js";
 import { persistTreatmentLine } from "./treatment-confirm.js";
 import { undoTreatment } from "./treatment-undo.js";
@@ -179,7 +180,7 @@ async function agree(
     },
     {
       today: on,
-      fingerprint: "student-ledger",
+      fingerprint: LEDGER_AGREEMENT,
       line: {
         installmentId: id,
         previousDueDate: due,

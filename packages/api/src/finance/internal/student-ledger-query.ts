@@ -139,6 +139,9 @@ type Reader = {
   chargeIds?: readonly string[] | undefined;
 };
 
+/** Marks what this page agreed; any other negotiation was made on another screen. */
+export const LEDGER_AGREEMENT = "student-ledger";
+
 /** Only students who share a payer can be received together, so only their changes are read. */
 const elsewhereJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.sql`
       'registeredElsewhere', (select coalesce(json_agg(json_build_object(
@@ -413,7 +416,10 @@ const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Pr
           'reductionCents', agreement.reduction_cents,
           'reason', agreement.reason,
           'actorName', agreement.actor_name,
-          'undone', agreement.deleted_at is not null
+          'undone', agreement.deleted_at is not null,
+          'at', to_char(agreement.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+          'negotiation', case when agreement.command_fingerprint <> ${LEDGER_AGREEMENT}
+            then agreement.command_id end
         ) order by agreement.created_at desc, agreement.id), '[]')
           from "InstallmentAgreement" agreement where agreement.installment_id = installment.id)
       ) order by installment.due_date, installment.id), '[]')

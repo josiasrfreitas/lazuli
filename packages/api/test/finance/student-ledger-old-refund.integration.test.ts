@@ -570,3 +570,52 @@ void test("a negotiation of the older window stands while the page undoes someth
     },
   );
 });
+
+void test("a receipt under a later negotiation of the older window, and both ways back", async () => {
+  await scenario(
+    {
+      lines: [
+        ["2025-12-31", 30_000],
+        ["2026-02-28", 30_000],
+      ],
+      interestPct: 2,
+    },
+    async (scene) => {
+      const { service } = scene;
+      const page = await ledgerPage(scene);
+      const [late] = scene.ids as [string];
+      await page.receive({ id: late, on: TODAY, cents: 10_000 });
+      const receivedIn = page.ledger.changes.at(-1)!.id;
+      const paid = page.ledger;
+      const rows = [{ installmentId: late, reductionCents: 0, forgiveCharges: false }];
+      const values = { studentId: page.studentId, rows, newDueDate: "2026-02-15" };
+      const { version } = await service.previewTreatment(values, now);
+      const commandId = randomUUID();
+      await service.confirmTreatment(
+        { ...values, version, commandId, reason: "Combinado por telefone" },
+        { actorName: "Financeiro", now },
+      );
+      await page.reload();
+      const [agreement] = page.ledger.details.agreements;
+      assert.equal(agreement!.negotiation, commandId);
+      assert.equal(agreement!.reason, "Combinado por telefone");
+      const agreed = page.ledger;
+      await scene.tx.$executeRaw`SAVEPOINT under`;
+      await assert.rejects(
+        page.revert(receivedIn),
+        /foi negociada em 30\/01\/2026.*desfaça primeiro a negociação/u,
+      );
+      await scene.tx.$executeRaw`ROLLBACK TO SAVEPOINT under`;
+      assert.deepEqual(plain(await page.reload()), plain(agreed));
+      await service.undoTreatment(
+        { agreementId: agreement!.id, reason: "Combinado errado" },
+        { actorName: "Financeiro", now },
+      );
+      await page.reload();
+      assert.equal(page.ledger.details.agreements[0]!.undone, true);
+      assert.deepEqual(plain(page.ledger), plain(paid));
+      await page.revert(receivedIn);
+      assert.deepEqual(page.charge(late).receipts, []);
+    },
+  );
+});
