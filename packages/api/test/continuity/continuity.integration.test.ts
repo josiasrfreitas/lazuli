@@ -374,7 +374,7 @@ void describe("one save for class, contract and book", () => {
     const result = await save(scope, { move: goingUp(scope), materials: [line()] });
     assert.equal(result.materialOrders, 1);
     assert.equal(result.contractId, null);
-    await assert.rejects(save(scope, { materials: [line()] }));
+    await assert.rejects(save(scope, { materials: [line()] }), /já foi vendido para este aluno/u);
   });
 });
 

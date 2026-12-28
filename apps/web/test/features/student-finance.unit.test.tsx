@@ -205,7 +205,7 @@ void test("tuition has a note, a loose charge has a name, and only what can chan
   assert.equal(fieldOf("Nome").value, "Camiseta");
   await settle(() => press("Trocar o tipo ou a matrícula"));
   assert.match(said(panel()), /Taxa de matrícula/u);
-  assert.throws(() => fieldOf("Observação"));
+  assert.throws(() => fieldOf("Observação"), /field Observação/u);
 });
 
 void test("what is still owed names only the fees there are", async () => {

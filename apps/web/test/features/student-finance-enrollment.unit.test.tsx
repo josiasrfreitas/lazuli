@@ -254,7 +254,7 @@ void test("the parts of a new enrollment can all be missing", async () => {
   assert.match(said(sheet()), /300,00/u);
   await settle(() => press("Excluir Livro Livro 2"));
   await settle(() => press("Adicionar taxa de matrícula"));
-  assert.throws(() => press("Adicionar taxa de matrícula"));
+  assert.throws(() => press("Adicionar taxa de matrícula"), /No control named/u);
   assert.match(said(sheet()), /Falta o valor da taxa/u);
   await settle(() => press("Falta o valor"));
   assert.match(document.activeElement?.getAttribute("aria-label") ?? "", /^Valor.*Taxa/u);

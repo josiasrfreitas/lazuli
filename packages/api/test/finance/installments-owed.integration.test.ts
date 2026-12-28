@@ -168,7 +168,7 @@ void test("other views say it only for what is overdue, and a loose charge keeps
         { view: "all", page: 1, pageSize: 25, payerId },
         now,
       );
-      assert.ok(list.view === "all");
+      assert.strictEqual(list.view, "all");
       const owed = new Map(list.rows.map((row) => [row.installmentId, row.owedTodayCents]));
       assert.equal(owed.get(loose.installments[0]!.id), 2_000);
       assert.ok(owed.get(scene.ids[0]!)! > 30_000);
@@ -177,7 +177,7 @@ void test("other views say it only for what is overdue, and a loose charge keeps
         { view: "grouped", page: 1, pageSize: 25, payerId },
         now,
       );
-      assert.ok(grouped.view === "grouped");
+      assert.strictEqual(grouped.view, "grouped");
       const [group] = grouped.groups;
       assert.equal(group!.owedTodayCents, owed.get(scene.ids[0]!)! + 2_000 + 30_000);
     },

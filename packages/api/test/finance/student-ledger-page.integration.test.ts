@@ -100,6 +100,39 @@ void test("the last receipt goes back alone, and credit pays part of another cha
   });
 });
 
+void test("credit left with the enrollment pays charges in part and whole, and comes back undone", async () => {
+  const lines: [string, number][] = [
+    ["2025-12-31", 2000],
+    ["2025-12-31", 30_000],
+    ["2026-01-31", 30_000],
+  ];
+  const term: [string, string] = ["2025-12-01", "2026-12-31"];
+  await scenario({ lines, term }, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [small, big, soon] = scene.ids as [string, string, string];
+    const held = (): number[] =>
+      page.ledger.enrollments.flatMap(({ credits }) => credits.map(({ cents }) => cents));
+    await page.save(received(page, { id: soon, on: TODAY, cents: 35_000, answer: "next" }));
+    assert.deepEqual(held(), [5000]);
+    const before = facts(page.ledger);
+    for (const [to, used, left] of [
+      [small, 2000, [3000]],
+      [big, 3000, []],
+    ] as const) {
+      const credited = withAllFreeCredit<LedgerFacts>(page.ledger, { to, today: TODAY });
+      assert.equal(credited.used, used);
+      await page.save(written(credited.ledger));
+      assert.deepEqual(held(), left);
+    }
+    assert.equal(page.ledger.balances[small], 0);
+    await page.save(received(page, { id: big, on: TODAY }));
+    assert.equal(page.ledger.balances[big], 0);
+    for (let step = 0; step < 3; step++)
+      await page.revert(page.ledger.changes.findLast(({ undone }) => !undone)!.id);
+    assert.deepEqual(facts(page.ledger), before);
+  });
+});
+
 void test("a weekend payment counts as on time while it keeps its real day", async () => {
   const lines: [string, number][] = [["2026-01-24", 30_000]];
   const term: [string, string] = ["2025-12-01", "2026-12-31"];

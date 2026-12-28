@@ -218,7 +218,7 @@ void test("other content in the column fails instead of reading as zero", async 
   for (const agreedTerms of [{ interestRatePctMonthly: 2 }, "zero"])
     await scenario(contract, async (scene) => {
       await scene.tx.installment.update({ where: { id: scene.ids[2]! }, data: { agreedTerms } });
-      await assert.rejects(owed(scene, { id: scene.ids[2]!, on: TODAY }));
+      await assert.rejects(owed(scene, { id: scene.ids[2]!, on: TODAY }), /invalid_type/u);
     });
 });
 
@@ -232,6 +232,7 @@ void test("the list also refuses other content in the column", async () => {
     await tx.$executeRaw`SAVEPOINT listing`;
     await assert.rejects(
       service.installments({ contractId, view: "all", page: 1, pageSize: 25 }, now),
+      /queryRawUnsafe/u,
     );
     await tx.$executeRaw`ROLLBACK TO SAVEPOINT listing`;
   });

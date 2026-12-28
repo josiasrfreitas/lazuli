@@ -188,9 +188,9 @@ export function withSpreadReceipt<T extends LedgerFacts>(ledger: T, money: Money
 }
 
 export type FreeCredit = { from: Charge; cents: number };
-/** What came in above a charge and went nowhere yet, oldest first. */
+/** What came in above a charge and no other took, oldest first, also when an enrollment holds it. */
 export function freeCredits(ledger: LedgerFacts): FreeCredit[] {
-  const given = creditsGiven(ledger);
+  const given = creditsGiven({ ...ledger, enrollments: [] });
   return byDate(ledger.charges).flatMap((from) => {
     const cents = (from.settled?.excess ?? 0) - (given.get(from.id) ?? 0);
     return cents > 0 ? [{ from, cents }] : [];
@@ -213,6 +213,23 @@ export function withAllFreeCredit<T extends LedgerFacts>(
   return { ledger: next, used: ofTarget(next) - ofTarget(ledger) };
 }
 
+/** What is used first is the money with no destination; only the rest leaves the enrollments. */
+function withoutHeld<T extends LedgerFacts>(ledger: T, { from, cents }: FreeCredit): T {
+  const excess = from.settled?.excess ?? 0;
+  let left = cents - Math.max(0, excess - (creditsGiven(ledger).get(from.id) ?? 0));
+  if (left <= 0) return ledger;
+  const enrollments = ledger.enrollments.map((row) => {
+    const credits = row.credits.flatMap((credit) => {
+      if (credit.from !== from.id || left <= 0) return [credit];
+      const taken = Math.min(left, credit.cents);
+      left -= taken;
+      return taken < credit.cents ? [{ ...credit, cents: credit.cents - taken }] : [];
+    });
+    return { ...row, credits };
+  });
+  return { ...ledger, enrollments };
+}
+
 /** Takes free credit off another charge, never beyond the credit or what is owed on `today`. */
 export function withFreeCredit<T extends LedgerFacts>(
   ledger: T,
@@ -225,9 +242,10 @@ export function withFreeCredit<T extends LedgerFacts>(
   if (!takesMoney(account)) return ledger;
   const cents = Math.min(free.cents, expectedOn(account, today).base);
   if (cents <= 0) return ledger;
+  const rest = withoutHeld(ledger, { from: free.from, cents });
   return {
-    ...ledger,
-    charges: ledger.charges.map((row) =>
+    ...rest,
+    charges: rest.charges.map((row) =>
       row.id === to ? { ...row, credits: [...row.credits, { from, cents }] } : row,
     ),
   };

@@ -441,7 +441,10 @@ void test("after a conflict, the review and the student's summary are already up
     const before = await outstanding(scene);
     // Another person receives an installment while this one reviews.
     await payTuition(scene, 0);
-    await assert.rejects(terminate(scene, { version: stale.version }));
+    await assert.rejects(
+      terminate(scene, { version: stale.version }),
+      /Atualize a prévia antes de confirmar/u,
+    );
     const fresh = await service.previewTermination(school.contractId, NOW);
     assert.notEqual(fresh.version, stale.version);
     assert.equal(await outstanding(scene), before - 30_000);

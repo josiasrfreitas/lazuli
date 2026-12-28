@@ -224,7 +224,7 @@ async function receiveAnyDay(
     ...(charges && { charges }),
   });
   if (refusal || priced.quote.receivedCents <= 0 || priced.quote.remainingCents < 0) {
-    await assert.rejects(answer);
+    await assert.rejects(answer, /(?:Parcela|Mensalidade) \d/u);
     return;
   }
   const { amountCents } = await answer;

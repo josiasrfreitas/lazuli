@@ -799,6 +799,35 @@ void test("all the free credit a charge can use goes to it, and no more", () => 
   assert.equal(withAllFreeCredit(next, { to: "jan", today: TODAY }).used, 0);
 });
 
+void test("credit that waits in the enrollment pays a later charge and leaves the enrollment", () => {
+  const start = ledger();
+  const [enrollment] = start.enrollments;
+  assert.ok(enrollment);
+  const paid = {
+    enrollments: [{ ...enrollment, credits: [{ from: "dez", cents: 10_000 }] }],
+    charges: [
+      ...start.charges.map((item) =>
+        item.id === "dez"
+          ? {
+              ...item,
+              receipts: [{ id: "r", on: "2026-12-10", cents: 32_500, method: null }],
+              settled: { ...NOTHING_SETTLED, punctual: 2500, excess: 10_000 },
+            }
+          : item,
+      ),
+      { ...charge("avulsa", "2027-01-05"), kind: "OTHER" as const, cents: 4000 },
+    ],
+  };
+  const part = withAllFreeCredit(paid, { to: "avulsa", today: TODAY });
+  assert.equal(part.used, 4000);
+  assert.deepEqual(row(part.ledger, "avulsa").credits, [{ from: "dez", cents: 4000 }]);
+  assert.deepEqual(part.ledger.enrollments[0]?.credits, [{ from: "dez", cents: 6000 }]);
+  const all = withAllFreeCredit(part.ledger, { to: "jan", today: TODAY });
+  assert.equal(all.used, 6000);
+  assert.deepEqual(all.ledger.enrollments[0]?.credits, []);
+  assert.deepEqual(freeCredits(all.ledger), []);
+});
+
 void test("a receipt all given back still happened, and its late fee is not asked for twice", () => {
   const timeline = {
     nominalCents: 10_000,

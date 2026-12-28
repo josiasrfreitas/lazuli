@@ -321,7 +321,7 @@ function registerConcurrentAllocationBehavior(): void {
     assert.equal(outcomes.filter((outcome) => outcome.status === "fulfilled").length, 1);
     assert.equal(outcomes.filter((outcome) => outcome.status === "rejected").length, 1);
     const rejected = outcomes.find((outcome) => outcome.status === "rejected");
-    assert.ok(rejected?.status === "rejected");
+    assert.strictEqual(rejected?.status, "rejected");
     assert.ok(rejected.reason instanceof Error);
     assert.ok(rejected.reason.message.includes(INSTALLMENT_OVER_ALLOCATION_MESSAGE));
 

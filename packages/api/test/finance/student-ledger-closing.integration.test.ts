@@ -672,7 +672,7 @@ void test("what was ended after a wrong record is undone in order, one by one or
         await end(input, { reason });
         const ending = page.ledger.changes.at(-1)!.id;
         if (reach === "ONLY") {
-          await assert.rejects(page.revert(removal));
+          await assert.rejects(page.revert(removal), /Desfaça essa primeiro/u);
           await page.revert(ending);
           assert.deepEqual(seen(page.ledger), seen(removed.ledger));
           assert.deepEqual(await booksOf(input), removed.books);
