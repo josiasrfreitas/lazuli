@@ -25,6 +25,8 @@ export type CloseForm = {
   /** Of the overdue ones, when the person chooses one by one. */
   picked: string[];
   coming: Fate;
+  /** Of the ones ahead, what stays when the person chooses one by one. */
+  kept: string[];
   /** A book already delivered is still owed, so it is asked apart from the tuitions. */
   books: Fate;
   /** Only when the person asked for one. */
@@ -166,7 +168,9 @@ export function endingOf(
     );
   const gone = [
     ...dropped(sides.overdue, form.overdue),
-    ...dropped(sides.coming, form.coming),
+    ...(form.coming === "pick"
+      ? sides.coming.filter(({ charge }) => !form.kept.includes(charge.id))
+      : dropped(sides.coming, form.coming)),
     ...dropped(sides.books, form.books),
   ];
   const away = new Set(idsOf(gone));
