@@ -32,6 +32,8 @@ type Props = {
   known: ReadonlySet<string>;
 };
 
+type Chosen = { id: string; choice: BookChoice };
+
 /** Takes the person to what is empty in a line; to its amount when nothing is. */
 export function focusLine(list: HTMLElement | null, id: string): void {
   const fields = [
@@ -51,8 +53,8 @@ export function ExtraRows(props: Props): ReactElement {
   const list = useRef<HTMLDivElement>(null);
   const next = useNextField(list, state);
   const rows = extrasIn(state.rows);
-  const drag = useDrag((id, to) => setState((now) => rearranged(now, id, to)));
-  const choose = (now: SheetState, id: string, choice: BookChoice): SheetState =>
+  const drag = useDrag((move) => setState((now) => rearranged(now, move)));
+  const choose = (now: SheetState, { id, choice }: Chosen): SheetState =>
     withBook(now, {
       id,
       choice,
@@ -62,9 +64,10 @@ export function ExtraRows(props: Props): ReactElement {
     next.current = { id: null, amount: false };
     setState((now) => {
       const added = addedExtra(now, kind);
-      const wanted = kind === "MATERIAL" ? nextBook(now, books, renewing ? stageId : null) : null;
+      const wanted =
+        kind === "MATERIAL" ? nextBook(now, { books, next: renewing ? stageId : null }) : null;
       const id = added.rows.at(-1)?.id;
-      return id && wanted ? choose(added, id, wanted) : added;
+      return id && wanted ? choose(added, { id, choice: wanted }) : added;
     });
   };
   const hasFee = rows.some(({ kind, canceled }) => kind === "ENROLLMENT_FEE" && !canceled);
@@ -83,7 +86,7 @@ export function ExtraRows(props: Props): ReactElement {
                 index={index}
                 onBook={(choice) => {
                   if (choice.stageId) next.current = { id: row.id, amount: true };
-                  setState((now) => choose(now, row.id, choice));
+                  setState((now) => choose(now, { id: row.id, choice }));
                 }}
                 row={row}
               />
@@ -111,7 +114,10 @@ export function AddLine({ label, onAdd }: { label: string; onAdd: () => void }):
 }
 
 /** The book the student needs next, unless they have it or it is already on the sheet. */
-function nextBook(state: SheetState, books: Books, next: string | null): BookChoice | null {
+function nextBook(
+  state: SheetState,
+  { books, next }: { books: Books; next: string | null },
+): BookChoice | null {
   const stageId = next ?? books.suggested;
   if (!stageId || books.owns(stageId) || Object.values(state.books).includes(stageId)) return null;
   const name = books.nameOf(stageId);
@@ -143,6 +149,64 @@ function amountOf(list: HTMLElement | null, id: string): HTMLInputElement | null
   return list?.querySelector(`[data-line="${id}"] [data-amount] input`) ?? null;
 }
 
+type Named = Pick<Props, "state" | "setState" | "known"> & {
+  row: Charge;
+  books: Books;
+  onBook: (choice: BookChoice) => void;
+};
+/** The book chosen or already sold, or what the charge is about. */
+function ExtraName({ row, books, onBook, state, setState, known }: Named): ReactElement | string {
+  if (row.kind === "MATERIAL")
+    return known.has(row.id) ? (
+      nameOf(row)
+    ) : (
+      <BookPick
+        bare
+        books={books}
+        onChange={onBook}
+        value={{ stageId: state.books[row.id] ?? null, name: row.description }}
+      />
+    );
+  return (
+    <Input
+      aria-label={copyPt.description}
+      data-optional
+      onChange={(event) => {
+        const description = event.target.value;
+        setState((now) => patched(now, { id: row.id, description }));
+      }}
+      placeholder={KIND_LABEL[row.kind]}
+      size="sm"
+      value={row.description}
+    />
+  );
+}
+
+/** A book that goes out for nothing says why, under its line. */
+function WhyFree({
+  id,
+  state,
+  setState,
+}: Pick<Props, "state" | "setState"> & { id: string }): ReactElement {
+  return (
+    <tr className={styles.why} data-line={id}>
+      <td />
+      <td colSpan={7}>
+        <Input
+          aria-label={copyPt.ledgerFreeBookReason}
+          onChange={(event) => {
+            const why = event.target.value;
+            setState((now) => ({ ...now, gifts: { ...now.gifts, [id]: why } }));
+          }}
+          placeholder={copyPt.ledgerFreeBookReason}
+          size="sm"
+          value={state.gifts[id]}
+        />
+      </td>
+    </tr>
+  );
+}
+
 function ExtraRow({
   row,
   books,
@@ -153,74 +217,31 @@ function ExtraRow({
   setState,
   fixing,
   known,
-}: Props & {
-  row: Charge;
-  books: Books;
-  onBook: (choice: BookChoice) => void;
-  drag: Drag;
-  index: number;
-}): ReactElement {
+}: Props & Named & { drag: Drag; index: number }): ReactElement {
   const free = row.id in state.gifts;
   return (
     <>
       <tr data-canceled={row.canceled || undefined} data-line={row.id} {...drag.row(row.id, index)}>
-        <td>{drag.grip(row.id, index, chargeLabel(row))}</td>
+        <td>{drag.grip({ id: row.id, index, name: chargeLabel(row) })}</td>
         <td className={styles.named}>
-          {row.kind === "MATERIAL" && !known.has(row.id) ? (
-            <BookPick
-              bare
-              books={books}
-              onChange={onBook}
-              value={{ stageId: state.books[row.id] ?? null, name: row.description }}
-            />
-          ) : null}
-          {row.kind === "MATERIAL" && known.has(row.id) ? nameOf(row) : null}
-          {row.kind === "MATERIAL" ? null : (
-            <Input
-              aria-label={copyPt.description}
-              data-optional
-              onChange={(event) => {
-                const description = event.target.value;
-                setState((now) => patched(now, row.id, { description }));
-              }}
-              placeholder={KIND_LABEL[row.kind]}
-              size="sm"
-              value={row.description}
-            />
-          )}
+          <ExtraName {...{ books, known, onBook, row, setState, state }} />
           {row.canceled ? <small> {copyPt.ledgerCanceledSmall}</small> : null}
           <Overdue row={row} today={state.today} />
         </td>
         <LineCells
           free={free}
           open={!free && !row.canceled && row.cents === 0}
-          onAmount={(cents) => setState((now) => withPrice(now, row.id, cents))}
+          onAmount={(cents) => setState((now) => withPrice(now, { id: row.id, cents }))}
           onDue={(due) => {
-            if (due) setState((now) => patched(now, row.id, { due }));
+            if (due) setState((now) => patched(now, { id: row.id, due }));
           }}
-          onRemove={() => setState((now) => removed(now, row.id, fixing))}
+          onRemove={() => setState((now) => removed(now, { id: row.id, fixing }))}
           row={row}
           setState={setState}
           state={state}
         />
       </tr>
-      {free ? (
-        <tr className={styles.why} data-line={row.id}>
-          <td />
-          <td colSpan={7}>
-            <Input
-              aria-label={copyPt.ledgerFreeBookReason}
-              onChange={(event) => {
-                const why = event.target.value;
-                setState((now) => ({ ...now, gifts: { ...now.gifts, [row.id]: why } }));
-              }}
-              placeholder={copyPt.ledgerFreeBookReason}
-              size="sm"
-              value={state.gifts[row.id]}
-            />
-          </td>
-        </tr>
-      ) : null}
+      {free ? <WhyFree id={row.id} setState={setState} state={state} /> : null}
     </>
   );
 }

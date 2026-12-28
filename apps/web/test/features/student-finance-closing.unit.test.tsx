@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { removeEnrollment } from "@lazuli/domain/student-ledger";
 import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
-import { press, settle, waitFor, type Answer, type Wire } from "../support/trpc-dom.js";
+import { press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
 import {
   check,
   closePage,
@@ -25,11 +25,10 @@ afterEach(closePage);
 const STAY = "00000000-0000-4000-8000-000000004001";
 const ENTRY = "00000000-0000-4000-8000-000000004002";
 const OTHER = "00000000-0000-4000-8000-000000004003";
-const stay = (id: string, name: string, from: string): object => ({
+const stay = (id: string, about: { name: string; from: string }): object => ({
   id,
   classId: id,
-  name,
-  from,
+  ...about,
   to: null,
 });
 const open = (patch: object = {}): object => ({
@@ -41,15 +40,17 @@ const open = (patch: object = {}): object => ({
 });
 function enrolled(
   charges = [
-    tuition(1, "2026-10-26"),
-    tuition(2, "2026-11-26"),
-    tuition(3, "2027-01-11"),
-    tuition(4, "2027-02-10"),
-    tuition(5, "2027-02-10", { kind: "MATERIAL", description: "Livro 2" }),
+    tuition(1, { due: "2026-10-26" }),
+    tuition(2, { due: "2026-11-26" }),
+    tuition(3, { due: "2027-01-11" }),
+    tuition(4, { due: "2027-02-10" }),
+    tuition(5, { due: "2027-02-10", kind: "MATERIAL", description: "Livro 2" }),
   ],
 ): StudentLedger {
   const ledger = studentLedger(charges);
-  ledger.enrollments[0]!.classes = [stay(STAY, "Turma inventada", "2026-08-10")] as never;
+  ledger.enrollments[0]!.classes = [
+    stay(STAY, { name: "Turma inventada", from: "2026-08-10" }),
+  ] as never;
   ledger.details.openStays = { [STAY]: open() } as never;
   return ledger;
 }
@@ -59,7 +60,7 @@ function wire(now: StudentLedger): { sent: SaveStudentLedgerInput[]; answer: Ans
     sent,
     answer: (_path, input) => {
       sent.push(input as SaveStudentLedgerInput);
-      return { data: now as Wire };
+      return { data: now };
     },
   };
 }
@@ -113,7 +114,7 @@ void test("late charges are chosen one by one, and what is left becomes a single
 });
 
 void test("the ones ahead go together, and one of them stays when the person chooses", async () => {
-  const now = enrolled([tuition(3, "2027-01-11"), tuition(4, "2027-02-10")]);
+  const now = enrolled([tuition(3, { due: "2027-01-11" }), tuition(4, { due: "2027-02-10" })]);
   const { sent, answer } = wire(now);
   await openPage(() => now, { onWrite: answer });
   await start();
@@ -148,7 +149,7 @@ void test("a fee is only there when asked, starts empty and is not offered to wh
 
 void test("a class that leads to another enrollment is kept unless the person says otherwise", async () => {
   const now = enrolled([]);
-  const next = stay(ENTRY, "Turma seguinte", "2027-02-22");
+  const next = stay(ENTRY, { name: "Turma seguinte", from: "2027-02-22" });
   now.enrollments.push({
     ...now.enrollments[0]!,
     id: OTHER,
@@ -187,7 +188,7 @@ void test("a day that cannot be is said, and nothing is sent with it", async () 
 });
 
 void test("a wrong record leaves with its charges; a class only attended keeps it", async () => {
-  const now = enrolled([tuition(3, "2027-01-11")]);
+  const now = enrolled([tuition(3, { due: "2027-01-11" })]);
   now.details.openStays = { [STAY]: open({ attended: false }) } as never;
   const { sent, answer } = wire(now);
   await openPage(() => now, { onWrite: answer });

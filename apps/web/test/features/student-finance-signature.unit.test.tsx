@@ -19,7 +19,10 @@ const agreed = (patch: Partial<Contract> = {}): Contract => ({
   ...patch,
 });
 /** Two enrollments, each with its contract; signing answers as the server does. */
-function school(now: Contract, before: Contract = agreed()) {
+function school(
+  now: Contract,
+  before: Contract = agreed(),
+): { sent: object[]; read: () => StudentLedger; onWrite: Answer } {
   const ledger = studentLedger();
   const [current] = ledger.enrollments;
   const earlier = {
@@ -54,7 +57,7 @@ const earlierOne = (): Promise<void> =>
   settle(() =>
     [...document.querySelectorAll("tbody button")]
       .find((item) => said(item).startsWith("Matrícula 2025.2"))!
-      .dispatchEvent(new window.MouseEvent("click", { bubbles: true })),
+      .dispatchEvent(new globalThis.window.MouseEvent("click", { bubbles: true })),
   );
 const sign = async (day: string): Promise<void> => {
   await settle(() => press("Registrar assinatura"));

@@ -8,13 +8,14 @@ export const ENROLLMENT = "00000000-0000-4000-8000-000000000002";
 export const chargeId = (index: number): string =>
   `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`;
 
-export function tuition(index: number, due: string, patch: Partial<Charge> = {}): Charge {
+/** Anything the charge has of its own goes with its date. */
+type Dated = Partial<Charge> & Pick<Charge, "due">;
+export function tuition(index: number, patch: Dated): Charge {
   return {
     id: chargeId(index),
     kind: "TUITION",
     description: "",
     enrollmentId: ENROLLMENT,
-    due,
     cents: 25_000,
     own: {},
     credits: [],
@@ -27,21 +28,26 @@ export function tuition(index: number, due: string, patch: Partial<Charge> = {})
   };
 }
 
-export function paid(index: number, due: string, { excess = 0 } = {}): Charge {
+export function paid(index: number, { due, excess = 0 }: { due: string; excess?: number }): Charge {
   const receipt = {
     id: `00000000-0000-4000-8000-0000000002${String(index).padStart(2, "0")}`,
     on: due,
     cents: 22_500 + excess,
     method: "PIX",
   };
-  return tuition(index, due, {
+  return tuition(index, {
+    due,
     receipts: [receipt],
     settled: { ...NOTHING_SETTLED, punctual: 2500, excess },
   });
 }
 
 /** Late since November, one ahead in January and another in February. */
-export const OPEN = [tuition(1, "2026-11-26"), tuition(2, "2027-01-11"), tuition(3, "2027-02-10")];
+export const OPEN = [
+  tuition(1, { due: "2026-11-26" }),
+  tuition(2, { due: "2027-01-11" }),
+  tuition(3, { due: "2027-02-10" }),
+];
 
 export function studentLedger(
   charges: Charge[] = OPEN,

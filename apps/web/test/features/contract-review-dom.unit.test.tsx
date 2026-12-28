@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { mount, press, settle, type, waitFor, type Answer } from "../support/trpc-dom.js";
+import {
+  mount,
+  press,
+  settle,
+  type,
+  waitFor,
+  type Answer,
+  type Wire,
+} from "../support/trpc-dom.js";
 
 // jsdom has no CSS.escape, which the dialog uses to focus its first field; these names need none.
 Object.assign(globalThis, { CSS: { escape: (name: string) => name } });
@@ -165,12 +173,14 @@ for (const moment of ["review", "save"] as const)
     assert.match(page(), /Confira o que você digitou antes de salvar/);
   });
 
+const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
+
 void it("says what the posted installments keep and offers the new tuition only to those that followed it", async () => {
   const own = { amountCents: 17_500, nominalCents: 17_500, openPrincipalCents: 17_500 };
   const rows = [installment(1), installment(4), installment(5), installment(6, own)];
   const schedule = { ...EMPTY_SCHEDULE, orderId: id(9), dueDay: 10, rows };
   const asked: { operations: { type: string }[] }[] = [];
-  const saved: unknown[] = [];
+  const saved: Wire[] = [];
   unmount = await mount(<CachedEditor />, (path, input) => {
     if (path === "finance.contractTerms") return { data: terms };
     if (path === "finance.contractRestructureSchedule") return { data: schedule };
@@ -203,7 +213,6 @@ void it("says what the posted installments keep and offers the new tuition only 
   await waitFor("the review", () => page().includes("Parcelas em aberto"));
   assert.match(page(), /que continuam como estão: 3 de R\$ 200,00 e 1 de R\$ 175,00\./);
   assert.match(page(), /Aplicar R\$ 180,00 às 2 próximas de R\$ 200,00/);
-  const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
   assert.equal(box().getAttribute("aria-checked"), "false");
   assert.deepEqual(
     asked[0]!.operations.map((row) => row.type),
@@ -219,7 +228,7 @@ void it("says what the posted installments keep and offers the new tuition only 
   assert.match(page(), /R\$ 775,00 → R\$ 735,00/);
   await settle(() => press("Salvar mudanças"));
   await waitFor("the save", () => saved.length === 1);
-  const sent = saved[0] as { version: string; operations: unknown };
+  const sent = saved[0] as { version: string; operations: object[] };
   assert.deepEqual([sent.version, sent.operations], ["v2", asked[1]!.operations]);
 });
 
@@ -262,7 +271,6 @@ void it("a full scholarship cancels the upcoming installments, unless staff keep
   await settle(() => type("#scholarshipPct", "200,00"));
   await settle(() => press("Revisar mudanças"));
   await waitFor("the review", () => page().includes("Cancelar as 2 próximas de R$ 200,00"));
-  const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
   assert.equal(box().getAttribute("aria-checked"), "true");
   assert.deepEqual(
     asked.map(({ operations }) => operations.map((row) => row.type)),
@@ -283,7 +291,10 @@ void it("a full scholarship cancels the upcoming installments, unless staff keep
 });
 
 /** What the server lists for installments of R$ 200,00, less a discount of each. */
-const less = (value: number, cents: number, patch: object = {}): object =>
+const less = (
+  value: number,
+  { cents, ...patch }: { cents: number } & Partial<Record<string, string | number>>,
+): object =>
   installment(value, {
     amountCents: 20_000 - cents,
     nominalCents: 20_000 - cents,
@@ -298,13 +309,18 @@ for (const fixed of [0, 1_000])
   ] as const)
     void it(`a ${name} scholarship reaches the installments that follow a fixed discount of ${fixed}`, () => {
       const rows = [
-        less(1, fixed),
-        less(2, fixed, { openPrincipalCents: 12_000 - fixed, paidCents: 8_000, kept: "PAID" }),
-        less(3, fixed),
-        less(4, fixed + 500),
-        less(5, fixed, { kept: "NEGOTIATED" }),
-        less(6, fixed),
-        less(7, fixed, { openPrincipalCents: 0, paidCents: 20_000 - fixed, kept: "PAID" }),
+        less(1, { cents: fixed }),
+        less(2, {
+          cents: fixed,
+          openPrincipalCents: 12_000 - fixed,
+          paidCents: 8_000,
+          kept: "PAID",
+        }),
+        less(3, { cents: fixed }),
+        less(4, { cents: fixed + 500 }),
+        less(5, { cents: fixed, kept: "NEGOTIATED" }),
+        less(6, { cents: fixed }),
+        less(7, { cents: fixed, openPrincipalCents: 0, paidCents: 20_000 - fixed, kept: "PAID" }),
       ];
       const lines = startSchedule(rows as Parameters<typeof startSchedule>[0]);
       const change = agreedChange(
@@ -326,7 +342,7 @@ for (const fixed of [0, 1_000])
     });
 
 void it("a fixed discount as large as what is left of the tuition leaves nothing to charge", () => {
-  const lines = startSchedule([less(3, 1_000)] as Parameters<typeof startSchedule>[0]);
+  const lines = startSchedule([less(3, { cents: 1_000 })] as Parameters<typeof startSchedule>[0]);
   const today = "2026-02-01";
   const change = agreedChange({ before: 20_000, after: 800 }, { fixedDiscountCents: 1_000, today });
   assert.deepEqual(withAgreedAmount(lines, change), []);
@@ -337,10 +353,18 @@ for (const [scholarship, after, offer, operation] of [
   ["100,00", 10_000, "Aplicar R$ 90,00 às 2 próximas de R$ 190,00", { type: "MOVE" }],
 ] as const)
   void it(`with a fixed discount the review offers: ${offer}`, async () => {
-    const rows = [less(1, 1_000), less(4, 1_000), less(5, 1_000), less(6, 3_000)];
+    const rows = [
+      less(1, { cents: 1_000 }),
+      less(4, { cents: 1_000 }),
+      less(5, { cents: 1_000 }),
+      less(6, { cents: 3_000 }),
+    ];
     const schedule = {
       ...EMPTY_SCHEDULE,
-      ...{ orderId: id(9), dueDay: 10, fixedDiscountCents: 1_000, rows },
+      orderId: id(9),
+      dueDay: 10,
+      fixedDiscountCents: 1_000,
+      rows,
     };
     const asked: { operations: { type: string; amountCents?: number }[] }[] = [];
     unmount = await mount(<CachedEditor />, (path, input) => {
@@ -369,7 +393,6 @@ for (const [scholarship, after, offer, operation] of [
     await settle(() => type("#scholarshipPct", scholarship));
     await settle(() => press("Revisar mudanças"));
     await waitFor("the offer", () => page().includes(offer));
-    const box = (): HTMLElement => document.querySelector<HTMLElement>('[role="checkbox"]')!;
     const free = after === 0;
     assert.equal(box().getAttribute("aria-checked"), String(free));
     assert.equal(

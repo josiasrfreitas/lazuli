@@ -48,17 +48,17 @@ function SheetLoading(): ReactElement {
     <div aria-busy className={styles.sheet}>
       <div className={styles.rail}>
         <header>
-          <DialogTitle className={styles.title}>{copyPt.enrollment}</DialogTitle>
+          <DialogTitle>{copyPt.enrollment}</DialogTitle>
         </header>
         <div className={styles.conditions}>
-          {Array.from({ length: LINES / 2 }, (_, index) => (
+          {Array.from({ length: LINES / 2 }, (_item, index) => (
             <InlineSkeleton className="h-8 w-full" key={index} shape="block" />
           ))}
         </div>
       </div>
       <div className={styles.stage}>
         <div className="grid flex-1 content-start gap-3 p-4">
-          {Array.from({ length: LINES }, (_, index) => (
+          {Array.from({ length: LINES }, (_item, index) => (
             <InlineSkeleton className="h-6 w-full" key={index} shape="block" />
           ))}
         </div>

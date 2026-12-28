@@ -93,6 +93,7 @@ const charge: FinanceInstallmentRow = {
 
 void it("sends each kind of charge to the command that can change it", () => {
   const own = { kind: "order" as const };
+  const loose: { contractId?: string } = {};
   assert.deepEqual(chargeEdit(charge, "c"), { kind: "installment", contractId: "c" });
   assert.deepEqual(chargeEdit({ ...charge, origin: "ENROLLMENT_FEE" }, "c"), {
     kind: "fee",
@@ -100,7 +101,7 @@ void it("sends each kind of charge to the command that can change it", () => {
   });
   assert.deepEqual(chargeEdit({ ...charge, origin: "OTHER", chargeSource: "LINKED" }, "c"), own);
   assert.deepEqual(
-    chargeEdit({ ...charge, origin: "OTHER", chargeSource: "STANDALONE" }, undefined),
+    chargeEdit({ ...charge, origin: "OTHER", chargeSource: "STANDALONE" }, loose.contractId),
     own,
   );
   const book = { ...charge, origin: "MATERIAL" as const };
@@ -108,8 +109,8 @@ void it("sends each kind of charge to the command that can change it", () => {
   assert.deepEqual(chargeRemoval(book, "c"), { kind: "book" });
   // Sold without a contract: cancelled as a whole, never edited.
   const sold = { ...book, chargeSource: "STANDALONE" as const, material: { name: "Livro Um" } };
-  assert.equal(chargeEdit(sold as Row, undefined), null);
-  assert.deepEqual(chargeRemoval(sold as Row, undefined), own);
+  assert.equal(chargeEdit(sold as Row, loose.contractId), null);
+  assert.deepEqual(chargeRemoval(sold as Row, loose.contractId), own);
 });
 
 void it("offers no change to paid charges, and no removal once money came in", () => {
@@ -155,7 +156,7 @@ void it("proposes the guardian as payer, reusing the one already registered", ()
       phone: "11999990000",
       email: null,
     },
-  } as unknown as StudentProfile;
+  } as object as StudentProfile;
   assert.deepEqual(payerFromRecord(profile, { payers: [] }), {
     mode: "create",
     name: "Marina Alves",

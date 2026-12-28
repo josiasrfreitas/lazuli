@@ -53,7 +53,7 @@ for (const before of ["20/12/2026", "01/01/1926", "20/12/2030"])
         if (leave === "Enter")
           await settle(() => {
             day().dispatchEvent(
-              new window.KeyboardEvent("keydown", {
+              new globalThis.window.KeyboardEvent("keydown", {
                 key: "Enter",
                 bubbles: true,
                 cancelable: true,
@@ -125,13 +125,16 @@ void test("what one person typed is erased when another one enters", async () =>
   assert.doesNotMatch(amount(), /R\$ 25,00/u);
 });
 
+const tell = (newValue: string): void => {
+  globalThis.window.dispatchEvent(
+    new globalThis.window.StorageEvent("storage", { key: "lazuli:account", newValue }),
+  );
+};
+
 void test("a tab already open hears that another person signed in", () => {
   let left = 0;
   const stop = onOtherAccount("person-a", () => left++);
   announceAccount("person-b");
-  const tell = (newValue: string): void => {
-    window.dispatchEvent(new window.StorageEvent("storage", { key: "lazuli:account", newValue }));
-  };
   tell("person-a");
   assert.equal(left, 0);
   tell("person-b");
