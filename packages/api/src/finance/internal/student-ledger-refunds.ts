@@ -155,14 +155,18 @@ function assertUndone(context: LedgerContext, { now, wanted }: { now: Side; want
     );
 }
 
-/** Undoing a receipt together with what was given back of it: neither of them ever was. */
+/**
+ * Undoing a receipt together with what was given back of it: neither of them ever was. A charge
+ * that leaves again with a wrong record keeps both, because they did happen.
+ */
 async function dropWithReceipt(
-  { database, reverting, now: clock }: LedgerContext,
+  { database, reverting, closing, now: clock }: LedgerContext,
   { now, wanted }: { now: Side; wanted: Side },
 ): Promise<string[]> {
   if (!reverting) return [];
   const kept = new Map(wanted.charges.map(({ id, receipts }) => [id, receipts]));
-  const gone = now.charges.flatMap(({ id: chargeId, receipts }) =>
+  const charges = closing ? now.charges.filter(({ id }) => kept.has(id)) : now.charges;
+  const gone = charges.flatMap(({ id: chargeId, receipts }) =>
     receipts
       .filter((row) => !kept.get(chargeId)?.some(({ id }) => id === row.id))
       .map(({ id: receiptId }) => ({ chargeId, receiptId })),

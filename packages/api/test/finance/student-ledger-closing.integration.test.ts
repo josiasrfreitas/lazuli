@@ -766,9 +766,97 @@ void test("a charge whose money was all given back can be cancelled, and comes b
       await end(input, { reason: "DROPPED", overdue: "cancel" });
       assert.equal(page.charge(id).canceled, true);
       await assertComesBack(input, before);
-      await page.revert(page.ledger.changes.at(-1 - paid.length)!.id, "SINCE");
+      const first = page.ledger.changes.at(-1 - paid.length)!.id;
+      await page.revert(first, "SINCE");
       assert.deepEqual(page.charge(id).receipts, full.receipts);
+      // The same with the ending still in force: back to before the refunds, or the last receipt.
+      const received = page.ledger.changes[paid.length - 1]!.id;
+      for (const back of ["REFUNDS", "RECEIPT"]) {
+        for (const cents of paid.toReversed()) await giveBack(input, id, cents);
+        const given = page.ledger.changes.at(-paid.length)!.id;
+        await end(input, { reason: "DROPPED", overdue: "cancel" });
+        await page.revert(back === "REFUNDS" ? given : received, "SINCE");
+        const { canceled, receipts } = page.charge(id);
+        assert.equal(canceled, false);
+        assert.deepEqual(receipts, full.receipts.slice(0, back === "REFUNDS" ? undefined : -1));
+      }
     });
+});
+
+type GivenBack = { paid: number[]; state: "OPEN" | "CANCELED" | "PART" };
+const AMOUNTS = [[30_000], [10_000, 20_000], [5000, 10_000, 15_000]];
+
+/** Every way an enrollment ends over money given back: it all returns, in any order. */
+async function assertEndsOver(
+  input: World,
+  { paid, state }: GivenBack,
+  reason: ClosingReason,
+): Promise<void> {
+  const { page, school } = input;
+  const id = school.installmentIds[1]!;
+  for (const cents of paid)
+    await page.receive({ id, on: TODAY, cents, ...(cents < 30_000 && { answer: "open" }) });
+  if (state === "PART") await giveBack(input, id, 4000);
+  else for (const cents of paid.toReversed()) await giveBack(input, id, cents);
+  if (state === "CANCELED") await page.change(id, { canceled: true });
+  const before = await snapshot(input);
+  const steps = before.ledger.changes.map((row) => row.id);
+  await (reason === "MISTAKE"
+    ? removeWrong(input, page.ledger.enrollments[0]!)
+    : end(input, { reason, overdue: "cancel" }));
+  await assertComesBack(input, before);
+  // With the ending in force again, back to each earlier moment at once, and forward one by one.
+  const ending = page.ledger.changes.at(-1)!.id;
+  await page.revert(ending);
+  const ended = seen(page.ledger);
+  for (const from of [paid.length, 0]) {
+    await page.revert(steps[from]!, "SINCE");
+    assert.equal(page.charge(id).canceled, false);
+    assert.equal(page.charge(id).receipts.length, from);
+    for (const step of [...steps.slice(from), ending]) await page.revert(step);
+    assert.deepEqual(seen(page.ledger), ended);
+  }
+}
+
+for (const reason of ["MISTAKE", "DROPPED", "SUSPENDED", "COMPLETED"] as const)
+  for (const state of ["OPEN", "CANCELED", "PART"] as const)
+    for (const paid of AMOUNTS)
+      void test(`${reason} over ${paid.length} receipts given back (${state}) comes back whole`, async () => {
+        await world((input) => assertEndsOver(input, { paid, state }, reason));
+      });
+
+void test("a wrong record brings back the discount of money given back, also when it was saved before", async () => {
+  for (const savedBefore of [false, true])
+    await world(
+      async (input) => {
+        const { page, tx, school } = input;
+        const id = school.installmentIds[1]!;
+        // Twice received and given back, and only then cancelled: the first kept the discount.
+        for (let turn = 0; turn < 2; turn += 1) {
+          await page.receive({ id, on: TODAY, cents: 27_000 });
+          await giveBack(input, id, 27_000);
+        }
+        await page.change(id, { canceled: true });
+        assert.equal(page.charge(id).settled?.punctual, 3000);
+        const before = await snapshot(input);
+        await removeWrong(input, page.ledger.enrollments[0]!);
+        if (savedBefore) {
+          const where = { id, deletedAt: {} };
+          const { deletedAt } = await tx.installment.findFirstOrThrow({ where });
+          await tx.installmentAdjustment.updateMany({
+            where: { installmentId: id, paymentAllocationId: { not: null } },
+            data: { deletedAt },
+          });
+        }
+        await assertComesBack(input, before);
+      },
+      async ({ tx, school }) => {
+        await tx.contract.update({
+          where: { id: school.contractId },
+          data: { punctualityDiscountPct: 10, standardPunctualityDiscountPct: 10 },
+        });
+      },
+    );
 });
 
 void test("a charge given back only in part is still paid, and is not cancelled", async () => {
