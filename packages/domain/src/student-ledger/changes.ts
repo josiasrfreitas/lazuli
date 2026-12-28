@@ -101,14 +101,20 @@ const reachedByEdit = (
       (terms === "ALL" || (terms === "UPCOMING" && to.due >= on)),
   );
 
+const chargeIn = ({ charges }: LedgerFacts, id: string): Charge | null =>
+  charges.find((row) => row.id === id) ?? null;
+/** The two sides in the order the change goes: from what it leaves to what it brings. */
+const directed = <T>({ undone }: LedgerChange, [before, after]: [T, T]): [T, T] =>
+  undone ? [before, after] : [after, before];
+
 type Charges<T> = { ledger: T; done: Pair<Charge>[] };
 /** The charges go back one by one; under other terms by now, with these worked out again. */
 function flipCharges<T extends RecordedLedger>(ledger: T, change: LedgerChange): Charges<T> {
   let next = ledger;
   const done: Pair<Charge>[] = [];
   for (const pair of change.charges) {
-    const [left, to] = change.undone ? [pair.before, pair.after] : [pair.after, pair.before];
-    const now = next.charges.find(({ id }) => id === pair.id) ?? null;
+    const [left, to] = directed(change, [pair.before, pair.after]);
+    const now = chargeIn(next, pair.id);
     const isSame = sameFacts(now, left);
     const isRebased =
       now !== null &&
@@ -122,11 +128,9 @@ function flipCharges<T extends RecordedLedger>(ledger: T, change: LedgerChange):
     next = isRebased
       ? rebased(next, { left, to, isReached: reachedByEdit(ledger, { change, to }) })
       : { ...next, charges: put(next.charges, { id: pair.id, value: to }) };
-    const reached = next.charges.find(({ id }) => id === pair.id) ?? null;
-    done.push({
-      id: pair.id,
-      ...(change.undone ? { before: now, after: reached } : { before: reached, after: now }),
-    });
+    // The same turn takes both back to the order they are kept in.
+    const [before, after] = directed(change, [now, chargeIn(next, pair.id)]);
+    done.push({ id: pair.id, before, after });
   }
   return { ledger: next, done };
 }

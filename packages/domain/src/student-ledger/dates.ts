@@ -25,8 +25,11 @@ export function monthKey(iso: string): string {
  * The same day in another month, or the one it is told; 30 becomes 28 in February instead of
  * spilling into March.
  */
-export function addMonths(iso: string, by: number | { months: number; day: number }): string {
-  const { months: count, day } = typeof by === "number" ? { months: by, day: dayOf(iso) } : by;
+export function addMonths(
+  iso: string,
+  by: number | { months: number; day?: number | undefined },
+): string {
+  const { months: count, day = dayOf(iso) } = typeof by === "number" ? { months: by } : by;
   const index = yearOf(iso) * MONTHS + monthOf(iso) - 1 + count;
   const [year, month] = [Math.floor(index / MONTHS), index % MONTHS];
   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();

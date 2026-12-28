@@ -101,17 +101,17 @@ export function editCharge<T extends LedgerFacts>(
   const moved = due === charge.due ? null : postpone(ledger, { id, due, onlyThis: !wide });
   const priced = wide && cents !== charge.cents ? followersOf(ledger, charge) : [];
   const pricedIds = new Set(priced.map((row) => row.id));
-  const base = moved?.ledger ?? ledger;
-  const charges = base.charges.map((row) => {
+  const base = moved ?? { ledger, count: 1 };
+  const charges = base.ledger.charges.map((row) => {
     if (row.id === id) return { ...withDue(ledger, { charge: row, due }), ...rest, cents };
     return pricedIds.has(row.id) ? { ...row, cents } : row;
   });
   const days = new Map(ofDay === undefined || due === charge.due ? [] : [[id, ofDay]]);
-  const after = withDays({ ...base, charges }, days);
+  const after = withDays({ ...base.ledger, charges }, days);
   return {
     ...workedOut({ before: ledger, after }, input),
     moved,
-    count: Math.max(moved?.count ?? 1, priced.length + 1),
+    count: Math.max(base.count, priced.length + 1),
   };
 }
 

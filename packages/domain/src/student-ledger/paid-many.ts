@@ -11,7 +11,7 @@ export type PaidMany<T> = EditedMany<T> & {
   /** What the discount for paying on time takes off, or would. */
   punctual: number;
   /** The first and the last day that money comes in; null when none does. */
-  span: { from: string; to: string } | null;
+  span: Span | null;
 };
 
 /** The day of each one: its due date, or today when that is still to come. */
@@ -20,6 +20,16 @@ function dayFor(ledger: LedgerFacts, { charge, today }: { charge: Charge; today:
   // Nothing comes in before what was already recorded about the charge.
   const last = lastFactDate(accountOf(ledger, charge).history);
   return last > due && last <= today ? last : due;
+}
+
+function whyKept(charge: Charge, owes: boolean): KeptWhy {
+  if (charge.canceled) return "canceled";
+  return owes && isPaid(charge) ? "partial" : "paid";
+}
+type Span = { from: string; to: string };
+function spanWith(span: Span | null, on: string): Span {
+  const { from, to } = span ?? { from: on, to: on };
+  return { from: on < from ? on : from, to: on > to ? on : to };
 }
 
 /**
@@ -66,14 +76,11 @@ export function withPaidOnDue<T extends LedgerFacts>(
             apart: { id: newId(index * 2 + 1), description: "" },
           });
     if (next === result.ledger) {
-      let why: KeptWhy = owes && isPaid(charge) ? "partial" : "paid";
-      if (charge.canceled) why = "canceled";
-      result.kept.push({ charge, why });
+      result.kept.push({ charge, why: whyKept(charge, owes) });
       continue;
     }
     result.ledger = next;
-    const { from, to } = result.span ?? { from: on, to: on };
-    result.span = { from: on < from ? on : from, to: on > to ? on : to };
+    result.span = spanWith(result.span, on);
     result.received += cents;
     result.punctual += whole - total;
   }

@@ -84,26 +84,45 @@ function SearchResults({
             anchoredMotion,
           )}
         >
-          {loading && (
-            <p role="status" className="p-2 text-caption">
-              {copyPt.searchingProgress}
-            </p>
-          )}
-          {failed && (
-            <p role="alert" className="p-2 text-caption text-destructive">
-              {copyPt.searchUnavailableTryAgain}
-            </p>
-          )}
-          {empty && (
-            <p role="status" className="p-2 text-caption text-muted-foreground">
-              {emptyMessage}
-            </p>
-          )}
+          <SearchResultStatus
+            loading={loading}
+            failed={failed}
+            emptyMessage={empty ? emptyMessage : undefined}
+          />
           <SearchResultItems items={items} loading={loading} renderOption={renderOption} />
           {items.length > 0 && attribution}
         </Combobox.Popup>
       </Combobox.Positioner>
     </Combobox.Portal>
+  );
+}
+
+function SearchResultStatus({
+  loading,
+  failed,
+  emptyMessage,
+}: Pick<SearchResultsInput, "loading" | "failed"> & {
+  /** Only when nothing was found. */
+  emptyMessage: string | undefined;
+}): ReactElement {
+  return (
+    <>
+      {loading && (
+        <p role="status" className="p-2 text-caption">
+          {copyPt.searchingProgress}
+        </p>
+      )}
+      {failed && (
+        <p role="alert" className="p-2 text-caption text-destructive">
+          {copyPt.searchUnavailableTryAgain}
+        </p>
+      )}
+      {emptyMessage !== undefined && (
+        <p role="status" className="p-2 text-caption text-muted-foreground">
+          {emptyMessage}
+        </p>
+      )}
+    </>
   );
 }
 

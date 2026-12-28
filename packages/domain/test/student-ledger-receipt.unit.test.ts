@@ -13,9 +13,11 @@ import {
   withoutLastReceipt,
   takesMoney,
   type Account,
+  type Charge,
   type LedgerFacts,
   type NewReceipt,
   type ReceiptAnswer,
+  type ReceiptReading,
 } from "../src/student-ledger/index.js";
 
 const ID = "nov";
@@ -54,7 +56,7 @@ const start: LedgerFacts = {
     },
   ],
 };
-const chargeIn = (ledger: LedgerFacts) => ledger.charges[0]!;
+const chargeIn = (ledger: LedgerFacts): Charge => ledger.charges[0]!;
 const accountIn = (ledger: LedgerFacts): Account => accountOf(ledger, chargeIn(ledger));
 type Money = { id: string; on: string; cents?: number; answer?: ReceiptAnswer };
 function draft(ledger: LedgerFacts, { id, on, cents, answer }: Money): NewReceipt {
@@ -119,11 +121,11 @@ void test("an agreement after a receipt holds it in place", () => {
   assert.equal(hasLaterFacts(accountIn(agreed)), true);
 });
 
+const read = (received: number, on: string): ReceiptReading => {
+  const { expected } = receivableOn(accountIn(start), on);
+  return readReceipt({ expected, received, typedFee: null, withoutFees: false });
+};
 void test("an amount far above what is owed is never read as a late fee by itself", () => {
-  const read = (received: number, on: string) => {
-    const { expected } = receivableOn(accountIn(start), on);
-    return readReceipt({ expected, received, typedFee: null, withoutFees: false });
-  };
   assert.equal(read(26_500, "2026-12-10").ask, false);
   assert.equal(read(250_000, "2026-12-10").ask, true);
   assert.equal(read(26_500, "2026-11-10").ask, false);

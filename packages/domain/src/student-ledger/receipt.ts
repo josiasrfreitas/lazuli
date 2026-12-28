@@ -20,7 +20,14 @@ import {
 } from "./charges.js";
 import { creditsGiven, withoutCreditsFrom } from "./credits.js";
 import { withTermFrom } from "./terms.js";
-import { type Charge, type Credit, type LedgerFacts, type Receipt, type Settled } from "./types.js";
+import {
+  type Charge,
+  type Credit,
+  type LedgerEnrollment,
+  type LedgerFacts,
+  type Receipt,
+  type Settled,
+} from "./types.js";
 
 /** What to do with the part of the money that the agreement does not explain. */
 export type ReceiptAnswer = "open" | "forgive" | "later" | "fee" | "next" | "keep";
@@ -66,25 +73,32 @@ export function isUnusual({ base, total }: Expected, received: number): boolean 
 
 const EMPTY = { punctual: 0, lateFee: 0, interest: 0, missing: 0, extra: 0, ask: false };
 
-function lateReading({ expected, received, typedFee, withoutFees }: ReadingInput): ReceiptReading {
+/** Late, and more than the charge came in. */
+function lateAbove({ expected, received, typedFee, withoutFees }: ReadingInput): ReceiptReading {
+  const { base, lateFee, interest } = expected;
+  const suggested = lateFee + interest;
+  const above = received - base;
+  // Interest runs by the day, so what goes beyond the agreement is read as a late fee.
+  const usual = above > suggested ? above - interest : lateFee;
+  const fee = Math.min(above, typedFee ?? usual);
+  const agreed = above === suggested && typedFee === null && !withoutFees;
+  return {
+    ...EMPTY,
+    case: agreed ? "late-agreed" : "late-above",
+    lateFee: fee,
+    interest: above - fee,
+    extra: above,
+    answers: withoutFees ? ["next", "keep", "fee"] : ["fee", "next", "keep"],
+    ask: withoutFees || isUnusual(expected, received),
+  };
+}
+
+function lateReading(input: ReadingInput): ReceiptReading {
+  const { expected, received } = input;
   const { base, punctual, lateFee, interest } = expected;
   const suggested = lateFee + interest;
   const above = received - base;
-  if (above > 0) {
-    // Interest runs by the day, so what goes beyond the agreement is read as a late fee.
-    const usual = above > suggested ? above - interest : lateFee;
-    const fee = Math.min(above, typedFee ?? usual);
-    const agreed = above === suggested && typedFee === null && !withoutFees;
-    return {
-      ...EMPTY,
-      case: agreed ? "late-agreed" : "late-above",
-      lateFee: fee,
-      interest: above - fee,
-      extra: above,
-      answers: withoutFees ? ["next", "keep", "fee"] : ["fee", "next", "keep"],
-      ask: withoutFees || isUnusual(expected, received),
-    };
-  }
+  if (above > 0) return lateAbove(input);
   // What stays open settles the late fee and the interest first, and only then the charge.
   const paidFee = Math.min(received, lateFee);
   const first = { lateFee: paidFee, interest: Math.min(received - paidFee, interest) };
@@ -299,12 +313,46 @@ export type NewReceipt = Receipt & {
   apart: { id: string; description: string };
 };
 
+/** The charge that asks apart for what a payment left missing. */
+function chargedApart(
+  { enrollmentId }: Charge,
+  { apart, on, reading }: Pick<NewReceipt, "apart" | "on" | "reading">,
+): Charge {
+  return {
+    ...apart,
+    kind: "OTHER",
+    enrollmentId,
+    due: on,
+    cents: reading.missing,
+    own: {},
+    credits: [],
+    receipts: [],
+    settled: null,
+    canceled: false,
+    past: true,
+  };
+}
+
+/** The late fee and the interest of this payment as the agreement from a date on. */
+function agreedFrom(
+  enrollment: LedgerEnrollment,
+  input: { from: string; base: number; reading: ReceiptReading; days: number },
+): LedgerEnrollment {
+  const { from, base, reading, days } = input;
+  const agreed =
+    reading.lateFee > 0
+      ? withTermFrom(enrollment, { name: "lateFee", cents: reading.lateFee, from })
+      : enrollment;
+  const monthly = agreeableInterest(base, { interest: reading.interest, days });
+  return monthly > 0 ? withTermFrom(agreed, { name: "interest", cents: monthly, from }) : agreed;
+}
+
 /** The ledger after this money: the charge, and whatever the answer sends somewhere else. */
 export function withReceipt<T extends LedgerFacts>(
   ledger: T,
   { charge, ...receipt }: NewReceipt & { charge: Charge },
 ): T {
-  const { on, cents, reading, answer, expected, agreeFrom, apart } = receipt;
+  const { on, cents, reading, answer, expected, agreeFrom } = receipt;
   const account = accountOf(ledger, charge);
   if (!Number.isSafeInteger(cents) || cents <= 0 || !takesMoney(account)) return ledger;
   const books = posted(account, receipt);
@@ -325,33 +373,14 @@ export function withReceipt<T extends LedgerFacts>(
       { charge, cents: reading.extra, on },
     ));
   }
-  if (answer === "later")
-    charges = [
-      ...charges,
-      {
-        ...apart,
-        kind: "OTHER",
-        enrollmentId: charge.enrollmentId,
-        due: on,
-        cents: reading.missing,
-        own: {},
-        credits: [],
-        receipts: [],
-        settled: null,
-        canceled: false,
-        past: true,
-      },
-    ];
+  if (answer === "later") charges = [...charges, chargedApart(charge, receipt)];
   if (agreeFrom !== null && enrollment) {
-    let agreed = enrollment;
-    const from = agreeFrom;
-    if (reading.lateFee > 0)
-      agreed = withTermFrom(agreed, { name: "lateFee", cents: reading.lateFee, from });
-    const monthly = agreeableInterest(charge.cents, {
-      interest: reading.interest,
+    const agreed = agreedFrom(enrollment, {
+      from: agreeFrom,
+      base: charge.cents,
+      reading,
       days: expected.days,
     });
-    if (monthly > 0) agreed = withTermFrom(agreed, { name: "interest", cents: monthly, from });
     enrollments = enrollments.map((item) => (item.id === enrollment.id ? agreed : item));
   }
   return { ...ledger, charges, enrollments, timelines };
@@ -447,6 +476,17 @@ function heldBy(history: SettlementHistory, receiptId: string): number {
   return own(history.payments) - own(history.refunds);
 }
 
+/** The one that was chosen, or the last that has any money. */
+function receiptToReturn(
+  charge: Charge | undefined,
+  receiptId: string | undefined,
+): Receipt | undefined {
+  if (!charge) return undefined;
+  return receiptId === undefined
+    ? lastHeld(charge)
+    : charge.receipts.find(({ id }) => id === receiptId);
+}
+
 /**
  * Money of a receipt given back on a day: all that is left in the last one that has any, unless
  * told otherwise. The receipt stays, because it was no mistake: its late fee and its interest are
@@ -463,10 +503,7 @@ export function givenBack<T extends LedgerFacts>(
   }: { chargeId: string; on: string; cents?: number; receiptId?: string },
 ): T {
   const charge = ledger.charges.find(({ id }) => id === chargeId);
-  const receipt =
-    receiptId === undefined
-      ? charge && lastHeld(charge)
-      : charge?.receipts.find(({ id }) => id === receiptId);
+  const receipt = receiptToReturn(charge, receiptId);
   if (!charge || !receipt) return ledger;
   const { history } = accountOf(ledger, charge);
   const held = heldBy(history, receipt.id);
