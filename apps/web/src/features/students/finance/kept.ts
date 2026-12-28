@@ -16,6 +16,8 @@ export function forgetVisit(): void {
   visit = null;
 }
 
+/** What was typed to change a charge. */
+export const editKey = (chargeId: string): string => `edit:${chargeId}`;
 export const receiptKey = (chargeId: string): string => `receive:${chargeId}`;
 
 /**
@@ -23,7 +25,18 @@ export const receiptKey = (chargeId: string): string => `receive:${chargeId}`;
  * another student, or the page again. `seen` is what it was filled over; a change in it is told.
  */
 export function useKept<T extends Record<string, unknown>>(
-  { owner, key, seen }: { owner: string; key: string; seen: unknown },
+  {
+    owner,
+    key,
+    seen,
+    inMemory = false,
+  }: {
+    owner: string;
+    key: string;
+    seen: unknown;
+    /** Only while the page is open, never written in the browser. */
+    inMemory?: boolean;
+  },
   first: T,
 ): {
   value: T;
@@ -55,7 +68,11 @@ export function useKept<T extends Record<string, unknown>>(
         return;
       }
       const since = typedDraft(owner, key)?.seen ?? seen;
-      keepTyped(owner, key, { seen: since, value: { ...latest.current } });
+      keepTyped(owner, key, {
+        seen: since,
+        value: { ...latest.current },
+        ...(inMemory && { inMemory }),
+      });
     },
     resumed,
     changed: draft !== null && !sameFacts(draft.seen, seen),

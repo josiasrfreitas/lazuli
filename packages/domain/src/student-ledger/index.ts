@@ -12,4 +12,6 @@ export * from "./spread.js";
 export * from "./redate.js";
 export { stayOutside, type StayOutside } from "./stays.js";
 export * from "./edit.js";
+export * from "./returned.js";
+export * from "./statement.js";
 export { recharged, withSurplus } from "./recharge.js";

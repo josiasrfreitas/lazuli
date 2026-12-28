@@ -1,8 +1,38 @@
 import { formatBRLFromCents as money } from "~/lib/format";
-import type { Expected, ReceiptAnswer, ReceiptReading } from "@lazuli/domain/student-ledger";
+import {
+  creditOf,
+  hasReceipt,
+  type Charge,
+  type Expected,
+  type ReceiptAnswer,
+  type ReceiptReading,
+} from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { plural } from "./texts";
+import { feesWords, plural } from "./texts";
+
+/** The charge asks for something else than its price, so the sum has to be on screen. */
+export const hasMore = (charge: Charge): boolean => hasReceipt(charge) || creditOf(charge) > 0;
+
+/** What the amount matches: the price, or the sum that made it another. */
+export function exactWords(charge: Charge, expected: Expected): string {
+  const { total, lateFee, interest } = expected;
+  if (total === charge.cents && !hasMore(charge)) return copyPt.ledgerReadExact;
+  if (hasReceipt(charge)) return copyPt.ledgerReadRest;
+  const credit = creditOf(charge);
+  const fees = lateFee + interest;
+  // Whatever else lowers the price is a discount, of this charge or of the enrollment.
+  const discount = Math.max(0, charge.cents - credit + fees - total);
+  const less = [
+    ...(discount > 0 ? [formatMessage(copyPt.ledgerSumDiscount, money(discount))] : []),
+    ...(credit > 0 ? [formatMessage(copyPt.ledgerSumCredit, money(credit))] : []),
+  ];
+  const taken = [money(charge.cents), ...less].join(" − ");
+  const sum = fees > 0 ? `${taken} + ${feesOf(expected)}` : taken;
+  return formatMessage(copyPt.ledgerReadSum, sum, money(total));
+}
+const feesOf = (expected: Expected): string =>
+  formatMessage(copyPt.formatOf3, money(expected.lateFee + expected.interest), feesWords(expected));
 
 /** The amount, explained in one sentence. */
 export function readingWords(reading: ReceiptReading, expected: Expected): string {
@@ -10,7 +40,7 @@ export function readingWords(reading: ReceiptReading, expected: Expected): strin
   const daysText = plural(daysLate, [copyPt.formatPayDay, copyPt.formatDays]);
   switch (reading.case) {
     case "exact":
-      return copyPt.ledgerReadExact;
+      return copyPt.ledgerReadRest;
     case "early":
       return formatMessage(copyPt.ledgerReadEarly, money(reading.punctual));
     case "full":
