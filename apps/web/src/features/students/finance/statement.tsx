@@ -17,6 +17,7 @@ import copyPt from "../../../i18n/pt";
 import { Choice, Pick } from "./inputs";
 import { COLUMNS, ChargeRow, GroupRow, WaitingRows, settledOf } from "./statement-rows";
 import { UndoNegotiation, negotiationWords, negotiationsOf } from "./negotiations";
+import { contractEditWords, contractEditsOf } from "./contract-edits";
 import { useLedger, useStore } from "./store";
 import styles from "./statement.module.css";
 
@@ -289,6 +290,15 @@ function Foot(): ReactElement {
   const [undoing, setUndoing] = useState<string | null>(null);
   const last = ledger?.changes.findLast(({ undone }) => !undone);
   const negotiation = ledger && negotiationsOf(ledger).find(({ undone }) => !undone);
+  const edit = ledger && contractEditsOf(ledger).find(({ undone }) => !undone);
+  if (ledger && edit && edit.at > (last?.at ?? "") && edit.at > (negotiation?.at ?? ""))
+    return (
+      <div aria-live="polite" className={styles.foot}>
+        <p key={edit.id}>{contractEditWords(ledger, edit)}</p>
+        {/* Whether it can still go back is said there, beside what it changed. */}
+        <SeeChanges />
+      </div>
+    );
   if (ledger && negotiation && (!last || negotiation.at > last.at))
     return (
       <div aria-live="polite" className={styles.foot}>

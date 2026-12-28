@@ -122,9 +122,7 @@ export type LedgerRows = {
   renegotiations: (Omit<Details["renegotiations"][number], "enrollmentId"> & {
     contractId: string;
   })[];
-  contractEdits: (Omit<NonNullable<Details["contractEdits"]>[number], "enrollmentId"> & {
-    contractId: string;
-  })[];
+  contractEdits: Omit<NonNullable<Details["contractEdits"]>[number], "enrollmentId">[];
   soldBooks: Details["soldBooks"];
   /** Of the newest charge without a contract. */
   lastPayer: Payer | null;
@@ -491,13 +489,18 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
       ) order by created_at desc, id), '[]') from "ContractRenegotiation"
         where contract_id in (select id from contract) and deleted_at is null),
       'contractEdits', (select coalesce(json_agg(json_build_object(
-        'contractId', contract_id,
+        'id', id, 'contractId', contract_id, 'reason', reason,
+        'changes', snapshot ->> 'changes',
+        'isUndo', snapshot ->> 'undoes' is not null,
+        'undone', exists (select 1 from "ContractRestructure" back
+          where back.contract_id = edit.contract_id and back.deleted_at is null
+            and back.snapshot ->> 'undoes' = edit.id::text),
         'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'on', (created_at at time zone 'America/Sao_Paulo')::date,
         'terms', (select operation ->> 'scope'
           from jsonb_array_elements(snapshot -> 'operations') operation
           where operation ->> 'type' = 'SET_TERMS' limit 1)
-      ) order by created_at, id), '[]') from "ContractRestructure"
+      ) order by created_at, id), '[]') from "ContractRestructure" edit
         where contract_id in (select id from contract) and deleted_at is null),
       'soldBooks', (select coalesce(json_agg(json_build_object(
         'stageId', stage_id, 'name', name, 'orderId', id, 'on', sold_on

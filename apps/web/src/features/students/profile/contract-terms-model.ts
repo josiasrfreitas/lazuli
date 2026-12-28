@@ -106,23 +106,36 @@ export function termValue(form: TermForm, name: NumericTerm): number | null {
 }
 
 /** What the percentage is taken from; null when it can only be read as a percentage. */
-export function shareBase(form: TermForm, name: NumericTerm): number | null {
+export function shareBase(
+  form: TermForm,
+  { name, fixedDiscountCents }: { name: NumericTerm; fixedDiscountCents: number | null },
+): number | null {
   const base = SHARE_OF[name];
-  return (base && termValue(form, base)) || null;
+  const cents = (base && termValue(form, base)) || 0;
+  // The installments are charged already without the fixed discount, and so are their shares.
+  const less = base === "monthlyAmountCents" ? (fixedDiscountCents ?? 0) : 0;
+  return cents > less ? cents - less : null;
 }
 
 /** A percentage in reais, rounded as the server rounds the discount it gives. */
-export function shareCents(form: TermForm, name: NumericTerm): number | null {
-  const base = shareBase(form, name);
+export function shareCents(
+  form: TermForm,
+  { name, fixedDiscountCents }: { name: NumericTerm; fixedDiscountCents: number | null },
+): number | null {
+  const base = shareBase(form, { name, fixedDiscountCents });
   const pct = termValue(form, name);
   return base === null || pct === null ? null : base - priceAfterDiscountCents(base, pct);
 }
 
 export function withShare(
   form: TermForm,
-  { name, cents }: { name: NumericTerm; cents: number | null },
+  {
+    name,
+    cents,
+    fixedDiscountCents,
+  }: { name: NumericTerm; cents: number | null; fixedDiscountCents: number | null },
 ): TermForm {
-  const base = shareBase(form, name);
+  const base = shareBase(form, { name, fixedDiscountCents });
   if (cents === null || base === null) return withTerm(form, { name, value: null });
   const pct = Number(((cents / base) * FULL_PERCENT).toFixed(PERCENT_DIGITS));
   return withTerm(form, { name, value: pct });

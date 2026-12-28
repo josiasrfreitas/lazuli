@@ -91,9 +91,9 @@ export function ledgerDetails(
     agreements: rows.charges
       .flatMap(({ id, agreements }) => agreements.map((row) => ({ ...row, chargeId: id })))
       .toSorted((left, right) => right.on.localeCompare(left.on)),
-    contractEdits: rows.contractEdits.map(({ contractId, ...row }) => ({
+    contractEdits: rows.contractEdits.map((row) => ({
       ...row,
-      enrollmentId: enrollmentOf.get(contractId) ?? contractId,
+      enrollmentId: enrollmentOf.get(row.contractId) ?? row.contractId,
     })),
     renegotiations: rows.renegotiations.map(({ contractId, ...row }) => ({
       ...row,

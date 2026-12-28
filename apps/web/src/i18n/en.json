@@ -9206,6 +9206,8 @@
   "ledgerUndoRefundNote": "Late fee, interest and discount are worked out as if it had never been. To correct it, undo it and record it again.",
   "ledgerNegotiated": "Negotiation: {0}",
   "ledgerFeesGivenUp": "{0} of late fee and interest given up",
+  "ledgerContractEdited": "Edit contract, {0}",
+  "ledgerContractEditUndone": "Contract change undone.",
   "ledgerNegotiationUndone": "Negotiation undone.",
   "ledgerNegotiatedAfter": "Negotiated after this. Undo the negotiation first.",
   "ledgerCanceledMany": "Canceled",

@@ -7,6 +7,7 @@ import type {
 } from "@lazuli/validators";
 import { press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
 import {
+  calls,
   check,
   closePage,
   fieldOf,
@@ -380,6 +381,12 @@ void test("undoing says what a charge comes to when the contract was edited sinc
     changes: [change] as StudentLedger["changes"],
   });
   const edit = {
+    id: chargeId(91),
+    contractId: chargeId(92),
+    reason: "Novas condições",
+    changes: null,
+    undone: false,
+    isUndo: false,
     enrollmentId: now.enrollmentId!,
     at: "2026-12-26T13:00:00.000Z",
     on: TODAY,
@@ -399,6 +406,48 @@ void test("undoing says what a charge comes to when the contract was edited sinc
     /Com as condições de hoje, Mensalidade de 26\/11\/2026 fica em R\$ 257,50\./u,
   );
 });
+
+const EDIT = {
+  id: chargeId(91),
+  contractId: chargeId(92),
+  enrollmentId: OPEN[0]!.enrollmentId!,
+  reason: "Pedido da família",
+  changes: "Parcela 1: vencimento de 10/01/2027 para 15/01/2027; Parcela 2: cancelada",
+  undone: false,
+  isUndo: false,
+  at: "2026-12-26T13:00:00.000Z",
+  on: TODAY,
+  terms: null,
+};
+for (const { blocker, undone } of [
+  { blocker: null, undone: false },
+  { blocker: "Parcela 1 recebeu pagamento depois desta alteração.", undone: false },
+  { blocker: null, undone: true },
+])
+  void test(`what was done in Editar contrato is in the list: ${undone ? "undone" : (blocker ?? "can go back")}`, async () => {
+    const base = studentLedger(OPEN);
+    const ledger = { ...base, details: { ...base.details, contractEdits: [{ ...EDIT, undone }] } };
+    await openPage(() => ledger, {
+      answers: {
+        "finance.contractRestructureHistory": [
+          { id: EDIT.id, undoBlockedBy: undone ? "Já desfeita." : blocker },
+        ],
+      },
+    });
+    // The newest deed is under the list, without a way back that skips what the contract says.
+    assert.equal(said(document.body).includes("Pedido da família"), !undone);
+    await settle(() => press("Ver mudanças"));
+    const list = document.querySelector("aside")!;
+    assert.match(said(list), /Editar contrato, .*Motivo: Pedido da família/u);
+    assert.match(said(list), /para 15\/01\/2027/u);
+    const button = [...list.querySelectorAll("button")].find((row) => said(row) === "Desfazer");
+    assert.equal(button !== undefined, !undone && blocker === null);
+    if (blocker) assert.ok(said(list).includes(blocker));
+    if (undone) assert.match(said(list), /Alteração do contrato desfeita/u);
+    if (!button) return;
+    await settle(() => button.click());
+    assert.ok(calls.includes("finance.undoContractRestructure"));
+  });
 
 void test("money given back and a receipt written by mistake are two different things", async () => {
   const { books, answer } = server(studentLedger([OPEN[0]!, paid(2, "2027-01-11"), OPEN[2]!]));

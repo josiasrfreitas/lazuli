@@ -9206,6 +9206,8 @@
   "ledgerUndoRefundNote": "Multa, juros e desconto são refeitos como se ela nunca tivesse existido. Para corrigir, desfaça e registre de novo.",
   "ledgerNegotiated": "Negociação: {0}",
   "ledgerFeesGivenUp": "{0} de multa e juros perdoados",
+  "ledgerContractEdited": "Editar contrato, {0}",
+  "ledgerContractEditUndone": "Alteração do contrato desfeita.",
   "ledgerNegotiationUndone": "Negociação desfeita.",
   "ledgerNegotiatedAfter": "Negociada depois disto. Desfaça a negociação primeiro.",
   "ledgerCanceledMany": "Canceladas",

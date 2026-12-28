@@ -293,6 +293,7 @@ function Editor({
               <>
                 <TermsFields
                   form={form}
+                  fixedDiscountCents={fixedDiscountCents}
                   errors={errors}
                   disabled={change.pending}
                   onChange={(next) => {

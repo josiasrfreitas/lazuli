@@ -180,3 +180,26 @@ void test("an installment that the contract's edition took out is refused in the
     );
   });
 });
+
+void test("what was done in Editar contrato is told with its reason, and as undone once it is", async () => {
+  await ledger(async ({ scene, page, id }) => {
+    const told = async (): Promise<unknown[]> =>
+      ((await page.reload()).details.contractEdits ?? []).map(({ undone, isUndo, changes }) => [
+        undone,
+        isUndo,
+        changes !== null,
+      ]);
+    await scene.confirm([
+      { type: "MOVE", installmentId: id, dueDate: "2026-02-15", amountCents: 26_000 } as never,
+    ]);
+    assert.deepEqual(await told(), [[false, false, true]]);
+    const [edit] = page.ledger.details.contractEdits ?? [];
+    assert.equal(edit?.contractId, scene.contractId);
+    assert.ok(edit.reason.length > 0);
+    await scene.undo(edit.id);
+    const rows = await told();
+    assert.equal(rows.length, 2);
+    assert.ok(rows.some((row) => JSON.stringify(row) === JSON.stringify([true, false, true])));
+    assert.ok(rows.some((row) => (row as boolean[])[1]));
+  });
+});

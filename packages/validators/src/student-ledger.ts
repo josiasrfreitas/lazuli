@@ -348,9 +348,17 @@ const ledgerDetailsSchema = z
       .array(
         z
           .object({
+            id,
+            contractId: id,
             enrollmentId: id,
             at: z.string(),
             on: civilDateSchema,
+            reason: z.string(),
+            /** Each date and amount, "de X para Y"; null when no installment changed. */
+            changes: z.string().nullable(),
+            undone: z.boolean(),
+            /** It only took another edition back, which is where it is told. */
+            isUndo: z.boolean(),
             /** The unpaid installments that took the new terms; null when the terms stayed. */
             terms: z.enum(["ALL", "UPCOMING"]).nullable(),
           })

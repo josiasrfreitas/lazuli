@@ -35,11 +35,13 @@ import styles from "./contract-terms.module.css";
 
 export function TermsFields({
   form,
+  fixedDiscountCents,
   errors,
   disabled,
   onChange,
 }: {
   form: TermForm;
+  fixedDiscountCents: number | null;
   errors: TermErrors;
   disabled: boolean;
   onChange: (form: TermForm) => void;
@@ -55,6 +57,7 @@ export function TermsFields({
               key={field.name}
               field={field}
               form={form}
+              fixedDiscountCents={fixedDiscountCents}
               error={errors[field.name]}
               onChange={onChange}
             />
@@ -84,15 +87,17 @@ export function TermsFields({
 function TermInput({
   field: { name, label },
   form,
+  fixedDiscountCents,
   error,
   onChange,
 }: {
   field: TermField;
   form: TermForm;
+  fixedDiscountCents: number | null;
   error: string | undefined;
   onChange: (form: TermForm) => void;
 }): ReactElement {
-  const base = shareBase(form, name);
+  const base = shareBase(form, { name, fixedDiscountCents });
   const money = isMoneyTerm(name);
   const tooHigh = error && base !== null && form[name] !== "";
   return (
@@ -106,10 +111,12 @@ function TermInput({
           autoComplete="off"
           invalid={error !== undefined}
           placeholder={CLEARABLE.has(name) ? copyPt.contractTermsNone : undefined}
-          value={money ? termValue(form, name) : shareCents(form, name)}
+          value={money ? termValue(form, name) : shareCents(form, { name, fixedDiscountCents })}
           onValueChange={(cents) =>
             onChange(
-              money ? withTerm(form, { name, value: cents }) : withShare(form, { name, cents }),
+              money
+                ? withTerm(form, { name, value: cents })
+                : withShare(form, { name, cents, fixedDiscountCents }),
             )
           }
         />

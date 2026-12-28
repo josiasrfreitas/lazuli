@@ -5,6 +5,7 @@ import { formatDateOnlyBR as date } from "~/lib/format";
 import { UndoTerminationDialog } from "../profile/undo-termination-dialog";
 import copyPt from "../../../i18n/pt";
 import { formatMessage } from "../../../i18n/format-message";
+import { ContractEdits, contractEditsOf, type ContractEdit } from "./contract-edits";
 import { Negotiations, negotiatedAfter, negotiationsOf, type Negotiation } from "./negotiations";
 import { Panel } from "./panel";
 import { useLedger, useStore } from "./store";
@@ -45,24 +46,31 @@ export function LogPanel(): ReactElement {
   const negotiations = negotiationsOf(ledger);
   const negotiatedUntil = (at: string | undefined, from: string | undefined): Negotiation[] =>
     negotiations.filter((row) => (!at || row.at > at) && (!from || row.at <= from));
+  const edits = contractEditsOf(ledger);
+  const editedUntil = (at: string | undefined, from: string | undefined): ContractEdit[] =>
+    edits.filter((row) => (!at || row.at > at) && (!from || row.at <= from));
   // Going back to before a change undoes the ones after it too, so one held back holds it.
   const held = changes.map((change) => !change.undone && negotiatedAfter(ledger, change));
   return (
     <Panel note={copyPt.ledgerLogNote} title={copyPt.ledgerLog}>
-      {changes.length + endedElsewhere.length + negotiations.length === 0 ? (
+      {changes.length + endedElsewhere.length + negotiations.length + edits.length === 0 ? (
         <p className={styles.quiet}>{copyPt.ledgerNoChanges}</p>
       ) : null}
       {changes.map((change, index) => {
         const lines = changeLines(change);
         const more = lines.length - SHOWN;
         const effects = undoEffects(ledger, { change, since: false, studentName, today });
-        const since = index > 0 && !change.undone && !held.slice(0, index + 1).some(Boolean);
+        // The editions of the contract stay where they are, so nothing goes back across one.
+        const isEditedAfter = edits.some(({ at, undone }) => !undone && at > change.at);
+        const since =
+          index > 0 && !change.undone && !isEditedAfter && !held.slice(0, index + 1).some(Boolean);
         const back = since ? undoEffects(ledger, { change, since, studentName, today }) : null;
         const only = change.undone ? null : situation(change.id, "only");
         return (
           <Fragment key={change.id}>
             <EndedBefore rows={oldUntil(change.at, changes[index - 1]?.at)} />
             <Negotiations rows={negotiatedUntil(change.at, changes[index - 1]?.at)} />
+            <ContractEdits rows={editedUntil(change.at, changes[index - 1]?.at)} />
             <div className={styles.entry} data-undone={change.undone || undefined}>
               <p>{change.text}</p>
               <ul className={styles.values}>
@@ -109,6 +117,7 @@ export function LogPanel(): ReactElement {
       })}
       <EndedBefore rows={oldUntil(undefined, changes.at(-1)?.at)} />
       <Negotiations rows={negotiatedUntil(undefined, changes.at(-1)?.at)} />
+      <ContractEdits rows={editedUntil(undefined, changes.at(-1)?.at)} />
     </Panel>
   );
 }

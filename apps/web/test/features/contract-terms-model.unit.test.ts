@@ -126,13 +126,25 @@ void it("says what happens to overdue tuition", () => {
 
 void it("takes interest and discounts in reais and keeps the percentage the contract needs", () => {
   const form = termForm(terms);
-  assert.equal(shareCents(form, "interestRatePctMonthly"), 500);
+  assert.equal(shareCents(form, { name: "interestRatePctMonthly", fixedDiscountCents: null }), 500);
   assert.equal(shareText(form, "interestRatePctMonthly"), "2%");
-  const typed = withShare(form, { name: "punctualityDiscountPct", cents: 2500 });
+  const typed = withShare(form, {
+    name: "punctualityDiscountPct",
+    cents: 2500,
+    fixedDiscountCents: null,
+  });
   assert.equal(shareText(typed, "punctualityDiscountPct"), "10%");
   assert.deepEqual(termsPatch(terms, typed).patch, { punctualityDiscountPct: 10 });
-  const none = withShare(form, { name: "interestRatePctMonthly", cents: null });
-  const zero = withShare(form, { name: "interestRatePctMonthly", cents: 0 });
+  const none = withShare(form, {
+    name: "interestRatePctMonthly",
+    cents: null,
+    fixedDiscountCents: null,
+  });
+  const zero = withShare(form, {
+    name: "interestRatePctMonthly",
+    cents: 0,
+    fixedDiscountCents: null,
+  });
   assert.equal(shareText(none, "interestRatePctMonthly"), "Sem termos");
   assert.equal(shareText(zero, "interestRatePctMonthly"), "0%");
   assert.deepEqual(termsPatch(terms, none).patch, { interestRatePctMonthly: null });
@@ -143,15 +155,34 @@ void it("gives back every cent typed, whatever the tuition", () => {
   for (const monthlyAmountCents of [9990, 33_333, 25_000, 128_750])
     for (const cents of [1, 99, 733, 2250]) {
       const form = termForm({ ...terms, monthlyAmountCents });
-      const typed = withShare(form, { name: "interestRatePctMonthly", cents });
-      assert.equal(shareCents(typed, "interestRatePctMonthly"), cents);
+      const typed = withShare(form, {
+        name: "interestRatePctMonthly",
+        cents,
+        fixedDiscountCents: null,
+      });
+      assert.equal(
+        shareCents(typed, { name: "interestRatePctMonthly", fixedDiscountCents: null }),
+        cents,
+      );
     }
 });
 
 void it("works out the tuition charged from the scholarship and sends only what was typed", () => {
-  const half = withShare(termForm(terms), { name: "scholarshipPct", cents: 12_500 });
+  const half = withShare(termForm(terms), {
+    name: "scholarshipPct",
+    cents: 12_500,
+    fixedDiscountCents: null,
+  });
   assert.equal(half.monthlyAmountCents, "125,00");
   assert.deepEqual(termsPatch(terms, half).patch, { scholarshipPct: 50 });
   const raised = withTerm(termForm(terms), { name: "baseMonthlyAmountCents", value: 30_000 });
   assert.equal(raised.monthlyAmountCents, "300,00");
+});
+
+void it("a share in reais is taken from the tuition already without the fixed discount", () => {
+  const form = { ...termForm(terms), monthlyAmountCents: "250,00" };
+  const share = { name: "punctualityDiscountPct", fixedDiscountCents: 1000 } as const;
+  const typed = withShare(form, { ...share, cents: 2400 });
+  assert.equal(typed.punctualityDiscountPct, "10");
+  assert.equal(shareCents(typed, share), 2400);
 });
