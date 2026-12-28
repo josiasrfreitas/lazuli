@@ -86,13 +86,15 @@ function WordingReview({ file }: { file: ContractFile }): ReactElement {
         {[
           draft.classLabel && formatMessage(copyPt.formatFileClass, draft.classLabel),
           draft.material && formatMessage(copyPt.formatFileBooks, draft.material.payment),
-          draft.nominalMonthly &&
+          !draft.monthlyClause &&
+            draft.nominalMonthly &&
             draft.onTimeMonthly &&
             formatMessage(copyPt.formatFileMonthly, draft.nominalMonthly, draft.onTimeMonthly),
         ]
           .filter(Boolean)
           .join(". ")}
       </p>
+      {draft.monthlyClause && <p>{draft.monthlyClause}</p>}
       {[...draft.priceConditions, ...draft.materialConditions].map((line) => (
         <p key={line}>{line}</p>
       ))}

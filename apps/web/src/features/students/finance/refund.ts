@@ -1,6 +1,7 @@
 import {
   accountOf,
   expectedOn,
+  lastHeld,
   owedToday,
   type Charge,
   type Expected,
@@ -19,7 +20,7 @@ export function refundOf(
   charge: Charge,
   { today, reason }: { today: string; reason?: string },
 ): NonNullable<LedgerExtras["refunds"]> {
-  const last = charge.receipts.at(-1);
+  const last = lastHeld(charge);
   return last
     ? [
         {
@@ -35,7 +36,7 @@ export function refundOf(
 export function refundText(charge: Charge): string {
   return formatMessage(
     copyPt.ledgerDidGiveBack,
-    money(charge.receipts.at(-1)?.cents ?? 0),
+    money(lastHeld(charge)?.cents ?? 0),
     chargeLabel(charge).toLowerCase(),
   );
 }
@@ -79,7 +80,7 @@ export function fateWords(
   charge: Charge,
   { fate, stands }: { fate: Fate; stands: boolean },
 ): { action: string; did: string } {
-  const cents = money(charge.receipts.at(-1)?.cents ?? 0);
+  const cents = money(lastHeld(charge)?.cents ?? 0);
   const did = refundText(charge);
   if (fate.do === "open") return { action: formatMessage(copyPt.ledgerGiveBackOpen, cents), did };
   if (fate.do === "due") {

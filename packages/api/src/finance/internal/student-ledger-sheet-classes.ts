@@ -264,7 +264,8 @@ async function dropOwnRecords(
 /** After an ending took the student out of the classes of before, so the two never overlap. */
 export async function enterClasses(context: LedgerContext, wanted: Facts): Promise<void> {
   const { database, studentId, sheet, written } = context;
-  if (!sheet || !written) return;
+  // An enrollment that only gets its contract already has its classes.
+  if (!sheet || !written || written.onlyContract) return;
   const enrollment = wanted.enrollments.find(({ id }) => id === sheet.enrollmentId)!;
   const { id: registrationId, classes, agreed, start, end } = enrollment;
   const before = await statusOf(context);

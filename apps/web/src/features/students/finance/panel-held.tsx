@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import {
   accountOf,
   expectedOn,
+  lastHeld,
   sameFacts,
   takesMoney,
   type Charge,
@@ -71,7 +72,12 @@ export function useHeldPreview(input: {
     return () => clearTimeout(timer);
   }, [request]);
   const valid = receipts.every(
-    ({ on, cents }) => on !== "" && (cents > 0 || Boolean(input.refunds)),
+    ({ id, on, cents }) =>
+      on !== "" &&
+      // One already given back keeps holding nothing.
+      (cents > 0 ||
+        Boolean(input.refunds) ||
+        charge.receipts.some((row) => row.id === id && row.cents === 0)),
   );
   const query = trpc.finance.previewStudentLedger.useQuery(asked, {
     enabled: changed && valid,
@@ -104,14 +110,16 @@ export function HeldReceiptPanel({
   const { save, today } = useStore();
   const withdraw = deed === "withdraw";
   const typing = deed === "fix";
-  const older = charge.receipts.slice(0, -1);
-  const last = charge.receipts.at(-1);
+  const last = lastHeld(charge) ?? charge.receipts.at(-1);
   const [on, setOn] = useState(last?.on ?? today);
   const [cents, setCents] = useState<number | null>(last?.cents ?? null);
   const [method, setMethod] = useState(last?.method ?? null);
   const label = chargeLabel(charge).toLowerCase();
-  const receipts =
-    withdraw || !last ? older : [...older, { ...last, on, cents: cents ?? 0, method }];
+  const receipts = withdraw
+    ? charge.receipts.filter((row) => row !== last)
+    : charge.receipts.map((row) =>
+        row === last ? { ...row, on, cents: cents ?? 0, method } : row,
+      );
   const text = withdraw
     ? withReason(formatMessage(copyPt.ledgerDidWithdraw, label), reason)
     : formatMessage(copyPt.ledgerDidCorrectReceipt, money(cents ?? 0), date(on), label);

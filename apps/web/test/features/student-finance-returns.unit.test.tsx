@@ -8,8 +8,8 @@ import {
   withReceipt,
   type ReceiptAnswer,
 } from "@lazuli/domain/student-ledger";
-import type { StudentLedger } from "@lazuli/validators";
-import { press, settle } from "../support/trpc-dom.js";
+import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
+import { press, settle, waitFor } from "../support/trpc-dom.js";
 import {
   closePage,
   fieldOf,
@@ -105,4 +105,30 @@ void test("the notice of an unusual amount tells the surplus of the answer chose
   assert.match(text(), /R\$ 50,00 acima de R\$ 250,00/u);
   assert.match(text(), /São R\$ 50,00 além de R\$ 250,00/u);
   assert.doesNotMatch(text(), /R\$ 75,00/u);
+});
+
+void test("with the last receipt all given back, the panel takes back the one before it", async () => {
+  const both = received(received(studentLedger(), 3, YESTERDAY, 10_000), 3, YESTERDAY, 5000);
+  const now = givenBack(both, chargeId(3), { on: TODAY });
+  const [first, last] = now.charges.find(({ id }) => id === chargeId(3))!.receipts;
+  assert.deepEqual([first!.cents, last!.cents], [10_000, 0]);
+  const asked: SaveStudentLedgerInput[] = [];
+  await openPage(() => now, {
+    onWrite: (_path, input) => {
+      asked.push(input as SaveStudentLedgerInput);
+      return { data: now };
+    },
+  });
+  await openCharge("10/02/2027");
+  await settle(() => press("O dinheiro foi devolvido"));
+  await waitFor("what the server says", () => asked.length > 0);
+  const { refunds, charges } = asked.at(-1)!;
+  assert.deepEqual(
+    refunds?.map(({ receiptId, cents }) => [receiptId, cents]),
+    [[first!.id, 10_000]],
+  );
+  assert.deepEqual(
+    charges.put[0]!.receipts.map(({ cents }) => cents),
+    [0, 0],
+  );
 });

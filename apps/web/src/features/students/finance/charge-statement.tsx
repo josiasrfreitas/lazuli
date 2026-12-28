@@ -1,6 +1,11 @@
 "use client";
 import type { ReactElement, ReactNode } from "react";
-import { statementOf, type Account, type StatementRow } from "@lazuli/domain/student-ledger";
+import {
+  lastHeld,
+  statementOf,
+  type Account,
+  type StatementRow,
+} from "@lazuli/domain/student-ledger";
 import type { StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -81,7 +86,7 @@ export function ChargeStatement({
   ]);
   // Money above the charge, kept or sent to other ones.
   const extra = left - sum(plain) - sum(moved);
-  const last = came.at(-1)?.id;
+  const last = (lastHeld(account.charge) ?? came.at(-1))?.id;
   const line = ({ kind, cents }: { kind: Kind; cents: number }): ReactElement => (
     <Entry key={kind} label={LABEL[kind]}>
       {kind === "agreed" ? money(cents) : signed(cents)}

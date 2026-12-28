@@ -893,3 +893,25 @@ void test("an installment with an agreed date stays where it is when the others 
   assert.equal(row(moved.ledger, "jan").due, "2027-02-11");
   assert.equal(moved.count, 3);
 });
+
+void test("money goes back from the last receipt that holds any, or from the one chosen", () => {
+  const due = ledger({ charges: [charge("a", "2026-06-15")] });
+  const part = (facts: LedgerFacts, on: string, cents: number): LedgerFacts =>
+    receive(facts, "a", { on, cents, answer: "open" }, { id: on });
+  const paid = part(part(due, "2026-06-08", 10_000), "2026-06-09", 5000);
+  const held = (facts: LedgerFacts): number[] => row(facts, "a").receipts.map(({ cents }) => cents);
+  assert.deepEqual(held(paid), [10_000, 5000]);
+  const once = givenBack(paid, "a", { on: TODAY });
+  assert.deepEqual(held(once), [10_000, 0]);
+  const twice = givenBack(once, "a", { on: TODAY });
+  assert.deepEqual(held(twice), [0, 0]);
+  assert.equal(givenBack(twice, "a", { on: TODAY }), twice);
+  assert.equal(quoteIn(twice, "a", TODAY).base, 25_000);
+  const receiptId = "2026-06-08";
+  const chosen = givenBack(paid, "a", { on: TODAY, cents: 4000, receiptId });
+  assert.deepEqual(held(chosen), [6000, 5000]);
+  // One with nothing left has nothing to give back.
+  const gone = givenBack(chosen, "a", { on: TODAY, receiptId });
+  assert.deepEqual(held(gone), [0, 5000]);
+  assert.equal(givenBack(gone, "a", { on: TODAY, receiptId }), gone);
+});

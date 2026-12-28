@@ -96,6 +96,7 @@ async function contractFile(
       chargeIds: owed
         .filter(({ kind, description }) => kind === "MATERIAL" && description === code)
         .map(({ id }) => id),
+      seenPriceCents: 100,
     }));
     await page.save(
       { enrollments: [row], charges: owed },
@@ -172,10 +173,47 @@ void test("the Word file asks for what the sheet does, with each discount apart"
         "PAGAMENTO: 3 × R$ 290,00",
         "INTEGRAL: R$ 800,00",
         "PAGAMENTO: 2 × R$ 400,00 (BOOK1 / BOOK2)",
-        "O valor mensal do curso é de R$ 300,00.",
-        "reduzindo o valor da mensalidade para R$ 275,50.",
+        "O valor mensal do curso é de R$ 300,00, com desconto fixo de R$ 10,00, ficando em R$ 290,00. Contudo,",
+        "reduzindo o valor da mensalidade para R$ 275,50. Em caso de atraso, além da perda do desconto de pontualidade, incidem multa",
         "Desconto fixo de R$ 10,00 em cada mensalidade, qualquer que seja o dia do pagamento: de R$ 300,00 por R$ 290,00. Com o desconto de pontualidade, de mais R$ 14,50, a mensalidade fica em R$ 275,50.",
       ]);
+    },
+  );
+});
+
+void test("a discount of its own in one installment keeps the clause of the draft", async () => {
+  await contractFile(
+    {
+      terms: { ...TERMS, punctuality: null },
+      charges: (own) => [
+        ...tuitions(own).slice(1),
+        own({ kind: "TUITION", due: "2026-02-10", cents: 30_000, own: { discount: 5_000 } }),
+      ],
+    },
+    async (file) => {
+      const text = await file.text();
+      has(text, [
+        "PAGAMENTO: 1 × R$ 250,00 + 2 × R$ 290,00",
+        "O valor mensal do curso é de R$ 300,00. Contudo,",
+      ]);
+    },
+  );
+});
+
+void test("without an on-time discount the clause has only the fixed one, over a scholarship too", async () => {
+  await contractFile(
+    {
+      monthly: 27_000,
+      terms: { ...TERMS, punctuality: null },
+      sheet: { scholarship: { pct: 10, monthly: 30_000, agreement: "Convênio" } },
+      charges: (own) => tuitions(own).map((row) => ({ ...row, cents: 27_000 })),
+    },
+    async (file) => {
+      const text = await file.text();
+      has(text, [
+        "O valor mensal do curso é de R$ 270,00, com desconto fixo de R$ 10,00, ficando em R$ 260,00. Em caso de atraso, incidem multa moratória de 2%",
+      ]);
+      assert.ok(!text.includes("Contudo, será concedido desconto de pontualidade"));
     },
   );
 });

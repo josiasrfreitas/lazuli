@@ -802,3 +802,143 @@ void test("a new payer stays on record when undone, and is offered the next time
     assert.equal(await people(), 1);
   }, true);
 });
+
+/** The first contract of an enrollment on record: the same one, before and after. */
+async function agreeOn(
+  input: World,
+  {
+    enrollmentId,
+    period,
+    ofClass = false,
+  }: {
+    enrollmentId: string;
+    period?: { start: string; end: string };
+    /** Known only by its class, which stays held by hand once a contract came. */
+    ofClass?: boolean;
+  },
+): Promise<void> {
+  const { page, tx, school } = input;
+  const before = await snapshot(input);
+  const known = page.ledger.enrollments.find(({ id }) => id === enrollmentId)!;
+  assert.equal(known.contractId, null);
+  const count = await tx.registration.count({ where: { studentId: page.studentId } });
+  const row: LedgerEnrollment = {
+    ...known,
+    ...period,
+    contractId: randomUUID(),
+    agreed: true,
+    monthly: 30_000,
+    rules: [{ from: null, terms: TERMS }],
+  };
+  const tuitions = monthsOf(row, ["2026-02-10", "2026-03-10"]);
+  await page.save(
+    {
+      enrollments: page.ledger.enrollments.map((item) => (item.id === row.id ? row : item)),
+      charges: [...page.ledger.charges, ...tuitions],
+    },
+    { payerId: school.payerId, sheet: { enrollmentId, agreedOn: TODAY } },
+  );
+  assert.deepEqual(
+    page.ledger.enrollments.find(({ id }) => id === enrollmentId),
+    row,
+  );
+  assert.equal(page.ledger.enrollments.length, before.ledger.enrollments.length);
+  assert.equal(await tx.registration.count({ where: { studentId: page.studentId } }), count);
+  const contract = await tx.contract.findUniqueOrThrow({ where: { id: row.contractId! } });
+  assert.equal(contract.registrationId, enrollmentId);
+  assert.equal(contract.monthlyAmountCents, 30_000);
+  if (!ofClass) return assertOneChange(input, before);
+  const [written, changeId] = [page.ledger, page.ledger.changes.at(-1)!.id];
+  for (let turn = 0; turn < 2; turn += 1) {
+    await page.revert(changeId);
+    assert.deepEqual(seen(page.ledger), seen(before.ledger));
+    await page.revert(changeId);
+    assert.deepEqual(seen(page.ledger), seen(written));
+  }
+}
+
+void test("an enrollment with only its period gets a contract, also without school settings", async () => {
+  await world(async (input) => {
+    await input.tx.financeSettings.deleteMany({});
+    const row = enrollment(withoutContract);
+    await saved(input, { row });
+    await agreeOn(input, {
+      enrollmentId: row.id,
+      period: { start: "2026-02-01", end: "2026-09-10" },
+    });
+    const again = input.page.ledger.enrollments.find(({ id }) => id === row.id)!;
+    await assert.rejects(
+      input.page.save(
+        { enrollments: input.page.ledger.enrollments, charges: input.page.ledger.charges },
+        { payerId: input.school.payerId, sheet: { enrollmentId: again.id, agreedOn: TODAY } },
+      ),
+      /já tem contrato/u,
+    );
+  }, true);
+});
+
+void test("an enrollment with only its class, and attendance in it, gets a contract", async () => {
+  await world(async (input) => {
+    const { page, tx, school, stages } = input;
+    const stay = {
+      id: randomUUID(),
+      classId: school.classId,
+      name: page.ledger.classes.find(({ id }) => id === school.classId)!.name,
+      from: "2026-01-12",
+      to: null,
+    };
+    const row = enrollment({ ...withoutContract, classes: [stay] });
+    await saved(input, { row, sheet: { stages: [{ stayId: stay.id, stageId: stages[0] }] } });
+    await markAttendance(tx, {
+      classId: school.classId,
+      enrollmentId: stay.id,
+      date: "2026-01-14",
+      status: "PRESENT",
+    });
+    await agreeOn(input, { enrollmentId: row.id });
+  }, true);
+});
+
+void test("a class that nobody wrote an enrollment for gets a contract", async () => {
+  await world(async (input) => {
+    const { page, tx, school, stages } = input;
+    const stayId = randomUUID();
+    await tx.enrollment.create({
+      data: {
+        id: stayId,
+        studentId: page.studentId,
+        classId: school.classId,
+        entryDate: new Date("2026-01-12"),
+        progressRecords: { create: { stageId: stages[0], startDate: new Date("2026-01-12") } },
+      },
+    });
+    await settleRegistrations(tx, [page.studentId]);
+    await page.reload();
+    const [row] = page.ledger.enrollments;
+    await agreeOn(input, { enrollmentId: row!.id, ofClass: true });
+  }, true);
+});
+
+void test("a book already sold stays with the enrollment when the contract comes and goes", async () => {
+  await world(async (input) => {
+    const { page, school, stages } = input;
+    const row = enrollment(withoutContract);
+    const book = bookOf(row, "Second book", "2026-02-10");
+    await saved(input, {
+      row,
+      charges: [book],
+      extra: {
+        payerId: school.payerId,
+        books: [{ seenPriceCents, stageIds: [stages[0]], chargeIds: [book.id] }],
+      },
+    });
+    await agreeOn(input, { enrollmentId: row.id });
+    const changeId = page.ledger.changes.at(-1)!.id;
+    const loose = feeOf(row, "2026-02-05");
+    await page.save({
+      enrollments: page.ledger.enrollments,
+      charges: [...page.ledger.charges, loose],
+    });
+    await assert.rejects(page.revert(changeId), /recebeu cobranças ou livros depois/u);
+  }, true);
+});

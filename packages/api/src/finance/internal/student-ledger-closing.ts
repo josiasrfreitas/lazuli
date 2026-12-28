@@ -504,7 +504,7 @@ async function dropBorn({ database, studentId }: LedgerContext, wanted: Facts): 
       updatedById: null,
       risk: false,
       contract: null,
-      orders: { none: {} },
+      orders: { none: { deletedAt: null } },
       renewals: { none: {} },
       enrollments: { none: { backfillReason: null } },
     },
@@ -512,6 +512,11 @@ async function dropBorn({ database, studentId }: LedgerContext, wanted: Facts): 
   });
   const ids = born.map((row) => row.id);
   await database.registrationEnrollment.deleteMany({ where: { registrationId: { in: ids } } });
+  // What was charged on it and taken back finds its place again if it ever returns.
+  await database.order.updateMany({
+    where: { registrationId: { in: ids }, deletedAt: { not: null } },
+    data: { registrationId: null },
+  });
   await database.registration.deleteMany({ where: { id: { in: ids } } });
 }
 

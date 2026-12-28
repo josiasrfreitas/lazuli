@@ -12,6 +12,7 @@ import {
   ledgerSummary,
   takesMoney,
   hasLaterFacts,
+  lastHeld,
   withoutLastReceipt,
   type Charge,
 } from "@lazuli/domain/student-ledger";
@@ -171,7 +172,7 @@ function PaidView({
   const account = accountOf(ledger, charge);
   const partial = chargeStatus(account, today) === "partial";
   const owed = expectedOn(account, today);
-  const last = charge.receipts.at(-1);
+  const last = lastHeld(charge);
   const next = ledgerSummary(
     { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
     today,
@@ -211,8 +212,8 @@ function PaidView({
         today={today}
         total={partial ? copyPt.ledgerOpenToday : copyPt.remaining}
       />
-      {last ? <ReceiptDetails charge={charge} /> : null}
-      {last && last.cents > 0 ? <TakeBack charge={charge} {...takeBack} /> : null}
+      {charge.receipts.length > 0 ? <ReceiptDetails charge={charge} /> : null}
+      {last ? <TakeBack charge={charge} {...takeBack} /> : null}
     </Panel>
   );
 }
@@ -258,7 +259,7 @@ function TakeBack({
   const ledger = useLedger();
   const [asked, setAsked] = useState(false);
   const [canceling, setCanceling] = useState(false);
-  const last = charge.receipts.at(-1);
+  const last = lastHeld(charge);
   const payment = ledger.details.payments[last?.id ?? ""];
   // Money that already went back did come in, so only the rest of the receipt can be a mistake.
   const { refunds } = accountOf(ledger, charge).history;

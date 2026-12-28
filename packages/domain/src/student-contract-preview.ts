@@ -35,6 +35,8 @@ export type StudentContractPreviewInput = {
   onTimeMonthlyCents: number | null;
   /** Taken off every monthly payment whatever the day it is paid, before the on-time discount. */
   fixedDiscountCents?: number | undefined;
+  /** Some installment has a fixed discount of its own, so no single amount is true for the clause. */
+  fixedDiscountVaries?: boolean | undefined;
   /** A scholarship of 100%: no tuition is charged, and this is what it would cost. */
   fullScholarship?: { monthlyCents: number | null } | undefined;
   /** An empty list denotes confirmed zero charge. Null denotes unknown terms. */
@@ -80,6 +82,8 @@ export type StudentContractPreview = {
   firstTuitionDueDate: string | null;
   nominalMonthly: string | null;
   onTimeMonthly: string | null;
+  /** The clause of the monthly amount, only when a fixed discount changes how it is said. */
+  monthlyClause?: string;
   /** The scholarship and the fixed discount, printed with the observations. */
   priceConditions: string[];
   clauseReview: string[];
@@ -276,6 +280,27 @@ function fixedDiscount(input: StudentContractPreviewInput): string | null {
     : `${text} Com o desconto de pontualidade, de mais ${money(net - onTime)}, a mensalidade fica em ${money(onTime)}.`;
 }
 
+/**
+ * Clause II, §3º, of a contract with a fixed discount: who pays late loses only the on-time one.
+ * Without a fixed discount, or when it is not the same in every installment, the draft's own stays.
+ */
+function monthlyClause(input: StudentContractPreviewInput): string | null {
+  const { nominalMonthlyCents: nominal, onTimeMonthlyCents: onTime, fixedDiscountCents } = input;
+  if (!fixedDiscountCents || !nominal || onTime === null) return null;
+  if (input.fixedDiscountVaries || input.fullScholarship) return null;
+  const net = Math.max(0, nominal - fixedDiscountCents);
+  const isPunctual = onTime < net;
+  return [
+    `§3º - O valor mensal do curso é de ${money(nominal)}, com desconto fixo de ${money(fixedDiscountCents)}, ficando em ${money(net)}.`,
+    ...(isPunctual
+      ? [
+          `Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados antes da data do vencimento, reduzindo o valor da mensalidade para ${money(onTime)}.`,
+        ]
+      : []),
+    `Em caso de atraso, ${isPunctual ? "além da perda do desconto de pontualidade, " : ""}incidem multa moratória de 2%, juros de 1% ao mês e correção monetária pelo IPC.`,
+  ].join(" ");
+}
+
 function priceConditions(input: StudentContractPreviewInput): string[] {
   const { fullScholarship } = input;
   const discount = fixedDiscount(input);
@@ -326,6 +351,7 @@ export function previewStudentContract(input: StudentContractPreviewInput): Stud
   const tuition = tuitionTerms(input);
   const conditions = materialConditions(input);
   const prices = priceConditions(input);
+  const clause = monthlyClause(input);
   const party = input.contractingParty;
   return {
     student: partyFields(input.student),
@@ -339,6 +365,7 @@ export function previewStudentContract(input: StudentContractPreviewInput): Stud
       optionalDate(input.firstTuitionDueDate) ?? (input.fullScholarship ? NOT_CHARGED : null),
     nominalMonthly: optionalMoney(input.nominalMonthlyCents),
     onTimeMonthly: optionalMoney(input.onTimeMonthlyCents),
+    ...(clause && { monthlyClause: clause }),
     priceConditions: prices,
     clauseReview: clauseReview(input),
     materialConditions: conditions,

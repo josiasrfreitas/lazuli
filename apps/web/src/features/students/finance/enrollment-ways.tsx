@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Button } from "@lazuli/ui";
 import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import { formatDateOnlyBR as date } from "~/lib/format";
-import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { firstClassHref } from "~/features/continuity/class-links";
@@ -17,9 +16,6 @@ import styles from "./panel.module.css";
 
 const ContractEditorDialog = dynamic(() =>
   import("../profile/contract-editor-dialog").then((module) => module.ContractEditorDialog),
-);
-const NewContractDialog = dynamic(() =>
-  import("~/features/contracts/contracts-page").then((module) => module.NewContractDialog),
 );
 const ContinuityDialog = dynamic(() =>
   import("~/features/continuity/continuity-dialog").then((module) => module.ContinuityDialog),
@@ -75,33 +71,17 @@ export function ContractWindow(): ReactElement | null {
   );
 }
 
-/** The first contract of a period that has none. */
-export function AgreeTuition(): ReactElement {
-  const { studentName } = useStore();
-  const { studentId } = useLedger();
-  const utils = trpc.useUtils();
-  const [opened, setOpened] = useState(false);
+/** The first contract of a period that has none, in the sheet that writes it to this enrollment. */
+export function AgreeTuition({ enrollmentId }: { enrollmentId: string }): ReactElement {
+  const { openSheet } = useStore();
   return (
-    <>
-      <button className={styles.link} onClick={() => setOpened(true)} type="button">
-        {copyPt.ledgerAgreeTuition}
-      </button>
-      {opened ? (
-        <NewContractDialog
-          initialFields={{ studentMode: "existing", studentId, studentName }}
-          onCreated={() => {
-            setOpened(false);
-            void Promise.all([
-              utils.finance.invalidate(),
-              utils.students.invalidate(),
-              utils.dashboard.invalidate(),
-            ]);
-          }}
-          onOpenChange={setOpened}
-          open
-        />
-      ) : null}
-    </>
+    <button
+      className={styles.link}
+      onClick={() => openSheet({ mode: "new", enrollmentId, combine: true })}
+      type="button"
+    >
+      {copyPt.ledgerAgreeTuition}
+    </button>
   );
 }
 

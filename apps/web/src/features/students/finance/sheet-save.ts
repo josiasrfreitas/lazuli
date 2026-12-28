@@ -6,6 +6,7 @@ import {
   withPaidAddition,
   type Charge,
   type ClassStay,
+  type LedgerEnrollment,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
 import type { LedgerSheet } from "@lazuli/validators";
@@ -161,6 +162,18 @@ function sheetOf({ state, target }: Scope, classes: readonly ClassStay[]): Ledge
   };
 }
 
+/** What is on record stays; the contract says the period and what is agreed. */
+function agreedIn(
+  { endOfDay, ...known }: LedgerEnrollment,
+  { contractId, agreed, monthly, rules, start, end }: LedgerEnrollment,
+): LedgerEnrollment {
+  return {
+    ...known,
+    ...(endOfDay !== undefined && end === known.end && { endOfDay }),
+    ...{ contractId, agreed, monthly, rules, start, end },
+  };
+}
+
 /** The whole save of a new or a renewed enrollment: one change, which is undone at once. */
 export function savingOf(
   ledger: Ledger,
@@ -173,20 +186,24 @@ export function savingOf(
   // The class of today only changes of stage, and one still planned has nobody in it yet.
   const entered = !room || (!room.same && "classId" in room.target);
   const classes = entered ? chained(state.classes, today) : [];
-  const enrollment = { ...enrollmentFrom(state, undefined), classes };
+  const whole = { ...enrollmentFrom(state, undefined), classes };
+  const known = state.known ? ledger.enrollments.find(({ id }) => id === state.id) : undefined;
+  const enrollment = known ? agreedIn(known, whole) : whole;
   const before: LedgerFacts = ending ? ending.next : ledger;
   const leftOn = room && entered && moves(state) ? (classes[0]?.from ?? null) : null;
   const enrollments = [
-    ...before.enrollments.map((row) =>
-      leftOn !== null && leftOn <= today
-        ? {
-            ...row,
-            classes: row.classes.map((stay) =>
-              stay.id === going?.leaves ? { ...stay, to: leftOn } : stay,
-            ),
-          }
-        : row,
-    ),
+    ...before.enrollments
+      .filter(({ id }) => id !== known?.id)
+      .map((row) =>
+        leftOn !== null && leftOn <= today
+          ? {
+              ...row,
+              classes: row.classes.map((stay) =>
+                stay.id === going?.leaves ? { ...stay, to: leftOn } : stay,
+              ),
+            }
+          : row,
+      ),
     enrollment,
   ].toSorted((a, b) => a.start.localeCompare(b.start));
   // A gift leaves no charge behind.
@@ -232,7 +249,9 @@ export function blockedBy(state: SheetState): Blocked | null {
   if (end < start) return "period";
   if (state.previous === "end" && room && (room.same || !("classId" in room.target)))
     return "class-planned";
-  if (!room?.same) {
+  if (state.known) {
+    if (classes.some((stay) => stayOutside(stay, { start, end }))) return "class-outside";
+  } else if (!room?.same) {
     const chosen = classes.filter(({ classId }) => classId !== "");
     if (chosen.some((stay) => stayOutside(stay, { start, end }))) return "class-outside";
     if (room && moves(state) && chosen.some(({ from }) => from < today)) return "class-past";
