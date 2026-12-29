@@ -34,6 +34,7 @@ const WITH_FEES = {
   picked: null,
   withoutFees: false,
   fees: true,
+  agree: false,
 } satisfies Partial<Typed>;
 /** The late fee and the interest that came with the receipt being corrected, when it had them. */
 function feesOf(before: LedgerFacts, saved: Charge): Pick<Typed, Part> | null {
@@ -73,6 +74,7 @@ function firstOf(
     withoutFees: false,
     onTime: !had,
     withCredit: false,
+    agree: false,
     ...NO_FACTS,
     thirdParty: ledger.details.payments[last?.id ?? ""]?.thirdPartyName ?? null,
   };
@@ -172,6 +174,7 @@ type Setters = {
   receiveNeeded: () => void;
   setPicked: (id: PanelAnswer | null) => void;
   setReason: (reason: string) => void;
+  setAgree: (yes: boolean) => void;
   setOnTime: (yes: boolean) => void;
   setAmount: (amount: number | null) => void;
   choose: (name: Named) => void;
@@ -200,10 +203,21 @@ function settersOf(set: Kept["set"], { value, first, byCard, follows, charged }:
       }),
     // What is left to pay changes with it, so the amount is suggested again.
     setWithCredit: (use) =>
-      set({ withCredit: use, touched: false, split: null, picked: null, withoutFees: false }),
+      set({
+        withCredit: use,
+        touched: false,
+        split: null,
+        picked: null,
+        withoutFees: false,
+        agree: false,
+      }),
     setMethod: (code) => set({ method: code }),
     setPart: (of, typed) =>
-      set(follows ? { [of]: typed } : { split: typed === null ? null : { of, cents: typed } }),
+      set({
+        ...(follows ? { [of]: typed } : { split: typed === null ? null : { of, cents: typed } }),
+        // Back to what is agreed there is nothing else to agree.
+        ...(typed === null && { agree: false }),
+      }),
     receiveNeeded: () =>
       set({
         ...WITH_FEES,
@@ -212,8 +226,9 @@ function settersOf(set: Kept["set"], { value, first, byCard, follows, charged }:
       }),
     setPicked: (id) => set({ picked: id }),
     setReason: (reason) => set({ reason }),
+    setAgree: (yes) => set({ agree: yes }),
     setOnTime: (yes) => set({ onTime: yes, split: null }),
-    setAmount: (amount) => set({ touched: true, amount, split: null }),
+    setAmount: (amount) => set({ touched: true, amount, split: null, agree: false }),
     choose: ({ id, cents: amount }) =>
       set(
         id === "fees"
@@ -223,10 +238,12 @@ function settersOf(set: Kept["set"], { value, first, byCard, follows, charged }:
               amount,
               split: null,
               picked: null,
+              agree: false,
               withoutFees: charged && id === "base",
             },
       ),
-    setDay: (iso) => set({ on: iso }),
+    // Over other days the same interest is another by the month.
+    setDay: (iso) => set({ on: iso, agree: false }),
   };
 }
 
@@ -239,7 +256,7 @@ const withFile = (stored: Typed): Typed => ({
 export type ReceiptForm = Work &
   Shown &
   Setters &
-  Pick<Typed, "on" | "method" | "onTime" | "reason"> &
+  Pick<Typed, "on" | "method" | "onTime" | "reason" | "agree"> &
   Pick<Kept, "resumed" | "changed" | "restart" | "forget"> & {
     dayPending: boolean;
     setDayPending: (pending: boolean) => void;
@@ -274,7 +291,7 @@ export function useReceipt(saved: Charge, editing: boolean): ReceiptForm {
   useProposal(isLooking(work) || work.undecided ? null : work.next);
   const studentOf: StudentOf = (chargeId) =>
     payer.rows.find((row) => row.charge.id === chargeId)?.studentName ?? null;
-  const { on, method, onTime, reason, times, pct, bearer, thirdParty, proof } = value;
+  const { on, method, onTime, reason, agree, times, pct, bearer, thirdParty, proof } = value;
   return {
     ...work,
     ...shownOf(work),
@@ -284,6 +301,7 @@ export function useReceipt(saved: Charge, editing: boolean): ReceiptForm {
     method,
     onTime,
     reason,
+    agree,
     dayPending,
     setDayPending,
     byPix: method === USUAL_METHOD,

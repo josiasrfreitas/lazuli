@@ -9290,5 +9290,18 @@
   "contractSheetWillChange": "Review what will change",
   "contractSheetGiveScholarship": "Grant a scholarship",
   "contractSheetWhole": "Full monthly payment: {0}.",
-  "contractSheetNoReason": "Scholarship granted by the school"
+  "contractSheetNoReason": "Scholarship granted by the school",
+  "ledgerFeesNextOffer": "Agree on this for the next installments: {0}.",
+  "ledgerFeesNextBoth": "late fee of {0} and interest of {1} per month",
+  "ledgerFeesNextOnlyFee": "late fee of {0}, no interest",
+  "ledgerFeesNextOnlyInterest": "interest of {0} per month, no late fee",
+  "ledgerFeesNextNot": "Unchecked, it is only for this time.",
+  "ledgerFeesNextReachOne": "Only the installment of {0} changes.",
+  "ledgerFeesNextReachMany": "{0} installments still to come change, up to {1}.",
+  "ledgerFeesNextEffect": "30 days late, the one of {0} goes from {1} to {2}.",
+  "ledgerFeesNextOthersStay": "Overdue ones and the contract do not change.",
+  "ledgerFeesNextInterestKept": "{0} of {1} is no basis for a month, so interest stays as it was agreed.",
+  "ledgerDidAgreeFees": "{0}. Agreed {1} {2}",
+  "ledgerFeesNextInOne": "for the next installment",
+  "ledgerFeesNextInMany": "for the next {0} installments"
 }

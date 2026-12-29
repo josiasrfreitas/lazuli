@@ -11,6 +11,7 @@ import {
   closeEnrollment,
   creditOf,
   expectedOn,
+  feesToAgree,
   flipChange,
   freeCredits,
   giveMoreTime,
@@ -33,7 +34,7 @@ import {
   postpone,
   surplusTargets,
   takeTimeBack,
-  termsAt,
+  termOf,
   withMonthly,
   withAllFreeCredit,
   withFreeCredit,
@@ -43,6 +44,7 @@ import {
   withTerms,
   withoutLastReceipt,
   type Account,
+  type AgreedFees,
   type Charge,
   type Expected,
   type LedgerEnrollment,
@@ -163,17 +165,49 @@ void test("fees need an agreement, even for a charge written after the fact", ()
   assert.equal(expectedOn(alone({ ...written, enrollmentId: null }), TODAY).total, 25_000);
 });
 
+const lateFeeIn = (facts: LedgerFacts, id: string): number | null =>
+  termOf({ charge: row(facts, id), enrollment: facts.enrollments[0] }, "lateFee");
 void test("fees agreed with a payment reach what is still to come, or the overdue ones too", () => {
   const paid = { on: "2026-12-16", cents: 26_000 };
-  const ahead = receive(ledger(), { id: "nov", ...paid, patch: { agreeFrom: TODAY } })
-    .enrollments[0];
-  assert.ok(ahead);
-  assert.equal(termsAt(ahead, "2026-12-10").lateFee, 500);
-  assert.notEqual(termsAt(ahead, "2027-01-11").lateFee, 500);
-  const all = receive(ledger(), { id: "nov", ...paid, patch: { agreeFrom: "2026-12-10" } })
-    .enrollments[0];
-  assert.ok(all);
-  assert.notEqual(termsAt(all, "2026-12-10").lateFee, 500);
+  const ahead = receive(ledger(), { id: "nov", ...paid, patch: { agreeFrom: TODAY } });
+  assert.equal(lateFeeIn(ahead, "dez"), 500);
+  assert.notEqual(lateFeeIn(ahead, "jan"), 500);
+  const all = receive(ledger(), { id: "nov", ...paid, patch: { agreeFrom: "2026-12-10" } });
+  assert.notEqual(lateFeeIn(all, "dez"), 500);
+  // The contract has one set of terms, so the agreement is of the installments.
+  assert.deepEqual(ahead.enrollments, ledger().enrollments);
+});
+
+const agreeing = (
+  id: string,
+  { on, lateFee, interest }: { on: string; lateFee: number; interest: number },
+): AgreedFees | null => {
+  const facts = ledger();
+  const expected = quoteIn(facts, { id, on });
+  return feesToAgree(facts, {
+    charge: row(facts, id),
+    reading: { lateFee, interest },
+    expected,
+    from: TODAY,
+  });
+};
+void test("only what makes sense by the month becomes an agreement", () => {
+  // 15 days late: R$ 5,00 is R$ 10,00 by the month.
+  const on = "2026-12-25";
+  const fees = agreeing("dez", { on, lateFee: 500, interest: 500 });
+  assert.deepEqual([fees?.lateFee, fees?.interest, fees?.interestKept], [500, 1000, false]);
+  assert.deepEqual(
+    fees?.rows.map(({ id }) => id),
+    ["jan", "fev"],
+  );
+  // Just as agreed, by the days, or let go this time.
+  assert.equal(agreeing("dez", { on, lateFee: 500, interest: 125 }), null);
+  assert.equal(agreeing("dez", { on, lateFee: 0, interest: 0 }), null);
+  // R$ 30,00 for 2 days would be R$ 450,00 by the month.
+  const short = { on: "2026-12-12", interest: 3000 };
+  assert.equal(agreeing("dez", { ...short, lateFee: 500 }), null);
+  const fee = agreeing("dez", { ...short, lateFee: 800 });
+  assert.deepEqual([fee?.lateFee, fee?.interest, fee?.interestKept], [800, 250, true]);
 });
 
 void test("only a weekend due date can wait for Monday", () => {

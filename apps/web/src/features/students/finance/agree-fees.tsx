@@ -1,0 +1,91 @@
+import type { ReactElement } from "react";
+import {
+  accountOf,
+  addDays,
+  expectedOn,
+  type AgreedFees,
+  type LedgerFacts,
+} from "@lazuli/domain/student-ledger";
+import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
+import { formatMessage } from "../../../i18n/format-message";
+import copyPt from "../../../i18n/pt";
+import { Check } from "./check";
+import { interestLabel } from "./reading";
+import styles from "./panel.module.css";
+import { plural, shareText } from "./texts";
+import type { ReceiptForm } from "./use-receipt";
+
+const MONTH = 30;
+type Asked = Pick<AgreedFees, "lateFee" | "interest">;
+/** "multa de R$ 5,00 (2%) e juros de R$ 10,00 (4%) por mês"; the share only where it is read. */
+function agreedWords({ lateFee, interest }: Asked, base: number | null): string {
+  const amount = (cents: number): string => {
+    const share = shareText(cents, base);
+    return share
+      ? formatMessage(copyPt.deleteStudentFormatCharges, money(cents), share)
+      : money(cents);
+  };
+  if (interest === 0) return formatMessage(copyPt.ledgerFeesNextOnlyFee, amount(lateFee));
+  return lateFee === 0
+    ? formatMessage(copyPt.ledgerFeesNextOnlyInterest, amount(interest))
+    : formatMessage(copyPt.ledgerFeesNextBoth, amount(lateFee), amount(interest));
+}
+
+/** What the first of them asks a month after its due date, before and with the new agreement. */
+function effectWords({ base, next }: ReceiptForm, { rows }: AgreedFees): string {
+  const [first] = rows;
+  const last = rows.at(-1);
+  if (!first || !last || !next) return "";
+  const askedIn = (ledger: LedgerFacts): number => {
+    const row = ledger.charges.find(({ id }) => id === first.id) ?? first;
+    return expectedOn(accountOf(ledger, row), addDays(first.due, MONTH)).total;
+  };
+  const which =
+    rows.length === 1
+      ? formatMessage(copyPt.ledgerFeesNextReachOne, date(first.due))
+      : formatMessage(copyPt.ledgerFeesNextReachMany, rows.length, date(last.due));
+  const effect = formatMessage(
+    copyPt.ledgerFeesNextEffect,
+    date(first.due),
+    money(askedIn(base)),
+    money(askedIn(next)),
+  );
+  return [effect, which, copyPt.ledgerFeesNextOthersStay].join(" ");
+}
+
+/**
+ * The late fee and the interest typed, offered as the agreement of the installments still to come.
+ * It is only for this time until somebody says otherwise.
+ */
+export function AgreeFees({ form }: { form: ReceiptForm }): ReactElement | null {
+  const { agreeable, agree, charge, expected, reading } = form;
+  if (!agreeable || form.undecided) return null;
+  return (
+    <div className="grid gap-1">
+      <Check checked={agree} onChange={form.setAgree}>
+        {formatMessage(copyPt.ledgerFeesNextOffer, agreedWords(agreeable, charge.cents))}
+      </Check>
+      <p aria-live="polite" className={`${styles.quiet} pl-6`}>
+        {agree ? effectWords(form, agreeable) : copyPt.ledgerFeesNextNot}
+        {agreeable.interestKept
+          ? ` ${formatMessage(
+              copyPt.ledgerFeesNextInterestKept,
+              interestLabel(expected.days),
+              money(reading.interest),
+            )}`
+          : null}
+      </p>
+    </div>
+  );
+}
+
+/** Told in the history together with the money, since both are undone together. */
+export function didAgreeWords({ agree, agreeable }: ReceiptForm, did: string): string {
+  if (!agree || !agreeable) return did;
+  return formatMessage(
+    copyPt.ledgerDidAgreeFees,
+    did,
+    agreedWords(agreeable, null),
+    plural(agreeable.rows.length, [copyPt.ledgerFeesNextInOne, copyPt.ledgerFeesNextInMany]),
+  );
+}

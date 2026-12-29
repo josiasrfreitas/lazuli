@@ -9,26 +9,18 @@ import {
   type ReceiptRefusal,
 } from "../settlement-receipt.js";
 import { accountOf, balanceOf, nextRecordedAt, type Account } from "./account.js";
+import { feesToAgree, withAgreedFees } from "./agreed-fees.js";
 import {
   baseOf,
   enrollmentOf,
   expectedOn,
-  monthlyInterest,
   openTuition,
   takesMoney,
   type Expected,
 } from "./charges.js";
 import { creditsGiven, withoutCreditsFrom } from "./credits.js";
 import { sameFacts } from "./same-facts.js";
-import { withTermFrom } from "./terms.js";
-import {
-  type Charge,
-  type Credit,
-  type LedgerEnrollment,
-  type LedgerFacts,
-  type Receipt,
-  type Settled,
-} from "./types.js";
+import { type Charge, type Credit, type LedgerFacts, type Receipt, type Settled } from "./types.js";
 
 /** What to do with the part of the money that the agreement does not explain. */
 export type ReceiptAnswer = "open" | "forgive" | "later" | "fee" | "next" | "keep";
@@ -156,18 +148,6 @@ export function readReceipt(input: ReadingInput): ReceiptReading {
     missing: total - received,
     answers: ["open", "forgive"],
   };
-}
-
-const UNUSUAL_MONTH = 0.2;
-/** A few days can turn into an absurd month; then only the late fee is offered as an agreement. */
-export function agreeableInterest(
-  base: number,
-  { interest, days }: { interest: number; days: number },
-): number {
-  // Without the days it counts, nobody can say how much it is by the month.
-  if (days <= 0) return 0;
-  const monthly = monthlyInterest(interest, days);
-  return monthly <= base * UNUSUAL_MONTH ? monthly : 0;
 }
 
 /** By day, with a new one after those of the same day. */
@@ -308,7 +288,7 @@ export type NewReceipt = Receipt & {
   reading: ReceiptReading;
   answer: ReceiptAnswer | null;
   expected: Expected;
-  /** First due date that takes the late fee and the interest of this payment as the agreement. */
+  /** First due date still open that takes the late fee and the interest of this payment as its own. */
   agreeFrom: string | null;
   /** For the charge that "charge it apart" creates. */
   apart: { id: string; description: string };
@@ -332,20 +312,6 @@ function chargedApart(
     canceled: false,
     past: true,
   };
-}
-
-/** The late fee and the interest of this payment as the agreement from a date on. */
-function agreedFrom(
-  enrollment: LedgerEnrollment,
-  input: { from: string; base: number; reading: ReceiptReading; days: number },
-): LedgerEnrollment {
-  const { from, base, reading, days } = input;
-  const agreed =
-    reading.lateFee > 0
-      ? withTermFrom(enrollment, { name: "lateFee", cents: reading.lateFee, from })
-      : enrollment;
-  const monthly = agreeableInterest(base, { interest: reading.interest, days });
-  return monthly > 0 ? withTermFrom(agreed, { name: "interest", cents: monthly, from }) : agreed;
 }
 
 /** The ledger after this money: the charge, and whatever the answer sends somewhere else. */
@@ -375,15 +341,9 @@ export function withReceipt<T extends LedgerFacts>(
     ));
   }
   if (answer === "later") charges = [...charges, chargedApart(charge, receipt)];
-  if (agreeFrom !== null && enrollment) {
-    const agreed = agreedFrom(enrollment, {
-      from: agreeFrom,
-      base: charge.cents,
-      reading,
-      days: expected.days,
-    });
-    enrollments = enrollments.map((item) => (item.id === enrollment.id ? agreed : item));
-  }
+  const agreed =
+    agreeFrom === null ? null : feesToAgree(ledger, { charge, reading, expected, from: agreeFrom });
+  if (agreed) charges = withAgreedFees(charges, agreed);
   return { ...ledger, charges, enrollments, timelines };
 }
 

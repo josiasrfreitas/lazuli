@@ -60,6 +60,9 @@ export function monthsBetween(from: string, to: string): number {
 export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 }
+export function addDays(iso: string, days: number): string {
+  return new Date(Date.parse(iso) + days * DAY_MS).toISOString().slice(0, ISO_LENGTH);
+}
 export function semesterOf(iso: string): string {
   return `${yearOf(iso)}.${monthOf(iso) < SECOND_SEMESTER ? 1 : 2}`;
 }

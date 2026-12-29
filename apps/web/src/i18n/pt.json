@@ -9290,5 +9290,18 @@
   "contractSheetWillChange": "Revise o que vai mudar",
   "contractSheetGiveScholarship": "Dar bolsa",
   "contractSheetWhole": "Mensalidade cheia: {0}.",
-  "contractSheetNoReason": "Bolsa concedida pela escola"
+  "contractSheetNoReason": "Bolsa concedida pela escola",
+  "ledgerFeesNextOffer": "Combinar assim nas próximas parcelas: {0}.",
+  "ledgerFeesNextBoth": "multa de {0} e juros de {1} por mês",
+  "ledgerFeesNextOnlyFee": "multa de {0}, sem juros",
+  "ledgerFeesNextOnlyInterest": "juros de {0} por mês, sem multa",
+  "ledgerFeesNextNot": "Sem marcar, vale só desta vez.",
+  "ledgerFeesNextReachOne": "Só a parcela de {0} muda.",
+  "ledgerFeesNextReachMany": "Mudam {0} parcelas a vencer, até {1}.",
+  "ledgerFeesNextEffect": "Com 30 dias de atraso, a de {0} passa de {1} para {2}.",
+  "ledgerFeesNextOthersStay": "As vencidas e o contrato não mudam.",
+  "ledgerFeesNextInterestKept": "{0} de {1} não servem de base para um mês, então os juros seguem o que já estava combinado.",
+  "ledgerDidAgreeFees": "{0}. Combinado {1} {2}",
+  "ledgerFeesNextInOne": "na próxima parcela",
+  "ledgerFeesNextInMany": "nas próximas {0} parcelas"
 }

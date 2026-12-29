@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test } from "node:test";
+import { db } from "@lazuli/db";
+import {
+  accountOf,
+  expectedOn,
+  feesToAgree,
+  readReceipt,
+  withReceipt,
+} from "@lazuli/domain/student-ledger";
+import type { StudentLedger } from "@lazuli/validators";
+import { pricesOf } from "../support/ledger-saves.js";
+import { ledgerPage, type LedgerPage } from "../support/ledger-scenario.js";
+import { now, scenario, type Scene } from "../support/restructure-scenario.js";
+
+/** The late fee and the interest typed on a payment, agreed also for the installments to come. */
+void after(() => db.$disconnect());
+
+const TODAY = now.toISOString().slice(0, "2026-01-30".length);
+/** Two already late, one of them the one that is paid, and two still to come. */
+const contract = {
+  lines: [
+    ["2025-12-31", 25_000],
+    ["2026-01-10", 25_000],
+    ["2026-02-10", 25_000],
+    ["2026-03-10", 30_000],
+  ] as [string, number][],
+  interestPct: 1,
+  discountPct: 10,
+  term: ["2025-12-01", "2026-12-31"] as [string, string],
+};
+const LATE_FEE = 900;
+/** R$ 10,00 for 30 days. */
+const INTEREST = 1_000;
+
+function agreed(
+  { ledger, charge }: LedgerPage,
+  { id, from }: { id: string; from: string | null },
+): Pick<StudentLedger, "enrollments" | "charges"> {
+  const paid = charge(id);
+  const expected = expectedOn(accountOf(ledger, paid), TODAY);
+  const cents = expected.base + LATE_FEE + INTEREST;
+  const reading = readReceipt({
+    expected,
+    received: cents,
+    typedFee: LATE_FEE,
+    withoutFees: false,
+  });
+  assert.deepEqual([expected.days, reading.lateFee, reading.interest], [30, LATE_FEE, INTEREST]);
+  const wanted = withReceipt(ledger, {
+    charge: paid,
+    id: randomUUID(),
+    on: TODAY,
+    cents,
+    method: "PIX",
+    reading,
+    expected,
+    answer: "fee",
+    agreeFrom: from,
+    apart: { id: randomUUID(), description: "" },
+  });
+  return {
+    enrollments: wanted.enrollments,
+    charges: wanted.charges.map((row) => ({ ...row, extended: row.extended ?? null })),
+  };
+}
+const feesOf = ({ ledger, charge }: LedgerPage, id: string, on: string): number[] => {
+  const { lateFee, interest } = expectedOn(accountOf(ledger, charge(id)), on);
+  return [lateFee, interest];
+};
+const loose = (scene: Scene, installmentId: string): Promise<unknown> =>
+  scene.tx.installmentAdjustment.create({
+    data: {
+      installmentId,
+      type: "DISCOUNT",
+      amountCents: -4_000,
+      reason: "Valor combinado antes",
+      effectiveDate: new Date("2026-01-10"),
+    },
+  });
+
+for (const withLoose of [false, true])
+  void test(`what is still to come takes the fees, and it is undone with the receipt${withLoose ? ", with an old discount" : ""}`, () =>
+    scenario(contract, async (scene) => {
+      const [paid, late, next, last] = scene.ids as [string, string, string, string];
+      if (withLoose) await loose(scene, next);
+      const page = await ledgerPage(scene);
+      const before = structuredClone(page.ledger);
+      const lateFees = feesOf(page, late, "2026-02-09");
+      const wanted = agreed(page, { id: paid, from: TODAY });
+      await page.save(wanted);
+      assert.deepEqual(
+        pricesOf(page.ledger),
+        pricesOf({ ...wanted, timelines: page.ledger.timelines }),
+      );
+      assert.deepEqual(feesOf(page, next, "2026-03-12"), [LATE_FEE, INTEREST]);
+      assert.deepEqual(feesOf(page, last, "2026-04-09"), [LATE_FEE, INTEREST]);
+      assert.deepEqual(feesOf(page, late, "2026-02-09"), lateFees);
+      assert.deepEqual(page.ledger.enrollments, before.enrollments);
+      const after = structuredClone(page.ledger.charges);
+
+      const { id: changeId } = page.ledger.changes.at(-1)!;
+      await page.revert(changeId);
+      assert.deepEqual(page.ledger.charges, before.charges);
+      assert.deepEqual(pricesOf(page.ledger), pricesOf(before));
+      const rows = await scene.tx.installment.findMany({
+        where: { id: { in: scene.ids } },
+        select: { agreedTerms: true },
+      });
+      assert.ok(rows.every(({ agreedTerms }) => agreedTerms === null));
+      await page.revert(changeId);
+      assert.deepEqual(page.ledger.charges, after);
+    }));
+
+void test("without choosing it nothing else changes", () =>
+  scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [paid, ...others] = scene.ids as [string, ...string[]];
+    const before = others.map((id) => page.charge(id));
+    await page.save(agreed(page, { id: paid, from: null }));
+    assert.deepEqual(
+      others.map((id) => page.charge(id)),
+      before,
+    );
+  }));
+
+void test("one with money in or with more time keeps what it has", () =>
+  scenario(contract, async (scene) => {
+    const [paid, late, next, last] = scene.ids as [string, string, string, string];
+    const page = await ledgerPage(scene);
+    await page.receive({ id: next, on: TODAY, cents: 5_000, answer: "open" });
+    const kept = page.charge(next);
+    await page.save(agreed(page, { id: paid, from: TODAY }));
+    assert.deepEqual(page.charge(next), kept);
+    assert.deepEqual(feesOf(page, last, "2026-04-09"), [LATE_FEE, INTEREST]);
+    // Typed again on another one, there is nothing new to agree for those that already have it.
+    const other = page.charge(late);
+    assert.equal(
+      feesToAgree(page.ledger, {
+        charge: other,
+        reading: { lateFee: LATE_FEE, interest: INTEREST },
+        expected: expectedOn(accountOf(page.ledger, other), "2026-02-09"),
+        from: TODAY,
+      }),
+      null,
+    );
+  }));

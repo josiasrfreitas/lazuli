@@ -128,3 +128,102 @@ void test("a correction opens with the late fee and the interest that were recor
   assert.match(text(), /retire o recebimento e registre de novo/u);
   assert.equal(submit().disabled, true);
 });
+
+const AGREE = /Combinar assim nas próximas parcelas/u;
+const agreeBox = (): HTMLElement | undefined =>
+  [...panel().querySelectorAll("label")]
+    .find((item) => AGREE.test(said(item)))
+    ?.querySelector<HTMLElement>("[role=checkbox]") ?? undefined;
+const isChecked = (): string | null | undefined => agreeBox()?.getAttribute("aria-checked");
+async function saveSeen(work: () => Promise<void>): Promise<SaveStudentLedgerInput> {
+  const sent: SaveStudentLedgerInput[] = [];
+  await openPage(() => studentLedger(), {
+    onWrite: (path, input) => {
+      if (path === "finance.saveStudentLedger") sent.push(input as SaveStudentLedgerInput);
+      return { data: studentLedger() };
+    },
+  });
+  await openCharge(LATE);
+  await work();
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length > 0);
+  return sent[0]!;
+}
+
+void test("fees typed are only for this time until somebody agrees on them", async () => {
+  const { charges, text: did } = await saveSeen(async () => {
+    assert.doesNotMatch(text(), AGREE);
+    await fill(INTEREST, "1000");
+    assert.match(
+      text(),
+      /Combinar assim nas próximas parcelas: multa de R\$ 5,00 \(2%\) e juros de R\$ 10,00 \(4%\) por mês/u,
+    );
+    assert.match(text(), /Sem marcar, vale só desta vez/u);
+    assert.equal(isChecked(), "false");
+  });
+  assert.equal(charges.put.length, 1);
+  assert.doesNotMatch(did, /Combinado/u);
+});
+
+void test("agreed, the installments to come take them and the effect is said before", async () => {
+  const {
+    charges,
+    enrollments,
+    text: did,
+  } = await saveSeen(async () => {
+    await fill(INTEREST, "1000");
+    await settle(() => agreeBox()!.click());
+    assert.equal(isChecked(), "true");
+    assert.match(text(), /Mudam 2 parcelas a vencer, até 10\/02\/2027/u);
+    assert.match(text(), /a de 11\/01\/2027 passa de R\$ 257,50 para R\$ 265,00/u);
+    assert.match(text(), /As vencidas e o contrato não mudam/u);
+  });
+  const own = { lateFee: 500, interest: 1000 };
+  assert.deepEqual(
+    charges.put.map((row) => [row.due, row.own]),
+    [
+      ["2026-11-26", {}],
+      ["2027-01-11", own],
+      ["2027-02-10", own],
+    ],
+  );
+  assert.deepEqual(enrollments.put, []);
+  assert.match(did.replaceAll("\u00A0", " "), /Combinado multa de R\$ 5,00 e juros de R\$ 10,00/u);
+});
+
+void test("what cannot be agreed is not offered, and another choice clears the answer", async () => {
+  await openPage(() => studentLedger());
+  await openCharge(LATE);
+  await fill(FEE, "0");
+  assert.match(text(), /juros de R\$ 2,50 \(1%\) por mês, sem multa/u);
+  await fill(INTEREST, "0");
+  assert.doesNotMatch(text(), AGREE);
+  await choose("Usar R$ 5,00");
+  await fill(INTEREST, "10000");
+  assert.doesNotMatch(text(), AGREE);
+  await fill(FEE, "800");
+  assert.match(text(), /os juros seguem o que já estava combinado/u);
+  await settle(() => agreeBox()!.click());
+  assert.equal(isChecked(), "true");
+  await choose("Sem encargos");
+  assert.doesNotMatch(text(), AGREE);
+  await choose("Com encargos");
+  assert.equal(isChecked(), "false");
+});
+
+void test("an amount typed by hand agrees on nothing, and the fees typed over it can", async () => {
+  await openPage(() => studentLedger());
+  await openCharge(LATE);
+  await fill(AMOUNT, "27000");
+  assert.doesNotMatch(text(), AGREE);
+  await fill(FEE, "1500");
+  assert.match(text(), /multa de R\$ 15,00 \(6%\) e juros de R\$ 5,00 \(2%\) por mês/u);
+});
+
+void test("a loose charge has no next ones to agree on", async () => {
+  const [first, ...others] = OPEN;
+  const free = { ...first!, kind: "OTHER" as const, own: { lateFee: 500, interest: 250 } };
+  await openPage(() => studentLedger([free, ...others]));
+  await openCharge(LATE);
+  assert.doesNotMatch(text(), AGREE);
+});

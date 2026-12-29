@@ -1,6 +1,5 @@
 "use client";
-import { useState, type ReactElement, type ReactNode } from "react";
-import { Checkbox } from "@lazuli/ui";
+import { useState, type ReactElement } from "react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   accountOf,
@@ -13,6 +12,8 @@ import {
   type Expected,
 } from "@lazuli/domain/student-ledger";
 import type { ReceiptRefusal } from "@lazuli/domain";
+import { AgreeFees, didAgreeWords } from "./agree-fees";
+import { Check } from "./check";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
@@ -133,7 +134,7 @@ function didWords(form: ReceiptForm, told: Told): string {
   if (form.onlyCredit) return formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label);
   const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
   const did = formatMessage(text, money(cents), date(on), label);
-  if (form.oneOff === 0) return did;
+  if (form.oneOff === 0) return didAgreeWords(form, did);
   return withReason(
     formatMessage(copyPt.ledgerDidWithDiscount, did, money(form.oneOff)),
     form.reason,
@@ -363,25 +364,6 @@ function Weekend({ form }: { form: ReceiptForm }): ReactElement {
   );
 }
 
-function Check({
-  checked,
-  onChange,
-  children,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <label className={`${styles.check} ${styles.enter}`}>
-      <span className="flex items-start gap-2">
-        <Checkbox checked={checked} onCheckedChange={onChange} />
-        <span>{children}</span>
-      </span>
-    </label>
-  );
-}
-
 /** Something recorded after that day leaves less to receive, or nothing. */
 function DoesNotFit({
   form,
@@ -566,6 +548,7 @@ function Question({ form }: { form: ReceiptForm }): ReactElement | null {
       <WhyLess form={form} />
       {answer === "elsewhere" ? <Spreading form={form} /> : null}
       {answer === "fee" || follows ? <Split form={form} /> : null}
+      <AgreeFees form={form} />
     </div>
   );
 }

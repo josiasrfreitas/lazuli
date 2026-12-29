@@ -4,6 +4,7 @@ import {
   byDate,
   creditShares,
   enrollmentOf,
+  feesToAgree,
   hasReceipt,
   isWeekendDelay,
   overdueReached,
@@ -15,6 +16,7 @@ import {
   withAllFreeCredit,
   withReceipt,
   withSpreadReceipt,
+  type AgreedFees,
   type Charge,
   type Expected,
   type LedgerEnrollment,
@@ -58,6 +60,8 @@ export type Typed = {
   withoutFees: boolean;
   onTime: boolean;
   withCredit: boolean;
+  /** The late fee and the interest typed are also agreed for the next installments. */
+  agree: boolean;
 } & FactsTyped;
 /** The amounts that make sense for that day, so nobody has to do the math. */
 function likely(
@@ -302,7 +306,29 @@ function standingOf(typing: Typing & Answering): Standing {
   };
 }
 
-type Decided = Typing & Answering & Standing & { newId: (index: number) => string };
+/** What was typed as fees, when it can also be the agreement of the installments still to come. */
+function agreeableOf({
+  base,
+  charge,
+  reading,
+  expected,
+  value,
+  answer,
+  today,
+  editing,
+}: Typing & Answering): AgreedFees | null {
+  const typed = value.split ?? value.fee ?? value.interest;
+  if (editing || typed === null || answer !== "fee") return null;
+  return feesToAgree(base, { charge, reading, expected, from: today });
+}
+
+type Decided = Typing &
+  Answering &
+  Standing & {
+    /** Offered, and only done when `value.agree` says so. */
+    agreeable: AgreedFees | null;
+    newId: (index: number) => string;
+  };
 type Money = Omit<Parameters<typeof withReceipt>[1], "charge" | "reading" | "answer" | "agreeFrom">;
 const moneyOf = ({ last, newId, value, cents, expected, charge }: Decided): Money => ({
   // A corrected receipt is still the same one, with its proofs and its history.
@@ -394,12 +420,13 @@ function registeredOf(decided: Decided): Registered {
 }
 /** All of the money on this charge, unless it also goes somewhere else. */
 function directOf(
-  { base, charge, reading, answer, filled, undecided, value, dayRefusal }: Decided,
+  { base, charge, reading, answer, filled, undecided, value, dayRefusal, ...rest }: Decided,
   money: Money,
 ): { refusal: ReceiptRefusal | null; direct: Ledger | null } {
   const known = value.touched ? null : dayRefusal;
   if (!filled || answer === "elsewhere") return { refusal: known, direct: null };
-  const receipt = { charge, ...money, reading, answer, agreeFrom: null };
+  const agreeFrom = rest.agreeable && value.agree ? rest.today : null;
+  const receipt = { charge, ...money, reading, answer, agreeFrom };
   return {
     refusal: known ?? (undecided ? null : receiptRefusal(base, receipt)),
     direct: withReceipt(base, receipt),
@@ -415,7 +442,11 @@ export function workOf(
   const books = booksOf(start, input.value);
   const typing = { ...start, ...input, ...books, ...amountOf(books, input.value) };
   const answered = { ...typing, ...answeringOf(typing) };
-  const decided = { ...answered, ...standingOf(answered) };
+  const decided = {
+    ...answered,
+    ...standingOf(answered),
+    agreeable: agreeableOf(answered),
+  };
   return { ...decided, ...registeredOf(decided) };
 }
 
