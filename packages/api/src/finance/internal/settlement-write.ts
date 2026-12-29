@@ -80,7 +80,7 @@ export function settlementEntries(line: SettlementLine, date: string): Settlemen
 function forgivenAdjustments(line: SettlementLine): ReturnType<typeof manualAdjustments> {
   return [
     {
-      type: "CORRECTION",
+      type: "DISCOUNT",
       role: "RECEIPT_FORGIVENESS",
       amountCents: -(line.forgivenChargesCents ?? 0),
       reason: line.punctualityGranted
@@ -120,7 +120,7 @@ function manualAdjustments(line: SettlementLine): Omit<SettlementEntry, "effecti
     },
     {
       // Contractual interest is still posted above, then cancelled here: the typed one replaces it, zero too.
-      type: "CORRECTION",
+      type: "DISCOUNT",
       role: "RECEIPT_REPLACED_INTEREST",
       amountCents: -charges.replacedInterestCents,
       reason:

@@ -18,7 +18,6 @@ export const WAIVER_REASON = "Bolsa integral";
 export const DISCOUNT_REASON = "Desconto irmao";
 export const DISCOUNT_AMOUNT_CENTS = -5000;
 export const INTEREST_AMOUNT_CENTS = 1500;
-export const CORRECTION_AMOUNT_CENTS = -2000;
 export const PARTIAL_PAYMENT_CENTS = 10_000;
 export const FULL_INSTALLMENT_PAYMENT_CENTS = 33_334;
 export const LOCKED_UPDATE_PRINCIPAL_CENTS = 80_000;

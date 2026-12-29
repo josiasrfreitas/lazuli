@@ -559,12 +559,7 @@ export const financeBatchReconcileInputSchema = z
 
 export const payerCreateProcedureInputSchema = payerCreateInputSchema;
 
-export const installmentAdjustmentTypeSchema = z.enum([
-  "INTEREST",
-  "LATE_FEE",
-  "DISCOUNT",
-  "CORRECTION",
-]);
+export const installmentAdjustmentTypeSchema = z.enum(["INTEREST", "LATE_FEE", "DISCOUNT"]);
 
 const MIN_CANCELLATION_REASON_LENGTH = 3;
 const MAX_CANCELLATION_REASON_LENGTH = 2000;

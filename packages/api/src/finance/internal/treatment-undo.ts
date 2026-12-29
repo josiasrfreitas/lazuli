@@ -5,7 +5,7 @@ import { PaymentGuidanceError, type GuidanceReceipt } from "./payment-guidance.j
 import { linkEntries, lockInstallments } from "./payment-store.js";
 import { reconcileLaterFacts } from "./settlement-corrections.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
-import { listedBalanceCents } from "./settlement-history.js";
+import { isPunctualityDiscount, listedBalanceCents } from "./settlement-history.js";
 import { persistReplay, replaySettlement } from "./settlement-replay.js";
 import { dateBR, type FinanceDatabase, moneyBRL, toDateOnlyString } from "./shared.js";
 
@@ -165,9 +165,13 @@ function outcome(item: SettlementItem, agreement: Agreement): Outcome {
     : { ...unknown, balanceAfterCents: listedBalanceCents(replay.item) };
 }
 
-/** Receipts and negotiations never make a correction of the principal: that one has no owner. */
+/** Receipts and negotiations lower the principal only for punctuality: the rest has no owner. */
 const mayBeUnlinked = (row: SettlementItem["adjustments"][number]): boolean =>
-  row.role === null && (row.type !== "CORRECTION" || row.chargeOnly);
+  row.role === null &&
+  (row.chargeOnly ||
+    row.type === "INTEREST" ||
+    row.type === "LATE_FEE" ||
+    isPunctualityDiscount(row));
 
 function misfitText(receipts: GuidanceReceipt[]): string {
   const named = receipts.map((row) => `${moneyBRL(row.amountCents)} em ${dateBR(row.date)}`);

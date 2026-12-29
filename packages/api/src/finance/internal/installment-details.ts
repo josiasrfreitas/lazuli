@@ -31,7 +31,8 @@ export async function installmentDetails(
       id: true,
       order: { select: { contractId: true } },
       adjustments: {
-        where: { deletedAt: null, type: "DISCOUNT" },
+        // Waived charges are no discount of the price; a collective reduction is told by `negotiated`.
+        where: { deletedAt: null, type: "DISCOUNT", chargeOnly: false, renegotiationId: null },
         select: { amountCents: true, role: true, reason: true, paymentAllocationId: true },
       },
       allocations: {

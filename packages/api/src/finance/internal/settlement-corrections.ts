@@ -3,6 +3,7 @@ import { badRequest } from "../../trpc/errors.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
 import {
   adjustmentDate,
+  chargeEntryType,
   CORRECTION_REASONS,
   isBackdatedCorrection,
   settlementHistory,
@@ -89,7 +90,7 @@ async function reconcileItems(
       await database.installmentAdjustment.create({
         data: {
           installmentId: item.id,
-          type: "CORRECTION",
+          type: chargeEntryType(entry.amountCents),
           chargeOnly: true,
           amountCents: entry.amountCents,
           role: entry.role,

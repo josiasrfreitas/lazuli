@@ -274,7 +274,7 @@ async function recordRenegotiationAdjustments(
       data: {
         renegotiationId: agreementId,
         installmentId: line.id,
-        type: "CORRECTION",
+        type: "DISCOUNT",
         amountCents: -line.reductionCents,
         chargeOnly: false,
         effectiveDate: toDateOnly(preview.today),

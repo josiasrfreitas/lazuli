@@ -2,16 +2,20 @@
 // that made them. Plain JavaScript because infra/deploy/link-adjustments.mjs runs without a build;
 // the app uses it too, before a reversal or an undo.
 
+// Waived charges used to be written as CORRECTION; rows of both kinds are matched.
+const typeOf = (entry) =>
+  `CASE ${entry}."type"::text WHEN 'CORRECTION' THEN 'DISCOUNT' ELSE ${entry}."type"::text END`;
+
 const RECEIPT_ENTRIES = `(VALUES
   ('INTEREST', false, 'Juros contratuais', 'RECEIPT_INTEREST'),
   ('DISCOUNT', false, 'Pontualidade contratual', 'RECEIPT_PUNCTUALITY'),
   ('DISCOUNT', false, 'Desconto de pontualidade concedido fora do prazo', 'RECEIPT_PUNCTUALITY'),
   ('LATE_FEE', true, 'Multa informada no recebimento', 'RECEIPT_LATE_FEE'),
   ('INTEREST', true, 'Juros informados no recebimento', 'RECEIPT_TYPED_INTEREST'),
-  ('CORRECTION', true, 'Juros contratuais substituídos pelos juros informados', 'RECEIPT_REPLACED_INTEREST'),
-  ('CORRECTION', true, 'Juros contratuais dispensados no recebimento', 'RECEIPT_REPLACED_INTEREST'),
-  ('CORRECTION', true, 'Encargos perdoados com o desconto de pontualidade', 'RECEIPT_FORGIVENESS'),
-  ('CORRECTION', true, 'Encargos perdoados no recebimento', 'RECEIPT_FORGIVENESS')
+  ('DISCOUNT', true, 'Juros contratuais substituídos pelos juros informados', 'RECEIPT_REPLACED_INTEREST'),
+  ('DISCOUNT', true, 'Juros contratuais dispensados no recebimento', 'RECEIPT_REPLACED_INTEREST'),
+  ('DISCOUNT', true, 'Encargos perdoados com o desconto de pontualidade', 'RECEIPT_FORGIVENESS'),
+  ('DISCOUNT', true, 'Encargos perdoados no recebimento', 'RECEIPT_FORGIVENESS')
 ) AS known("type", "charge_only", "reason", "role")`;
 
 // Entries were always written right before their negotiation or receipt. So a negotiation owns the
@@ -19,8 +23,8 @@ const RECEIPT_ENTRIES = `(VALUES
 // Equal times say nothing: every possible owner is listed, and "certain" is false.
 const FIND_OWNERS = `
 WITH agreed AS (
-  SELECT made."id", made."installment_id", made."type"::text AS "type", agreement."id" AS "owner",
-    rank() OVER (PARTITION BY agreement."id", made."type" ORDER BY made."created_at" DESC) AS "place"
+  SELECT made."id", made."installment_id", ${typeOf("made")} AS "type", agreement."id" AS "owner",
+    rank() OVER (PARTITION BY agreement."id", ${typeOf("made")} ORDER BY made."created_at" DESC) AS "place"
   FROM "InstallmentAgreement" agreement
   JOIN "InstallmentAdjustment" made
     ON made."installment_id" = agreement."installment_id"
@@ -30,13 +34,13 @@ WITH agreed AS (
    AND made."created_at" <= agreement."created_at"
    AND (
      (made."type" = 'INTEREST' AND NOT made."charge_only" AND made."reason" = 'Juros apurados na tratativa')
-     OR (made."type" = 'CORRECTION' AND made."charge_only" AND made."reason" = agreement."reason"
+     OR (${typeOf("made")} = 'DISCOUNT' AND made."charge_only" AND made."reason" = agreement."reason"
          AND agreement."reduction_cents" > 0 AND made."amount_cents" = -agreement."reduction_cents")
    )
   WHERE agreement."installment_id" = ANY($1::uuid[])
     AND NOT EXISTS (
       SELECT 1 FROM "InstallmentAdjustment" linked
-      WHERE linked."agreement_id" = agreement."id" AND linked."type" = made."type"
+      WHERE linked."agreement_id" = agreement."id" AND ${typeOf("linked")} = ${typeOf("made")}
         AND linked."role" IN ('AGREEMENT_INTEREST', 'AGREEMENT_FORGIVENESS')
     )
     AND NOT EXISTS (
@@ -65,7 +69,7 @@ WITH agreed AS (
     count(receipt."id") = 1 AS "certain"
   FROM unclaimed made
   JOIN ${RECEIPT_ENTRIES}
-    ON known."type" = made."type"::text
+    ON known."type" = ${typeOf("made")}
    AND known."charge_only" = made."charge_only"
    AND known."reason" = made."reason"
   LEFT JOIN LATERAL (

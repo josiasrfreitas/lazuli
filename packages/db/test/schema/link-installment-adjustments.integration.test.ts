@@ -11,7 +11,12 @@ const script = fileURLToPath(
 );
 const WORDS = "Encargos perdoados no recebimento";
 
-void it("links existing entries to their receipt or negotiation, even with equal words", async () => {
+// Waivers were first written as a type of their own; the links are the same after its conversion.
+for (const waiver of ["CORRECTION", "DISCOUNT"])
+  void it(`links existing entries to their receipt or negotiation, even with equal words (${waiver})`, () =>
+    assertLinks(waiver));
+
+async function assertLinks(waiver: string): Promise<void> {
   const client = new pg.Client({ connectionString: getDatabaseUrl() });
   await client.connect();
   const schema = `link_${randomUUID().replaceAll("-", "")}`;
@@ -53,11 +58,11 @@ void it("links existing entries to their receipt or negotiation, even with equal
       INSERT INTO "InstallmentAdjustment"
         (name, installment_id, type, charge_only, reason, amount_cents, effective_date, created_at) VALUES
         ('receipt interest', '${id(8)}', 'INTEREST', false, 'Juros contratuais', 667, '2026-02-10', '2026-02-10 12:00:01Z'),
-        ('receipt waiver', '${id(8)}', 'CORRECTION', true, '${WORDS}', -500, '2026-02-10', '2026-02-10 12:00:02Z'),
+        ('receipt waiver', '${id(8)}', '${waiver}', true, '${WORDS}', -500, '2026-02-10', '2026-02-10 12:00:02Z'),
         ('agreed interest', '${id(8)}', 'INTEREST', false, 'Juros apurados na tratativa', 100, '2026-02-10', '2026-02-10 13:00:01Z'),
-        ('agreed waiver', '${id(8)}', 'CORRECTION', true, '${WORDS}', -500, '2026-02-10', '2026-02-10 13:00:02Z'),
+        ('agreed waiver', '${id(8)}', '${waiver}', true, '${WORDS}', -500, '2026-02-10', '2026-02-10 13:00:02Z'),
         ('granted', '${id(8)}', 'DISCOUNT', false, 'Desconto de pontualidade concedido fora do prazo', -9, '2026-03-10', '2026-03-10 12:00:01Z'),
-        ('typed by staff', '${id(8)}', 'CORRECTION', false, '${WORDS}', -30, '2026-03-10', '2026-03-10 12:00:02Z'),
+        ('typed by staff', '${id(8)}', '${waiver}', false, '${WORDS}', -30, '2026-03-10', '2026-03-10 12:00:02Z'),
         ('two receipts at once', '${id(7)}', 'LATE_FEE', true, 'Multa informada no recebimento', 444, '2026-02-10', '2026-02-10 12:00:01Z'),
         ('no receipt', '${id(9)}', 'INTEREST', false, 'Juros contratuais', 5, '2026-02-10', '2026-02-10 12:00:01Z')`);
     const left = [
@@ -102,4 +107,4 @@ void it("links existing entries to their receipt or negotiation, even with equal
     await client.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
     await client.end();
   }
-});
+}
