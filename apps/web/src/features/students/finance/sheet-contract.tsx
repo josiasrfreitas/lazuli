@@ -20,7 +20,7 @@ import {
   type ContractOnRecord,
   type FixBlocked,
 } from "./sheet-fix";
-import { fixInput, fixSummary, reasonFor } from "./sheet-fix-save";
+import { fixInput, reasonFor } from "./sheet-fix-save";
 import { SheetLoading } from "./sheet-loading";
 import { discountOver, enrollmentFrom, type SheetState } from "./sheet-state";
 import { Total } from "./sheet-total";
@@ -57,9 +57,7 @@ function useReading(contractId: string): {
   const read = useCallback((): void => {
     setReading(null);
     setError(null);
-    fetchAll().then(setReading, (error_: unknown) =>
-      setError(error_ instanceof Error ? error_.message : String(error_)),
-    );
+    fetchAll().then(setReading, (error_: Error) => setError(error_.message));
   }, [fetchAll]);
   const asked = useRef(false);
   useEffect(() => {
@@ -170,7 +168,7 @@ function Editing(props: EditingProps): ReactElement {
   const blocked = blockedWords(state);
   const submit = (at: HTMLFormElement): void => {
     if (change.pending || conflict) return;
-    if (review) return change.save(review, reasonFor(reason, fixSummary(before)));
+    if (review) return change.save(review, reasonFor(reason, review.preview.changes));
     if (blocked || dateWaits(at)) return;
     const input = fixInput(before);
     const empty = input.operations.length === 0 && !input.extendEndsOn;
@@ -248,6 +246,15 @@ function blockedWords(state: SheetState): string | null {
   return over && tooMuchWords(over);
 }
 
+function Said({ error, text }: { error: string | undefined; text: string | null }): ReactElement {
+  if (!error) return <p role="status">{text}</p>;
+  return (
+    <p data-failed role="alert">
+      {error}
+    </p>
+  );
+}
+
 function Foot({
   change: { review, conflict, pending, error, back },
   dirty,
@@ -269,35 +276,30 @@ function Foot({
         <ConflictNotice onRefresh={onAgain} />
       </footer>
     );
+  if (review)
+    return (
+      <footer>
+        <Said error={error} text={null} />
+        <small className={styles.kept} />
+        <Button disabled={pending} onClick={back} size="sm" type="button" variant="ghost">
+          {copyPt.back2}
+        </Button>
+        <Button key="save" loading={pending} size="sm" type="submit">
+          {copyPt.scheduleSave}
+        </Button>
+      </footer>
+    );
   return (
     <footer>
-      {error ? (
-        <p data-failed role="alert">
-          {error}
-        </p>
-      ) : (
-        <p role="status">{review ? null : missing}</p>
-      )}
-      <small className={styles.kept} data-on={(dirty && !review) || undefined}>
+      <Said error={error} text={missing} />
+      <small className={styles.kept} data-on={dirty || undefined}>
         {copyPt.ledgerDraftLasts}
       </small>
-      <Button
-        disabled={pending}
-        onClick={review ? back : onClose}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        {review ? copyPt.back2 : dirty ? copyPt.ledgerKeepDraft : copyPt.close}
+      <Button disabled={pending} onClick={onClose} size="sm" type="button" variant="ghost">
+        {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
       </Button>
-      <Button
-        disabled={!review && (stopped || !dirty)}
-        key={review ? "save" : "review"}
-        loading={pending}
-        size="sm"
-        type="submit"
-      >
-        {review ? copyPt.scheduleSave : copyPt.scheduleReview}
+      <Button disabled={stopped || !dirty} key="review" loading={pending} size="sm" type="submit">
+        {copyPt.scheduleReview}
       </Button>
     </footer>
   );

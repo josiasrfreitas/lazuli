@@ -289,7 +289,8 @@ export function fixBlocked(
 ): FixBlocked | null {
   if (end <= start) return "period";
   // An old contract may say no amount at all, and its dates still change.
-  const priced = state.fix?.whole != null || TERM_NAMES.some((name) => state.terms[name]);
+  const priced =
+    typeof state.fix?.whole === "number" || TERM_NAMES.some((name) => state.terms[name]);
   if (!state.monthly && (priced || state.scholarship)) return "monthly";
   if (openIn(state).some(({ cents }) => cents === 0)) return "amounts";
   return null;

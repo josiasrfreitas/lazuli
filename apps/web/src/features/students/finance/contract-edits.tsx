@@ -19,10 +19,15 @@ export type ContractEdit = NonNullable<StudentLedger["details"]["contractEdits"]
 export const contractEditsOf = ({ details }: Pick<Ledger, "details">): ContractEdit[] =>
   (details.contractEdits ?? []).filter(({ isUndo }) => !isUndo).toReversed();
 
-export function contractEditWords(ledger: Ledger, { enrollmentId, reason }: ContractEdit): string {
+export function contractEditWords(
+  ledger: Ledger,
+  { enrollmentId, reason, changes }: ContractEdit,
+): string {
   const enrollment = ledger.enrollments.find(({ id }) => id === enrollmentId);
   const title = enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.contract;
-  return withReason(formatMessage(copyPt.ledgerContractEdited, title), reason);
+  const did = formatMessage(copyPt.ledgerContractEdited, title);
+  // With nothing typed the contract keeps the changes themselves, which are told below.
+  return changes?.startsWith(reason) ? did : withReason(did, reason);
 }
 
 /** Made in Editar contrato: no change of this list, so each is undone by the contract. */
@@ -38,8 +43,8 @@ export function ContractEdits({ rows }: { rows: ContractEdit[] }): ReactElement 
 
 function Edit({ edit }: { edit: ContractEdit }): ReactElement {
   const ledger = useLedger();
-  const { id, contractId, changes, reason, undone } = edit;
-  const lines = changes && changes !== reason ? changes.split("; ") : [];
+  const { id, contractId, changes, undone } = edit;
+  const lines = changes ? changes.split("; ") : [];
   return (
     <div className={styles.entry} data-undone={undone || undefined}>
       <p>{contractEditWords(ledger, edit)}</p>

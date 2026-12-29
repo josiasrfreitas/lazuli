@@ -42,10 +42,10 @@ const LINES: [string, number][] = [
   ["2026-03-10", 30_000],
   ["2026-04-10", 30_000],
 ];
-const AGREED = { interestPct: 2, discountPct: 10, term: ["2026-01-01", "2026-12-31"] } as {
-  interestPct: number;
-  discountPct: number;
-  term: [string, string];
+const AGREED: { interestPct: number; discountPct: number; term: [string, string] } = {
+  interestPct: 2,
+  discountPct: 10,
+  term: ["2026-01-01", "2026-12-31"],
 };
 async function monthlyContract(work: (scene: Scene) => Promise<void>): Promise<void> {
   await scenario({ lines: LINES, ...AGREED }, async (scene) => {
@@ -96,7 +96,8 @@ void test("a fixed discount goes to the coming installments only, and comes back
         terms: { fixedDiscountCents: 0, punctualityDiscountPct: 10, interestRatePctMonthly: 2 },
       },
     ]);
-    assert.deepEqual((await page(scene)).rows.at(-1), FIRST);
+    const again = await page(scene);
+    assert.deepEqual(again.rows.at(-1), FIRST);
     await undoLast(scene);
     assert.deepEqual(await page(scene), { ...before, rows });
     const [, first] = await scene.service

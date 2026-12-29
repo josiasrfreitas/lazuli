@@ -16,6 +16,7 @@ import {
   said,
   submit,
 } from "../support/student-finance-page.js";
+import { contractOf } from "../support/student-contract.js";
 import {
   ENROLLMENT,
   OPEN,
@@ -62,7 +63,10 @@ void test("credit takes its part off the amount, and can be all there is", async
 });
 
 void test("the terms of the enrollment are read here and changed in the contract, which saves", async () => {
-  await openPage(() => studentLedger());
+  const { source, terms } = contractOf(studentLedger());
+  await openPage(() => studentLedger(), {
+    answers: { "finance.contractRestructureSchedule": source, "finance.contractTerms": terms },
+  });
   assert.match(said(panel()), /Mensalidade/u);
   assert.equal(panel().querySelectorAll("input").length, 0);
   assert.doesNotMatch(said(document.body), /salvar ainda não funciona/u);

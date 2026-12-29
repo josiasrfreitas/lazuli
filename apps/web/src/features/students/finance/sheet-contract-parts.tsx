@@ -78,14 +78,63 @@ export function readPct(text: string): number | null {
 const shown = (pct: number): string => (pct === 0 ? "" : String(pct).replace(".", ","));
 
 /** Written whole before it counts: on the way to 50 there is a 5, which is another scholarship. */
-function Scholarship({ state, setState }: Part): ReactElement | null {
+function Percentage({ state, setState, asked }: Part & { asked: boolean }): ReactElement {
   const pct = state.scholarship?.pct ?? 0;
-  const [asking, setAsking] = useState(false);
   const [text, setText] = useState(shown(pct));
   const typed = readPct(text);
   const commit = (): void => {
     if (typed !== null && typed !== pct) setState((now) => withScholarship(now, typed));
   };
+  return (
+    <Field label={copyPt.contractSheetScholarshipPct}>
+      {(id) => (
+        <Few>
+          <Input
+            autoComplete="off"
+            autoFocus={asked}
+            data-unsettled={typed === null || undefined}
+            id={id}
+            inputMode="decimal"
+            invalid={typed === null}
+            onBlur={commit}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || typed === pct) return;
+              event.preventDefault();
+              commit();
+            }}
+            size="sm"
+            value={text}
+          />
+        </Few>
+      )}
+    </Field>
+  );
+}
+
+/** What the scholarship is over, and the way out of it. */
+function Granted({ state, setState }: Part): ReactElement {
+  const whole = wholeOf(state);
+  const isAll = state.scholarship?.pct === WHOLE;
+  return (
+    <p className={styles.quiet}>
+      {isAll
+        ? copyPt.ledgerFullScholarshipSheet
+        : whole && formatMessage(copyPt.contractSheetWhole, money(whole))}{" "}
+      <button
+        className={styles.again}
+        onClick={() => setState((now) => withScholarship(now, 0))}
+        type="button"
+      >
+        {copyPt.ledgerNoScholarship}
+      </button>
+    </p>
+  );
+}
+
+function Scholarship({ state, setState }: Part): ReactElement | null {
+  const pct = state.scholarship?.pct ?? 0;
+  const [asking, setAsking] = useState(false);
   if (state.byTotal) return pct > 0 ? <p className={styles.quiet}>{given(pct)}</p> : null;
   if (pct === 0 && !asking)
     return state.monthly ? (
@@ -95,49 +144,13 @@ function Scholarship({ state, setState }: Part): ReactElement | null {
         </button>
       </p>
     ) : null;
-  const whole = pct > 0 && pct < WHOLE ? wholeOf(state) : null;
   return (
     <>
       <div className={styles.grant}>
-        <Field label={copyPt.contractSheetScholarshipPct}>
-          {(id) => (
-            <Few>
-              <Input
-                autoComplete="off"
-                autoFocus={asking}
-                data-unsettled={typed === null || undefined}
-                id={id}
-                inputMode="decimal"
-                invalid={typed === null}
-                onBlur={commit}
-                onChange={(event) => setText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" || typed === pct) return;
-                  event.preventDefault();
-                  commit();
-                }}
-                size="sm"
-                value={text}
-              />
-            </Few>
-          )}
-        </Field>
+        <Percentage asked={asking} setState={setState} state={state} />
         {pct > 0 ? <Why setState={setState} state={state} /> : null}
       </div>
-      {pct > 0 ? (
-        <p className={styles.quiet}>
-          {pct === WHOLE
-            ? copyPt.ledgerFullScholarshipSheet
-            : whole && formatMessage(copyPt.contractSheetWhole, money(whole))}{" "}
-          <button
-            className={styles.again}
-            onClick={() => setState((now) => withScholarship(now, 0))}
-            type="button"
-          >
-            {copyPt.ledgerNoScholarship}
-          </button>
-        </p>
-      ) : null}
+      {pct > 0 ? <Granted setState={setState} state={state} /> : null}
     </>
   );
 }

@@ -28,7 +28,7 @@ export function contractOf(
     }));
   return {
     source: {
-      rows: rows as object as ContractOnRecord["source"]["rows"],
+      rows,
       orderId: "00000000-0000-4000-8000-000000000009",
       dueDay: 10,
       endsOn: end,
@@ -49,6 +49,6 @@ export function contractOf(
       standardPunctualityDiscountPct: 10,
       scholarshipAgreement: null,
       ...patch,
-    } as Terms,
+    },
   };
 }

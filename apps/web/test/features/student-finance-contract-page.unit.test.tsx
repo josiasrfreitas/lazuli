@@ -9,7 +9,7 @@ afterEach(closePage);
 
 const sheet = (): HTMLElement => document.querySelector<HTMLElement>("[role=dialog]")!;
 const ready = (): Promise<void> =>
-  waitFor("the contract", () => sheet()?.querySelector("#mensalidade") != null);
+  waitFor("the contract", () => Boolean(sheet()?.querySelector("#mensalidade")));
 function answers(): Record<string, object> {
   const { source, terms } = contractOf(studentLedger());
   return {

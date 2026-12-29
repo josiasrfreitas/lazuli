@@ -4,7 +4,6 @@ import copyPt from "../../../i18n/pt";
 import {
   isDateOnly,
   scheduleInput,
-  scheduleSummary,
   type RestructureInput,
   type ScheduleLine,
 } from "../profile/contract-schedule-model";
@@ -33,24 +32,35 @@ type InMoney = (base: number, pct: number) => number;
 const interestOf: InMoney = (base, pct) => Math.round((base * pct) / WHOLE);
 const discountOf: InMoney = (base, pct) => base - priceAfterDiscountCents(base, pct);
 
+type Known = ContractOnRecord["terms"];
+/** The server asks why there is a scholarship, and nobody is stopped for not writing it. */
+function grantPatch({ scholarship, ...state }: SheetState, terms: Known): ContractTermsPatch {
+  const whole = wholeOf({ ...state, scholarship });
+  const why =
+    scholarship?.agreement.trim() || terms.scholarshipAgreement || copyPt.contractSheetNoReason;
+  return {
+    ...(why !== terms.scholarshipAgreement && { scholarshipAgreement: why }),
+    ...(whole && whole !== terms.baseMonthlyAmountCents && { baseMonthlyAmountCents: whole }),
+  };
+}
+function monthlyPatch(
+  { monthly }: SheetState,
+  { terms, isOther }: { terms: Known; isOther: boolean },
+): ContractTermsPatch {
+  const changes = isOther || monthly !== terms.monthlyAmountCents;
+  return monthly && changes ? { monthlyAmountCents: monthly } : {};
+}
 /** The scholarship, and the amount told the way the contract tells it with or without one. */
 function pricePatch(state: SheetState, { terms }: ContractOnRecord): ContractTermsPatch {
   const pct = state.scholarship?.pct ?? 0;
-  const agreement = state.scholarship?.agreement.trim();
-  const whole = wholeOf(state);
-  const patch: ContractTermsPatch = {};
-  if (pct !== terms.scholarshipPct) patch.scholarshipPct = pct;
-  if (pct > 0) {
-    const why = agreement || terms.scholarshipAgreement || copyPt.contractSheetNoReason;
-    if (why !== terms.scholarshipAgreement) patch.scholarshipAgreement = why;
-    if (whole && whole !== terms.baseMonthlyAmountCents) patch.baseMonthlyAmountCents = whole;
-  } else if (
-    state.monthly &&
-    (pct !== terms.scholarshipPct || state.monthly !== terms.monthlyAmountCents)
-  )
-    patch.monthlyAmountCents = state.monthly;
-  if (!isFree(state) && state.byTotal !== terms.pricedByTotal) patch.pricedByTotal = state.byTotal;
-  return patch;
+  const isOther = pct !== terms.scholarshipPct;
+  const price = pct > 0 ? grantPatch(state, terms) : monthlyPatch(state, { terms, isOther });
+  const byTotal = !isFree(state) && state.byTotal !== terms.pricedByTotal;
+  return {
+    ...(isOther && { scholarshipPct: pct }),
+    ...price,
+    ...(byTotal && { pricedByTotal: state.byTotal }),
+  };
 }
 
 /** Only the terms that changed; the ones this sheet does not show are never sent. */
@@ -59,11 +69,20 @@ export function fixedTerms(state: SheetState, contract: ContractOnRecord): Contr
   const patch = pricePatch(state, contract);
   // With all of it given, nothing is charged for these to be over.
   if (isFree(state)) return patch;
-  const { discount, interest, punctuality, lateFee } = state.terms;
-  if ((discount ?? 0) !== (known.fixedDiscountCents ?? 0)) patch.fixedDiscountCents = discount ?? 0;
-  if ((lateFee ?? 0) !== known.fixedLateFeeCents) patch.fixedLateFeeCents = lateFee ?? 0;
+  const [discount, lateFee] = [state.terms.discount ?? 0, state.terms.lateFee ?? 0];
+  if (discount !== (known.fixedDiscountCents ?? 0)) patch.fixedDiscountCents = discount;
+  if (lateFee !== known.fixedLateFeeCents) patch.fixedLateFeeCents = lateFee;
   if (!state.monthly) return patch;
-  const base = baseOf(state.monthly, discount ?? 0);
+  return { ...patch, ...ratesPatch(state, { known, base: baseOf(state.monthly, discount) }) };
+}
+
+/** Interest and the discount for paying in time, which the contract keeps as percentages. */
+function ratesPatch(
+  state: SheetState,
+  { known, base }: { known: Known; base: number },
+): ContractTermsPatch {
+  const { interest, punctuality } = state.terms;
+  const patch: ContractTermsPatch = {};
   const rate = known.interestRatePctMonthly;
   const interestPct = pctOf(interest, { base, known: rate, inMoney: interestOf });
   if (interestPct !== rate) patch.interestRatePctMonthly = interestPct;
@@ -141,13 +160,11 @@ export function fixInput(before: Before): RestructureInput {
   };
 }
 
-const [SHORTEST, LONGEST] = [5, 2000];
+const SHORTEST = 5;
+const LONGEST = 2000;
 /** The history always says something: what was typed, or what changed when that says too little. */
 export function reasonFor(typed: string, summary: string): string {
   const [said, does] = [typed.trim(), summary || copyPt.editContractTerms];
   if (said.length >= SHORTEST) return said.slice(0, LONGEST);
   return (said ? `${said}. ${does}` : does).slice(0, LONGEST);
 }
-/** What changed in the installments, in few words. */
-export const fixSummary = (before: Before): string =>
-  scheduleSummary(linesOf(before), { ...before.contract.source, newEnd: endOf(before) });

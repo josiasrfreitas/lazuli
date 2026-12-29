@@ -90,27 +90,45 @@ export function ContractRows({ state, setState }: Props): ReactElement {
 }
 
 type Line = { row: Charge; state: SheetState; name: ReactNode };
+const isAgreed = (row: Charge): boolean =>
+  !hasReceipt(row) && !row.canceled && row.kind === "TUITION";
+/** The day and the amount of what came in; two empty cells before that. */
+function Came({ row }: { row: Charge }): ReactElement {
+  const last = row.receipts.at(-1);
+  if (!last)
+    return (
+      <>
+        <td className={styles.happened} />
+        <td className={styles.happened} />
+      </>
+    );
+  return (
+    <>
+      <td className={styles.happened} data-label={copyPt.ledgerCameOn}>
+        {date(last.on)}
+      </td>
+      <td className={styles.happened} data-label={copyPt.received}>
+        {money(receivedOf(row))}
+      </td>
+    </>
+  );
+}
+
 /** Paid, negotiated or waived: on the same columns, as plain text. */
 function Fact({ row, state, name }: Line): ReactElement {
-  const [paid, last] = [hasReceipt(row), row.receipts.at(-1)];
-  const agreed = !paid && !row.canceled && row.kind === "TUITION";
+  const paid = hasReceipt(row);
   return (
     <tr data-canceled={row.canceled || undefined} data-fact data-line-of="tuition">
       <td />
-      <td>
+      <td className={styles.named}>
         {name}
         {row.canceled ? <small> {copyPt.ledgerCanceledSmall}</small> : null}
-        {agreed ? <small> {copyPt.restructureShiftNegotiated}</small> : null}
+        {isAgreed(row) ? <small> {copyPt.restructureShiftNegotiated}</small> : null}
         <Overdue row={row} today={state.today} />
       </td>
       <td>{date(row.due)}</td>
       <td data-amount>{money(row.cents)}</td>
-      <td className={styles.happened} data-label={last ? copyPt.ledgerCameOn : undefined}>
-        {last ? date(last.on) : null}
-      </td>
-      <td className={styles.happened} data-label={last ? copyPt.received : undefined}>
-        {last ? money(receivedOf(row)) : null}
-      </td>
+      <Came row={row} />
       <td className={styles.tick} data-label={paid ? copyPt.paidFeminine : undefined}>
         {paid ? <Check aria-label={copyPt.paidFeminine} role="img" /> : null}
       </td>
@@ -138,7 +156,7 @@ function Open({
     <>
       <tr data-line-of="tuition">
         <td />
-        <td>
+        <td className={styles.named}>
           {name}
           <Overdue row={row} today={state.today} />
         </td>

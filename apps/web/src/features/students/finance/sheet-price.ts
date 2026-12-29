@@ -38,6 +38,12 @@ const isApart = (state: SheetState, row: Charge): boolean =>
   (!state.byTotal || state.wasMonthly !== null) &&
   (isKept(state, row) || Boolean(state.fix?.apart.includes(row.id)));
 
+const monthlyBefore = ({ byTotal, wasMonthly, monthly }: SheetState): number | null =>
+  byTotal ? (wasMonthly ?? null) : monthly;
+/** On record, an amount of the past or of its own does not make a total of a monthly contract. */
+const staysAsRecorded = (state: SheetState, told: readonly Charge[]): boolean =>
+  Boolean(state.fix) && (isFree(state) || (!state.byTotal && told.length === 0));
+
 /**
  * After an installment changed at the right, came in or went out, the left says the same: with
  * amounts that differ it becomes the total. Back to how it was, the monthly amount is back too.
@@ -45,12 +51,10 @@ const isApart = (state: SheetState, row: Charge): boolean =>
 export function followingRows(state: SheetState): SheetState {
   const { byTotal, monthly } = state;
   const rows = tuitionIn(state.rows);
-  // On record, an amount of the past or of its own does not make a total of a monthly contract.
-  if (state.fix && isFree(state)) return state;
   const told = rows.filter((row) => !isApart(state, row));
-  if (state.fix && !byTotal && told.length === 0) return state;
+  if (staysAsRecorded(state, told)) return state;
   const every = (cents: number): boolean => told.every((row) => row.cents === cents);
-  const before = byTotal ? (state.wasMonthly ?? null) : monthly;
+  const before = monthlyBefore(state);
   if (rows.length === 0) return { ...state, byTotal: false, monthly: before ?? monthly };
   if ((before !== null || !byTotal) && every(before ?? 0))
     return { ...state, byTotal: false, monthly: before, wasMonthly: null };

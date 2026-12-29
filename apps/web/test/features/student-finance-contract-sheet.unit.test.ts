@@ -17,6 +17,7 @@ import {
   withTerms,
   type SheetState,
 } from "../../src/features/students/finance/sheet-state.js";
+import type { ContractTermsPatch } from "@lazuli/validators";
 import type { RestructureInput } from "../../src/features/students/profile/contract-schedule-model.js";
 import { contractOf } from "../support/student-contract.js";
 import { TODAY, chargeId, paid, studentLedger, tuition } from "../support/student-ledger.js";
@@ -88,8 +89,8 @@ void test("interest in reais goes as the percentage that gives back the same rea
   assert.equal(Math.round((25_000 * 1.332) / 100), 333);
 });
 
+const inMoney = (base: number, pct: number): number => Math.round((base * pct) / 100);
 void test("reais are never refused nor off by a cent, whatever the tuition", () => {
-  const inMoney = (base: number, pct: number): number => Math.round((base * pct) / 100);
   for (const base of [9_990, 25_000, 33_333, 87_654])
     for (let cents = 1; cents < base; cents += 97)
       assert.equal(inMoney(base, pctOf(cents, { base, known: null, inMoney })!), cents);
@@ -147,7 +148,7 @@ void test("a full scholarship takes out what is to come, and never what is owed"
     input.operations.flatMap((row) => (row.type === "REMOVE" ? [row.installmentId] : [])),
     [chargeId(3), chargeId(4), chargeId(5)],
   );
-  const { terms } = termsOf(input) as { terms: Record<string, unknown> };
+  const { terms } = termsOf(input) as { terms: ContractTermsPatch };
   assert.equal(terms.scholarshipPct, 100);
   // The server asks for one, and nobody is stopped for not writing it.
   assert.ok(terms.scholarshipAgreement);
