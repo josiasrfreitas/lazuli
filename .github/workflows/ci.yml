@@ -200,6 +200,7 @@ jobs:
             packages/*/coverage/*/lcov.info
             tooling/*/coverage/*/lcov.info
           if-no-files-found: ${{ steps.unit.outcome == 'success' && 'error' || 'ignore' }}
+          overwrite: true
 
   unit:
     needs: [previous, scope, unit-parts]
@@ -230,6 +231,7 @@ jobs:
             packages/*/reports/junit/*.xml
             tooling/*/reports/junit/*.xml
           if-no-files-found: ${{ steps.merge.outcome == 'success' && 'error' || 'ignore' }}
+          overwrite: true
       - name: Publicar cobertura dos testes (LCOV)
         if: always()
         uses: actions/upload-artifact@v4
@@ -240,6 +242,7 @@ jobs:
             packages/*/coverage/*/lcov.info
             tooling/*/coverage/*/lcov.info
           if-no-files-found: ${{ steps.merge.outcome == 'success' && 'error' || 'ignore' }}
+          overwrite: true
       - name: Exigir sucesso de todas as partes
         if: ${{ !cancelled() && needs.unit-parts.result != 'success' }}
         run: exit 1
@@ -373,6 +376,7 @@ jobs:
             packages/*/coverage/*/lcov.info
             tooling/*/coverage/*/lcov.info
           if-no-files-found: ${{ steps.integration.outcome == 'success' && steps.transport.outcome == 'success' && 'error' || 'ignore' }}
+          overwrite: true
 
   infrastructure:
     needs: [previous, scope, infrastructure-parts]
@@ -403,6 +407,7 @@ jobs:
             packages/*/reports/junit/*.xml
             tooling/*/reports/junit/*.xml
           if-no-files-found: ${{ steps.merge.outcome == 'success' && 'error' || 'ignore' }}
+          overwrite: true
       - name: Publicar cobertura dos testes (LCOV)
         if: always()
         uses: actions/upload-artifact@v4
@@ -413,6 +418,7 @@ jobs:
             packages/*/coverage/*/lcov.info
             tooling/*/coverage/*/lcov.info
           if-no-files-found: ${{ steps.merge.outcome == 'success' && 'error' || 'ignore' }}
+          overwrite: true
       - name: Exigir sucesso de todas as partes
         if: ${{ !cancelled() && needs.infrastructure-parts.result != 'success' }}
         run: exit 1
