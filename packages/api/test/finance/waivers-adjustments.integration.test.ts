@@ -24,7 +24,6 @@ import {
 import {
   allocatePaymentToInstallment,
   cancelOrder,
-  CORRECTION_AMOUNT_CENTS,
   createOrderFixture,
   DISCOUNT_AMOUNT_CENTS,
   DISCOUNT_REASON,
@@ -344,23 +343,22 @@ function registerOtherAdjustmentTypes(): void {
     );
   });
 
-  void it("persists correction adjustments with negative amounts", async () => {
+  void it("refuses an adjustment that does not say whether it is a discount or a charge", async () => {
     const fixture = await createOrderFixture();
-    const installment = await db.installment.findUniqueOrThrow({
-      where: { id: fixture.installmentId },
-      select: { amountCents: true },
-    });
-
-    const result = await caller().finance.addInstallmentAdjustment({
-      installmentId: fixture.installmentId,
-      type: "CORRECTION",
-      amountCents: CORRECTION_AMOUNT_CENTS,
-    });
-
-    assert.equal(result.adjustment.type, "CORRECTION");
+    await assert.rejects(
+      caller().finance.addInstallmentAdjustment({
+        installmentId: fixture.installmentId,
+        // @ts-expect-error Older versions accepted it.
+        type: "CORRECTION",
+        amountCents: -2000,
+      }),
+      { code: "BAD_REQUEST" },
+    );
     assert.equal(
-      result.ledger.currentExpectedCents,
-      installment.amountCents + CORRECTION_AMOUNT_CENTS,
+      await db.installmentAdjustment.count({
+        where: { installmentId: fixture.installmentId },
+      }),
+      0,
     );
   });
 }

@@ -199,7 +199,7 @@ void describe("finance enum input", () => {
     assert.equal(installmentAdjustmentTypeSchema.safeParse("INTEREST").success, true);
     assert.equal(installmentAdjustmentTypeSchema.safeParse("LATE_FEE").success, true);
     assert.equal(installmentAdjustmentTypeSchema.safeParse("DISCOUNT").success, true);
-    assert.equal(installmentAdjustmentTypeSchema.safeParse("CORRECTION").success, true);
+    assert.equal(installmentAdjustmentTypeSchema.safeParse("CORRECTION").success, false);
   });
 });
 

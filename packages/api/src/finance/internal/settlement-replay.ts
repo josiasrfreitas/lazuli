@@ -6,6 +6,7 @@ import { PaymentGuidanceError, type GuidanceReceipt } from "./payment-guidance.j
 import { wantedCorrections } from "./settlement-corrections.js";
 import { settlementLine, type SettlementItem, type SettlementLine } from "./settlement-data.js";
 import {
+  chargeEntryType,
   CORRECTION_REASONS,
   isBackdatedCorrection,
   isPunctualityDiscount,
@@ -348,7 +349,7 @@ function corrected(item: SettlementItem): { item: SettlementItem; creditCents: n
   const corrections = entries.map((entry) =>
     newAdjustment(item.id, {
       ...entry,
-      type: "CORRECTION",
+      type: chargeEntryType(entry.amountCents),
       chargeOnly: true,
       reason: CORRECTION_REASONS[entry.role],
       effectiveDate: toDateOnly(entry.date),

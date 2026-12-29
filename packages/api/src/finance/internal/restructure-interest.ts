@@ -3,6 +3,7 @@ import { wantedCorrections, type CorrectionRole } from "./settlement-corrections
 import type { SettlementItem } from "./settlement-data.js";
 import {
   adjustmentDate,
+  chargeEntryType,
   CORRECTION_REASONS,
   isBackdatedCorrection,
   listedBalanceCents,
@@ -99,7 +100,7 @@ export function interestCorrection(item: SettlementItem): InterestCorrection | n
 const columns = ({ date, ...entry }: Entry) =>
   ({
     ...entry,
-    type: entry.role === "RECEIPT_PUNCTUALITY" ? "DISCOUNT" : "CORRECTION",
+    type: chargeEntryType(entry.amountCents),
     chargeOnly: entry.role !== "RECEIPT_PUNCTUALITY",
     effectiveDate: toDateOnly(date),
   }) as const;

@@ -71,7 +71,7 @@ void it("persists one audited agreement on concurrent retry and preserves princi
       .map((row) => ({ type: row.type, amount: row.amountCents, charges: row.chargeOnly }))
       .toSorted((left, right) => left.amount - right.amount),
     [
-      { type: "CORRECTION", amount: -500, charges: true },
+      { type: "DISCOUNT", amount: -500, charges: true },
       { type: "INTEREST", amount: 667, charges: false },
     ],
   );

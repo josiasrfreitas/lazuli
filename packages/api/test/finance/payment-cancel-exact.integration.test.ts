@@ -39,20 +39,29 @@ void after(async () => {
 
 const fixture = (): Promise<Item> => paymentFixture(PREFIX);
 
+/** A waiver is a discount too, but only of the charges. */
+function kindOf(row: {
+  type: string;
+  chargeOnly: boolean;
+}): "discount" | "lateFee" | "interestAndWaivers" {
+  if (row.type === "LATE_FEE") return "lateFee";
+  return row.type === "DISCOUNT" && !row.chargeOnly ? "discount" : "interestAndWaivers";
+}
+
 /** What the list says, what is asked later, and every fee, waiver and discount on the books. */
 async function stateOf(item: Item): Promise<Record<string, number | undefined>> {
   const rows = await db.installmentAdjustment.findMany({
     where: { installmentId: item.installmentId },
-    select: { type: true, amountCents: true },
+    select: { type: true, chargeOnly: true, amountCents: true },
   });
-  const sumOf = (types: string[]): number =>
-    rows.filter((row) => types.includes(row.type)).reduce((sum, row) => sum + row.amountCents, 0);
+  const sumOf = (kind: "discount" | "lateFee" | "interestAndWaivers"): number =>
+    rows.filter((row) => kindOf(row) === kind).reduce((sum, row) => sum + row.amountCents, 0);
   return {
     listed: await recordedBalance(item),
     later: await settlementOn(item, LATER),
-    discount: sumOf(["DISCOUNT"]),
-    lateFee: sumOf(["LATE_FEE"]),
-    interestAndWaivers: sumOf(["INTEREST", "CORRECTION"]),
+    discount: sumOf("discount"),
+    lateFee: sumOf("lateFee"),
+    interestAndWaivers: sumOf("interestAndWaivers"),
   };
 }
 

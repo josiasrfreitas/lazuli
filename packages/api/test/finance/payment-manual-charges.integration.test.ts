@@ -95,7 +95,7 @@ void describe("fine and interest typed when registering a payment", () => {
         overdueDays: 30,
       },
       {
-        type: "CORRECTION",
+        type: "DISCOUNT",
         amountCents: -contractual,
         chargeOnly: true,
         ratePct: null,

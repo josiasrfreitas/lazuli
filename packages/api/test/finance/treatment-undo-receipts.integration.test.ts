@@ -45,24 +45,31 @@ async function receive(item: Item, receipts: Receipt[]): Promise<Entry[]> {
   return entries;
 }
 
+/** A waiver is a discount too, but only of the charges. */
+function kindOf(row: {
+  type: string;
+  chargeOnly: boolean;
+}): "discount" | "lateFee" | "interestAndWaivers" {
+  if (row.type === "LATE_FEE") return "lateFee";
+  return row.type === "DISCOUNT" && !row.chargeOnly ? "discount" : "interestAndWaivers";
+}
+
 /** What is owed on the books and on later dates, and every charge that stands by kind. */
 async function outcomeOf(item: Item): Promise<Record<string, number | Date | null | undefined>> {
   const entries = await db.installmentAdjustment.findMany({
     where: { installmentId: item.installmentId },
     select: { type: true, chargeOnly: true, amountCents: true },
   });
-  const sumOf = (types: string[]): number =>
-    entries
-      .filter((row) => types.includes(row.type))
-      .reduce((sum, row) => sum + row.amountCents, 0);
+  const sumOf = (kind: "discount" | "lateFee" | "interestAndWaivers"): number =>
+    entries.filter((row) => kindOf(row) === kind).reduce((sum, row) => sum + row.amountCents, 0);
   const installment = await db.installment.findUniqueOrThrow({ where: { id: item.installmentId } });
   return {
     balance: await recordedBalance(item),
     march: await settlementOn(item, "2026-03-31"),
     june: await settlementOn(item, "2026-06-30"),
-    discount: sumOf(["DISCOUNT"]),
-    lateFee: sumOf(["LATE_FEE"]),
-    interestAndWaivers: sumOf(["INTEREST", "CORRECTION"]),
+    discount: sumOf("discount"),
+    lateFee: sumOf("lateFee"),
+    interestAndWaivers: sumOf("interestAndWaivers"),
     dueDate: installment.dueDate,
     suspendedUntil: installment.suspendedUntil,
   };

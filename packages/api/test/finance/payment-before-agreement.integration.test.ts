@@ -456,7 +456,7 @@ void describe("charges chosen on the payment itself", () => {
       orderBy: { amountCents: "asc" },
     });
     assert.deepEqual(rows, [
-      { type: "CORRECTION", amountCents: -1500, reason: "Encargos perdoados no recebimento" },
+      { type: "DISCOUNT", amountCents: -1500, reason: "Encargos perdoados no recebimento" },
       { type: "LATE_FEE", amountCents: 500, reason: "Multa informada no recebimento" },
       { type: "INTEREST", amountCents: 1000, reason: "Juros contratuais" },
     ]);

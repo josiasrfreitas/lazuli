@@ -112,7 +112,7 @@ void describe("punctuality discount granted outside its normal rule", () => {
         reason: "Desconto de pontualidade concedido fora do prazo",
       },
       {
-        type: "CORRECTION",
+        type: "DISCOUNT",
         amountCents: -(interest + 500),
         chargeOnly: true,
         reason: "Encargos perdoados com o desconto de pontualidade",

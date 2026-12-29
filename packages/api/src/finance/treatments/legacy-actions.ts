@@ -152,7 +152,6 @@ export async function addInstallmentAdjustment(input: {
     select: {
       id: true,
       installmentId: true,
-      type: true,
       amountCents: true,
       reason: true,
     },
@@ -164,7 +163,7 @@ export async function addInstallmentAdjustment(input: {
   };
 
   return {
-    adjustment,
+    adjustment: { ...adjustment, type: input.values.type },
     ledger: snapshotInstallmentLedger(adjustedInstallment),
   };
 }
@@ -224,9 +223,6 @@ function isValidAdjustmentSign(
     }
     case "DISCOUNT": {
       return amountCents < 0;
-    }
-    case "CORRECTION": {
-      return amountCents !== 0;
     }
     default: {
       return false;
