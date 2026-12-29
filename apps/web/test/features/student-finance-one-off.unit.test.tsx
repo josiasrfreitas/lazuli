@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import type { Charge } from "@lazuli/domain/student-ledger";
-import { press, settle } from "../support/trpc-dom.js";
+import { MAX_LEDGER_SENTENCE, type SaveStudentLedgerInput } from "@lazuli/validators";
+import { press, settle, waitFor } from "../support/trpc-dom.js";
 import {
   closePage,
   fill,
@@ -35,6 +36,28 @@ void test("what did not come in may be a one-off discount, which always has a ti
   await settle(() => press("Deixar em aberto"));
   assert.doesNotMatch(said(panel()), /Título do desconto/u);
   assert.equal(submit().disabled, false);
+});
+
+void test("a long reason is saved whole, and the sentence of the history is cut to fit", async () => {
+  const sent: SaveStudentLedgerInput[] = [];
+  const long = tuition(1, { due: "2027-01-11", kind: "OTHER", description: "d".repeat(120) });
+  const reason = "m".repeat(300);
+  await openPage(() => studentLedger([{ ...long, enrollmentId: null }]), {
+    onWrite: (path, input) => {
+      if (path === "finance.saveStudentLedger") sent.push(input as SaveStudentLedgerInput);
+      return { data: studentLedger() };
+    },
+  });
+  await openCharge("11/01/2027");
+  await fill("Valor recebido", "15000");
+  await settle(() => press("Desconto avulso"));
+  await fill("Título do desconto", "t".repeat(30));
+  await fill("Motivo do desconto (opcional)", reason);
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length > 0);
+  assert.equal(sent[0]!.discountReason, reason);
+  assert.equal(sent[0]!.text.length, MAX_LEDGER_SENTENCE);
+  assert.match(sent[0]!.text, /\(t{30}\)\. Motivo: m+…$/u);
 });
 
 void test("a discount typed on one charge asks for a title beside it, and taking it off does not", async () => {

@@ -52,6 +52,7 @@ import {
   reasonGiven,
   reasonLength,
   saidWhy,
+  withDiscountReason,
   withReason,
 } from "./reason";
 import { Resumed } from "./resumed";
@@ -303,7 +304,8 @@ function didWords(form: Form, label: string): string {
   const why = form.asked.length > 0 ? WHY_LABEL[form.why] : "";
   // What was written for something that is no longer there is not a reason.
   const reason = form.length > 0 || discount.isMore ? form.reason.trim() : "";
-  return withReason(
+  const told = discount.isMore ? withDiscountReason : withReason;
+  return told(
     hasName ? formatMessage(copyPt.ledgerDidTitled, text, title.trim()) : text,
     [why, reason].filter(Boolean).join("; "),
   );

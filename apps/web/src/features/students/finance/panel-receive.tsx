@@ -17,7 +17,7 @@ import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { DiscountWhy } from "./discount-title";
-import { OwnDiscount, saidWhy, withReason } from "./reason";
+import { OwnDiscount, saidWhy, withDiscountReason } from "./reason";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
@@ -135,7 +135,7 @@ function didWords(form: ReceiptForm, told: Told): string {
   const did = formatMessage(text, money(cents), date(on), label);
   if (form.oneOff === 0) return did;
   const title = form.title.trim();
-  return withReason(
+  return withDiscountReason(
     title
       ? formatMessage(copyPt.ledgerDidWithTitled, did, money(form.oneOff), title)
       : formatMessage(copyPt.ledgerDidWithDiscount, did, money(form.oneOff)),

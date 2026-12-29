@@ -7,6 +7,7 @@ import {
   type Charge,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
+import { MAX_LEDGER_SENTENCE } from "@lazuli/validators";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Field } from "./inputs";
@@ -39,6 +40,14 @@ export function reasonGiven(reason: string, length: number): boolean {
 export function withReason(text: string, reason: string): string {
   const said = reason.trim();
   return said ? formatMessage(copyPt.ledgerWithReason, text, said) : text;
+}
+
+/** For a reason saved whole beside it by `saidWhy`: the sentence is cut to what the history takes. */
+export function withDiscountReason(text: string, reason: string): string {
+  const sentence = withReason(text, reason);
+  return sentence.length > MAX_LEDGER_SENTENCE
+    ? `${sentence.slice(0, MAX_LEDGER_SENTENCE - 1)}…`
+    : sentence;
 }
 
 /** The same reason, by itself, for the discount that the save gives. */

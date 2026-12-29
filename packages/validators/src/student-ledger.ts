@@ -8,7 +8,8 @@ import { studentStatusSchema } from "./student.js";
 
 const MAX_CENTS = 2_147_483_647;
 const MAX_TEXT = 120;
-const MAX_SENTENCE = 500;
+/** The longest sentence that the history of changes takes. */
+export const MAX_SENTENCE = 500;
 const MAX_ROWS = 500;
 const MAX_ENROLLMENTS = 50;
 const MAX_CLASSES = 20;
