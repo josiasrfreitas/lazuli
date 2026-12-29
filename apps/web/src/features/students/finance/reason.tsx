@@ -1,10 +1,11 @@
-import type { ReactElement } from "react";
+import { useEffect, useRef, type ReactElement } from "react";
 import { Input } from "@lazuli/ui";
 import type { Charge, LedgerFacts } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Field } from "./inputs";
 import type { Ledger } from "./use-ledger-saving";
+import styles from "./panel.module.css";
 
 export type Deed = "cents" | "cancel" | "remove" | "undo";
 const SHORT = 3;
@@ -53,6 +54,23 @@ export function discountReason(
   const [start = ""] = mark.split("{1}");
   const at = given?.text.indexOf(start) ?? -1;
   return given && at >= 0 ? given.text.slice(at + start.length) : null;
+}
+
+/** Asked for by what was just chosen: brought into sight, without taking what is being typed. */
+export function ReasonAsked(props: {
+  value: string;
+  onChange: (reason: string) => void;
+  label?: string;
+}): ReactElement {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+  return (
+    <div className={styles.enter} ref={box}>
+      <ReasonField {...props} />
+    </div>
+  );
 }
 
 export function ReasonField({

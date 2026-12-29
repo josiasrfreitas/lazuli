@@ -9219,6 +9219,7 @@
   "ledgerDidWithDiscount": "{0}, com desconto avulso de {1}",
   "ledgerWillBePaidWithDiscount": "A parcela fica paga, com desconto avulso de {0}.",
   "ledgerWithOneOff": "desconto avulso de {0}",
+  "ledgerDiscountNeedsReason": "Falta o motivo do desconto.",
   "ledgerDiscountBecause": "Motivo do desconto: {0}",
   "ledgerForgivenRest": "{0} dispensados",
   "ledgerDidChooseClass": "{0} na turma {1}, desde {2}",

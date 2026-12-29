@@ -44,7 +44,7 @@ import {
 import { Choice, DueStep, Field, Money } from "./inputs";
 import { editKey, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
-import { DISCOUNT_REASON, ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
+import { DISCOUNT_REASON, ReasonAsked, reasonGiven, reasonLength, withReason } from "./reason";
 import { Resumed } from "./resumed";
 import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
@@ -278,7 +278,7 @@ function MoneyIn({ charge, form }: { charge: Charge; form: Form }): ReactElement
 
 /** Beside the button: why it is off, or that the result is in the list. */
 function sentenceOf(
-  { unfit, changed }: Form,
+  { unfit, changed, discounted, reason, length }: Form,
   { id, reached, told }: { id: string; reached: string; told: Told },
 ): string {
   // One of the next ones is told by its name.
@@ -286,6 +286,7 @@ function sentenceOf(
     return unfit.charge.id === id
       ? unfitWords(unfit)
       : `${chargeLabel(unfit.charge, told)}: ${unfitWords(unfit)}`;
+  if (discounted && !reasonGiven(reason, length)) return copyPt.ledgerDiscountNeedsReason;
   // Whom it reaches is said beside the choice, and one sentence is enough.
   return changed && !reached ? copyPt.ledgerInPencil : "";
 }
@@ -356,13 +357,11 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
 function WhyAsked({ form }: { form: Form }): ReactElement | null {
   if (form.length <= 0) return null;
   return (
-    <div className={styles.enter}>
-      <ReasonField
-        {...(form.discounted && !form.amountChanged && { label: copyPt.ledgerDiscountReason })}
-        onChange={(reason) => form.typing.set({ reason })}
-        value={form.reason}
-      />
-    </div>
+    <ReasonAsked
+      {...(form.discounted && !form.amountChanged && { label: copyPt.ledgerDiscountReason })}
+      onChange={(reason) => form.typing.set({ reason })}
+      value={form.reason}
+    />
   );
 }
 

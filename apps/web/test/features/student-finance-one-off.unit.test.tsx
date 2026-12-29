@@ -23,7 +23,10 @@ void test("what did not come in may be a one-off discount, which always says why
   assert.match(said(panel()), /O que fazer com o que falta/u);
   assert.doesNotMatch(said(panel()), /Motivo do desconto/u);
   await settle(() => press("Desconto avulso"));
-  assert.match(said(panel()), /A parcela fica paga, com desconto avulso de R\$ 75,00/u);
+  assert.match(
+    said(panel()),
+    /A parcela fica paga, com desconto avulso de R\$ 75,00\. Falta o motivo do desconto\./u,
+  );
   assert.equal(submit().disabled, true);
   await fill("Motivo do desconto", "Combinado com a família");
   assert.equal(submit().disabled, false);
@@ -37,7 +40,7 @@ void test("a discount typed on one charge asks why, and taking it off does not",
   await openCharge("11/01/2027", "Mudar a cobrança");
   await settle(() => press("Mudar só nesta"));
   await fill("Desconto avulso", "3000");
-  assert.match(said(panel()), /Motivo do desconto/u);
+  assert.match(said(panel()), /Falta o motivo do desconto\./u);
   assert.equal(submit().disabled, true);
   await fill("Motivo do desconto", "Indicação de aluno");
   assert.equal(submit().disabled, false);

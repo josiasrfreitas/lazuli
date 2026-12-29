@@ -16,7 +16,7 @@ import type { ReceiptRefusal } from "@lazuli/domain";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { DISCOUNT_REASON, ReasonField, reasonGiven, withReason } from "./reason";
+import { DISCOUNT_REASON, ReasonAsked, reasonGiven, withReason } from "./reason";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
@@ -434,8 +434,10 @@ function Outcome({ form }: { form: ReceiptForm }): ReactElement {
   if (form.noFee) return <>{copyPt.payFeeMissing}</>;
   if (form.undecided) return <>{undecidedWords(form)}</>;
   if (form.destinations) return <>{form.destinations}</>;
-  if (form.oneOff > 0)
-    return <>{formatMessage(copyPt.ledgerWillBePaidWithDiscount, money(form.oneOff))}</>;
+  if (form.oneOff > 0) {
+    const paid = formatMessage(copyPt.ledgerWillBePaidWithDiscount, money(form.oneOff));
+    return <>{lacksReason(form) ? `${paid} ${copyPt.ledgerDiscountNeedsReason}` : paid}</>;
+  }
   const left = leftIn(form, today);
   if (!left || left.total <= 0) return <>{copyPt.ledgerWillBePaid}</>;
   return (
@@ -537,13 +539,11 @@ function Spreading({ form }: { form: ReceiptForm }): ReactElement {
 function WhyLess({ form }: { form: ReceiptForm }): ReactElement | null {
   if (form.oneOff <= 0) return null;
   return (
-    <div className={styles.enter}>
-      <ReasonField
-        label={copyPt.ledgerDiscountReason}
-        onChange={form.setReason}
-        value={form.reason}
-      />
-    </div>
+    <ReasonAsked
+      label={copyPt.ledgerDiscountReason}
+      onChange={form.setReason}
+      value={form.reason}
+    />
   );
 }
 
