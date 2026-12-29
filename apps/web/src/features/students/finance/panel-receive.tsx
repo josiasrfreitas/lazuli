@@ -5,8 +5,8 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import {
   accountOf,
   chargeStatus,
+  commaSlip,
   expectedOn,
-  isUnusual,
   takesMoney,
   yearOf,
   type Charge,
@@ -33,9 +33,8 @@ import {
   interestLabel,
   readingWords,
   settledWords,
-  slippedComma,
+  slipWords,
   sumWords,
-  unusualWords,
 } from "./reading";
 import { plausible } from "./read-date";
 import { useLedger, useStore } from "./store";
@@ -275,15 +274,11 @@ function Meaning({ form }: { form: ReceiptForm }): ReactElement {
 
 /** What is odd about the amount or the day; it can be registered all the same. */
 function Unusual({ form }: { form: ReceiptForm }): ReactElement {
-  const { expected, ownCents } = form;
-  const { total } = expected;
   const cents = form.cents ?? 0;
-  const isOdd = isUnusual(expected, cents) || slippedComma(form.cents, total);
+  const slip = commaSlip(form.expected, cents);
   return (
     <>
-      {isOdd && !form.explained ? (
-        <Notice>{unusualWords(cents, { total, own: ownCents })}</Notice>
-      ) : null}
+      {slip && !form.explained ? <Notice>{slipWords(cents, slip)}</Notice> : null}
       {form.dayPending ? null : <UnusualDay on={form.on} />}
       {!form.enrollment && form.overdue ? (
         <p className={styles.quiet}>{copyPt.ledgerLooseLate}</p>

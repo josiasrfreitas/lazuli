@@ -177,3 +177,34 @@ void test("surplus on an older charge pays the next ones, each at its own price"
     assert.deepEqual([page.ledger.balances[first], page.ledger.balances[second]], [0, 0]);
   });
 });
+
+void test("an amount between the price and the one agreed is saved as it was answered", async () => {
+  const lines: [string, number][] = [
+    ["2025-12-31", 25_000],
+    ["2026-01-31", 25_000],
+    ["2026-02-28", 25_000],
+    ["2026-03-31", 25_000],
+  ];
+  const term: [string, string] = ["2025-12-01", "2026-12-31"];
+  await scenario({ lines, interestPct: 3, discountPct: 32, term }, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [lower, credit, , last] = scene.ids as [string, string, string, string];
+    const on = "2025-12-20";
+    const untouched = page.charge(last);
+    await page.save(received(page, { id: lower, on, cents: 19_000, answer: "lower" }));
+    const paid = page.charge(lower);
+    assert.deepEqual([paid.settled?.punctual, paid.settled?.excess], [6_000, 0]);
+    assert.equal(page.ledger.balances[lower], 0);
+    await page.save(received(page, { id: credit, on, cents: 19_000, answer: "next" }));
+    const kept = page.charge(credit);
+    assert.deepEqual([kept.settled?.punctual, kept.settled?.excess], [8_000, 2_000]);
+    assert.equal(page.ledger.balances[credit], 0);
+    const credits = page.ledger.charges.flatMap((row) => row.credits);
+    assert.deepEqual(credits, [{ from: credit, cents: 2_000 }]);
+    assert.deepEqual(page.charge(last), untouched);
+    const change = page.ledger.changes.at(-1)!.id;
+    await page.revert(change);
+    assert.deepEqual(page.charge(credit).receipts, []);
+    assert.deepEqual(page.charge(lower), paid);
+  });
+});

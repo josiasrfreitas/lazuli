@@ -40,7 +40,8 @@ http://:18683 {
   respond "{http.request.header.X-Forwarded-For}"
 }
 EOF2
-sed 's/:8181/:18682/' prod.caddy >"$tmp/prod.caddy"
+sed "s|/opt/lazuli-direct/upstream}:8181|$tmp/upstream}:18682|" prod.caddy >"$tmp/prod.caddy"
+printf '127.0.0.1' >"$tmp/upstream"
 caddy run --config "$tmp/Caddyfile" &
 pid=$!
 # The client reaches the front proxy over loopback. Never trust its supplied IP.

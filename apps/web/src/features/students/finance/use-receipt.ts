@@ -109,10 +109,15 @@ type Shown = {
   nextReached: number;
   creditStays: boolean;
 };
+/** What leaves this charge by the answer chosen. */
+function beyondOf({ answer, surplus, reading }: Work): number {
+  if (answer === "lower") return 0;
+  return answer === "elsewhere" ? surplus : reading.extra;
+}
 function shownOf(work: Work): Shown {
   const { base, charge, today, expected, reading, over, answer } = work;
   const nextReached = nextReachedBy(work);
-  const beyond = answer === "elsewhere" ? work.surplus : reading.extra;
+  const beyond = beyondOf(work);
   return {
     overdue: chargeStatus(accountOf(base, charge), today) === "late",
     needs: over && answer === "fee" ? expected.base + over.cents : null,

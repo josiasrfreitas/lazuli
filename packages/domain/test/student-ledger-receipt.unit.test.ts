@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   accountOf,
   chargeStatus,
+  commaSlip,
+  expectedOn,
   giveMoreTime,
   hasLaterFacts,
   NO_TERMS,
@@ -14,6 +16,7 @@ import {
   takesMoney,
   type Account,
   type Charge,
+  type Expected,
   type LedgerFacts,
   type NewReceipt,
   type ReceiptAnswer,
@@ -143,4 +146,138 @@ void test("credit fills one tuition after the other, and what is left stays with
   assert.deepEqual(paid.enrollments[0]?.credits, [{ from: ID, cents: 5_000 }]);
   const covered = accountOf(paid, paid.charges[1]!);
   assert.deepEqual([chargeStatus(covered, "2027-03-01"), takesMoney(covered)], ["paid", false]);
+});
+
+/** R$ 80,00 off for paying on time, agreed for the enrollment. */
+function onTime(own: Charge["own"] = {}, punctuality = 8_000): LedgerFacts {
+  const [enrollment] = start.enrollments;
+  const rules = [{ from: null, terms: { ...NO_TERMS, interest: 500, punctuality } }];
+  const next = { ...chargeIn(start), id: "dec", due: "2026-12-10", own: {} };
+  return {
+    enrollments: [{ ...enrollment!, rules }],
+    charges: [{ ...chargeIn(start), own }, next],
+  };
+}
+const DAY = "2026-11-09";
+const readOf = (ledger: LedgerFacts, cents: number): ReceiptReading =>
+  draft(ledger, { id: "a", on: DAY, cents }).reading;
+
+void test("on time, only the price and what was agreed for the installment match", () => {
+  const agreed = onTime();
+  const casesOf = (ledger: LedgerFacts, amounts: number[]): string[] =>
+    amounts.map((cents) => readOf(ledger, cents).case);
+  assert.deepEqual(casesOf(agreed, [16_999, 17_000, 17_001, 18_700, 19_000, 24_999, 25_000]), [
+    "short",
+    "early",
+    "between",
+    "between",
+    "between",
+    "between",
+    "full",
+  ]);
+  const { punctual, extra, answers, ask } = readOf(agreed, 19_000);
+  assert.deepEqual([punctual, extra, answers, ask], [8_000, 2_000, ["lower", "next"], true]);
+  // The terms of the installment itself come before the ones of the contract.
+  assert.deepEqual(casesOf(onTime({ punctuality: 6_000 }), [17_000, 19_000, 21_000]), [
+    "short",
+    "early",
+    "between",
+  ]);
+  assert.deepEqual(casesOf(onTime({ discount: 1_000 }), [16_000, 17_000, 24_000]), [
+    "early",
+    "between",
+    "full",
+  ]);
+  assert.deepEqual(casesOf(onTime({}, 0), [19_000, 25_000]), ["short", "exact"]);
+});
+
+void test("between the two, the discount is lower in this one alone, or the rest is credit", () => {
+  const agreed = onTime();
+  const money = { id: "a", on: DAY, cents: 19_000 };
+  const lower = receive(agreed, { ...money, answer: "lower" });
+  const { punctual, excess, pending, forgiven } = chargeIn(lower).settled!;
+  assert.deepEqual([punctual, excess, pending, forgiven], [6_000, 0, 0, 0]);
+  assert.equal(chargeStatus(accountIn(lower), DAY), "paid");
+  assert.deepEqual([lower.charges[1], lower.enrollments], [agreed.charges[1], agreed.enrollments]);
+  const kept = receive(agreed, { ...money, answer: "next" });
+  assert.deepEqual(
+    [chargeIn(kept).settled?.punctual, chargeIn(kept).settled?.excess],
+    [8_000, 2_000],
+  );
+  assert.deepEqual(kept.charges[1]?.credits, [{ from: ID, cents: 2_000 }]);
+  assert.equal(chargeStatus(accountIn(kept), DAY), "paid");
+});
+
+void test("the comma is doubted only from ten times more or less", () => {
+  const agreed = accountIn(onTime());
+  const slips = (on: string, amounts: number[]): (boolean | null)[] =>
+    amounts.map((cents) => commaSlip(expectedOn(agreed, on), cents)?.above ?? null);
+  // R$ 170,00 on time out of R$ 250,00.
+  const usual = [2_501, 17_000, 22_001, 23_000, 25_000, 33_000, 169_999];
+  assert.deepEqual(new Set(slips(DAY, usual)), new Set([null]));
+  assert.deepEqual(slips(DAY, [2_500, 170_000, 250_000]), [false, true, true]);
+  const { base, total } = expectedOn(agreed, "2026-12-20");
+  assert.ok(total > base);
+  const tenth = Math.floor(total / 10);
+  assert.deepEqual(slips("2026-12-20", [tenth, tenth + 1, total, base * 10 - 1, base * 10]), [
+    false,
+    null,
+    null,
+    null,
+    true,
+  ]);
+});
+
+const LATE_DAY = "2026-12-20";
+const PRICES = [9_990, 25_000, 73_440];
+const SHARES = [0, 0.04, 0.08, 0.2, 0.32, 0.5];
+type Scene = { on: string; ledger: LedgerFacts };
+const scenes = (): Scene[] =>
+  PRICES.flatMap((price) =>
+    SHARES.flatMap((share) =>
+      [0, 1_500].flatMap((discount) =>
+        [DAY, LATE_DAY].map((on) => {
+          const ledger = onTime({ discount }, Math.round(price * share));
+          const charges = ledger.charges.map((charge) => ({ ...charge, cents: price }));
+          return { on, ledger: { ...ledger, charges } };
+        }),
+      ),
+    ),
+  );
+/** One cent around each limit. */
+function amountsAround({ base, total, punctual }: Expected): number[] {
+  const agreed = [base, total, base - punctual];
+  const limits = agreed.flatMap((cents) => [cents, cents * 10, Math.floor(cents / 10)]);
+  const around = limits.flatMap((cents) => [cents - 1, cents, cents + 1]);
+  return [...new Set(around)].filter((cents) => cents > 0);
+}
+const MATCHES = new Set(["exact", "early", "full", "late-agreed"]);
+function checkReading({ on, ledger }: Scene, cents: number): void {
+  const { expected, reading } = draft(ledger, { id: "a", on, cents });
+  const { base, total, late } = expected;
+  const label = JSON.stringify({ on, cents, expected, reading });
+  const agreed = late ? [total] : [base, total];
+  assert.equal(MATCHES.has(reading.case), agreed.includes(cents), label);
+  // What does not match is told by how much, and has something to be done about it.
+  if (!MATCHES.has(reading.case)) {
+    assert.ok(reading.missing + reading.extra > 0, label);
+    assert.ok(reading.answers.length > 0, label);
+  }
+  if (agreed.includes(cents)) assert.equal(commaSlip(expected, cents), null, label);
+  for (const answer of reading.answers) {
+    const after = receive(ledger, { id: "a", on, cents, answer });
+    const { settled, receipts } = chargeIn(after);
+    assert.equal(receipts[0]?.cents, cents, label);
+    if (answer === "open") continue;
+    // The price and the delay, without what was let go, are the money that stayed in the charge.
+    const { punctual, lateFee, interest, forgiven, excess } = settled!;
+    const kept = base - punctual - forgiven + lateFee + interest;
+    assert.equal(kept + excess, cents, `${answer} ${label} ${JSON.stringify(settled)}`);
+  }
+}
+void test("around every limit, only what was agreed matches and the parts add up", () => {
+  for (const scene of scenes()) {
+    const { expected } = receivableOn(accountIn(scene.ledger), scene.on);
+    for (const cents of amountsAround(expected)) checkReading(scene, cents);
+  }
 });

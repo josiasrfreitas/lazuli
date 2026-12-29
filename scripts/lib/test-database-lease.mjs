@@ -1,12 +1,12 @@
 // Preloaded in every test process of the infrastructure tiers when CI prepares one database per
 // process (LAZULI_TEST_DATABASES). Test files clean up after themselves but share tables, so two
 // may only run at the same time on different databases. The process holds its database until exit.
-import { appendFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { URL } from "node:url";
 import { isMainThread } from "node:worker_threads";
 
-const { LAZULI_TEST_DATABASES, LAZULI_TEST_LEASES, LAZULI_TEST_RECORD } = process.env;
+const { LAZULI_TEST_DATABASES, LAZULI_TEST_LEASES } = process.env;
 
 // The runner itself also loads this file, and so do the worker threads started by a test.
 if (LAZULI_TEST_LEASES && process.env.NODE_TEST_CONTEXT && isMainThread) {
@@ -14,12 +14,7 @@ if (LAZULI_TEST_LEASES && process.env.NODE_TEST_CONTEXT && isMainThread) {
   const url = new URL(process.env.DATABASE_URL);
   url.pathname += `_${slot}`;
   process.env.DATABASE_URL = url.href;
-  process.on("exit", () => {
-    const file = path.relative(process.cwd(), process.argv[1]).split(path.sep).join("/");
-    const seconds = Math.round(process.uptime());
-    appendFileSync(LAZULI_TEST_RECORD, `${JSON.stringify({ file, seconds, database: slot })}\n`);
-    unlinkSync(leasePath(slot));
-  });
+  process.on("exit", () => unlinkSync(leasePath(slot)));
 }
 
 function leasePath(slot) {

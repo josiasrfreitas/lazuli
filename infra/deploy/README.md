@@ -52,8 +52,9 @@ para não usar o sistema até o último passo:
    Conferir que saiu uma referência completa, com `@sha256:`, e guardar também fora do terminal.
 
 2. Conferir que não há tarefa em andamento no Hatchet e desligar a web e o worker na VM, com
-   `sudo systemctl disable --now lazuli.service`. O worker tem até 340 segundos para terminar. Só
-   seguir com o serviço `inactive`, nenhum contêiner e nenhum worker conectado.
+   `sudo systemctl disable --now lazuli.service lazuli-web@2.service lazuli-web@3.service`. O worker
+   tem até 340 segundos para terminar. Só seguir com os serviços `inactive`, nenhum contêiner e nenhum
+   worker conectado.
 3. Fazer um backup sob demanda e provar que ele serve. **Nunca restaurar por cima da instância**, que
    também guarda o banco de staging. Usar a
    [recuperação independente](../migration/postgres/README.md#recuperação-independente-no-google-cloud),
@@ -83,7 +84,8 @@ node infra/deploy/gcp/deploy-vm.mjs "$image_anterior" --rollback
   `--undo` enquanto a versão nova está no ar, antes da volta. Para voltar o schema, só copiando de
   volta o banco provado no passo 3.
 - Se a web nova ainda não foi ligada, religar a anterior na VM com
-  `sudo systemctl enable --now lazuli.service`. O `--rollback` aponta para a publicação anterior.
+  `sudo systemctl enable --now lazuli.service lazuli-web@N.service`, com o final do endereço em
+  `/opt/lazuli-direct/upstream` no lugar de `N`. O `--rollback` aponta para a publicação anterior.
 - A volta não confere o Job. Antes dela, confirmar que nenhuma execução está em andamento.
 - **A volta deixa o worker desligado.** Para religar na versão anterior, confirmar que ela funciona com
   o schema atual e que nenhum outro worker está conectado no Hatchet, e então rodar:

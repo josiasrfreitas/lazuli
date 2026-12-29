@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { press, settle } from "../support/trpc-dom.js";
 import { closePage, openPage, said } from "../support/student-finance-page.js";
+import { NOTHING_SETTLED } from "@lazuli/domain/student-ledger";
 import { paid, studentLedger, tuition } from "../support/student-ledger.js";
 
 afterEach(closePage);
@@ -31,51 +32,71 @@ afterEach(() => {
   globalThis.matchMedia = saved;
 });
 
+const IMPORTED = {
+  ...paid(4, { due: "2026-10-10" }),
+  receipts: paid(4, { due: "2026-10-10" }).receipts.map((row) => ({ ...row, cents: 21_000 })),
+  settled: { ...NOTHING_SETTLED, forgiven: 4000 },
+};
 const open = (): Promise<void> =>
   openPage(() =>
     studentLedger([
+      IMPORTED,
       tuition(1, { due: "2026-11-26" }),
       paid(2, { due: "2026-12-10" }),
       tuition(3, { due: "2027-01-11" }),
     ]),
   );
-const BESIDE = [
-  ["R$ 250,00+7,50Multa +5,00, Juros +2,50", "R$ 257,50 hoje", "Venceu há 30 dias"],
-  ["R$ 250,00−25,00Desconto em dia −25,00", "R$ 225,00 em 10/12/2026", "Paga"],
-  ["R$ 250,00−25,00Desconto em dia −25,00", "R$ 225,00 em dia", "A vencer"],
+const HEADERS = ["Valor", "Diferença", "A pagar / recebido", "Situação"];
+const LINES = [
+  ["R$ 250,00", "−40,00 desc. avulsoDesconto avulso −40,00", "R$ 210,00 em 10/10/2026", "Paga"],
+  [
+    "R$ 250,00",
+    "+5,00 multa+2,50 jurosMulta +5,00, Juros +2,50",
+    "R$ 257,50 hoje",
+    "Venceu há 30 dias",
+  ],
+  ["R$ 250,00", "−25,00 em diaDesconto em dia −25,00", "R$ 225,00 em 10/12/2026", "Paga"],
+  ["R$ 250,00", "−25,00 em diaDesconto em dia −25,00", "R$ 225,00 em dia", "A vencer"],
 ];
 
-void test("each charge says what it comes to, and the closed panel makes room for the parts", async () => {
+void test("one column says how far from the price each charge ended, and why", async () => {
   screenOf(1280);
   await open();
-  assert.deepEqual(headers().slice(AMOUNT), ["Valor", "A pagar / recebido", "Situação"]);
-  assert.deepEqual(amounts(), BESIDE);
+  assert.deepEqual(headers().slice(AMOUNT), HEADERS);
+  assert.deepEqual(amounts(), LINES);
   await settle(() => press("Fechar"));
-  assert.deepEqual(headers().slice(AMOUNT), [
-    "Valor",
-    "Desconto",
-    "Multa",
-    "Juros",
-    "A pagar / recebido",
-    "Situação",
-  ]);
-  assert.deepEqual(amounts(), [
+  assert.deepEqual(headers().slice(AMOUNT), HEADERS);
+  // Written out: nothing is left for the pointer to open.
+  assert.deepEqual(
+    amounts().map(([, difference]) => difference),
     [
-      "R$ 250,00",
-      "",
-      "+5,00Multa +5,00",
-      "+2,50Juros +2,50",
-      "R$ 257,50 hoje",
-      "Venceu há 30 dias",
+      "−40,00 desconto avulsoDesconto avulso −40,00",
+      "+5,00 multa+2,50 jurosMulta +5,00, Juros +2,50",
+      "−25,00 desconto em diaDesconto em dia −25,00",
+      "−25,00 desconto em diaDesconto em dia −25,00",
     ],
-    ["R$ 250,00", "−25,00Desconto em dia −25,00em dia", "", "", "R$ 225,00 em 10/12/2026", "Paga"],
-    ["R$ 250,00", "−25,00Desconto em dia −25,00em dia", "", "", "R$ 225,00 em dia", "A vencer"],
-  ]);
+  );
 });
 
-void test("where the parts do not fit, they stay beside the price with the panel closed", async () => {
+void test("where there is little room, the closed panel changes nothing in the list", async () => {
   screenOf(1100);
   await open();
   await settle(() => press("Fechar"));
-  assert.deepEqual(amounts(), BESIDE);
+  assert.deepEqual(amounts(), LINES);
+});
+
+void test("a discount and what the delay added are both told, also when they cancel out", async () => {
+  // Thirty days late: a late fee of 5,00 and 2,50 of interest.
+  await openPage(() => studentLedger([tuition(1, { due: "2026-11-26", own: { discount: 750 } })]));
+  const [line] = amounts();
+  assert.match(line![1]!, /^−7,50 desconto\+5,00 multa\+\d,\d\d juros/u);
+});
+
+void test("what the end of an enrollment let go is not called a discount", async () => {
+  const base = studentLedger([IMPORTED]);
+  const enrollments = base.enrollments.map((row) => ({ ...row, endedOn: "2026-12-01" }));
+  await openPage(() => ({ ...base, enrollments }));
+  const [line] = amounts();
+  assert.match(line![1]!, /^−40,00 dispensado/u);
+  assert.equal(line![3], "Parcialmente paga");
 });

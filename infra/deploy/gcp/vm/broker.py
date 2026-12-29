@@ -52,12 +52,14 @@ def cache(issue):
 
 
 def endpoints(config):
-    return {
-        network + '2': cache(partial(delegated, config[role + 'Account']))
-        for role, network in NETWORKS.items()
-        if (role == 'web' and config.get('environment', 'prod') == 'prod')
-        or (role == 'worker' and config.get('enableWorker') is True)
-    }
+    accounts = {}
+    if config.get('environment', 'prod') == 'prod':
+        # Two websites run side by side while a release replaces the other.
+        web = cache(partial(delegated, config['webAccount']))
+        accounts |= {NETWORKS['web'] + host: web for host in ('2', '3')}
+    if config.get('enableWorker') is True:
+        accounts[NETWORKS['worker'] + '2'] = cache(partial(delegated, config['workerAccount']))
+    return accounts
 
 
 class Handler(BaseHTTPRequestHandler):

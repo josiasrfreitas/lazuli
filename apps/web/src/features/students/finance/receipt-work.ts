@@ -203,7 +203,8 @@ function amountOf({ expected, charge }: Books, value: Typed): Amount {
   const typedFee = follows ? fee : splitFee;
   const reading = readReceipt({ expected, received, typedFee, withoutFees });
   const matched = follows || names.some((name) => name.cents === cents);
-  const isBeyond = !follows && reading.extra > 0;
+  // Below the price it is no surplus for other charges, only a doubt about the discount.
+  const isBeyond = !follows && reading.extra > 0 && reading.case !== "between";
   const surplus = isBeyond ? surplusOf(expected, { cents: received, withoutFees }) : 0;
   return { ...fees, over, names, follows, cents, withoutFees, reading, matched, surplus };
 }
@@ -242,6 +243,12 @@ function answersOf({ answers }: ReceiptReading, { targets, late }: Reached): Pan
   return targets.length > 0 ? [...answers, "elsewhere"] : [...answers];
 }
 
+/** Corrected with the same amount, a receipt keeps the answer it was registered with. */
+function answeredBefore({ editing, last, saved, cents, reading }: Typing): PanelAnswer | null {
+  if (!editing || reading.case !== "between" || cents !== last?.cents) return null;
+  return (saved.settled?.excess ?? 0) > 0 ? "next" : "lower";
+}
+
 type Answering = Pick<Reached, "targets"> & {
   answers: PanelAnswer[];
   answer: PanelAnswer | null;
@@ -259,7 +266,7 @@ function answeringOf(typing: Typing): Answering {
   const chosen =
     reading.case === "late-agreed" ? undefined : answers.find((id) => id === value.picked);
   const asks = reading.ask && !follows;
-  const usual = asks && late.length === 0 ? null : (answers[0] ?? null);
+  const usual = asks && late.length === 0 ? answeredBefore(typing) : (answers[0] ?? null);
   const answer = follows && reading.extra > 0 ? "fee" : (chosen ?? usual);
   const wanted = value.elsewhere ?? late;
   const taking = byDate(targets.map((target) => target.charge)).filter(({ id }) =>
