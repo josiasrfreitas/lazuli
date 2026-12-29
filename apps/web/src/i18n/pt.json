@@ -9122,10 +9122,10 @@
   "formationBookLate": "Cobrança de livro venceu em {0}",
   "formationBookCanceled": "Livro cancelado",
   "formationSignature": "Assinatura",
-  "ledgerNoReasonHint": "Sem motivo, o histórico dirá “Sem motivo informado”.",
+  "ledgerNoReasonHint": "Vazio, fica “Sem motivo informado”.",
   "ledgerAskFate": "O que acontece com a parcela",
   "ledgerAskFateCharge": "O que acontece com a cobrança",
-  "ledgerFateDue": "Mudar o vencimento",
+  "ledgerFateDue": "Nova data",
   "ledgerFateNothingOwed": "Não se deve mais nada dela, nem multa e juros.",
   "ledgerFateRest": "O que já entrou, {0}, continua pago. O resto, {1}, deixa de ser cobrado.",
   "ledgerAskBookKept": "O livro fica com o aluno?",
@@ -9326,5 +9326,9 @@
   "ledgerFeesKeptMany": "As parcelas de {0} mudaram depois e ficam como estão. Confira.",
   "ledgerDidUndoFees": "{0}. Desfeito o combinado de multa e juros {1}",
   "ledgerFeesStayOne": "A multa e os juros combinados com este recebimento continuam em 1 parcela. Para mudar, abra a parcela.",
-  "ledgerFeesStayMany": "A multa e os juros combinados com este recebimento continuam em {0} parcelas. Para mudar, abra cada uma."
+  "ledgerFeesStayMany": "A multa e os juros combinados com este recebimento continuam em {0} parcelas. Para mudar, abra cada uma.",
+  "ledgerTakeOff": "Retirar o recebimento de {0}",
+  "ledgerPartMissing": "Falta o valor devolvido.",
+  "ledgerPartTooMuch": "O valor é maior que o recebimento.",
+  "ledgerPartDayMissing": "Falta a data da devolução."
 }

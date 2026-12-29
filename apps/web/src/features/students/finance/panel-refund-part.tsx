@@ -68,7 +68,7 @@ type PartForm = {
   /** Null while there is nothing that can go back. */
   refund: Refund | null;
 };
-function useRefundPart(charge: Charge): PartForm {
+function useRefundPart(charge: Charge, isOpen: boolean): PartForm {
   const { today } = useStore();
   const { studentId } = useLedger();
   const standing = charge.receipts.filter(({ cents }) => cents > 0);
@@ -79,6 +79,7 @@ function useRefundPart(charge: Charge): PartForm {
       key: refundPartKey(charge.id),
       seen: charge.receipts,
       inMemory: true,
+      isOpen,
     },
     {
       receiptId: last?.id ?? "",
@@ -100,6 +101,34 @@ function asked(
   const tooMuch = cents > receipt.cents;
   const valid = cents > 0 && !tooMuch && on !== "";
   return { tooMuch, refund: valid ? { receiptId: receipt.id, on, method, cents } : null };
+}
+
+/** Why nothing can go back yet, beside the button that waits for it. */
+function missing({ tooMuch, kept }: PartForm): string {
+  if (tooMuch) return copyPt.ledgerPartTooMuch;
+  return kept.value.cents ? copyPt.ledgerPartDayMissing : copyPt.ledgerPartMissing;
+}
+
+function PartSentence({
+  form,
+  id,
+  shown,
+}: {
+  form: PartForm;
+  id: string;
+  shown: Shown;
+}): ReactElement {
+  if (!form.refund) return <>{missing(form)}</>;
+  return (
+    <>
+      {shown.after ? (
+        <strong className="block">
+          {formatMessage(copyPt.ledgerGiveBackPart, money(form.refund.cents))}
+        </strong>
+      ) : null}
+      <Outcome id={id} shown={shown} />
+    </>
+  );
 }
 
 const notedIn = ({
@@ -126,12 +155,12 @@ const receiptsLess = (
 /** Only a part of a receipt went back: the rest stays paid, and the charge stays open for it. */
 export function useRefundPartBox(
   charge: Charge,
-  { kept: shared, active }: { kept: RefundKept; active: boolean },
+  { kept: shared, active, isOpen }: { kept: RefundKept; active: boolean; isOpen: boolean },
 ): ReturnBox & { kept: PartForm["kept"] } {
   const ledger = useLedger();
   const sendProof = useSendRefundProof(ledger.studentId);
   const refundId = useNewIds()(1);
-  const form = useRefundPart(charge);
+  const form = useRefundPart(charge, isOpen);
   const { kept } = form;
   const refund = active ? form.refund : null;
   const { file, reference } = kept.value;
@@ -153,16 +182,7 @@ export function useRefundPartBox(
         if (file) sendProof(refundId, file);
       },
     },
-    sentence: (
-      <>
-        {refund && shown.after ? (
-          <strong className="block">
-            {formatMessage(copyPt.ledgerGiveBackPart, money(refund.cents))}
-          </strong>
-        ) : null}
-        <Outcome id={charge.id} shown={shown} />
-      </>
-    ),
+    sentence: <PartSentence form={form} id={charge.id} shown={shown} />,
     fields: (
       <>
         <WhichReceipt form={form} />

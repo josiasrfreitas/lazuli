@@ -145,6 +145,11 @@
   justify-self: start;
 }
 
+/* What is typed changes the words here, not the height. */
+.panel > footer[data-fit] > .sentence {
+  min-height: 2.8em;
+}
+
 .sentence {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
@@ -449,33 +454,34 @@
   color: var(--foreground);
 }
 
+/* Opening a box low in the panel slides to it. */
+@media (prefers-reduced-motion: no-preference) {
+  .body:has(.box) {
+    scroll-behavior: smooth;
+  }
+}
+
 /* The question of the button above it. */
 .box {
   display: grid;
   gap: 0.75rem;
-  scroll-margin-block: 0.75rem;
   margin-top: 0.25rem;
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
   padding: 0.75rem;
+  outline: none;
 }
 
 .box .enter {
   scroll-margin-block: 1.5rem;
 }
 
+.box [data-slot="segmented-control"] {
+  background: var(--card);
+}
+
 .box .whole {
   grid-column: 1 / -1;
-}
-
-/* Answers of very different lengths: each takes the room of its words. */
-.box [data-wide][data-fit="grid"] [data-slot="segmented-control"] {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-.box [data-wide][data-fit="grid"] [data-slot="segmented-control-item"] {
-  flex: none;
 }
 
 .pair button {
@@ -726,6 +732,11 @@ button.link:disabled {
 
 /* Under a finger. */
 @media (max-width: 40rem) {
+  /* The three answers stay on one line. */
+  .box [data-slot="segmented-control-item"] {
+    padding-inline: 0.5rem;
+  }
+
   button.link {
     min-height: 2.25rem;
     padding-inline: 0.75rem;

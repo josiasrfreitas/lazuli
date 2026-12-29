@@ -27,9 +27,10 @@ for (const { name, open, type } of [
     name: "a refund",
     open: async () => {
       await openCharge("11/01/2027");
-      await settle(() => press("O dinheiro foi devolvido"));
+      // Left open with something typed, the box is open again by itself.
+      if (!said(panel()).includes("Motivo")) await settle(() => press("O dinheiro foi devolvido"));
     },
-    type: () => fill("Motivo", "Mudou de cidade"),
+    type: () => fill("Motivo (opcional)", "Mudou de cidade"),
   },
   {
     name: "a change",
@@ -64,6 +65,23 @@ for (const { name, open, type } of [
     await settle(() => press("Descartar"));
     assert.equal(asksToLeave(), false);
   });
+
+void test("a way money goes back asks only while its box is open", async () => {
+  await openPage(() => studentLedger([paid(2, { due: "2027-01-11" }), OPEN[2]!]));
+  await openCharge("11/01/2027");
+  await settle(() => press("Devolver só uma parte"));
+  assert.equal(asksToLeave(), false);
+  await fill("Valor devolvido", "3000");
+  assert.equal(asksToLeave(), true);
+  // The amount waits behind the other box, and loading again would lose it just the same.
+  await settle(() => press("O dinheiro foi devolvido"));
+  assert.equal(asksToLeave(), true);
+  await settle(() => press("O dinheiro foi devolvido"));
+  assert.equal(asksToLeave(), false);
+  await settle(() => press("Devolver só uma parte"));
+  assert.match(fieldOf("Valor devolvido").value, /30,00/u);
+  assert.equal(asksToLeave(), true);
+});
 
 void test("a change typed and then written back as it was has nothing to lose", async () => {
   await openPage(() => studentLedger());

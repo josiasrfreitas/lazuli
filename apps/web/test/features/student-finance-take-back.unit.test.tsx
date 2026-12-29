@@ -66,7 +66,7 @@ void test("a way chosen opens its box in the same panel, and the footer confirms
   assert.match(foot(), /Ver mensalidade de/u);
   await settle(() => press(ALL));
   assert.deepEqual(chosen(), [ALL]);
-  assert.equal(document.activeElement, fieldOf("Motivo"));
+  assert.equal(document.activeElement, fieldOf("Motivo (opcional)"));
   assert.doesNotMatch(foot(), /Ver mensalidade de/u);
   assert.match(foot(), /Devolver R\$ 225,00 e deixar em aberto.*Volta a dever/u);
   assert.ok(buttons().includes("Confirmar"));
@@ -81,11 +81,11 @@ void test("a way chosen opens its box in the same panel, and the footer confirms
 void test("changing the way changes the questions and keeps the reason", async () => {
   await openPaid();
   await settle(() => press(ALL));
-  await fill("Motivo", "Mudou de cidade");
+  await fill("Motivo (opcional)", "Mudou de cidade");
   await settle(() => press(PART));
   assert.deepEqual(chosen(), [PART]);
   assert.equal(document.activeElement, fieldOf("Valor devolvido"));
-  assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
   assert.doesNotMatch(text(), /deixar em aberto/u);
   await fill("Valor devolvido", "3000");
   await waitFor("the result", () => /devolução de R\$ 30,00/u.test(foot()));
@@ -94,9 +94,9 @@ void test("changing the way changes the questions and keeps the reason", async (
   await openCharge("11/01/2027");
   assert.deepEqual(chosen(), [PART]);
   assert.match(fieldOf("Valor devolvido").value, /30,00/u);
-  assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
   await settle(() => press(ALL));
-  assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
 });
 
 void test("Escape closes the box first, and only then the panel", async () => {
@@ -114,8 +114,12 @@ void test("part of the money goes back with its reason, in one save", async () =
   const saved = await openPaid();
   await settle(() => press(PART));
   assert.equal(submit().disabled, true);
+  assert.match(foot(), /Falta o valor devolvido/u);
+  await fill("Valor devolvido", "99900");
+  assert.match(foot(), /O valor é maior que o recebimento/u);
+  assert.equal(submit().disabled, true);
   await fill("Valor devolvido", "3000");
-  await fill("Motivo", "Aula cancelada");
+  await fill("Motivo (opcional)", "Aula cancelada");
   await waitFor("the result", () => !submit().disabled);
   await settle(() => press("Confirmar"));
   await waitFor("the save", () => saved.length === 1);
@@ -133,7 +137,7 @@ for (const { way, act } of [
   void test(`what could not be saved is said, and nothing typed is lost: ${way}`, async () => {
     const saved = await openPaid(() => ({ refused: "Não deu para salvar agora." }));
     await settle(() => press(ALL));
-    await fill("Motivo", "Mudou de cidade");
+    await fill("Motivo (opcional)", "Mudou de cidade");
     await act();
     await waitFor("the reason", () => foot().includes("Não deu para salvar agora."));
     assert.equal(saved.length, 1);
@@ -142,7 +146,7 @@ for (const { way, act } of [
       await settle(() => press(ALL));
     }
     assert.deepEqual(chosen(), [ALL]);
-    assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+    assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
   });
 
 void test("with two receipts the last goes back whole, and the part asks which one", async () => {
@@ -168,4 +172,46 @@ void test("with two receipts the last goes back whole, and the part asks which o
     saved[0]!.refunds?.map(({ receiptId, cents }) => [receiptId, cents]),
     [[chargeId(77), 12_500]],
   );
+});
+
+/** One more receipt, all of it given back later: the first one can only be redone by the server. */
+function heldLedger(): StudentLedger {
+  const charge = paid(2, { due: "2027-01-11" });
+  const [first] = charge.receipts;
+  const receipts = [first!, { ...first!, id: chargeId(77), cents: 0 }];
+  return studentLedger([OPEN[0]!, { ...charge, receipts }, OPEN[2]!]);
+}
+
+void test("a mistake with something after it shows the result in a box before it goes", async () => {
+  const saved = await openPaid(undefined, heldLedger());
+  assert.doesNotMatch(text(), /Houve outra mudança/u);
+  await settle(() => press(ALL));
+  await fill("Motivo (opcional)", "Mudou de cidade");
+  await settle(() => press(MISTAKE));
+  assert.deepEqual(chosen(), [MISTAKE]);
+  assert.match(text(), /Houve outra mudança nesta cobrança depois deste recebimento/u);
+  assert.doesNotMatch(text(), /Motivo/u);
+  for (const name of [ALL, PART, MISTAKE]) assert.ok(buttons().includes(name));
+  await waitFor("the result", () => !submit().disabled);
+  assert.match(foot(), /Retirar o recebimento de R\$ 225,00.*Ficam faltando R\$/u);
+  assert.equal(saved.length, 0);
+  // Pressed again it only closes, and what was typed for the other way is still there.
+  await settle(() => press(MISTAKE));
+  assert.deepEqual(chosen(), []);
+  assert.equal(saved.length, 0);
+  await settle(() => press(ALL));
+  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
+  await settle(() => press(MISTAKE));
+  await escape();
+  assert.deepEqual(chosen(), []);
+  await settle(() => press(MISTAKE));
+  await waitFor("the result again", () => !submit().disabled);
+  await settle(() => press("Confirmar"));
+  await waitFor("the save", () => saved.length === 1);
+  const row = saved[0]!.charges.put.find(({ id }) => id === chargeId(2))!;
+  assert.deepEqual(
+    row.receipts.map(({ id }) => id),
+    [chargeId(77)],
+  );
+  assert.doesNotMatch(saved[0]!.text, /Motivo/u);
 });

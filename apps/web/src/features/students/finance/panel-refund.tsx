@@ -41,8 +41,10 @@ export type ReturnBox = {
   sentence: ReactElement;
   fields: ReactElement;
 };
-/** Which of the two boxes is open. */
-export type Returning = "refund" | "part";
+/** The two ways that ask why. */
+type Returning = "refund" | "part";
+/** Which box is open; the last one only shows what taking a mistake back does. */
+export type OpenBox = Returning | "mistake";
 
 const FATES: readonly { id: Fate["do"]; label: string }[] = [
   { id: "open", label: copyPt.ledgerStillOpen },
@@ -64,13 +66,14 @@ type Typed = {
 };
 export type RefundKept = ReturnType<typeof useKept<Typed>>;
 /** Kept by charge while the page is open, from the reason typed beside the button on. */
-export function useRefundKept(charge: Charge): RefundKept {
+export function useRefundKept(charge: Charge, isOpen: boolean): RefundKept {
   return useKept<Typed>(
     {
       owner: useLedger().studentId,
       key: refundKey(charge.id),
       seen: [charge.receipts, charge.due, charge.cents],
       inMemory: true,
+      isOpen,
     },
     {
       reason: "",
@@ -208,7 +211,8 @@ export function ReturnReason({ box, kept }: { box: Returning; kept: RefundKept }
   const { reason } = kept.value;
   return (
     <ReasonField
-      hint={reason.trim() ? undefined : copyPt.ledgerNoReasonHint}
+      hint={box === "refund" ? copyPt.ledgerNoReasonHint : undefined}
+      label={copyPt.undoTerminationReason}
       onChange={(next) => kept.set({ reason: next, box: next ? box : "refund" })}
       optional
       value={reason}

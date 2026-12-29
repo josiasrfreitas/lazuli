@@ -36,12 +36,15 @@ export function useKept<T extends Record<string, TypedValue>>(
     key,
     seen,
     inMemory = false,
+    isOpen = true,
   }: {
     owner: string;
     key: string;
     seen: TypedValue;
     /** Only while the page is open, never written in the browser. */
     inMemory?: boolean;
+    /** Its fields are on the screen; closed, what was typed waits and nothing is asked. */
+    isOpen?: boolean;
   },
   first: T,
 ): {
@@ -56,7 +59,7 @@ export function useKept<T extends Record<string, TypedValue>>(
 } {
   const [value, setValue] = useState<T>(() => ({ ...first, ...typedDraft(owner, key)?.value }));
   const [resumed, setResumed] = useState(() => typedDraft(owner, key) !== null);
-  useEffect(() => openTyped(owner, key), [owner, key]);
+  useEffect(() => (isOpen ? openTyped(owner, key) : undefined), [owner, key, isOpen]);
   const latest = useRef(value);
   const write = (next: T): void => {
     latest.current = next;

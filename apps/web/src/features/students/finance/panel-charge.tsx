@@ -29,9 +29,9 @@ import { Choice } from "./inputs";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
 import { Notice, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
-import { HeldReceiptPanel } from "./panel-held";
+import { FixHeldPanel, useMistakeBox } from "./panel-held";
 import { editKey, receiptKey, refundKey, refundPartKey } from "./kept";
-import { useRefundBox, useRefundKept, type ReturnBox, type Returning } from "./panel-refund";
+import { useRefundBox, useRefundKept, type OpenBox, type ReturnBox } from "./panel-refund";
 import { UndoRefundPanel, useRefundPartBox } from "./panel-refund-part";
 import { Resumed } from "./resumed";
 import { owedAfter } from "./refund";
@@ -42,7 +42,7 @@ import { useLedger, useProposal, useStore } from "./store";
 import { chargeLabel, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
-type Step = "view" | "more" | "fix" | "withdraw" | Returning;
+type Step = "view" | "more" | "fix" | OpenBox;
 type Undone = Parameters<UndoRefund>[0];
 type Way = { step: Step; undoing: Undone | null };
 
@@ -58,7 +58,7 @@ function useOpensInEdit(charge: Charge): boolean {
 }
 
 /** The box somebody was typing in, open again where it was left. */
-function boxLeftOpen(studentId: string, charge: Charge): Returning | null {
+function boxLeftOpen(studentId: string, charge: Charge): OpenBox | null {
   const typed = typedDraft(studentId, refundKey(charge.id));
   if (typed) return typed.value["box"] === "part" ? "part" : "refund";
   return typedDraft(studentId, refundPartKey(charge.id)) ? "part" : null;
@@ -123,16 +123,14 @@ type TabProps = {
   setWay: (patch: Partial<Way>) => void;
   onDone: () => void;
 };
+const boxOf = (step: Step): OpenBox | null =>
+  step === "refund" || step === "part" || step === "mistake" ? step : null;
 /** What a paid charge shows in each step; null where money is received, or a receipt is fixed. */
-function paidStep(
-  { account, way: { step } }: TabProps,
-  studentId: string,
-): "view" | "withdraw" | "fix" | null {
+function paidStep({ account, way: { step } }: TabProps, studentId: string): "view" | "fix" | null {
   // What was typed for it goes on being typed, also when somebody else received a part meanwhile.
   const typed = typedDraft(studentId, receiptKey(account.charge.id)) !== null;
   if (step === "view") return typed && takesMoney(account) ? null : step;
-  if (step === "refund" || step === "part") return "view";
-  if (step === "withdraw") return step;
+  if (boxOf(step)) return "view";
   return step === "fix" && hasLaterFacts(account) ? step : null;
 }
 
@@ -183,45 +181,46 @@ function PaidTab({
         onMore={() => setWay({ step: "more" })}
         onReturning={(next) => setWay({ step: next ?? "view" })}
         onUndoRefund={(refund) => setWay({ undoing: refund })}
-        onWithdraw={() => setWay({ step: "withdraw" })}
-        returning={way.step === "refund" || way.step === "part" ? way.step : null}
+        returning={boxOf(way.step)}
         tabs={tabs}
       />
     );
-  return <HeldReceiptPanel charge={charge} deed={step} key={step} onDone={onDone} tabs={tabs} />;
+  return <FixHeldPanel charge={charge} onDone={onDone} tabs={tabs} />;
 }
 
 type PaidViewProps = {
   charge: Charge;
   tabs: ReactElement;
-  returning: Returning | null;
-  onReturning: (way: Returning | null) => void;
+  returning: OpenBox | null;
+  onReturning: (way: OpenBox | null) => void;
   onFix: () => void;
   onMore: () => void;
-  onWithdraw: () => void;
   onUndoRefund: UndoRefund;
   onDone: () => void;
 };
-/** The box open now, and what was typed in the two. */
+/** The box open now, and what was typed in the two that ask. */
 function useReturning(
   charge: Charge,
-  returning: Returning | null,
+  returning: OpenBox | null,
 ): {
   box: ReturnBox | null;
   typed: Parameters<typeof Resumed>[0]["kept"];
   /** The box chosen is the one open again when the person comes back. */
-  choose: (way: Returning | null) => void;
+  choose: (way: OpenBox | null) => void;
   forget: () => void;
 } {
   const { studentId } = useLedger();
-  const kept = useRefundKept(charge);
+  // What was typed in one box waits while the other is open, and would be lost just the same.
+  const isOpen = returning === "refund" || returning === "part";
+  const kept = useRefundKept(charge, isOpen);
   const refund = useRefundBox(charge, { kept, active: returning === "refund" });
   const { kept: ofPart, ...part } = useRefundPartBox(charge, {
     kept,
     active: returning === "part",
+    isOpen,
   });
   const all = [kept, ofPart];
-  const boxes = { refund, part };
+  const boxes = { refund, part, mistake: useMistakeBox(charge, returning === "mistake") };
   return {
     box: returning && boxes[returning],
     typed: {
@@ -232,7 +231,8 @@ function useReturning(
       },
     },
     choose: (way) => {
-      if (way && typedDraft(studentId, refundKey(charge.id))) kept.set({ box: way });
+      if (way && way !== "mistake" && typedDraft(studentId, refundKey(charge.id)))
+        kept.set({ box: way });
     },
     forget: () => {
       for (const { forget } of all) forget();
@@ -299,7 +299,6 @@ function PaidView({ charge, tabs, returning, onDone, ...ways }: PaidViewProps): 
             choose(next);
             ways.onReturning(next);
           }}
-          onWithdraw={ways.onWithdraw}
           returning={returning}
         />
       ) : null}
@@ -346,16 +345,14 @@ function Onward({
 
 type BoxProps = {
   charge: Charge;
-  returning: Returning | null;
+  returning: OpenBox | null;
   box: ReactElement | null;
-  onReturning: (way: Returning | null) => void;
-  /** Taking it back changes what came after it, so the result is shown first. */
-  onWithdraw: () => void;
+  onReturning: (way: OpenBox | null) => void;
 };
 /** Closed with the keyboard, the person is back on the button that opened the box. */
-function useFocusBack(returning: Returning | null): RefObject<HTMLDivElement | null> {
+function useFocusBack(returning: OpenBox | null): RefObject<HTMLDivElement | null> {
   const buttons = useRef<HTMLDivElement>(null);
-  const wasOpen = useRef<Returning | null>(null);
+  const wasOpen = useRef<OpenBox | null>(null);
   useEffect(() => {
     if (!returning && wasOpen.current && document.activeElement === document.body)
       buttons.current?.querySelector<HTMLElement>(`[data-way=${wasOpen.current}]`)?.focus();
@@ -365,8 +362,7 @@ function useFocusBack(returning: Returning | null): RefObject<HTMLDivElement | n
 }
 
 /** The ways money leaves the charge. A mistake never happened, so it goes at once. */
-function TakeBack({ box, ...props }: BoxProps): ReactElement {
-  const { charge, returning, onReturning } = props;
+function TakeBack({ box, charge, returning, onReturning }: BoxProps): ReactElement {
   const last = lastHeld(charge);
   const ledger = useLedger();
   const payment = ledger.details.payments[last?.id ?? ""];
@@ -377,12 +373,16 @@ function TakeBack({ box, ...props }: BoxProps): ReactElement {
   const buttons = useFocusBack(returning);
   const [canceling, setCanceling] = useState(false);
   const withdraw = (): void => {
+    // What came later changes with it, so the result is shown first; pressed again, it closes.
+    if (returning === "mistake" || (mistake.held && !(hadPart && payment))) {
+      toggle("mistake");
+      return;
+    }
     onReturning(null);
     if (hadPart && payment) setCanceling(true);
-    else if (mistake.held) props.onWithdraw();
     else mistake.withdraw();
   };
-  const toggle = (way: Returning): void => onReturning(returning === way ? null : way);
+  const toggle = (way: OpenBox): void => onReturning(returning === way ? null : way);
   return (
     <div>
       <div className={styles.line}>
@@ -404,10 +404,18 @@ function TakeBack({ box, ...props }: BoxProps): ReactElement {
             label={copyPt.refundPart}
             onPress={() => toggle("part")}
           />
-          <WayBack label={copyPt.ledgerWrongReceipt} onPress={withdraw} />
+          <WayBack
+            isChosen={mistake.held && !hadPart ? returning === "mistake" : undefined}
+            way="mistake"
+            label={copyPt.ledgerWrongReceipt}
+            onPress={withdraw}
+          />
         </div>
-        {returning && box ? <ReturnFields key={returning}>{box}</ReturnFields> : null}
-        <IfMistaken hadPart={hadPart} mistake={mistake} />
+        {returning && box ? (
+          <ReturnFields key={returning}>{box}</ReturnFields>
+        ) : (
+          <IfMistaken hadPart={hadPart} mistake={mistake} />
+        )}
       </div>
       {canceling && payment ? (
         <PaymentReversalDialog
@@ -433,15 +441,28 @@ function IfMistaken({
 }
 
 const FIRST_FIELD = "input, [role=combobox]";
-/** The box of the way chosen: the person goes on from its first field. */
+const AROUND = 12;
+/** Only the panel moves. What does not fit stays below, never the three ways above. */
+function intoRoom(ways: HTMLElement | null | undefined): void {
+  const room = ways?.closest(`.${styles.body}`);
+  if (!ways || !room) return;
+  const [own, frame] = [ways.getBoundingClientRect(), room.getBoundingClientRect()];
+  const above = own.top - AROUND - frame.top;
+  const below = own.bottom + AROUND - frame.bottom;
+  room.scrollTop += Math.min(above, Math.max(below, 0));
+}
+
+/** The box of the way chosen: the person goes on from its first field, or from what it says. */
 function ReturnFields({ children }: { children: ReactElement }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.scrollIntoView({ block: "nearest" });
-    box.current?.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+    // Focus would jump there; the panel goes to the box so the eye can follow the buttons.
+    const field = box.current?.querySelector<HTMLElement>(FIRST_FIELD) ?? box.current;
+    field?.focus({ preventScroll: true });
+    intoRoom(box.current?.parentElement);
   }, []);
   return (
-    <div className={`${styles.box} ${styles.enter}`} ref={box}>
+    <div className={`${styles.box} ${styles.enter}`} ref={box} tabIndex={-1}>
       {children}
     </div>
   );
@@ -494,8 +515,8 @@ function WayBack({
   label: string;
   onPress: () => void;
   /** For the ones that open a box. */
-  isChosen?: boolean;
-  way?: Returning;
+  isChosen: boolean | undefined;
+  way: OpenBox;
 }): ReactElement {
   const { saving } = useStore();
   return (

@@ -9,7 +9,6 @@ import {
   takesMoney,
   withoutAgreedFees,
   type Charge,
-  type StandingFees,
 } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
@@ -19,9 +18,10 @@ import copyPt from "../../../i18n/pt";
 import { FeesStay, FeesUndone, didUndoWords } from "./agree-fees";
 import { DateBox, Field, MethodPick, Money } from "./inputs";
 import { Panel } from "./panel";
+import type { ReturnBox } from "./panel-refund";
 import type { LedgerExtras } from "./use-ledger-saving";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
-import { chargeLabel, nameOf, type Told } from "./texts";
+import { chargeLabel, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
 const TYPING_MS = 250;
@@ -141,90 +141,105 @@ const fixedOf = (last: Charge["receipts"][number] | undefined, today: string): F
   method: last?.method ?? null,
 });
 
-function didWords(
-  charge: Charge,
-  { told, fixed }: { told: Told; fixed: { cents: number; on: string } | null },
-): string {
-  const label = chargeLabel(charge, told).toLowerCase();
-  return fixed
-    ? formatMessage(copyPt.ledgerDidCorrectReceipt, money(fixed.cents), date(fixed.on), label)
-    : formatMessage(copyPt.ledgerDidWithdraw, label);
-}
-
-const FeesAfter = ({ fees, typing }: { fees: StandingFees; typing: boolean }): ReactElement =>
-  typing ? <FeesStay fees={fees} /> : <FeesUndone fees={fees} />;
-
-/** Only a receipt that never came in takes back what was agreed with it. */
-function useWithoutFees(
-  { after }: HeldPreview,
-  {
-    charge,
-    last,
-    typing,
-  }: { charge: Charge; last: Charge["receipts"][number] | undefined; typing: boolean },
-): { after: HeldPreview["after"]; fees: StandingFees } {
-  const ledger = useLedger();
-  const receiptId = last?.id;
-  const fees = useMemo(
-    () => feesAgreedWith(ledger, { chargeId: charge.id, receiptId }),
-    [ledger, charge.id, receiptId],
-  );
-  const without = useMemo(
-    () => (after && !typing ? withoutAgreedFees(after, fees) : after),
-    [after, typing, fees],
-  );
-  return { after: without, fees };
-}
-
-export function HeldReceiptPanel({
+/** A receipt that came in otherwise than it was written, when something was agreed after it. */
+export function FixHeldPanel({
   charge,
-  deed,
   tabs,
   onDone,
 }: {
   charge: Charge;
-  deed: "fix" | "withdraw";
   tabs: ReactElement;
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
   const ledger = useLedger();
-  const typing = deed === "fix";
   const last = lastHeld(charge) ?? charge.receipts.at(-1);
   const [fixed, setFixed] = useState(() => fixedOf(last, today));
   const cents = fixed.cents ?? 0;
-  const receipts = typing
-    ? charge.receipts.map((row) => (row === last ? { ...row, ...fixed, cents } : row))
-    : charge.receipts.filter((row) => row !== last);
-  const text = didWords(charge, {
-    told: ledger,
-    fixed: typing ? { cents, on: fixed.on } : null,
+  const text = formatMessage(
+    copyPt.ledgerDidCorrectReceipt,
+    money(cents),
+    date(fixed.on),
+    chargeLabel(charge, ledger).toLowerCase(),
+  );
+  const preview = useHeldPreview({
+    charge,
+    receipts: charge.receipts.map((row) => (row === last ? { ...row, ...fixed, cents } : row)),
+    text,
+    refunds: null,
   });
-  const preview = useHeldPreview({ charge, receipts, text, refunds: null });
-  const { refused } = preview;
-  const { after, fees } = useWithoutFees(preview, { charge, last, typing });
-  const title = copyPt.ledgerWithdraw;
+  const { after } = preview;
   useProposal(after);
-  const sentence = owedWords(preview, { id: charge.id, today });
   return (
     <Panel
-      action={typing ? copyPt.saveCorrection : title}
+      action={copyPt.saveCorrection}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       onSubmit={() => {
-        if (after) save(after, { text: typing ? text : didUndoWords(fees, text), after: onDone });
+        if (after) save(after, { text, after: onDone });
       }}
       ready={after !== null}
       saves
-      sentence={refused ? <span className={styles.failed}>{refused}</span> : sentence}
-      title={typing ? copyPt.ledgerCorrectReceipt : title}
-      tone={typing ? "primary" : "destructive"}
+      sentence={<Owed id={charge.id} preview={preview} />}
+      title={copyPt.ledgerCorrectReceipt}
     >
       {tabs}
-      {typing ? (
-        <FixedFields set={(patch) => setFixed((now) => ({ ...now, ...patch }))} value={fixed} />
-      ) : null}
+      <FixedFields set={(patch) => setFixed((now) => ({ ...now, ...patch }))} value={fixed} />
       <p className={styles.quiet}>{copyPt.ledgerReceiptHeld}</p>
-      <FeesAfter fees={fees} typing={typing} />
+      <FeesStay fees={feesAgreedWith(ledger, { chargeId: charge.id, receiptId: last?.id })} />
     </Panel>
   );
+}
+
+function Owed({ id, preview }: { id: string; preview: HeldPreview }): ReactElement {
+  const { today } = useStore();
+  const { refused } = preview;
+  return refused ? (
+    <span className={styles.failed}>{refused}</span>
+  ) : (
+    <>{owedWords(preview, { id, today })}</>
+  );
+}
+
+/** The last receipt never came in, and something was agreed over it: the result comes first. */
+export function useMistakeBox(charge: Charge, active: boolean): ReturnBox {
+  const ledger = useLedger();
+  const last = lastHeld(charge);
+  const receiptId = last?.id;
+  const text = formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge, ledger).toLowerCase());
+  const preview = useHeldPreview({
+    charge,
+    receipts: active ? charge.receipts.filter((row) => row !== last) : charge.receipts,
+    text,
+    refunds: null,
+  });
+  const fees = useMemo(
+    () => feesAgreedWith(ledger, { chargeId: charge.id, receiptId }),
+    [ledger, charge.id, receiptId],
+  );
+  // Only a receipt that never came in takes back what was agreed with it.
+  const next = useMemo(
+    () => preview.after && withoutAgreedFees(preview.after, fees),
+    [preview.after, fees],
+  );
+  return {
+    next,
+    text: didUndoWords(fees, text),
+    extras: {},
+    sentence: (
+      <>
+        {next ? (
+          <strong className="block">
+            {formatMessage(copyPt.ledgerTakeOff, money(last?.cents ?? 0))}
+          </strong>
+        ) : null}
+        <Owed id={charge.id} preview={preview} />
+      </>
+    ),
+    fields: (
+      <>
+        <p className={styles.quiet}>{copyPt.ledgerReceiptHeld}</p>
+        <FeesUndone fees={fees} />
+      </>
+    ),
+  };
 }
