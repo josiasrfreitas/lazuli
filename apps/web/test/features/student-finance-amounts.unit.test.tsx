@@ -89,7 +89,7 @@ void test("a discount and what the delay added are both told, also when they can
   // Thirty days late: a late fee of 5,00 and 2,50 of interest.
   await openPage(() => studentLedger([tuition(1, { due: "2026-11-26", own: { discount: 750 } })]));
   const [line] = amounts();
-  assert.match(line![1]!, /^−7,50 desconto\+5,00 multa\+\d,\d\d juros/u);
+  assert.match(line![1]!, /^−7,50 desc\. avulso\+5,00 multa\+\d,\d\d juros/u);
 });
 
 void test("what the end of an enrollment let go is not called a discount", async () => {

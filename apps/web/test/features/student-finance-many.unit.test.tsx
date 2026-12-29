@@ -106,12 +106,12 @@ void test("the line takes off the discount in force, as the panel does, whoever 
   );
   assert.match(
     await line(null, { discount: 1500 }),
-    /300,00−15,00 desconto−20,00 créditoDesconto −15,00, Crédito de pagamento a mais −20,00/u,
+    /300,00−15,00 desc\. avulso−20,00 créditoDesconto avulso −15,00, Crédito de pagamento a mais −20,00/u,
   );
   // The one of the installment takes the place of the one in the contract.
   assert.match(
     await line(1000, { discount: 1500 }),
-    /300,00−15,00 desconto−20,00 créditoDesconto −15,00, Crédito de pagamento a mais −20,00/u,
+    /300,00−15,00 desc\. avulso−20,00 créditoDesconto avulso −15,00, Crédito de pagamento a mais −20,00/u,
   );
   assert.match(
     await line(1000, { discount: 0 }),
