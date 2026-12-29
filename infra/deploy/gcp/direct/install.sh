@@ -17,7 +17,8 @@ if [[ $stage == prod ]]; then
   }
   address=$(docker inspect -f '{{(index .NetworkSettings.Networks "lazuli-web").IPAddress}}' "$web")
   install -d -m 0755 /opt/lazuli-direct
-  printf '%s' "$address" >/opt/lazuli-direct/upstream
+  printf '%s' "$address" >/opt/lazuli-direct/upstream.new
+  mv -f /opt/lazuli-direct/upstream.new /opt/lazuli-direct/upstream
 fi
 image=$(cd /opt/lazuli && python3 -B prepare.py image)
 # Extract the same pinned Caddy binary as the app without reading the running container.

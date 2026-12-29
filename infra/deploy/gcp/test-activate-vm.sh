@@ -19,6 +19,7 @@ docker() { return 0; }
 ss() { return 0; }
 systemctl() {
   if [[ $1 == is-active ]]; then return 1; fi
+  if [[ -f $root/stuck && $* == "disable --now lazuli-web@"* ]]; then return 1; fi
   if [[ $1 != daemon-reload && $1 != enable ]]; then log "$@"; fi
 }
 if [[ $(uname) == Darwin ]]; then
@@ -56,6 +57,15 @@ restart lazuli-web@2.service [traffic 172.30.0.3]
 disable --now lazuli-web@2.service [traffic 172.30.0.3]
 LOG
 jq -e '.image == "B"' "$root/lazuli/config.json"
+
+# The old website refuses to stop after the move. The rollback still finds it.
+touch "$root/stuck"
+if activate C true deploy; then exit 1; fi
+rm "$root/stuck"
+jq -e '.image == "B"' "$root/lazuli-releases/previous/config.json"
+activate B true deploy
+activate A true deploy
+activate B true deploy
 
 activate A false rollback
 jq -e '.image == "A" and (.enableWorker == false)' "$root/lazuli/config.json"

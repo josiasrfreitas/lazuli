@@ -80,6 +80,13 @@ stop_failed_release() {
   echo "The website may already be the new one, but the activation did not finish and the worker is off. Verify VM shutdown and worker disconnection before recovery." >&2
 }
 trap stop_failed_release ERR
+# First of all, so that a rollback finds the old release even if something below fails.
+if [[ -n $old ]]; then
+  old_image=$(jq -er .image "$old/config.json")
+  if [[ -f $old/activated && $old_image != "$next_image" ]]; then
+    link_release "$old" "$previous"
+  fi
+fi
 if [[ -n $retiring ]]; then
   # An answer from the assistant takes up to two minutes. Idle connections close in ten seconds.
   for ((i = 0; i < 75; i++)); do
@@ -91,12 +98,6 @@ fi
 
 if [[ -f /etc/systemd/system/lazuli.service ]]; then
   systemctl disable --now lazuli.service
-fi
-if [[ -n $old ]]; then
-  old_image=$(jq -er .image "$old/config.json")
-  if [[ -f $old/activated && $old_image != "$next_image" ]]; then
-    link_release "$old" "$previous"
-  fi
 fi
 link_release "$next" "$current"
 install -m 0644 "$next/lazuli.service" /etc/systemd/system/lazuli.service
