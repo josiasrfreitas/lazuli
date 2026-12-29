@@ -28,7 +28,7 @@ import {
 import { sheetTotals } from "./sheet-totals";
 import { initialSheet } from "./sheet-initial";
 import { payerLacks } from "./payer";
-import { forgetSheet, keepSheet, sheetDraft } from "./sheet-draft";
+import { forgetSheet, keepSheet, openedSheet, sheetDraft } from "./sheet-draft";
 import { useSchoolTerms } from "./school-terms";
 import { resaleLacks } from "./sheet-resale";
 import { blockedBy, chargesSomeone, savingOf, type Blocked } from "./sheet-save";
@@ -87,10 +87,11 @@ function useOffer(
   return offer;
 }
 
-/** Kept as it is typed: leaving the page by any way finds it here, and the browser asks first. */
+/** Kept as it is typed: coming back finds it here, and while it is open the browser asks first. */
 export function useKept({ target, state, from }: SheetDraft, dirty: boolean): () => void {
   const { studentId } = useLedger();
   const recorded = useRef(false);
+  useEffect(() => openedSheet(studentId, target), [studentId, target]);
   useEffect(() => {
     if (recorded.current) return;
     if (dirty) keepSheet(studentId, { target, state, ...(from && { from }) });

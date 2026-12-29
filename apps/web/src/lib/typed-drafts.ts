@@ -20,6 +20,9 @@ const storedSchema = z.record(
   z.object({ seen: valueSchema.optional(), value: z.record(z.string(), valueSchema) }),
 );
 const owners = new Map<string, Drafts>();
+type Form = { owner: string; key: string };
+/** The forms on the screen now. A draft outlives its form, and is then nothing to be asked about. */
+const openForms = new Set<Form>();
 
 /** The browser may refuse to keep it; the page goes on with what is in memory. */
 function storage<T>(use: (session: Storage) => T): T | null {
@@ -44,16 +47,40 @@ function draftsOf(owner: string): Drafts {
 function warn(event: BeforeUnloadEvent): void {
   event.preventDefault();
 }
+/** A file cannot be written in the browser, so it goes even when the rest of what was typed stays. */
+const holdsFile = (value: TypedValue): boolean =>
+  value instanceof File ||
+  (typeof value === "object" &&
+    value !== null &&
+    Object.values(value).some((part: TypedValue) => holdsFile(part)));
+const isLostOnReload = (draft: TypedDraft | undefined): boolean =>
+  draft !== undefined && (draft.inMemory === true || holdsFile(draft.value));
+/** The browser asks first only when a form on the screen has what loading again would lose. */
+function guard(): void {
+  const loses = [...openForms].some(({ owner, key }) =>
+    isLostOnReload(owners.get(owner)?.get(key)),
+  );
+  // Added twice it is still one.
+  if (loses) globalThis.addEventListener("beforeunload", warn);
+  else globalThis.removeEventListener("beforeunload", warn);
+}
+/** Called while a form is on the screen; what comes back says that it left. */
+export function openTyped(owner: string, key: string): () => void {
+  const form = { owner, key };
+  openForms.add(form);
+  guard();
+  return () => {
+    openForms.delete(form);
+    guard();
+  };
+}
 function written(owner: string, drafts: Drafts): void {
   const stored = [...drafts].filter(([, { inMemory }]) => !inMemory);
   storage((session) => {
     if (stored.length === 0) session.removeItem(PREFIX + owner);
     else session.setItem(PREFIX + owner, JSON.stringify(Object.fromEntries(stored)));
   });
-  const some = [...owners.values()].some(({ size }) => size > 0);
-  // Added twice it is still one.
-  if (some) globalThis.addEventListener("beforeunload", warn);
-  else globalThis.removeEventListener("beforeunload", warn);
+  guard();
 }
 
 export function typedDraft(owner: string, key: string): TypedDraft | null {
@@ -64,7 +91,7 @@ export function lastTyped(owner: string, prefix: string): TypedDraft | null {
   const known = [...draftsOf(owner)].findLast(([key]) => key.startsWith(prefix));
   return known?.[1] ?? null;
 }
-export function keepTyped({ owner, key }: { owner: string; key: string }, draft: TypedDraft): void {
+export function keepTyped({ owner, key }: Form, draft: TypedDraft): void {
   const drafts = draftsOf(owner);
   drafts.delete(key);
   drafts.set(key, draft);
@@ -77,7 +104,7 @@ export function forgetTyped(owner: string, key: string): void {
 /** Of every record, when the person signs out. */
 export function clearTypedDrafts(): void {
   owners.clear();
-  globalThis.removeEventListener("beforeunload", warn);
+  guard();
   storage((session) => {
     for (const key of Object.keys(session)) if (key.startsWith(PREFIX)) session.removeItem(key);
   });
