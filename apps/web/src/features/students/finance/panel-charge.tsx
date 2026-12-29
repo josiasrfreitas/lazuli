@@ -13,6 +13,7 @@ import {
   takesMoney,
   hasLaterFacts,
   lastHeld,
+  withoutImported,
   withoutLastReceipt,
   type Account,
   type Charge,
@@ -336,7 +337,7 @@ function WaysBack({
   const hadPart = refunds.some(({ sourceId }) => sourceId === last?.id);
   // What came later was worked out over this receipt, so it goes back first.
   const held = hasLaterFacts(accountOf(ledger, charge));
-  const without = withoutLastReceipt(ledger, charge.id);
+  const without = withoutImported(withoutLastReceipt(ledger, charge.id), ledger);
   const did = formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge, ledger).toLowerCase());
   const never = owedAfter(charge, { before: ledger, after: without, deed: "withdraw", today });
   const withdraw = (): void => {

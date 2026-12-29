@@ -239,6 +239,16 @@ export function buildLedger(
       ? left.id.localeCompare(right.id)
       : left.start.localeCompare(right.start),
   );
+  const unmatched = rows.charges.flatMap((row, index) => {
+    const adjustments = row.adjustments.filter(({ imported }) => !imported);
+    if (adjustments.length === row.adjustments.length) return [];
+    const contract = row.contractId ? contracts.get(row.contractId) : undefined;
+    const { cents, own } = ledgerCharge(
+      { ...row, adjustments },
+      { contract, enrollmentId: charges[index]!.enrollmentId, timeline: timelines[row.id]! },
+    ).charge;
+    return [[row.id, { cents, own }] as const];
+  });
   const facts = {
     enrollments,
     charges,
@@ -259,6 +269,7 @@ export function buildLedger(
     details: {
       ...ledgerDetails(rows, new Map(rows.contracts.map((row) => [row.id, enrollmentIdOf(row)]))),
       semesters: semestersIn(rows, enrollments),
+      ...(unmatched.length > 0 && { unmatched: Object.fromEntries(unmatched) }),
     },
     classes: rows.classes,
     semesters: rows.semesters,

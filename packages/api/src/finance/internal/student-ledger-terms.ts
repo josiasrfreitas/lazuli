@@ -48,10 +48,27 @@ async function writeDiscount(
 ): Promise<void> {
   const { charge, change } = input;
   if (change === 0) return;
-  const rows = await database.installmentAdjustment.findMany({
-    where: { installmentId: charge.id, role: "FIXED_DISCOUNT" },
-    select: { id: true, amountCents: true },
+  const found = await database.installmentAdjustment.findMany({
+    where: {
+      installmentId: charge.id,
+      OR: [
+        { role: "FIXED_DISCOUNT" },
+        // Read as a discount of the charge, whoever wrote it: older screens and the import.
+        {
+          role: null,
+          paymentAllocationId: null,
+          chargeOnly: false,
+          type: { in: ["DISCOUNT", "CORRECTION"] },
+          amountCents: { lt: 0 },
+        },
+      ],
+    },
+    select: { id: true, amountCents: true, role: true },
   });
+  const fixed = found.filter(({ role }) => role !== null);
+  const left = fixed.reduce((sum, row) => sum + row.amountCents, -change);
+  // They stay as they are while the discount only grows.
+  const rows = left > 0 ? found : fixed;
   const amountCents = rows.reduce((sum, row) => sum + row.amountCents, -change);
   await database.installmentAdjustment.updateMany({
     where: { id: { in: rows.map(({ id }) => id) } },

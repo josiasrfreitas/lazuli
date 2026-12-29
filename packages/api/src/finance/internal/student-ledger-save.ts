@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import type { Prisma } from "@lazuli/db";
-import { flipChange, rewindTo, sameFacts } from "@lazuli/domain/student-ledger";
+import { flipChange, rewindTo, sameFacts, withoutImported } from "@lazuli/domain/student-ledger";
 import {
   z,
   ledgerChargeSchema,
@@ -322,10 +322,13 @@ export async function saveStudentLedger(
     (values.others ?? []).map(({ chargeId }) => chargeId),
   );
   if (repeated) return ledger;
-  const wanted = {
-    enrollments: sheetAsStored(replaced(ledger.enrollments, values.enrollments), values.sheet),
-    charges: replaced(ledger.charges, values.charges),
-  };
+  const wanted = withoutImported(
+    {
+      enrollments: sheetAsStored(replaced(ledger.enrollments, values.enrollments), values.sheet),
+      charges: replaced(ledger.charges, values.charges),
+    },
+    ledger,
+  );
   assertStillOwed(ledger, wanted);
   const others = await otherGoals(request);
   await assertFamily(request, ledger);

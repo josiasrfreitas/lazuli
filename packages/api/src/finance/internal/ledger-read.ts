@@ -245,7 +245,13 @@ async function loadInstallmentEntries<Row extends { id: string }>(
   const installmentIds = installments.map((installment) => installment.id);
   const adjustments = await database.installmentAdjustment.findMany({
     where: { installmentId: { in: installmentIds }, deletedAt: null },
-    select: { installmentId: true, amountCents: true, role: true, paymentAllocationId: true },
+    select: {
+      installmentId: true,
+      amountCents: true,
+      role: true,
+      reason: true,
+      paymentAllocationId: true,
+    },
   });
   const allocations = await database.paymentAllocation.findMany({
     where: {

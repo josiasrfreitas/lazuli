@@ -8,7 +8,7 @@ config:
   lazuli-gcp:optionalSecrets:
     - OPENAI_API_KEY
     - ANTHROPIC_API_KEY
-  lazuli-gcp:migrationImage: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-prod/lazuli@sha256:050d850bf551219c66bbfa3d654b4269032f2025c328da2950d5935e1d267a9d
+  lazuli-gcp:migrationImage: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-prod/lazuli@sha256:fcb2bf29addbc9882ea02dfee4b7c64177c14e1077153b547db0bb41dd06b57c
   lazuli-gcp:h2cImages:
     - us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-prod/lazuli@sha256:2607b6ce32f744364621d0794c1923982d903e00839d4edb7c7617c2df7024fc
   lazuli-gcp:image: us-central1-docker.pkg.dev/united-bebop-515312-q5/lazuli-prod/lazuli@sha256:2607b6ce32f744364621d0794c1923982d903e00839d4edb7c7617c2df7024fc
