@@ -1,4 +1,5 @@
-import type { ReactElement, ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@lazuli/ui";
 import {
   chargeStatus,
   expectedOn,
@@ -22,74 +23,79 @@ export function Ink({ pencil, children }: { pencil: boolean; children: ReactNode
   );
 }
 
-type Kind = "discount" | "punctual" | "credit" | "lateFee" | "interest" | "forgiven";
-/** What comes off the price, and what the delay added to it. */
-const SIDES = {
-  less: ["discount", "punctual", "credit"],
-  more: ["lateFee", "interest", "forgiven"],
-  lateFee: ["lateFee"],
-  interest: ["interest", "forgiven"],
-} as const satisfies Record<string, readonly Kind[]>;
-type Side = keyof typeof SIDES;
-/** Which discount it is, in the column that already says it is one. */
-const SHORT: Partial<Record<Kind, string>> = {
-  punctual: copyPt.upToDate2,
+const KINDS = ["discount", "punctual", "credit", "forgiven", "lateFee", "interest"] as const;
+type Kind = (typeof KINDS)[number];
+/** In the line, one word for each; its whole name is in the sum. */
+const SHORT: Record<Kind, string> = {
   discount: copyPt.ledgerFixedShort,
+  punctual: copyPt.upToDate2,
   credit: copyPt.ledgerCreditShort,
+  forgiven: copyPt.ledgerOneOffShort,
+  lateFee: copyPt.payLateFee.toLowerCase(),
+  interest: copyPt.interestCharges.toLowerCase(),
 };
 const signed = (cents: number): string =>
   `${cents < 0 ? "−" : "+"}${money(Math.abs(cents)).replace(/^R\$\s*/u, "")}`;
 
-type Difference = { cents: number; words: string; short: string };
-/** What the charge costs apart from its price, by the same sum that its panel shows. */
-function differenceOf({ account, today }: Facts, side: Side): Difference | null {
-  if (account.charge.canceled) return null;
-  const own = statementOf(account, today).rows.flatMap(({ kind, cents }) => {
-    const known = SIDES[side].find((name) => name === kind);
-    return known && cents !== 0 ? [{ kind: known, cents }] : [];
-  });
-  const cents = own.reduce((sum, row) => sum + row.cents, 0);
-  // What was let go is part of how it ended, and is told there.
-  if (side === "less" ? cents >= 0 : cents <= 0) return null;
-  return {
-    cents,
-    words: own.map((row) => `${ROW_LABEL[row.kind]} ${signed(row.cents)}`).join(", "),
-    short: own.flatMap(({ kind }) => SHORT[kind] ?? []).join(" + "),
-  };
-}
-
 type Facts = { account: Account; today: string };
-/** One difference, which says what it is made of to who asks. */
-function Signed({ cents, words }: Difference): ReactElement {
+type Part = { kind: Kind; cents: number; label: string; short: string };
+/** All that sets what the charge comes to apart from its price, as its panel adds it up. */
+function partsOf({ account, today, ended }: Facts & { ended: boolean }): Part[] {
+  if (account.charge.canceled) return [];
+  // What the end of the enrollment let go is no discount that somebody gave.
+  const letGo = ended && (account.charge.settled?.forgiven ?? 0) > 0;
+  const { rows } = statementOf(account, today);
+  return KINDS.flatMap((kind): Part[] => {
+    const cents = rows.reduce((sum, row) => (row.kind === kind ? sum + row.cents : sum), 0);
+    if (cents === 0) return [];
+    if (kind !== "forgiven") return [{ kind, cents, label: ROW_LABEL[kind], short: SHORT[kind] }];
+    return letGo
+      ? [{ kind, cents, label: ROW_LABEL[kind], short: copyPt.ledgerLetGoShort }]
+      : [{ kind, cents, label: copyPt.ledgerOneOffDiscount, short: SHORT[kind] }];
+  });
+}
+
+function Sum({ price, parts }: { price: number; parts: readonly Part[] }): ReactElement {
+  const net = parts.reduce((sum, { cents }) => sum + cents, 0);
   return (
-    <span data-less={cents < 0 || undefined} title={words}>
-      <span aria-hidden="true">{signed(cents)}</span>
-      <span className="sr-only">{words}</span>
+    <span className={styles.sum}>
+      <span>{copyPt.amount}</span>
+      <span>{money(price)}</span>
+      {parts.map(({ kind, cents, label }) => (
+        <Fragment key={kind}>
+          <span>{label}</span>
+          <span>{signed(cents)}</span>
+        </Fragment>
+      ))}
+      <strong>{copyPt.total}</strong>
+      <strong>{money(price + net)}</strong>
     </span>
   );
 }
 
-/** Beside the price, in the same line: in green what comes off it, then what the delay added. */
-export function BesidePrice(facts: Facts): ReactElement {
-  const less = differenceOf(facts, "less");
-  const more = differenceOf(facts, "more");
+/**
+ * Between the price and what it comes to: how much one is apart from the other, and why. The whole
+ * sum opens over it, and is also in the panel that the line opens, for whoever has no pointer.
+ */
+export function Difference({ ended, ...facts }: Facts & { ended: boolean }): ReactNode {
+  const parts = partsOf({ ...facts, ended });
+  const net = parts.reduce((sum, { cents }) => sum + cents, 0);
+  if (net === 0) return null;
   return (
-    <span className={styles.differences}>
-      {less ? <Signed {...less} /> : null}
-      {more ? <Signed {...more} /> : null}
-    </span>
+    <Tooltip>
+      <TooltipTrigger render={<span className={styles.difference} />}>
+        <span aria-hidden="true">
+          {signed(net)} <small>{parts.map(({ short }) => short).join(" + ")}</small>
+        </span>
+        <span className="sr-only">
+          {parts.map(({ label, cents }) => `${label} ${signed(cents)}`).join(", ")}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        <Sum parts={parts} price={facts.account.charge.cents} />
+      </TooltipContent>
+    </Tooltip>
   );
-}
-
-/** The same, with a column for each. */
-export function Apart({ side, ...facts }: Facts & { side: Exclude<Side, "more"> }): ReactNode {
-  const row = differenceOf(facts, side);
-  return row ? (
-    <span className={styles.apart}>
-      <Signed {...row} />
-      {row.short ? <small aria-hidden="true">{row.short}</small> : null}
-    </span>
-  ) : null;
 }
 
 /** What the charge comes to: what came in or, before that, what it takes to pay it today. */

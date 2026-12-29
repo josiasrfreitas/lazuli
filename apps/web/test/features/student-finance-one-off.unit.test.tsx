@@ -100,7 +100,7 @@ void test("the reason stays in sight on the charge it was given to", async () =>
       ],
     }),
   );
-  assert.match(said(rowOf("10/01/2027")), /Paga desconto avulso de R\$ 100,00/u);
+  assert.match(said(rowOf("10/01/2027")), /avulso.*Desconto avulso −100,00.*Paga$/u);
   await openCharge("10/01/2027");
   assert.match(said(panel()), /Motivo do desconto: Combinado com a família/u);
 });

@@ -11,7 +11,7 @@ import {
   said,
   submit,
 } from "../support/student-finance-page.js";
-import { chargeId, studentLedger, tuition } from "../support/student-ledger.js";
+import { chargeId, paid, studentLedger, tuition } from "../support/student-ledger.js";
 
 const { changeLines } = await import("../../src/features/students/finance/texts.js");
 afterEach(closePage);
@@ -73,6 +73,13 @@ void test("already paid: the panel, the pencil and what is sent are the same mon
   );
 });
 
+/** Where the credit comes from: more came in than it cost. */
+const settledBefore = paid(9, { due: "2026-11-10" });
+const overpaid: Charge = {
+  ...settledBefore,
+  receipts: settledBefore.receipts.map((row) => ({ ...row, cents: row.cents + 2000 })),
+  settled: { ...settledBefore.settled!, excess: 2000 },
+};
 const line = async (discount: number | null, own: Charge["own"]): Promise<string> => {
   const base = studentLedger([
     tuition(2, {
@@ -81,6 +88,7 @@ const line = async (discount: number | null, own: Charge["own"]): Promise<string
       own,
       credits: [{ from: chargeId(9), cents: 2000 }],
     }),
+    overpaid,
   ]);
   const [enrollment] = base.enrollments;
   const [rule] = enrollment!.rules;
@@ -94,27 +102,27 @@ const line = async (discount: number | null, own: Charge["own"]): Promise<string
 void test("the line takes off the discount in force, as the panel does, whoever agreed it", async () => {
   assert.match(
     await line(1000, {}),
-    /300,00−30,00Desconto −10,00, Crédito de pagamento a mais −20,00/u,
+    /300,00−30,00 fixo \+ créditoDesconto −10,00, Crédito de pagamento a mais −20,00/u,
   );
   assert.match(
     await line(null, { discount: 1500 }),
-    /300,00−35,00Desconto −15,00, Crédito de pagamento a mais −20,00/u,
+    /300,00−35,00 fixo \+ créditoDesconto −15,00, Crédito de pagamento a mais −20,00/u,
   );
   // The one of the installment takes the place of the one in the contract.
   assert.match(
     await line(1000, { discount: 1500 }),
-    /300,00−35,00Desconto −15,00, Crédito de pagamento a mais −20,00/u,
+    /300,00−35,00 fixo \+ créditoDesconto −15,00, Crédito de pagamento a mais −20,00/u,
   );
   assert.match(
     await line(1000, { discount: 0 }),
-    /300,00−20,00Crédito de pagamento a mais −20,00/u,
+    /300,00−20,00 créditoCrédito de pagamento a mais −20,00/u,
   );
 });
 
 void test("what was let go of a charge paid in part is said beside it and in the history", async () => {
   const closed = { ...partly, settled: { ...NOTHING_SETTLED, forgiven: 15_000 } };
   await openPage(() => studentLedger([closed]));
-  assert.match(said(rowOf("10/12/2026")), /Paga desconto avulso de R\$ 150,00/u);
+  assert.match(said(rowOf("10/12/2026")), /−150,00 avulso.*Paga$/u);
   const lines = changeLines(
     {
       enrollments: [],
