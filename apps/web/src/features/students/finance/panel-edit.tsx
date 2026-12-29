@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import { useId, useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import {
   accountOf,
@@ -49,7 +49,7 @@ import { Resumed } from "./resumed";
 import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
 import { unfitCharge, type UnfitCharge } from "./terms-fit";
-import { chargeLabel, movedWords, plural, unfitWords, type Told } from "./texts";
+import { chargeLabel, movedWords, plural, thisCharge, unfitWords, type Told } from "./texts";
 import styles from "./panel.module.css";
 
 /** The ones after this one that still owe, but keep their date, or their amount. */
@@ -425,7 +425,10 @@ function Reach({ form, reached }: { form: Form; reached: string }): ReactElement
   );
 }
 
-/** Reactivating is done at once and can be undone; the others say what they do before. */
+/**
+ * Apart from the form, since each one is about the whole charge. Reactivating is done at once and
+ * can be undone; the others say what they do before.
+ */
 function Deeds({
   charge,
   onDeed,
@@ -435,6 +438,7 @@ function Deeds({
 }): ReactElement {
   const { save, saving, today } = useStore();
   const ledger = useLedger();
+  const titleId = useId();
   const reactivate = (): void => {
     const deed = { do: "reactivate" } as const;
     const next = editMany<LedgerFacts>(ledger, { ids: [charge.id], deed, today });
@@ -443,25 +447,34 @@ function Deeds({
     });
   };
   return (
-    <div className={styles.pair}>
-      {charge.canceled ? (
-        <Button disabled={saving} onClick={reactivate} size="sm" type="button" variant="secondary">
-          {copyPt.ledgerReactivate}
+    <section aria-labelledby={titleId} className={styles.section}>
+      <h3 id={titleId}>{thisCharge(charge, ledger)}</h3>
+      <div className={styles.pair}>
+        {charge.canceled ? (
+          <Button
+            disabled={saving}
+            onClick={reactivate}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {copyPt.ledgerReactivate}
+          </Button>
+        ) : null}
+        {takesMoney(accountOf(ledger, charge)) ? (
+          <Button onClick={() => onDeed("cancel")} size="sm" type="button" variant="secondary">
+            {copyPt.ledgerCancelCharge}
+          </Button>
+        ) : null}
+        <Button
+          onClick={() => onDeed("remove")}
+          size="sm"
+          type="button"
+          variant="destructive-outline"
+        >
+          {copyPt.delete}
         </Button>
-      ) : null}
-      {takesMoney(accountOf(ledger, charge)) ? (
-        <Button onClick={() => onDeed("cancel")} size="sm" type="button" variant="secondary">
-          {copyPt.ledgerCancelCharge}
-        </Button>
-      ) : null}
-      <Button
-        onClick={() => onDeed("remove")}
-        size="sm"
-        type="button"
-        variant="destructive-outline"
-      >
-        {copyPt.delete}
-      </Button>
-    </div>
+      </div>
+    </section>
   );
 }
