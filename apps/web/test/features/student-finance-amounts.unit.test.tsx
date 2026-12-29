@@ -85,31 +85,6 @@ void test("where there is little room, the closed panel changes nothing in the l
   assert.deepEqual(amounts(), LINES);
 });
 
-void test("the closed panel leaves room for the reason of a discount", async () => {
-  screenOf(1280);
-  const before = { ...tuition(1, { due: "2027-01-10" }), extended: null };
-  const after = { ...before, own: { discount: 3000 } };
-  await openPage(() =>
-    studentLedger([after], {
-      changes: [
-        {
-          id: "00000000-0000-4000-8000-0000000000c2",
-          at: "2026-12-20T12:00:00.000Z",
-          text: "Mensalidade de 10/01/2027 mudou. Motivo: Indicação de aluno",
-          undone: false,
-          newPayer: null,
-          enrollments: [],
-          charges: [{ id: before.id, before, after }],
-          others: [],
-        },
-      ],
-    }),
-  );
-  assert.doesNotMatch(amounts()[0]![1]!, /Indicação/u);
-  await settle(() => press("Fechar"));
-  assert.match(amounts()[0]![1]!, /Indicação de aluno$/u);
-});
-
 void test("a late charge with a one-off discount tells both, and they add up to what it owes", async () => {
   await openPage(() => studentLedger([tuition(1, { due: "2026-11-26", own: { discount: 6000 } })]));
   const [line] = amounts();

@@ -74,7 +74,7 @@ tr[data-status="open"] .due {
 
 /* The panel is closed: the sum is written out, and takes most of the room there is. */
 .scroll[data-roomy="true"] th[data-col="difference"] {
-  width: 24rem;
+  width: 20rem;
 }
 
 .scroll[data-roomy="true"] th[data-col="total"] {
@@ -98,14 +98,6 @@ tr[data-status="open"] .due {
   display: flex;
   flex-wrap: wrap;
   column-gap: 1.25rem;
-}
-
-/* Whatever it says, the line stays one line; all of it is in the title and in the panel. */
-.reason {
-  overflow: hidden;
-  min-width: 0;
-  flex: 1 1 0;
-  text-overflow: ellipsis;
 }
 
 /* The price recedes where the eye looks for what is paid; only what it comes to is in full ink. */

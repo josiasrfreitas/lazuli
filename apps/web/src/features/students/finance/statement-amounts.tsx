@@ -76,14 +76,8 @@ function Sum({ price, parts }: { price: number; parts: readonly Part[] }): React
 const said = (parts: readonly Part[]): string =>
   parts.map(({ label, cents }) => `${label} ${signed(cents)}`).join(", ");
 
-/** With the panel closed there is room to write each part out, and why somebody gave a discount. */
-function InFull({
-  parts,
-  reason,
-}: {
-  parts: readonly Part[];
-  reason: string | null;
-}): ReactElement {
+/** With the panel closed there is room to write each part out; why it was given is in the panel. */
+function InFull({ parts }: { parts: readonly Part[] }): ReactElement {
   return (
     <span className={styles.parts}>
       <span aria-hidden="true">
@@ -94,24 +88,19 @@ function InFull({
         ))}
       </span>
       <span className="sr-only">{said(parts)}</span>
-      {reason ? (
-        <small className={styles.reason} title={reason}>
-          {reason}
-        </small>
-      ) : null}
     </span>
   );
 }
 
-type DifferenceProps = Facts & { ended: boolean; roomy: boolean; reason: string | null };
+type DifferenceProps = Facts & { ended: boolean; roomy: boolean };
 /**
  * Between the price and what it comes to: how much one is apart from the other, and why. In little
  * room the whole sum opens over it; it is also in the panel, for whoever has no pointer.
  */
-export function Difference({ roomy, reason, ...facts }: DifferenceProps): ReactNode {
+export function Difference({ roomy, ...facts }: DifferenceProps): ReactNode {
   const parts = partsOf(facts);
   const net = parts.reduce((sum, { cents }) => sum + cents, 0);
-  if (roomy && parts.length > 0) return <InFull parts={parts} reason={reason} />;
+  if (roomy && parts.length > 0) return <InFull parts={parts} />;
   if (net === 0) return null;
   return (
     <Tooltip>

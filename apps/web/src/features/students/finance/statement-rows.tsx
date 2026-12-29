@@ -122,8 +122,6 @@ export type ChargeRowProps = {
   pickable: boolean;
   /** The panel is closed: there is room to write out what sets the price apart. */
   roomy: boolean;
-  /** Why somebody gave it a discount. */
-  reason: string | null;
 };
 
 type Pencils = Record<"due" | "cents" | "receipts" | "status", boolean>;
@@ -163,12 +161,12 @@ export function HeadRow(): ReactElement {
   );
 }
 
-type AmountsProps = Pick<ChargeRowProps, "account" | "today" | "roomy" | "reason"> & {
+type AmountsProps = Pick<ChargeRowProps, "account" | "today" | "roomy"> & {
   ended: boolean;
   pencils: Pencils;
 };
 /** The price, what makes it more or less, and what it comes to. */
-function Amounts({ account, ended, pencils, today, roomy, reason }: AmountsProps): ReactElement {
+function Amounts({ account, ended, pencils, today, roomy }: AmountsProps): ReactElement {
   return (
     <>
       <TableCell className="text-right">
@@ -177,7 +175,7 @@ function Amounts({ account, ended, pencils, today, roomy, reason }: AmountsProps
         </span>
       </TableCell>
       <TableCell data-col="difference">
-        <Difference {...{ account, ended, reason, roomy, today }} />
+        <Difference {...{ account, ended, roomy, today }} />
       </TableCell>
       <TableCell data-col="total">
         <Total
@@ -197,7 +195,7 @@ const toldBy = (enrollment: LedgerEnrollment | null): { enrollments: LedgerEnrol
 /** Redraws only when something of its own changes, whatever is being typed beside it. */
 export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactElement {
   const { charge, was, account, gone, proposing, place, today, current, chosen } = props;
-  const { enrollment, pickable, reason, roomy } = props;
+  const { enrollment, pickable, roomy } = props;
   const { open, toggle } = useActions();
   const names = toldBy(enrollment);
   const row = useInSight(current);
@@ -239,7 +237,7 @@ export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactEl
       <TableCell>
         <Ink pencil={pencils.due}>{date(charge.due)}</Ink>
       </TableCell>
-      <Amounts {...{ account, ended, pencils, reason, roomy, today }} />
+      <Amounts {...{ account, ended, pencils, roomy, today }} />
       <TableCell data-col="status">
         <Ink pencil={pencils.status}>
           <span className={styles.status}>{gone ? copyPt.ledgerLeaves : text}</span>
