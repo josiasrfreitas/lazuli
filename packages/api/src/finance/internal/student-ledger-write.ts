@@ -355,10 +355,7 @@ export async function reachLedger(
     context,
     students.flatMap((student) => plansOf(student)),
   );
-  await returnImported(
-    context,
-    received.map(({ id, wanted }) => ({ id, receipts: wanted?.receipts ?? [] })),
-  );
+  await returnImported(context, received);
   await assertBooks(context, [...new Set(touched)]);
   await settleEnrollments(context, students);
   return confirm(context, { students, misfit });
