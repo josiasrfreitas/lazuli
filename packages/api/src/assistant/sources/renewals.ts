@@ -47,7 +47,7 @@ export const renewals: Source = {
   key: "lista_rematriculas",
   example: "situacao=Pendente",
   meaning:
-    "Turma e estagio_atual são da origem, pelo progresso individual no fim do semestre. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta.",
+    "Turma e estagio_atual são da origem, pelo progresso individual no fim do semestre. Todos os elegíveis por início do semestre alvo, inclusive sem proposta. Publicação exige publicada=true, recusa exige recusada=true. situacao é da campanha, confirmacao também inclui entrada direta. Já garantiu o semestre alvo só com situacao=Confirmou. estuda_hoje fala do semestre corrente, não do alvo.",
   date: {
     column: "data",
     basis: "snapshot",
@@ -71,7 +71,7 @@ export const renewals: Source = {
     ),
     estagio_destino: field("Estágio de destino", stage),
     confirmacao: field("Confirmação", day),
-    matriculado: field("Matriculado hoje", flag),
+    estuda_hoje: field("Estuda hoje", flag),
     tem_proposta: field("Tem proposta", flag),
     publicada: field("Publicada", flag),
     publicada_em: field("Publicada em", day),
@@ -127,7 +127,7 @@ export const renewals: Source = {
         situacao: row.status,
         estagio_destino: labels.stage(row.destination_id) ?? row.destination,
         confirmacao: row.confirmed,
-        matriculado: enrolled.has(row.student_id),
+        estuda_hoje: enrolled.has(row.student_id),
         tem_proposta: row.has_proposal,
         publicada: !!row.published,
         publicada_em: row.published,

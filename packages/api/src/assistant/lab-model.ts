@@ -60,6 +60,8 @@ function respond(results: Summary[]): object[] {
     },
     {
       type: "chart",
+      width: "full",
+      style: null,
       form: "bar",
       extra: [],
       split: null,
@@ -70,6 +72,8 @@ function respond(results: Summary[]): object[] {
     },
     {
       type: "table",
+      width: "full",
+      style: null,
       result,
       title: "Total de turmas por semestre",
       columns: ["semestre", "turmas"],

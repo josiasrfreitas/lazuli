@@ -1,3 +1,4 @@
+import { againIfExpired } from "./expired.js";
 import { SchemaReply } from "./record.js";
 import { WorkingCopies, checkSize } from "./retention.js";
 import type { History } from "./history.js";
@@ -10,7 +11,14 @@ import type { Context, StaffUser } from "../trpc/context.js";
 import { holdsCapability, isAdministrator } from "../trpc/rbac.js";
 import type { ResultRequest, ResultWindow } from "./answer.js";
 import type { Result, Results } from "./result.js";
-import { Aliases, createAliasBook, type AliasBook, directory, type Revealed } from "./aliases.js";
+import {
+  Aliases,
+  createAliasBook,
+  type AliasBook,
+  type NameHints,
+  directory,
+  type Revealed,
+} from "./aliases.js";
 import { sources } from "./sources/index.js";
 import { permitted, querySource, type Request } from "./sources/registry.js";
 import { SourceError, type Column, type Source } from "./sources/contract.js";
@@ -34,7 +42,7 @@ export type Conversation = {
   /** On cancellation or failure discard this turn’s ids. An id is never reassigned. */
   discard(ids: readonly string[]): Promise<void>;
   result(id: string): Promise<Result>;
-  mask(text: string, offered?: ReadonlySet<string>): Promise<string>;
+  mask(text: string, hints?: NameHints): Promise<string>;
   deliver(text: string): Promise<Revealed>;
   window(request: ResultRequest): Promise<ResultWindow>;
 };
@@ -201,27 +209,29 @@ function reader(
   const literals = new Map<string, string>();
   return async <T>(run: (read: Read) => Promise<T>): Promise<T> => {
     signal.throwIfAborted();
-    return session.db.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
-        await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
-        const actor = await identify(tx, session);
-        if (
-          scope(actor, session) !== state.scope ||
-          conversations.get(options.conversationId) !== state
-        )
-          deny();
-        const visible = sources
-          .filter((source) => holdsCapability(actor, ...source.capabilities))
-          .map((source) => permitted(source, actor));
-        const aliases = async (): Promise<Aliases> =>
-          new Aliases({ ...state, literals }, await directory(tx, visible));
-        const response = await run({ tx, actor, visible, aliases });
-        signal.throwIfAborted();
-        return response;
-      },
-      { timeout },
-    );
+    const read = (): Promise<T> =>
+      session.db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
+          await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
+          const actor = await identify(tx, session);
+          if (
+            scope(actor, session) !== state.scope ||
+            conversations.get(options.conversationId) !== state
+          )
+            deny();
+          const visible = sources
+            .filter((source) => holdsCapability(actor, ...source.capabilities))
+            .map((source) => permitted(source, actor));
+          const aliases = async (): Promise<Aliases> =>
+            new Aliases({ ...state, literals }, await directory(tx, visible));
+          const response = await run({ tx, actor, visible, aliases });
+          signal.throwIfAborted();
+          return response;
+        },
+        { timeout },
+      );
+    return againIfExpired(read, signal);
   };
 }
 async function readVisibleSource(
@@ -285,10 +295,10 @@ export async function openConversation(
       return Promise.resolve();
     },
     result: (id) => checked(() => Promise.resolve(saved(state, id))),
-    mask: (text, offered) =>
+    mask: (text, hints) =>
       checked(async ({ aliases }) => {
         const directoryEntries = await aliases();
-        return directoryEntries.mask(text, offered);
+        return directoryEntries.mask(text, hints);
       }),
     deliver: (text) =>
       checked(async ({ aliases, visible }) => {

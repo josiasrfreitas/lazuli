@@ -1,6 +1,7 @@
 import type { AnswerEvent } from "@lazuli/api";
 
 import recorded from "./answers.json";
+import { recordedResults, withTotals } from "./results";
 
 /*
  * Recorded answers, chosen by a word of the question; the last one takes any other question. The
@@ -25,6 +26,10 @@ const WAITS = new Map([
 /** Text goes out a word at a time, as a model writes it. */
 function stepsOf(event: Recorded["events"][number]): Step[] {
   if (event.type === "hold") return [{ wait: HELD, event: null }];
+  if (event.type === "part" && event.part.type === "chart") {
+    const part = withTotals(event.part, recordedResults.get(event.part.result));
+    return [{ wait: SHORT, event: { ...event, part } }];
+  }
   if (event.type !== "text") return [{ wait: WAITS.get(event.type) ?? SHORT, event }];
   return (event.delta.match(/\S+\s*/gu) ?? []).map((delta, index) => ({
     wait: index === 0 ? FIRST_WORD : 1,

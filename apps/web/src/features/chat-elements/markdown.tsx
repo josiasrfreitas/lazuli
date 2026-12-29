@@ -85,12 +85,12 @@ const components: Components = {
     <ol className="grid list-decimal gap-1 pl-5 text-body text-foreground">{children}</ol>
   ),
   li: ({ children }: Children) => <li className="pl-1">{children}</li>,
-  h1: ({ children }: Children) => <Heading>{children}</Heading>,
-  h2: ({ children }: Children) => <Heading>{children}</Heading>,
-  h3: ({ children }: Children) => <Heading>{children}</Heading>,
-  h4: ({ children }: Children) => <Heading>{children}</Heading>,
-  h5: ({ children }: Children) => <Heading>{children}</Heading>,
-  h6: ({ children }: Children) => <Heading>{children}</Heading>,
+  h1: ({ children }: Children) => <Heading level={1}>{children}</Heading>,
+  h2: ({ children }: Children) => <Heading level={2}>{children}</Heading>,
+  h3: ({ children }: Children) => <Heading level={3}>{children}</Heading>,
+  h4: ({ children }: Children) => <Heading level={4}>{children}</Heading>,
+  h5: ({ children }: Children) => <Heading level={5}>{children}</Heading>,
+  h6: ({ children }: Children) => <Heading level={6}>{children}</Heading>,
   hr: () => <hr className="border-border" />,
   blockquote: ({ children }: Children) => (
     <blockquote className="border-l-2 border-border-strong pl-3 text-muted-foreground">
@@ -120,9 +120,14 @@ const components: Components = {
   td: ({ children }: Children) => <TableCell>{children}</TableCell>,
 };
 
-function Heading({ children }: Children): ReactElement {
+function Heading({ children, level }: Children & { level: number }): ReactElement {
   // A reply sits under the page title and the turn; every markdown heading level renders as h3.
-  return <h3 className="text-control font-semibold text-heading">{children}</h3>;
+  // The level it was written at stays on it, for a chat that tells them apart.
+  return (
+    <h3 className="text-control font-semibold text-heading" data-level={level}>
+      {children}
+    </h3>
+  );
 }
 
 /** The assistant's reply as markdown, tolerant of the unfinished syntax of a streaming answer. */

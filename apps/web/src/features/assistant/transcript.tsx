@@ -20,10 +20,12 @@ import motion from "../catalog-blocks/motion.module.css";
 import { labCopy } from "../chat-lab/copy";
 import { AnswerActions } from "../chat-elements/message-actions";
 import { modelLabel } from "../chat-elements/model-select";
+import { effortLabel } from "./effort-select";
 import { TechnicalDetails } from "./technical-details";
 import styles from "./assistant.module.css";
 import { ChartPart } from "./chart-part";
 import { LapisMark, type LapisPose } from "./lapis-mark";
+import { NumbersPart } from "./numbers-part";
 import { Notice, PartBoundary } from "./part-frame";
 import { TablePart } from "./table-part";
 import { turnText, type Progress, type Turn, type TurnPart } from "./turn";
@@ -67,7 +69,9 @@ function TextPart({ text, streaming }: { text: string; streaming: boolean }): Re
     <Suspense
       fallback={<div className="min-w-0 whitespace-pre-wrap text-body text-foreground">{text}</div>}
     >
-      <Markdown streaming={streaming}>{text}</Markdown>
+      <div className={styles.prose}>
+        <Markdown streaming={streaming}>{text}</Markdown>
+      </div>
     </Suspense>
   );
 }
@@ -87,6 +91,9 @@ function PartView({ part, streaming }: { part: TurnPart; streaming: boolean }): 
     }
     case "table": {
       return <TablePart part={part} />;
+    }
+    case "numbers": {
+      return <NumbersPart part={part} />;
     }
     case "omitted": {
       return <Notice message={failureOf(part)} />;
@@ -149,6 +156,32 @@ function poseOf(turn: Turn): LapisPose {
   return turn.progress ? "thinking" : "answering";
 }
 
+/** The parts in their grid; the last one is still being written while nothing else is in progress. */
+function Parts({ running, turn }: { running: boolean; turn: Turn }): ReactElement | null {
+  if (turn.parts.length === 0) return null;
+  const last = turn.parts.at(-1);
+  return (
+    <div className={styles.parts}>
+      {turn.parts.map((part) => (
+        <div
+          className={cn(styles.part, motion.enter)}
+          data-part={part.type}
+          data-width={"width" in part ? part.width : undefined}
+          key={part.position}
+        >
+          <PartBoundary message={failureOf(part)}>
+            <PartView part={part} streaming={running && part === last && !turn.progress} />
+          </PartBoundary>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function authorLabel(model: string, effort: Turn["effort"]): string {
+  return effort ? `${modelLabel(model)} · ${effortLabel(effort)}` : modelLabel(model);
+}
+
 function Answer({
   turn,
   landing,
@@ -160,7 +193,6 @@ function Answer({
 }): ReactElement {
   const running = turn.status === "running";
   const text = turnText(turn);
-  const last = turn.parts.at(-1);
   return (
     <Message>
       <MessageContent>
@@ -169,17 +201,11 @@ function Answer({
           {copyPt.assistantName}
           {turn.model ? (
             <span className={cn("text-caption text-muted-foreground", motion.fade)}>
-              {modelLabel(turn.model)}
+              {authorLabel(turn.model, turn.effort)}
             </span>
           ) : null}
         </div>
-        {turn.parts.map((part) => (
-          <div className={cn("min-w-0", motion.enter)} key={part.position}>
-            <PartBoundary message={failureOf(part)}>
-              <PartView part={part} streaming={running && part === last && !turn.progress} />
-            </PartBoundary>
-          </div>
-        ))}
+        <Parts running={running} turn={turn} />
         {running && turn.progress ? <Waiting progress={turn.progress} /> : null}
         {turn.status === "stopped" || turn.status === "failed" ? (
           <Ending landing={landing} onRetry={onRetry} turn={turn} />

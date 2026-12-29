@@ -1,4 +1,10 @@
-import type { AnswerDetails, AnswerEvent, AnswerFailure, AnswerPart } from "@lazuli/api";
+import type {
+  AnswerDetails,
+  AnswerEvent,
+  AnswerFailure,
+  AnswerPart,
+  LapisEffort,
+} from "@lazuli/api";
 
 /*
  * One question and its answer, as the events build it. Pure, so the order of the parts, a stop in
@@ -21,6 +27,7 @@ export type Turn = {
   status: "running" | "done" | "stopped" | "failed";
   /** The model that answered, when the server names it. */
   model?: string;
+  effort?: LapisEffort;
   /** What is being done now; null while the answer itself is arriving. */
   progress: Progress | null;
   parts: readonly TurnPart[];
@@ -85,8 +92,8 @@ export function stopTurn(turn: Turn): Turn {
   return turn.status === "running" ? { ...turn, status: "stopped", progress: null } : turn;
 }
 
-function withModel(turn: Turn, model: string | undefined): Turn {
-  return model ? { ...turn, model } : turn;
+function withAuthor(turn: Turn, { model, effort }: Pick<Turn, "model" | "effort">): Turn {
+  return { ...turn, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
 }
 
 /** An omitted position alone cannot complete a turn. */
@@ -133,7 +140,7 @@ function applyKnown(turn: Turn, event: AnswerEvent): Turn | undefined {
       return withDetails(turn, event.details);
     }
     case "done": {
-      return finishTurn(withModel(turn, event.model));
+      return finishTurn(withAuthor(turn, event));
     }
   }
 }

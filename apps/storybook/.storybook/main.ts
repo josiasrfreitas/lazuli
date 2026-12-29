@@ -11,11 +11,12 @@ const config: StorybookConfig = {
       nextConfigPath: path.resolve(import.meta.dirname, "../../web/next.config.mjs"),
     },
   },
-  // The workspace packages are TypeScript that imports itself with the `.js` endings Node expects.
+  // Stories of whole web features resolve what the app resolves: its `~` and `.js` for a `.ts`.
   webpackFinal: (webpack) => ({
     ...webpack,
     resolve: {
       ...webpack.resolve,
+      alias: { ...webpack.resolve?.alias, "~": path.resolve(import.meta.dirname, "../../web/src") },
       extensionAlias: { ...webpack.resolve?.extensionAlias, ".js": [".ts", ".tsx", ".js"] },
     },
   }),

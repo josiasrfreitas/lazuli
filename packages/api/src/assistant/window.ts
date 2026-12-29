@@ -42,6 +42,17 @@ export function grants(result: Result): Set<string> {
   return tokens;
 }
 const unavailable = "Referência indisponível";
+/** People or classes that a calculation gathered in one cell. Each still needs its own grant. */
+const separators = /\s*[,;\n]\s*/gu;
+const reference = "(?:" + personKinds.join("|") + "|TURMA)_[0-9]+";
+const referenceList = new RegExp(
+  "^" + reference + String.raw`(?:\s*[,;\n]\s*` + reference + ")+$",
+  "u",
+);
+function listed(value: string, aliases: Aliases): string {
+  const shown = aliases.deliver(value.replaceAll(separators, ", "));
+  return shown.unknown.length > 0 ? unavailable : shown.text;
+}
 function inferredRole(value: string, sourceName: string): Role | undefined {
   if (sourceName !== "calcular") return undefined;
   for (const kind of ["person", "document", "class", "technical"] as const)
@@ -92,9 +103,16 @@ export function page(
     const column = available.get(key);
     if (!column) throw new SourceError("Coluna indisponível.");
     const shown = shownColumn(column, { result, labels });
+    // SQL can only name a crosstab column after the reference it stands for.
+    if (shown.label === undefined && aliasPattern.test(key) && patterns.person.test(key))
+      return { ...shown, label: deliver(key) };
     return shown.label === undefined ? shown : { ...shown, label: deliver(shown.label) };
   });
-  const display = projector(result, aliases);
+  const single = projector(result, aliases);
+  const display = (key: string, value: Cell): Cell =>
+    result.name === "calcular" && typeof value === "string" && referenceList.test(value)
+      ? listed(value, aliases)
+      : single(key, value);
   const project = (row: Row): Row =>
     Object.fromEntries(columns.map((key) => [key, display(key, row[key] ?? null)]));
   const rows = result.rows.map(project);

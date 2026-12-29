@@ -3,18 +3,30 @@ import type { Row } from "../result.js";
 import { OutOfScope, uncertainFilter } from "./coverage.js";
 import { Workspace } from "./workspace.js";
 import { maskLiterals, selects, surface } from "./sql-text.js";
-export async function partialResult(request: SqlRequest, rows: Row[]): Promise<boolean> {
-  const { tables, sql } = request;
+/** Whether the statement's own limit left rows out. */
+export async function limitRemoves(request: SqlRequest, count: number): Promise<boolean> {
+  const { sql } = request;
+  const limit = surface(sql).search(/\b(?:limit|offset)\b/iu);
+  return limit >= 0 && removed(request, { complete: sql.slice(0, limit), count });
+}
+/** A limit or a ranking inside the statement may have left rows out before they were added up. */
+export function limitedInside({ sql }: SqlRequest): boolean {
+  const masked = maskLiterals(sql);
   const flat = surface(sql);
+  const limits = /\b(?:limit|offset|row_number|rank|dense_rank|ntile)\b/giu;
+  return [...masked.matchAll(limits)].some(({ index }) => flat[index] === " ");
+}
+export async function partialResult(
+  request: SqlRequest,
+  { rows, limited }: { rows: Row[]; limited: boolean },
+): Promise<boolean> {
+  const { tables } = request;
   const inherited = tables.some((table) => table.partial);
   if (inherited && narrowsSubset(request) && (await noMatches(request, rows)))
     throw new OutOfScope(
       "O resultado contém apenas um recorte das linhas. Refaça a leitura completa antes de calcular.",
     );
-  if (inherited) return true;
-  const limit = flat.search(/\b(?:limit|offset)\b/iu);
-  if (limit >= 0 && (await removed(request, { complete: sql.slice(0, limit), count: rows.length })))
-    return true;
+  if (inherited || limited) return true;
   return excludedRows(request, rows.length);
 }
 async function excludedRows(request: SqlRequest, count: number): Promise<boolean> {

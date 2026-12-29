@@ -13,7 +13,7 @@ import { PeriodClosed, begin, enabled, finish, reserve } from "./ledger.js";
 import type { StaffUser } from "../trpc/context.js";
 import { forModel } from "./history.js";
 import { meter } from "./meter.js";
-import { mayChooseModel, type LapisModelId } from "./models.js";
+import { mayChooseModel, usualEffort, type LapisEffort, type LapisModelId } from "./models.js";
 import { restore, serialize, type Active } from "./persistence.js";
 import {
   forgetConversation,
@@ -32,6 +32,7 @@ type RequestTurn = {
   turn: string;
   question: string;
   model?: LapisModelId | undefined;
+  effort?: LapisEffort | undefined;
   signal: AbortSignal;
   send: Events;
 };
@@ -43,6 +44,9 @@ type Attempt = {
   /** Present only for the developer's account. */
   details?: ToolDetail[] | undefined;
 };
+function effortOf({ lease, request }: Pick<Attempt, "lease" | "request">): LapisEffort {
+  return request.effort ?? usualEffort(lease.model);
+}
 async function generate(
   session: Session,
   { lease, active, request, record, details }: Attempt & { active: Active },
@@ -72,6 +76,7 @@ async function generate(
   const answer = createAssistant(model, {
     ...accounting,
     failure: logFailure,
+    reasoning: effortOf({ lease, request }),
     record,
     ...(details ? { details } : {}),
   });
@@ -99,9 +104,12 @@ async function generate(
   signal.throwIfAborted();
   return pending;
 }
-/** The end of an answer, naming the model that gave it to who may choose one. */
-function done({ staffUser }: Session, { model }: Lease): AnswerEvent {
-  return { type: "done", ...(staffUser && mayChooseModel(staffUser) ? { model } : {}) };
+/** The end of an answer, naming who gave it to who may choose. */
+function done(
+  { staffUser }: Session,
+  answered: { model: string; effort?: LapisEffort },
+): AnswerEvent {
+  return { type: "done", ...(staffUser && mayChooseModel(staffUser) ? answered : {}) };
 }
 async function replay(
   session: Session,
@@ -117,7 +125,7 @@ async function replay(
     const decoded = await decode(entry.answer, { conversation, results, stored: true });
     if (decoded.unknown) throw new AssistantError("expired");
     await emit(decoded, { signal, events: send });
-    await send(done(session, lease));
+    await send(done(session, { model: lease.model }));
   } finally {
     await forgetConversation(session, local);
   }
@@ -156,6 +164,7 @@ async function respond(session: Session, request: RequestTurn): Promise<void> {
       logAnswer({
         answer_id: turn,
         model: lease.model,
+        effort: effortOf({ lease, request }),
         outcome: signal.aborted && outcome !== "delivered" ? "cancelled" : outcome,
         duration_ms: Math.round(performance.now() - startedAt),
         ...record,
@@ -186,7 +195,7 @@ async function answerTurn(
       committed = true;
     }
     const shown = details && detailsOf(record, details);
-    const end = done(session, lease);
+    const end = done(session, { model: lease.model, effort: effortOf({ lease, request }) });
     for (const event of ended(pending, { details: shown, end })) await send(event);
     return outcomeOf(pending.at(-1));
   } finally {
@@ -202,8 +211,8 @@ function answerResponse(
   session: Session & { staffUser: StaffUser },
   { data, cancel }: { data: Data<"answer">; cancel: AbortSignal },
 ): Response {
-  // Refused even for the model that would answer anyway: choosing is not theirs.
-  if (data.model && !mayChooseModel(session.staffUser))
+  // Refused even for what would answer anyway: choosing is not theirs.
+  if ((data.model ?? data.effort) && !mayChooseModel(session.staffUser))
     return new Response(null, { status: forbidden });
   const turn = (data.turn ?? randomUUID()).toLowerCase();
   const id = data.conversation?.toLowerCase() ?? turn;
@@ -215,6 +224,7 @@ function answerResponse(
       signal,
       question: data.question,
       model: data.model,
+      effort: data.effort,
       fresh: !data.conversation,
     }),
   );

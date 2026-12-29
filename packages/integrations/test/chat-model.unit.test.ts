@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createChatLanguageModel, isChatModelConfigured } from "../src/chat-model.js";
+import {
+  AssistantLimitError,
+  createChatLanguageModel,
+  createOfflineAssistantModel,
+  isChatModelConfigured,
+} from "../src/chat-model.js";
 
 void it("keeps the provider disabled without a key and constructs no model", () => {
   for (const source of [{}, { OPENAI_API_KEY: "   " }]) {
@@ -60,4 +65,43 @@ void it("selects only the configured project and never falls back from shared tr
     );
     assert.ok(matched);
   }
+});
+
+void it("does not count sealed reasoning against the assistant's question size", async () => {
+  let sent = 0;
+  const model = createOfflineAssistantModel("gpt-6-luna", {
+    shareTraffic: false,
+    fetch: () => {
+      sent++;
+      return Promise.reject(new Error("captured"));
+    },
+  });
+  const ask = (text: string, sealed: string): Promise<object> =>
+    Promise.resolve(
+      model.doStream({
+        prompt: [
+          {
+            role: "assistant",
+            content: [
+              {
+                type: "reasoning",
+                text: "",
+                providerOptions: { openai: { itemId: "rs_1", reasoningEncryptedContent: sealed } },
+              },
+            ],
+          },
+          { role: "user", content: [{ type: "text", text }] },
+        ],
+        providerOptions: { openai: { store: false } },
+      }),
+    );
+  await assert.rejects(ask("Olá", "x".repeat(200_000)), /captured/u);
+  assert.equal(sent, 1);
+  await assert.rejects(ask("x".repeat(140_000), "x"), AssistantLimitError);
+  await assert.rejects(
+    ask('"encrypted_content":"' + "x".repeat(140_000) + '"', "x"),
+    AssistantLimitError,
+  );
+  await assert.rejects(ask("Olá", "x".repeat(1_100_000)), AssistantLimitError);
+  assert.equal(sent, 1);
 });

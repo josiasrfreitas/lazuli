@@ -101,7 +101,7 @@ async function expiredContracts(context: ReadContext, ids: string[]): Promise<Se
 }
 
 export const activeStudentMeaning =
-  "Aluno ativo é quem estuda hoje (matriculado_agora=true), mesmo com contrato vencido ou pagamento pendente. situacao é do cadastro. Para afirmar que está matriculado, exige-se matrícula paga, material pago e contrato assinado. O sistema não registra a assinatura. Informe o que sabe e o que falta, sem confirmar matrícula só por estar ativo ou ter lugar em turma futura.";
+  "Para aluno ativo, distinga quem estuda hoje (matriculado_agora=true, mesmo com contrato vencido ou pagamento pendente) de situacao=ACTIVE no cadastro. Sem especificação, informe os dois totais. Para afirmar que está matriculado, exige-se matrícula paga, material pago e contrato assinado. O sistema não registra a assinatura. Informe o que sabe e o que falta, sem confirmar matrícula só por estar ativo ou ter lugar em turma futura.";
 
 export const students: Source = {
   subject: "alunos",

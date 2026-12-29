@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { AssistantColumn, AssistantRow, ResultWindow } from "@lazuli/api";
 
-import type { ChartForm, ChartRequest } from "../../src/features/assistant/chart-form.js";
+import {
+  chartSpan,
+  type ChartForm,
+  type ChartRequest,
+} from "../../src/features/assistant/chart-form.js";
 import {
   chartColumns,
   chartModel,
   chartRowLimit,
-  colorsFor,
 } from "../../src/features/assistant/chart-model.js";
+import { colorsFor } from "../../src/features/assistant/chart-style.js";
 import { axisTicks, chartShape } from "../../src/features/inicio/answer/chart-rules.js";
 
 const COLUMNS: AssistantColumn[] = [
@@ -32,8 +36,14 @@ function part(form: ChartForm | null, given: Partial<ChartRequest> = {}): ChartR
     ["x"]: "faixa",
     ["y"]: "alunos",
     ...(form ? { form, extra: [], split: null } : {}),
+    measureTotals: { alunos: 173, vagas: 22, presenca: 100 },
     ...given,
   };
+}
+
+/** As the server sends what it could not prove to add up: without totals. */
+function unproven({ measureTotals: _left, ...asked }: ChartRequest): ChartRequest {
+  return asked;
 }
 
 function drawn(asked: ChartRequest, window: ResultWindow): ReturnType<typeof chartModel> {
@@ -71,7 +81,7 @@ void it("draws the form that was asked and offers only those that serve the data
   }
   const stacked = drawn(part("stacked", { split: "situacao" }), split);
   assert.equal(stacked?.block.layout, "stacked");
-  assert.deepEqual(stacked?.forms, ["bar", "bar-horizontal", "stacked"]);
+  assert.deepEqual(stacked?.forms, ["bar", "bar-horizontal", "stacked", "stacked-100", "heatmap"]);
 });
 
 void it("refuses a form the data cannot carry instead of drawing another", () => {
@@ -88,6 +98,16 @@ void it("refuses a form the data cannot carry instead of drawing another", () =>
   );
   assert.equal(drawn(part("ring"), nine), null);
   assert.deepEqual(drawn(part("bar"), nine)?.forms, ["bar", "bar-horizontal"]);
+});
+
+void it("draws a heat map of sparse months as the server accepted it, without adding any", () => {
+  const sparse = Array.from({ length: 24 }, (_item, index) => ({
+    mes: `${String(2022 + Math.floor(index / 6))}-${String((index % 6) * 2 + 1).padStart(2, "0")}`,
+    situacao: index % 2 === 0 ? "Pago" : "Aberto",
+    alunos: 1,
+  }));
+  const asked = part("heatmap", { ["x"]: "mes", split: "situacao" });
+  assert.equal(drawn(asked, windowOf(sparse))?.rows.length, 24);
 });
 
 void it("keeps the asked form in the list after the reader picks another", () => {
@@ -115,12 +135,44 @@ void it("turns a split into named series, with nothing where a pair is missing",
     ["Ativo", "Trancado"],
   );
   assert.deepEqual(model?.rows, [
-    { category: "A", value: 3, value1: 1 },
-    { category: "B", value: null, value1: 2 },
+    { category: "A", code: "A", value: 3, value1: 1 },
+    { category: "B", code: "B", value: null, value1: 2 },
   ]);
   assert.deepEqual([model?.shown, model?.total], [2, 2]);
   const twice = windowOf([...split.rows, { faixa: "A", situacao: "ACTIVE", alunos: 9 }]);
   assert.equal(drawn(part("bar", { split: "situacao" }), twice), null);
+});
+
+void it("draws the seven largest of twelve series and adds the rest up, a nameless one included", () => {
+  const teachers = Array.from({ length: 12 }, (_item, index) =>
+    index === 11 ? null : `Professor Exemplo ${String(index + 1)}`,
+  );
+  const rows = Array.from({ length: 14 }, (_item, index) => index).flatMap((index) =>
+    teachers.map((situacao, place) => ({
+      mes: `${String(2025 + Math.floor(index / 12))}-${String((index % 12) + 1).padStart(2, "0")}`,
+      situacao,
+      alunos: place + 1,
+    })),
+  );
+  const asked = part("line", {
+    ["x"]: "mes",
+    split: "situacao",
+    foldedSeries: { shown: 7, total: 12 },
+  });
+  const model = drawn(asked, windowOf(rows));
+  const names = model?.series.map(({ label }) => label) ?? [];
+  assert.equal(names.length, 8);
+  assert.ok(names.includes("—"));
+  assert.equal(names.at(-1), "Outros");
+  // The five smallest: 1 + 2 + 3 + 4 + 5.
+  assert.ok(model?.rows.every((row) => row["value7"] === 15));
+  assert.match(model?.colors.at(-1) ?? "", /muted-foreground/u);
+});
+
+void it("gives the whole column to every chart with axes, and a small card to a ring", () => {
+  const wide = ["bar", "bar-horizontal", "stacked", "line", "area", "combo", "heatmap"] as const;
+  for (const form of [...wide, "stacked-100" as const]) assert.equal(chartSpan(form), "column");
+  assert.deepEqual([chartSpan("ring"), chartSpan("pie")], ["narrow", "narrow"]);
 });
 
 void it("names each measure in the legend, and none of them alone in the header", () => {
@@ -146,6 +198,12 @@ void it("offers a ring of percentages only when they make a whole", () => {
   assert.ok(!drawn(asked, shares([90, 85]))?.forms.includes("ring"));
   // Not even when the answer asks for it: the server refuses it by the same rule.
   assert.equal(drawn(part("ring", { ["y"]: "presenca" }), shares([90, 85])), null);
+});
+
+void it("offers no ring and no pile for what the server did not prove to add up", () => {
+  assert.deepEqual(drawn(unproven(part("bar")), bands)?.forms, ["bar", "bar-horizontal"]);
+  const piled = drawn(unproven(part("bar", { split: "situacao" })), split);
+  assert.deepEqual(piled?.forms, ["bar", "bar-horizontal", "heatmap"]);
 });
 
 void it("gives each category its own color and leaves the uninformed one grey", () => {
@@ -184,10 +242,10 @@ void it("keeps the place of a month without a record, and says nothing of its va
   ]);
   const model = drawn(part("line", { ["x"]: "mes" }), gap);
   assert.deepEqual(model?.rows, [
-    { category: "2025-12", value: 2 },
-    { category: "2026-01", value: 3 },
-    { category: "2026-02" },
-    { category: "2026-03", value: 4 },
+    { category: "2025-12", code: "2025-12", value: 2 },
+    { category: "2026-01", code: "2026-01", value: 3 },
+    { category: "2026-02", code: "2026-02" },
+    { category: "2026-03", code: "2026-03", value: 4 },
   ]);
   assert.deepEqual([model?.shown, model?.total], [3, 3]);
 });

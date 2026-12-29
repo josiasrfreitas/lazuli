@@ -126,7 +126,8 @@ export type References = {
   equivalentPerson?(token: string, role: string): string | undefined;
   personRef(value: string): string | undefined | null;
   matchesName(value: Cell, term: string, prefix: boolean): boolean;
-  stages: ReadonlyMap<string, string>;
+  /** Local exact lookup only. Never expose free-form titles in results or suggestions. */
+  stages: Map<string, string>;
 };
 export type ReadContext = {
   /** Exact authorized ids by source column; final row selection still applies. */
@@ -162,7 +163,7 @@ export class SourceError extends Error {
     super(message);
   }
 }
-export const limit = 5000;
+export { ASSISTANT_EVERY_ROW as limit } from "@lazuli/validators";
 export function tooManyRows(): SourceError {
   return new SourceError(
     "Mais de 5000 linhas. Restrinja o período com de e ate (AAAA-MM-DD).",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import { createOfflineAssistantModel } from "@lazuli/integrations/chat-model";
 import { CalculationError } from "../../src/assistant/codes.js";
 import { answerLog, logAnswer } from "../../src/assistant/diagnostics.js";
 import { createAssistant } from "../../src/assistant/engine.js";
@@ -79,7 +79,8 @@ const conversation: Conversation = {
 };
 
 void test("records what an answer did without a word of it", async () => {
-  const chart = { type: "chart", form: "bar", extra: [], split: null, result: "r9" };
+  const layout = { extra: [], split: null, width: "full", style: null };
+  const chart = { type: "chart", form: "bar", ...layout, result: "r9" };
   const steps = [
     call("consultar", { nome: "lista_alunos", filtros: { de: "2026-01-01", [secret]: "x" } }),
     call("calcular", { ids: ["r9"], motor: "sql", sql: `SELECT '${secret}' AS nome FROM r9` }),
@@ -97,8 +98,7 @@ void test("records what an answer did without a word of it", async () => {
     ),
   ];
   const bodies: string[] = [];
-  const model = createChatLanguageModel("gpt-6.1-terra", {
-    source: { OPENAI_API_KEY: "fake" },
+  const model = createOfflineAssistantModel("gpt-6.1-terra", {
     shareTraffic: false,
     fetch: (_url, init) => {
       bodies.push(serializedBody(init?.body));
@@ -155,8 +155,7 @@ async function run(
 ): Promise<AnswerEvent[]> {
   const steps = script();
   let sent = 0;
-  const model = createChatLanguageModel("gpt-6.1-terra", {
-    source: { OPENAI_API_KEY: "fake" },
+  const model = createOfflineAssistantModel("gpt-6.1-terra", {
     shareTraffic: false,
     fetch: () => steps[sent++]!,
   });
@@ -232,7 +231,14 @@ void test("keeps the refused pieces of an answer that ends without any", async (
 void test("writes the log only after the answer has finished its own work", async (context) => {
   const order: string[] = [];
   context.mock.method(answerLog, "write", () => order.push("log"));
-  logAnswer({ answer_id: "a", model: "m", outcome: "delivered", duration_ms: 1, ...newRecord() });
+  logAnswer({
+    answer_id: "a",
+    model: "m",
+    effort: "medium",
+    outcome: "delivered",
+    duration_ms: 1,
+    ...newRecord(),
+  });
   for (let step = 0; step < 50; step += 1) await Promise.resolve();
   order.push("done");
   await new Promise((resolve) => setImmediate(resolve));

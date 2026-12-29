@@ -2,7 +2,9 @@
 @import "@lazuli/ui/styles.css";
 
 @source "../src";
-@source "../../web/src/features/chat-elements/model-select.tsx";
+@source "../../web/src/features/assistant";
+@source "../../web/src/features/chat-elements";
+@source "../../web/src/features/inicio";
 @source "../../web/src/features/chat-usage/usage-meters.tsx";
 @source "../../web/src/features/assistant";
 @source "../../web/src/features/inicio/answer";

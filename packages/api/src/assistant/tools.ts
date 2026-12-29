@@ -1,4 +1,7 @@
 import type { ToolDetail } from "./answer.js";
+import { CalculationError } from "./codes.js";
+import { OutOfScope } from "./calculation/coverage.js";
+import { VerificationUnavailable } from "./calculation/verification-unavailable.js";
 import { AmbiguousColumn } from "./calculation/ambiguous-column.js";
 import {
   describeCalculation,
@@ -8,14 +11,14 @@ import {
   toolCode,
   type ToolRecord,
 } from "./record.js";
-import { jsonSchema, tool, type ToolSet } from "ai";
+import { jsonSchema, tool, type Schema, type ToolSet } from "ai";
 import { calculate, description, schema } from "./calculation/index.js";
 import { UnusedResults } from "./calculation/unused-results.js";
 import { Busy } from "./calculation/busy.js";
 import type { Input } from "./calculation/contract.js";
 import { SourceError } from "./sources/contract.js";
 import { sourceLabels } from "./presentation.js";
-import { view } from "./prompt.js";
+import { briefView, view } from "./prompt.js";
 import type { AnswerEvent } from "./answer.js";
 import type { Result, Results } from "./result.js";
 import type { Conversation, VisibleSource } from "./session.js";
@@ -35,6 +38,15 @@ export async function load(
   return results;
 }
 
+// jsonSchema describes the input to the model but does not validate JSON at runtime.
+function objectInput<Args extends object>(definition: Input): Schema<Args> {
+  return jsonSchema<Args>(definition, {
+    validate: (value) =>
+      value !== null && typeof value === "object" && !Array.isArray(value)
+        ? { success: true, value: value as Args }
+        : { success: false, error: new Error("Expected a tool input object") },
+  });
+}
 const readSchema: Input = {
   type: "object",
   properties: {
@@ -49,8 +61,19 @@ type Execute = (
   input: Input,
   how: { run: () => Promise<Saved>; about: Pick<ToolRecord, "tool"> },
 ) => Promise<object>;
+/** Whole lists shown in one answer, in characters. Past it, many small ones would fill the request. */
+const shownLimit = 60_000;
+function viewer(): typeof view {
+  let shown = 0;
+  return (id, result) => {
+    const reply = shown > shownLimit ? briefView(id, result) : view(id, result);
+    shown += JSON.stringify(reply).length;
+    return reply;
+  };
+}
 function executor(conversation: Conversation, state: State): Execute {
   const { signal, calls, results, abort } = state;
+  const show = viewer();
   return async function execute(input: Input, { run, about }) {
     const startedAt = performance.now();
     const record = (end: Omit<ToolRecord, "tool" | "duration_ms">, message?: string): void => {
@@ -66,7 +89,7 @@ function executor(conversation: Conversation, state: State): Execute {
       calls.set(id, input);
       results.set(id, result);
       record({ outcome: "ok", rows: result.total });
-      return view(id, result);
+      return show(id, result);
     } catch (error) {
       if (error instanceof SourceError) {
         record(
@@ -121,7 +144,7 @@ export function tools(conversation: Conversation, state: State): ToolSet {
   const execute = executor(conversation, state);
   const consultar = tool({
     description: "Leia uma lista. Esquema opcional para descobrir entradas.",
-    inputSchema: jsonSchema<Request>(readSchema),
+    inputSchema: objectInput<Request>(readSchema),
     strict: false,
     execute: (request) =>
       execute(request, {
@@ -137,7 +160,7 @@ export function tools(conversation: Conversation, state: State): ToolSet {
   });
   const calcular = tool({
     description: description("ladder"),
-    inputSchema: jsonSchema<Input>(schema("ladder")),
+    inputSchema: objectInput<Input>(schema("ladder")),
     strict: false,
     execute: (input) =>
       execute(input, {
@@ -162,16 +185,36 @@ export function tools(conversation: Conversation, state: State): ToolSet {
           } catch (error) {
             if (signal.aborted || error instanceof Busy || !(error instanceof Error)) throw error;
             if (error instanceof SourceError) throw error;
-            if (error instanceof AmbiguousColumn || error instanceof UnusedResults)
-              throw new SourceError(error.message, toolCode(error, "calc_refused"));
-            throw new SourceError(
-              "Não consegui concluir o cálculo. Verifique os dados e os passos.",
-              toolCode(error, "calc_refused"),
-            );
+            throw calculationFeedback(error);
           }
           return conversation.keep(result, ids);
         },
       }),
   });
   return { consultar, calcular };
+}
+
+function calculationFeedback(error: Error): SourceError {
+  // Only calculator-authored diagnostics may reach the provider. A wrapper
+  // or an unexpected exception can contain raw data or SQL.
+  const reason = error.cause instanceof CalculationError ? error.cause : error;
+  if (reason instanceof OutOfScope)
+    return new SourceError(
+      "O filtro está fora do recorte. Consulte a lista de novo com os filtros pedidos antes de calcular. Fora do recorte não significa zero.",
+      "calc_out_of_scope",
+    );
+  if (
+    reason instanceof CalculationError ||
+    reason instanceof AmbiguousColumn ||
+    reason instanceof UnusedResults ||
+    reason instanceof VerificationUnavailable
+  )
+    return new SourceError(
+      "Não consegui concluir o cálculo. " + reason.message,
+      toolCode(reason, "calc_refused"),
+    );
+  return new SourceError(
+    "Não consegui concluir o cálculo. Verifique os dados e os passos.",
+    toolCode(error, "calc_refused"),
+  );
 }
