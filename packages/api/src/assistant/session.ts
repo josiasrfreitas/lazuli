@@ -1,3 +1,4 @@
+import { againIfExpired } from "./expired.js";
 import { SchemaReply } from "./record.js";
 import { WorkingCopies, checkSize } from "./retention.js";
 import type { History } from "./history.js";
@@ -208,27 +209,29 @@ function reader(
   const literals = new Map<string, string>();
   return async <T>(run: (read: Read) => Promise<T>): Promise<T> => {
     signal.throwIfAborted();
-    return session.db.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
-        await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
-        const actor = await identify(tx, session);
-        if (
-          scope(actor, session) !== state.scope ||
-          conversations.get(options.conversationId) !== state
-        )
-          deny();
-        const visible = sources
-          .filter((source) => holdsCapability(actor, ...source.capabilities))
-          .map((source) => permitted(source, actor));
-        const aliases = async (): Promise<Aliases> =>
-          new Aliases({ ...state, literals }, await directory(tx, visible));
-        const response = await run({ tx, actor, visible, aliases });
-        signal.throwIfAborted();
-        return response;
-      },
-      { timeout },
-    );
+    const read = (): Promise<T> =>
+      session.db.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
+          await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
+          const actor = await identify(tx, session);
+          if (
+            scope(actor, session) !== state.scope ||
+            conversations.get(options.conversationId) !== state
+          )
+            deny();
+          const visible = sources
+            .filter((source) => holdsCapability(actor, ...source.capabilities))
+            .map((source) => permitted(source, actor));
+          const aliases = async (): Promise<Aliases> =>
+            new Aliases({ ...state, literals }, await directory(tx, visible));
+          const response = await run({ tx, actor, visible, aliases });
+          signal.throwIfAborted();
+          return response;
+        },
+        { timeout },
+      );
+    return againIfExpired(read, signal);
   };
 }
 async function readVisibleSource(

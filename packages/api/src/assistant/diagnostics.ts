@@ -56,7 +56,11 @@ function addDetails(current: Error, details: FailureDetails): void {
     const status = current.statusCode;
     if (validStatus(status)) details.status = status;
   }
-  if ("code" in current && typeof current.code === "string" && connections.has(current.code))
+  if (
+    "code" in current &&
+    typeof current.code === "string" &&
+    (connections.has(current.code) || /^P\d{4}$/u.test(current.code))
+  )
     details.code = current.code;
 }
 
