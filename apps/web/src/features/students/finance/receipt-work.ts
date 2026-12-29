@@ -5,6 +5,7 @@ import {
   creditShares,
   enrollmentOf,
   hasReceipt,
+  isPartial,
   isWeekendDelay,
   overdueReached,
   readReceipt,
@@ -246,10 +247,21 @@ function answersOf({ answers }: ReceiptReading, { targets, late }: Reached): Pan
   return targets.length > 0 ? [...answers, "elsewhere"] : [...answers];
 }
 
-/** Corrected with the same amount, a receipt keeps the answer it was registered with. */
-function answeredBefore({ editing, last, saved, cents, reading }: Typing): PanelAnswer | null {
+/**
+ * Corrected with the same amount, a receipt keeps the answer it was registered with. One that left
+ * something open answered neither, as a part paid late whose day was wrong, so it is asked.
+ */
+function answeredBefore({
+  editing,
+  ledger,
+  last,
+  saved,
+  cents,
+  reading,
+}: Typing): PanelAnswer | null {
   if (!editing || reading.case !== "between" || cents !== last?.cents) return null;
-  return (saved.settled?.excess ?? 0) > 0 ? "next" : "lower";
+  if ((saved.settled?.excess ?? 0) > 0) return "next";
+  return isPartial(accountOf(ledger, saved)) ? null : "lower";
 }
 
 type Answering = Pick<Reached, "targets"> & {

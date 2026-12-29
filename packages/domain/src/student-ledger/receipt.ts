@@ -86,8 +86,10 @@ export function commaSlip(
   const most = Math.max(base, base + lateFee + interest);
   const least = Math.min(base, total);
   if (received <= 0 || [base, total, most].includes(received)) return null;
-  if (least > 0 && received > most && received >= least * TENFOLD)
-    return { above: true, of: TIMES.some((times) => least * times === received) ? least : base };
+  if (least > 0 && received > most && received >= least * TENFOLD) {
+    const isLeast = received < base * TENFOLD || TIMES.some((times) => least * times === received);
+    return { above: true, of: isLeast ? least : base };
+  }
   return received * TENFOLD <= most ? { above: false, of: most } : null;
 }
 

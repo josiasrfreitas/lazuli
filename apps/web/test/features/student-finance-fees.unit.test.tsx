@@ -177,6 +177,19 @@ void test("a receipt already recorded with another discount is corrected without
   assert.equal(submit().disabled, true);
 });
 
+void test("a part paid late whose day is corrected is asked about, and settles nothing by itself", async () => {
+  const known = paid(4, { due: "2026-10-26" });
+  const receipts = known.receipts.map((row) => ({ ...row, on: "2026-11-10", cents: 23_500 }));
+  const settled = { ...known.settled!, punctual: 0 };
+  await openPage(() => studentLedger([...OPEN, { ...known, receipts, settled }]));
+  await openCharge("26/10/2026");
+  await choose("Corrigir");
+  await fill("Dia em que entrou", "26/10/2026");
+  assert.match(text(), QUESTION);
+  assert.deepEqual(chosen(), []);
+  assert.equal(submit().disabled, true);
+});
+
 const ODD = /Confira a vírgula/u;
 /** R$ 170,00 on time out of R$ 250,00. */
 const discounted = (): ReturnType<typeof studentLedger> => {

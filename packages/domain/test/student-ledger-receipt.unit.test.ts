@@ -216,6 +216,13 @@ void test("the comma is doubted only from ten times more or less", () => {
   const usual = [2_501, 17_000, 22_001, 23_000, 25_000, 33_000, 169_999];
   assert.deepEqual(new Set(slips(DAY, usual)), new Set([null]));
   assert.deepEqual(slips(DAY, [2_500, 170_000, 250_000]), [false, true, true]);
+  // The price told is the one the amount is exactly ten times over, or the highest it reaches so.
+  assert.deepEqual(
+    [170_000, 170_001, 250_000, 260_000].map(
+      (cents) => commaSlip(expectedOn(agreed, DAY), cents)?.of,
+    ),
+    [17_000, 17_000, 25_000, 25_000],
+  );
   const { base, total } = expectedOn(agreed, "2026-12-20");
   assert.ok(total > base);
   const tenth = Math.floor(total / 10);
