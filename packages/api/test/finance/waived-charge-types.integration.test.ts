@@ -100,10 +100,10 @@ async function told(scene: Scene, page: LedgerPage): Promise<object> {
 
 type Step = () => Promise<void>;
 type Case = (scene: Scene, input: { page: LedgerPage; step: Step }) => Promise<void>;
-/** Runs the case with new rows, with old ones and with old ones converted between the steps. */
+/** Runs the case with new rows, old ones, old ones under new ones, and old ones converted. */
 function sameWithOldRows(name: string, work: Case): void {
   void test(name, async () => {
-    const run = async (kind: "new" | "old" | "converted"): Promise<object[]> => {
+    const run = async (kind: "new" | "old" | "mixed" | "converted"): Promise<object[]> => {
       const seen: object[] = [];
       let old = 0;
       await scenario(contract, async (scene) => {
@@ -124,7 +124,7 @@ function sameWithOldRows(name: string, work: Case): void {
               }),
               0,
             );
-          else old += await writeAsBefore(scene);
+          else if (kind !== "mixed" || seen.length === 0) old += await writeAsBefore(scene);
           if (kind === "converted") await convert(scene);
           seen.push(await told(scene, page));
         };
@@ -135,6 +135,7 @@ function sameWithOldRows(name: string, work: Case): void {
     };
     const current = await run("new");
     assert.deepEqual(await run("old"), current);
+    assert.deepEqual(await run("mixed"), current);
     assert.deepEqual(await run("converted"), current);
   });
 }
