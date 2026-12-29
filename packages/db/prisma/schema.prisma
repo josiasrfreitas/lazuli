@@ -1046,6 +1046,8 @@ model StudentLedgerChange {
   createdAt   DateTime @map("created_at") @db.Timestamptz
   studentId   String   @map("student_id") @db.Uuid
   text        String
+  /// Why its one-off discount was given, as typed; the sentence says it too.
+  discountReason String? @map("discount_reason")
   undone      Boolean  @default(false)
   enrollments Json
   charges     Json
