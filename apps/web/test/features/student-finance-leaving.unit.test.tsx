@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { press, settle, type as write, waitFor } from "../support/trpc-dom.js";
+import {
+  asksToLeave,
+  closePage,
+  fieldOf,
+  fill,
+  leavePage,
+  openCharge,
+  openPage,
+  panel,
+  said,
+} from "../support/student-finance-page.js";
+import { OPEN, paid, studentLedger } from "../support/student-ledger.js";
+
+afterEach(closePage);
+
+const CHANGE = "Mudar a cobrança";
+const typeChange = async (): Promise<void> => {
+  await openCharge("10/02/2027", CHANGE);
+  await fill("Valor", "R$ 275,00");
+};
+
+for (const { name, open, type } of [
+  {
+    name: "a refund",
+    open: async () => {
+      await openCharge("11/01/2027");
+      await settle(() => press("O dinheiro foi devolvido"));
+    },
+    type: () => fill("Motivo", "Mudou de cidade"),
+  },
+  {
+    name: "a change",
+    open: () => openCharge("10/02/2027", "Mudar a cobrança"),
+    type: () => fill("Valor", "R$ 275,00"),
+  },
+  {
+    name: "a new charge",
+    open: async () => {
+      await settle(() => press("Lançar cobrança"));
+      await waitFor("the panel", () => said(panel()).includes("Em quantas vezes"));
+    },
+    type: async () => {
+      await settle(() =>
+        [...panel().querySelectorAll("button")].find((item) => said(item) === "Outra")!.click(),
+      );
+      await fill("Descrição", "Passeio");
+    },
+  },
+])
+  void test(`loading the page again asks first with ${name} half typed only while it is open`, async () => {
+    await openPage(() => studentLedger([paid(2, { due: "2027-01-11" }), OPEN[2]!]));
+    await open();
+    assert.equal(asksToLeave(), false);
+    await type();
+    assert.equal(asksToLeave(), true);
+    await settle(() => press("Fechar"));
+    assert.equal(asksToLeave(), false);
+    await open();
+    assert.match(said(panel()), /Ficou guardado/u);
+    assert.equal(asksToLeave(), true);
+    await settle(() => press("Descartar"));
+    assert.equal(asksToLeave(), false);
+  });
+
+void test("a change typed and then written back as it was has nothing to lose", async () => {
+  await openPage(() => studentLedger());
+  await openCharge("10/02/2027", CHANGE);
+  const before = fieldOf("Valor").value;
+  await fill("Valor", "R$ 275,00");
+  assert.equal(asksToLeave(), true);
+  await fill("Valor", before);
+  assert.equal(asksToLeave(), false);
+});
+
+void test("on another screen nothing is asked, and coming back finds what was typed", async () => {
+  await openPage(() => studentLedger());
+  await typeChange();
+  assert.equal(asksToLeave(), true);
+  await leavePage();
+  assert.equal(asksToLeave(), false);
+  await openPage(() => studentLedger());
+  assert.equal(asksToLeave(), false);
+  await openCharge("10/02/2027");
+  assert.match(said(panel()), /Ficou guardado/u);
+  assert.match(fieldOf("Valor").value, /275,00/u);
+  assert.equal(asksToLeave(), true);
+});
+
+void test("a receipt half typed is kept by the browser, so nothing is asked", async () => {
+  await openPage(() => studentLedger());
+  await openCharge("10/02/2027");
+  await fill("Valor recebido", "2500");
+  assert.ok(Object.keys(sessionStorage).some((key) => key.startsWith("lazuli:typed:")));
+  assert.equal(asksToLeave(), false);
+});
+
+const sheet = (): HTMLElement | null => document.querySelector("[role=dialog] form");
+const monthly = (): string =>
+  document.querySelector<HTMLInputElement>("#mensalidade")?.value.replaceAll("\u00A0", " ") ?? "";
+const openSheet = async (): Promise<void> => {
+  await settle(() => press("Nova matrícula"));
+  await waitFor("the sheet", () => sheet() !== null);
+};
+const closeSheet = async (): Promise<void> => {
+  await settle(() => press("Fechar e guardar"));
+  await waitFor("the sheet to close", () => sheet() === null);
+};
+
+void test("an enrollment half typed asks only while its sheet is open", async () => {
+  await openPage(() => studentLedger());
+  await openSheet();
+  assert.equal(asksToLeave(), false);
+  await settle(() => write("#mensalidade", "31000"));
+  assert.equal(asksToLeave(), true);
+  await closeSheet();
+  assert.equal(asksToLeave(), false);
+  await openSheet();
+  await waitFor("what was typed", () => monthly() === "R$ 310,00");
+  assert.equal(asksToLeave(), true);
+});
+
+void test("closing one form goes on asking for the other still open", async () => {
+  await openPage(() => studentLedger());
+  await typeChange();
+  await openSheet();
+  await settle(() => write("#mensalidade", "31000"));
+  await closeSheet();
+  assert.match(fieldOf("Valor").value, /275,00/u);
+  assert.equal(asksToLeave(), true);
+  await settle(() => press("Fechar"));
+  assert.equal(asksToLeave(), false);
+});

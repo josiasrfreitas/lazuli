@@ -153,52 +153,6 @@ void test("a refund left half filled waits for its own charge, and for no other"
   assert.doesNotMatch(text(), /Ficou guardado/u);
 });
 
-/** Whether the browser asks before the page is loaded again. */
-const asks = (): boolean =>
-  !globalThis.window.dispatchEvent(
-    new globalThis.window.Event("beforeunload", { cancelable: true }),
-  );
-for (const { name, open, type } of [
-  {
-    name: "a refund",
-    open: async () => {
-      await openCharge("11/01/2027");
-      await settle(() => press("O dinheiro foi devolvido"));
-    },
-    type: () => fill("Motivo", "Mudou de cidade"),
-  },
-  {
-    name: "a change",
-    open: () => openCharge("10/02/2027", "Mudar a cobrança"),
-    type: () => fill("Valor", "R$ 275,00"),
-  },
-  {
-    name: "a new charge",
-    open: async () => {
-      await settle(() => press("Lançar cobrança"));
-      await waitFor("the panel", () => said(panel()).includes("Em quantas vezes"));
-    },
-    type: async () => {
-      await settle(() =>
-        [...panel().querySelectorAll("button")].find((item) => said(item) === "Outra")!.click(),
-      );
-      await fill("Descrição", "Passeio");
-    },
-  },
-])
-  void test(`loading the page again asks first with ${name} half typed, open or closed`, async () => {
-    await openPage(() => studentLedger([paid(2, { due: "2027-01-11" }), OPEN[2]!]));
-    await open();
-    assert.equal(asks(), false);
-    await type();
-    assert.equal(asks(), true);
-    await settle(() => press("Fechar"));
-    assert.equal(asks(), true);
-    await open();
-    await settle(() => press("Descartar"));
-    assert.equal(asks(), false);
-  });
-
 void test("with the last receipt all given back, the panel takes back the one before it", async () => {
   const both = received(received(studentLedger(), { index: 3, on: YESTERDAY, part: 10_000 }), {
     index: 3,
