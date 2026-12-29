@@ -36,9 +36,20 @@ for (const directory of packages)
   for (const tier of TIERS) {
     const expected = listTestFiles(directory, tier).map((file) => file.split(path.sep).join("/"));
     if (expected.length === 0) continue;
-    const files = checkFiles({ directory, tier, expected });
-    const cases = mergeJunit(directory, tier);
-    mergeCoverage(directory, tier);
+    const reports = readParts(directory, tier);
+    const records = join(reports, "records");
+    const cases = join(reports, "cases");
+    const files = checkFiles({ directory, records, expected });
+    write(records, directory, "reports", "files", `${tier}.jsonl`);
+    write(
+      `<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n${cases}</testsuites>\n`,
+      directory,
+      "reports",
+      "junit",
+      `${tier}.xml`,
+    );
+    // LCOV allows several records of one source file; its readers add their hits.
+    write(join(reports, "coverage"), directory, "coverage", tier, "lcov.info");
     summary.push(
       `| ${directory} | ${tier} | ${files} de ${expected.length} | ${count(cases, /<testcase\b/gu)} | ${count(cases, /<skipped\b/gu)} | ${count(cases, /<failure\b/gu)} |`,
     );
@@ -49,12 +60,29 @@ process.stdout.write(text);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
 if (problems.length > 0) process.exitCode = 1;
 
-/** The report of each part that has one. */
-function read(...segments) {
-  return parts
-    .map((part) => path.join(part, ...segments))
-    .filter((file) => existsSync(file))
-    .map((file) => readFileSync(file, "utf8"));
+/** What each part wrote for a tier of a package; a part without files of it wrote nothing. */
+function readParts(directory, tier) {
+  return parts.flatMap((part) => {
+    const read = (...segments) => {
+      const file = path.join(part, directory, ...segments);
+      return existsSync(file) ? readFileSync(file, "utf8") : "";
+    };
+    const records = read("reports", "files", `${tier}.jsonl`);
+    const junit = read("reports", "junit", `${tier}.xml`);
+    const coverage = read("coverage", tier, "lcov.info");
+    if (!records && !junit && !coverage) return [];
+    const name = `${directory}, ${tier}, ${path.basename(part)}`;
+    const cases = /<testsuites>\n?([\s\S]*)<\/testsuites>\s*$/u.exec(junit)?.[1];
+    if (!cases?.includes("<testcase")) problems.push(`${name}: relatório JUnit incompleto.`);
+    // A test that loads no source of the package leaves only the header.
+    if (!/(?:end_of_record|^TN:)\s*$/u.test(coverage))
+      problems.push(`${name}: cobertura incompleta.`);
+    return [{ records, cases: cases ?? "", coverage }];
+  });
+}
+
+function join(reports, kind) {
+  return reports.map((report) => report[kind]).join("");
 }
 
 function write(contents, ...segments) {
@@ -63,8 +91,7 @@ function write(contents, ...segments) {
   writeFileSync(target, contents);
 }
 
-function checkFiles({ directory, tier, expected }) {
-  const records = read(directory, "reports", "files", `${tier}.jsonl`).join("");
+function checkFiles({ directory, records, expected }) {
   const ran = records
     .split("\n")
     .filter(Boolean)
@@ -75,34 +102,7 @@ function checkFiles({ directory, tier, expected }) {
   }
   for (const file of new Set(ran))
     if (!expected.includes(file)) problems.push(`${directory}/${file} rodou e não existe.`);
-  if (records) write(records, directory, "reports", "files", `${tier}.jsonl`);
   return new Set(ran).size;
-}
-
-function mergeJunit(directory, tier) {
-  const reports = read(directory, "reports", "junit", `${tier}.xml`);
-  const bodies = reports.map((report) => {
-    const body = /<testsuites>\n?([\s\S]*)<\/testsuites>/u.exec(report)?.[1];
-    if (body === undefined) problems.push(`${directory}: relatório JUnit de ${tier} incompleto.`);
-    return body ?? "";
-  });
-  if (reports.length === 0) problems.push(`${directory}: nenhum relatório JUnit de ${tier}.`);
-  const cases = bodies.join("");
-  write(
-    `<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n${cases}</testsuites>\n`,
-    directory,
-    "reports",
-    "junit",
-    `${tier}.xml`,
-  );
-  return cases;
-}
-
-/** LCOV allows several records of one source file; its readers add their hits. */
-function mergeCoverage(directory, tier) {
-  const reports = read(directory, "coverage", tier, "lcov.info");
-  if (reports.length === 0) problems.push(`${directory}: nenhuma cobertura de ${tier}.`);
-  write(reports.join(""), directory, "coverage", tier, "lcov.info");
 }
 
 function count(contents, pattern) {

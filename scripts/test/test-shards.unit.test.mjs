@@ -145,3 +145,18 @@ it("fails when a part is missing, naming the files that nobody ran", async (cont
   assert.equal(result.status, 1);
   assert.match(result.stdout, /packages\/core\/test\/b\.integration\.test\.mjs rodou 0 vezes/u);
 });
+
+it("fails when only one of the parts lost a report, or left it cut short", async (context) => {
+  const directory = await repository(context);
+  await writeTests(directory, ["a", "b", "c"]);
+  await runParts(directory, [1, 2]);
+  const junit = path.join(directory, "parts/1", PACKAGE, "reports/junit/integration.xml");
+  await rm(junit);
+  const coverage = path.join(directory, "parts/2", PACKAGE, "coverage/integration/lcov.info");
+  const contents = await readFile(coverage, "utf8");
+  await writeFile(coverage, contents.slice(0, contents.lastIndexOf("end_of_record")));
+  const result = merge(directory);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /packages\/core, integration, 1: relatório JUnit incompleto/u);
+  assert.match(result.stdout, /packages\/core, integration, 2: cobertura incompleta/u);
+});

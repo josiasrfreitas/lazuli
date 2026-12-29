@@ -321,11 +321,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: infrastructure-part-${{ matrix.part }}-${{ github.run_id }}
+          # Naming every root keeps the paths from the top of the repository.
           path: |
-            packages/*/reports/files/*.jsonl
-            packages/*/reports/junit/*.xml
+            apps/*/reports/*/*
+            packages/*/reports/*/*
+            tooling/*/reports/*/*
             packages/*/coverage/*/lcov.info
-          retention-days: 3
           if-no-files-found: ${{ steps.integration.outcome == 'success' && steps.transport.outcome == 'success' && 'error' || 'ignore' }}
 
   infrastructure:
@@ -352,14 +353,20 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: junit-${{ github.job }}-${{ github.run_id }}
-          path: packages/*/reports/junit/*.xml
+          path: |
+            apps/*/reports/junit/*.xml
+            packages/*/reports/junit/*.xml
+            tooling/*/reports/junit/*.xml
           if-no-files-found: ${{ steps.merge.outcome == 'success' && 'error' || 'ignore' }}
       - name: Publicar cobertura dos testes (LCOV)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lcov-${{ github.job }}-${{ github.run_id }}
-          path: packages/*/coverage/*/lcov.info
+          path: |
+            apps/*/coverage/*/lcov.info
+            packages/*/coverage/*/lcov.info
+            tooling/*/coverage/*/lcov.info
           if-no-files-found: ${{ steps.merge.outcome == 'success' && 'error' || 'ignore' }}
       - name: Exigir sucesso de todas as partes
         if: ${{ !cancelled() && needs.infrastructure-parts.result != 'success' }}
