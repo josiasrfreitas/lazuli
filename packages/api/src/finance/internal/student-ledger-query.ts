@@ -2,7 +2,7 @@ import { Prisma } from "@lazuli/db/prisma";
 import { REGISTRATION_FACTS } from "@lazuli/db/registration-sync";
 import type { RegistrationFacts } from "@lazuli/domain/registration-links";
 import type { LedgerCharge, SignedPlanNow, StudentLedger } from "@lazuli/validators";
-import { leftoverSql } from "./canceled-leftovers.js";
+import { leftoverSql, matchesImportSql } from "./canceled-leftovers.js";
 import type { SettlementItem } from "./settlement-data.js";
 import type { FinanceDatabase } from "./shared.js";
 import { signedPlanSql } from "./signature.js";
@@ -56,6 +56,8 @@ export type AdjustmentRow = Pick<SettlementItem["adjustments"][number], "type" |
   /** The receipt it came with; null when staff made it on the charge itself. */
   receiptId: string | null;
   chargeOnly: boolean;
+  /** Written by the import to match the money received: it goes when that money does. */
+  imported: boolean;
   /** The day it counts from. */
   on: string;
   cents: number;
@@ -391,6 +393,7 @@ const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Pr
           'role', entry.role,
           'receiptId', entry.payment_allocation_id,
           'chargeOnly', entry.charge_only,
+          'imported', (${Prisma.raw(matchesImportSql("entry"))}),
           'on', coalesce(
             entry.effective_date, (entry.created_at at time zone 'America/Sao_Paulo')::date
           ),

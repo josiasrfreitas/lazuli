@@ -41,6 +41,7 @@ import {
   withExtension,
   type Target,
 } from "./student-ledger-funding.js";
+import { returnImported } from "./student-ledger-imported.js";
 import { enterReceipts } from "./student-ledger-receipts.js";
 import { writeRefunds } from "./student-ledger-refunds.js";
 import { assertOneFee, recordEnrollment, writePeriods } from "./student-ledger-registration.js";
@@ -342,6 +343,9 @@ export async function reachLedger(
   await readAgain(await writeUncounted(context, { sides: students, way: "OUT" }));
   const misfit = await takeBackMoney(context, { students, unsettled: unsettled ?? [] });
   const payerId = context.payerId ?? (await payerOf(context));
+  const received = students
+    .flatMap((student) => plansOf(student))
+    .filter(({ now, wanted }) => now?.receipts.length === 0 && Boolean(wanted?.receipts.length));
   const touched: string[] = [];
   for (const student of students)
     touched.push(
@@ -350,6 +354,10 @@ export async function reachLedger(
   await enterReceipts(
     context,
     students.flatMap((student) => plansOf(student)),
+  );
+  await returnImported(
+    context,
+    received.map(({ id, wanted }) => ({ id, receipts: wanted?.receipts ?? [] })),
   );
   await assertBooks(context, [...new Set(touched)]);
   await settleEnrollments(context, students);
