@@ -270,16 +270,17 @@ void test("a new enrollment goes on from the last one, or starts empty, and each
   await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
   assert.throws(() => press("Renovar"), /No control named/u);
   await settle(() => press("Nova matrícula"));
-  await waitFor("the sheet", () => said(sheet()).includes("depois da matrícula"));
+  const title = (): string => said(sheet().querySelector("h2"));
+  await waitFor("the sheet", () => monthly() !== "");
+  assert.equal(title(), "Nova matrícula");
   const before = monthly();
   assert.notEqual(before, "");
   await settle(() => write("#mensalidade", "31000"));
   await settle(() => press("Começar do zero"));
-  await waitFor("the empty one", () => !said(sheet()).includes("depois da matrícula"));
-  assert.equal(monthly(), "");
+  await waitFor("the empty one", () => monthly() === "");
+  assert.equal(title(), "Nova matrícula");
   await settle(() => press("Continuar da"));
-  await waitFor("the first", () => said(sheet()).includes("depois da matrícula"));
-  assert.equal(monthly(), "R$ 310,00");
+  await waitFor("the first", () => monthly() === "R$ 310,00");
 });
 
 const OFFER: Wire = {

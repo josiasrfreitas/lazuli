@@ -8989,8 +8989,6 @@
   "ledgerDiscountOver": "The discount is more than the tuition of {0}.",
   "ledgerDiscountsOver": "The discounts add up to more than the tuition of {0}.",
   "ledgerAtMostInstallments": "At most {0} installments.",
-  "ledgerRenewTo": "New enrollment {0}",
-  "ledgerAfterEnrollment": "{0}, after enrollment {1}",
   "ledgerRenewEnrollment": "Renew enrollment",
   "ledgerDropDraft": "Discard draft",
   "ledgerResumedHere": "What you typed was kept.",

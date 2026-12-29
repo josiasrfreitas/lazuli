@@ -37,10 +37,6 @@ import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
 import { enrollmentName, plural, tooMuchWords, type Naming } from "./texts";
 import styles from "./sheet.module.css";
 
-const TITLE = {
-  new: copyPt.ledgerNewEnrollment,
-  fix: copyPt.enrollment,
-};
 const ACTION = {
   new: copyPt.ledgerCreateEnrollment,
   fix: copyPt.ledgerSaveEnrollment,
@@ -234,16 +230,11 @@ export default function EnrollmentSheet({
 
 function titleWords(
   state: SheetState,
-  {
-    mode,
-    source,
-    ledger,
-  }: { mode: SheetMode; source: LedgerEnrollment | undefined; ledger: Naming },
+  { mode, ledger }: { mode: SheetMode; ledger: Naming },
 ): string {
-  const name = enrollmentName(enrollmentFrom(state), ledger);
-  if (mode === "renew") return formatMessage(copyPt.ledgerRenewTo, name);
-  if (state.known) return formatMessage(copyPt.ledgerAgreeTitle, name);
-  return `${TITLE[mode]} ${source ? enrollmentName(source, ledger) : ""}`.trim();
+  if (mode === "fix") return copyPt.enrollment;
+  if (!state.known) return copyPt.ledgerNewEnrollment;
+  return formatMessage(copyPt.ledgerAgreeTitle, enrollmentName(enrollmentFrom(state), ledger));
 }
 /** Whose it is, its parts, and what they add up to. */
 function Rail({
@@ -264,16 +255,8 @@ function Rail({
   return (
     <div className={styles.rail}>
       <header>
-        <DialogTitle>{titleWords(state, { mode, source, ledger })}</DialogTitle>
-        <p>
-          {mode === "renew" && source
-            ? formatMessage(
-                copyPt.ledgerAfterEnrollment,
-                studentName,
-                enrollmentName(source, ledger),
-              )
-            : studentName}
-        </p>
+        <DialogTitle>{titleWords(state, { mode, ledger })}</DialogTitle>
+        <p>{studentName}</p>
         <StartFrom target={target} />
       </header>
       <div className={styles.conditions}>

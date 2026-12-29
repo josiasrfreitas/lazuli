@@ -8989,8 +8989,6 @@
   "ledgerDiscountOver": "O desconto é maior que a mensalidade de {0}.",
   "ledgerDiscountsOver": "Os descontos somados passam da mensalidade de {0}.",
   "ledgerAtMostInstallments": "São no máximo {0} parcelas.",
-  "ledgerRenewTo": "Nova matrícula {0}",
-  "ledgerAfterEnrollment": "{0}, depois da matrícula {1}",
   "ledgerRenewEnrollment": "Renovar matrícula",
   "ledgerDropDraft": "Descartar rascunho",
   "ledgerResumedHere": "Ficou guardado o que você digitou.",
