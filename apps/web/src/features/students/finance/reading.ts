@@ -163,24 +163,13 @@ export function answerOptions(
   return answers.map((id) => ({ id, label: labels[id] }));
 }
 
-const TENFOLD = 10;
 const HUNDREDFOLD = 100;
-const SLIPS = [TENFOLD, HUNDREDFOLD];
-/** The digits of the amount expected, with the comma in another place. */
-export function slippedComma(cents: number | null, expected: number): boolean {
-  return Boolean(cents) && SLIPS.some((times) => cents! * times === expected);
-}
-/**
- * Says what is odd about the amount; it can be registered all the same. `own` is the part that
- * stays in the charge with the answer chosen, so what is beyond it is the surplus told above.
- */
-export function unusualWords(
-  cents: number,
-  { total, own }: { total: number; own: number },
-): string {
-  if (cents < total) return formatMessage(copyPt.ledgerSmallAmount, money(cents), money(total));
-  const times = SLIPS.find((slip) => total * slip === cents);
+const TENFOLD = 10;
+/** Says what is odd about an amount ten times off; it can be registered all the same. */
+export function slipWords(cents: number, { above, of }: { above: boolean; of: number }): string {
+  if (!above) return formatMessage(copyPt.ledgerSmallAmount, money(cents), money(of));
+  const times = [TENFOLD, HUNDREDFOLD].find((slip) => of * slip === cents);
   return times
-    ? formatMessage(copyPt.ledgerTimesAmount, money(cents), times, money(total))
-    : formatMessage(copyPt.ledgerUnusualAmount, money(cents - own), money(own));
+    ? formatMessage(copyPt.ledgerTimesAmount, money(cents), times, money(of))
+    : formatMessage(copyPt.ledgerUnusualAmount, money(cents - of), money(of));
 }

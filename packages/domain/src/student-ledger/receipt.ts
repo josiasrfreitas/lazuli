@@ -68,9 +68,27 @@ type ReadingInput = {
 };
 
 const UNUSUAL_SHARE = 0.2;
-/** So far above what was agreed that it is a slip, or money for something else: nobody guesses. */
-export function isUnusual({ base, total }: Expected, received: number): boolean {
-  return received - total > base * UNUSUAL_SHARE;
+/**
+ * So far above the charge that it is a slip, or money for something else: nobody guesses. It counts
+ * from the full price with what is owed for the delay, since the price itself is never odd.
+ */
+function isUnusual({ base, lateFee, interest }: Expected, received: number): boolean {
+  return received - (base + lateFee + interest) > base * UNUSUAL_SHARE;
+}
+
+const TENFOLD = 10;
+const TIMES = [TENFOLD, TENFOLD * TENFOLD];
+/** Ten times more or less than what was agreed, as when the comma is in the wrong place. */
+export function commaSlip(
+  { base, lateFee, interest, total }: Expected,
+  received: number,
+): { above: boolean; of: number } | null {
+  const most = Math.max(base, base + lateFee + interest);
+  const least = Math.min(base, total);
+  if (received <= 0 || [base, total, most].includes(received)) return null;
+  if (least > 0 && received > most && received >= least * TENFOLD)
+    return { above: true, of: TIMES.some((times) => least * times === received) ? least : base };
+  return received * TENFOLD <= most ? { above: false, of: most } : null;
 }
 
 const EMPTY = { punctual: 0, lateFee: 0, interest: 0, missing: 0, extra: 0, ask: false };
