@@ -9151,7 +9151,6 @@
   "ledgerDiscountRow": "Discount",
   "ledgerIfWrong": "Entered by mistake: {0}.",
   "ledgerWithoutDiscount": "Without the discount",
-  "ledgerGiveReason": "Give a reason",
   "ledgerCameAndWent": "{0}, {1} of {2}, given back",
   "formatTreatmentForgive": "Waive {0}",
   "formatTreatmentKeepsFee": "Keeps {0} of late fee",

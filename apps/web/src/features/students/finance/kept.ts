@@ -22,6 +22,8 @@ export const ADD_KEY = "add";
 export const editKey = (chargeId: string): string => `edit:${chargeId}`;
 /** Why the money of a charge went back, and what became of it. */
 export const refundKey = (chargeId: string): string => `refund:${chargeId}`;
+/** How much of it went back, when it was only a part. */
+export const refundPartKey = (chargeId: string): string => `refund-part:${chargeId}`;
 export const receiptKey = (chargeId: string): string => `receive:${chargeId}`;
 
 /**

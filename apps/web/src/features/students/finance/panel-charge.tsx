@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
@@ -19,6 +19,7 @@ import {
   withoutLastReceipt,
   type Account,
   type Charge,
+  type StandingFees,
 } from "@lazuli/domain/student-ledger";
 import { forgetTyped, typedDraft } from "~/lib/typed-drafts";
 import { formatMessage } from "../../../i18n/format-message";
@@ -29,19 +30,19 @@ import { ChargeStatement, type UndoRefund } from "./charge-statement";
 import { Notice, Panel } from "./panel";
 import { EditPanel } from "./panel-edit";
 import { HeldReceiptPanel } from "./panel-held";
-import { editKey, receiptKey } from "./kept";
-import { RefundPanel, useRefundKept, type RefundKept } from "./panel-refund";
-import { RefundPartPanel, UndoRefundPanel } from "./panel-refund-part";
-import { ReasonField, withReason } from "./reason";
+import { editKey, receiptKey, refundKey, refundPartKey } from "./kept";
+import { useRefundBox, useRefundKept, type ReturnBox, type Returning } from "./panel-refund";
+import { UndoRefundPanel, useRefundPartBox } from "./panel-refund-part";
+import { Resumed } from "./resumed";
 import { owedAfter } from "./refund";
 import { PaymentReversalDialog } from "../profile/payment-reversal-dialog";
 import { Negotiate } from "./finance-more";
 import { ReceivePanel } from "./panel-receive";
-import { useLedger, useStore } from "./store";
+import { useLedger, useProposal, useStore } from "./store";
 import { chargeLabel, nameOf } from "./texts";
 import styles from "./panel.module.css";
 
-type Step = "view" | "more" | "fix" | "withdraw" | "refund" | "part";
+type Step = "view" | "more" | "fix" | "withdraw" | Returning;
 type Undone = Parameters<UndoRefund>[0];
 type Way = { step: Step; undoing: Undone | null };
 
@@ -56,16 +57,22 @@ function useOpensInEdit(charge: Charge): boolean {
   );
 }
 
+/** The box somebody was typing in, open again where it was left. */
+function boxLeftOpen(studentId: string, charge: Charge): Returning | null {
+  const typed = typedDraft(studentId, refundKey(charge.id));
+  if (typed) return typed.value["box"] === "part" ? "part" : "refund";
+  return typedDraft(studentId, refundPartKey(charge.id)) ? "part" : null;
+}
+
 export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
   const { open, today } = useStore();
   const ledger = useLedger();
   const opensInEdit = useOpensInEdit(charge);
   const [tab, setTab] = useState<"receive" | "edit">(opensInEdit ? "edit" : "receive");
   const [way, setWay] = useState<Way>(() => ({
-    step: typedDraft(ledger.studentId, `refund-part:${charge.id}`) ? "part" : "view",
+    step: boxLeftOpen(ledger.studentId, charge) ?? "view",
     undoing: null,
   }));
-  const returning = useRefundKept(charge);
   const account = accountOf(ledger, charge);
   const paid = isPaid(charge) || isCoveredByCredit(account);
 
@@ -98,11 +105,9 @@ export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
       account={account}
       onDone={() => {
         setWay({ step: "view", undoing: null });
-        returning.forget();
         open({ kind: "charge", id: charge.id });
       }}
       paid={paid}
-      returning={returning}
       setWay={(patch) => setWay((now) => ({ ...now, ...patch }))}
       tabs={tabs}
       way={way}
@@ -116,23 +121,23 @@ type TabProps = {
   tabs: ReactElement;
   way: Way;
   setWay: (patch: Partial<Way>) => void;
-  returning: RefundKept;
   onDone: () => void;
 };
 /** What a paid charge shows in each step; null where money is received, or a receipt is fixed. */
 function paidStep(
   { account, way: { step } }: TabProps,
   studentId: string,
-): "view" | "refund" | "withdraw" | "fix" | null {
+): "view" | "withdraw" | "fix" | null {
   // What was typed for it goes on being typed, also when somebody else received a part meanwhile.
   const typed = typedDraft(studentId, receiptKey(account.charge.id)) !== null;
   if (step === "view") return typed && takesMoney(account) ? null : step;
-  if (step === "refund" || step === "withdraw") return step;
+  if (step === "refund" || step === "part") return "view";
+  if (step === "withdraw") return step;
   return step === "fix" && hasLaterFacts(account) ? step : null;
 }
 
 function ReceiveTab(props: TabProps): ReactElement {
-  const { account, paid, tabs, way, setWay, returning, onDone } = props;
+  const { account, paid, tabs, way, setWay, onDone } = props;
   const { charge } = account;
   const { step, undoing } = way;
   const { studentId } = useLedger();
@@ -144,16 +149,6 @@ function ReceiveTab(props: TabProps): ReactElement {
         onBack={() => setWay({ undoing: null })}
         onDone={onDone}
         refund={undoing}
-        tabs={tabs}
-      />
-    );
-  if (step === "part" && charge.receipts.some(({ cents }) => cents > 0))
-    return (
-      <RefundPartPanel
-        charge={charge}
-        onBack={() => setWay({ step: "view" })}
-        onDone={onDone}
-        reason={returning.value.reason}
         tabs={tabs}
       />
     );
@@ -173,204 +168,244 @@ function ReceiveTab(props: TabProps): ReactElement {
 
 function PaidTab({
   account: { charge },
+  way,
   step,
   tabs,
   setWay,
-  returning,
   onDone,
 }: TabProps & { step: NonNullable<ReturnType<typeof paidStep>> }): ReactElement {
-  const { reason } = returning.value;
   if (step === "view")
     return (
       <PaidView
         charge={charge}
+        onDone={onDone}
         onFix={() => setWay({ step: "fix" })}
         onMore={() => setWay({ step: "more" })}
-        onPart={() => setWay({ step: "part" })}
+        onReturning={(next) => setWay({ step: next ?? "view" })}
         onUndoRefund={(refund) => setWay({ undoing: refund })}
-        onReason={(next) => returning.set({ reason: next })}
-        onSaved={returning.forget}
-        onRefund={() => setWay({ step: "refund" })}
         onWithdraw={() => setWay({ step: "withdraw" })}
-        reason={reason}
+        returning={way.step === "refund" || way.step === "part" ? way.step : null}
         tabs={tabs}
       />
     );
-  if (step === "refund")
-    return (
-      <RefundPanel
-        charge={charge}
-        onBack={() => setWay({ step: "view" })}
-        onDone={onDone}
-        kept={returning}
-        tabs={tabs}
-      />
-    );
-  return (
-    <HeldReceiptPanel
-      charge={charge}
-      deed={step}
-      key={step}
-      onDone={onDone}
-      reason={reason}
-      tabs={tabs}
-    />
-  );
+  return <HeldReceiptPanel charge={charge} deed={step} key={step} onDone={onDone} tabs={tabs} />;
 }
 
-function PaidView({
-  charge,
-  tabs,
-  onFix,
-  onMore,
-  onUndoRefund,
-  ...takeBack
-}: {
+type PaidViewProps = {
   charge: Charge;
   tabs: ReactElement;
+  returning: Returning | null;
+  onReturning: (way: Returning | null) => void;
   onFix: () => void;
   onMore: () => void;
+  onWithdraw: () => void;
   onUndoRefund: UndoRefund;
-} & Omit<Parameters<typeof TakeBack>[0], "charge">): ReactElement {
-  const { open, today } = useStore();
+  onDone: () => void;
+};
+/** The box open now, and what was typed in the two. */
+function useReturning(
+  charge: Charge,
+  returning: Returning | null,
+): {
+  box: ReturnBox | null;
+  typed: Parameters<typeof Resumed>[0]["kept"];
+  /** The box chosen is the one open again when the person comes back. */
+  choose: (way: Returning | null) => void;
+  forget: () => void;
+} {
+  const { studentId } = useLedger();
+  const kept = useRefundKept(charge);
+  const refund = useRefundBox(charge, { kept, active: returning === "refund" });
+  const { kept: ofPart, ...part } = useRefundPartBox(charge, {
+    kept,
+    active: returning === "part",
+  });
+  const all = [kept, ofPart];
+  const boxes = { refund, part };
+  return {
+    box: returning && boxes[returning],
+    typed: {
+      resumed: all.some(({ resumed }) => resumed),
+      changed: all.some(({ changed }) => changed),
+      restart: () => {
+        for (const { restart } of all) restart();
+      },
+    },
+    choose: (way) => {
+      if (way && typedDraft(studentId, refundKey(charge.id))) kept.set({ box: way });
+    },
+    forget: () => {
+      for (const { forget } of all) forget();
+    },
+  };
+}
+
+function PaidView({ charge, tabs, returning, onDone, ...ways }: PaidViewProps): ReactElement {
+  const { today, save } = useStore();
   const ledger = useLedger();
   const account = accountOf(ledger, charge);
   const partial = chargeStatus(account, today) === "partial";
-  const owed = expectedOn(account, today);
-  const last = lastHeld(charge);
-  const next = ledgerSummary(
-    { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
-    today,
-  ).oldest;
+  const { box, typed, choose, forget } = useReturning(charge, returning);
+  useProposal(box?.next ?? null);
+  const submit = (): void => {
+    if (!box?.next) return;
+    const { next, text, extras } = box;
+    const saved = (): void => {
+      forget();
+      extras.saved?.();
+    };
+    save(next, { text, after: onDone, extras: { ...extras, saved } });
+  };
   return (
     <Panel
-      aside={
+      {...(box
+        ? {
+            action: copyPt.confirm,
+            onSubmit: submit,
+            ready: box.next !== null,
+            saves: true,
+            sentence: box.sentence,
+            tone: "destructive" as const,
+          }
+        : { aside: <Onward charge={charge} onMore={ways.onMore} partial={partial} /> })}
+      fit
+      note={
         <>
-          {partial ? (
-            <Button onClick={onMore} size="sm" type="button">
-              {copyPt.ledgerReceiveRest}
-            </Button>
-          ) : null}
-          {next ? (
-            <Button
-              onClick={() => open({ kind: "charge", id: next.id })}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {formatMessage(copyPt.ledgerGoTo, nameOf(next, ledger).toLowerCase(), date(next.due))}
-            </Button>
-          ) : null}
+          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
+          <Resumed kept={typed} />
         </>
       }
-      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
+      onEscape={returning ? () => ways.onReturning(null) : undefined}
       title={
-        partial ? formatMessage(copyPt.formatPayMissing, money(owed.total)) : copyPt.paidFeminine
+        partial
+          ? formatMessage(copyPt.formatPayMissing, money(expectedOn(account, today).total))
+          : copyPt.paidFeminine
       }
     >
       {tabs}
       <TypedForNothing charge={charge} />
       <ChargeStatement
         account={account}
-        onFix={onFix}
-        onUndoRefund={onUndoRefund}
+        onFix={ways.onFix}
+        onUndoRefund={ways.onUndoRefund}
         today={today}
         total={partial ? copyPt.ledgerOpenToday : copyPt.remaining}
       />
-      {last ? <TakeBack charge={charge} {...takeBack} /> : null}
+      {lastHeld(charge) ? (
+        <TakeBack
+          box={box?.fields ?? null}
+          charge={charge}
+          onReturning={(next) => {
+            choose(next);
+            ways.onReturning(next);
+          }}
+          onWithdraw={ways.onWithdraw}
+          returning={returning}
+        />
+      ) : null}
     </Panel>
   );
 }
 
-type TakeBackProps = {
+/** Where to go from a charge that needs nothing else. */
+function Onward({
+  charge,
+  partial,
+  onMore,
+}: {
   charge: Charge;
-  reason: string;
-  onReason: (reason: string) => void;
-  onSaved: () => void;
-  onRefund: () => void;
-  onPart: () => void;
+  partial: boolean;
+  onMore: () => void;
+}): ReactElement {
+  const { open, today } = useStore();
+  const ledger = useLedger();
+  const next = ledgerSummary(
+    { ...ledger, charges: ledger.charges.filter(({ id }) => id !== charge.id) },
+    today,
+  ).oldest;
+  return (
+    <>
+      {partial ? (
+        <Button onClick={onMore} size="sm" type="button">
+          {copyPt.ledgerReceiveRest}
+        </Button>
+      ) : null}
+      {next ? (
+        <Button
+          onClick={() => open({ kind: "charge", id: next.id })}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          {formatMessage(copyPt.ledgerGoTo, nameOf(next, ledger).toLowerCase(), date(next.due))}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+type BoxProps = {
+  charge: Charge;
+  returning: Returning | null;
+  box: ReactElement | null;
+  onReturning: (way: Returning | null) => void;
   /** Taking it back changes what came after it, so the result is shown first. */
   onWithdraw: () => void;
 };
-/** The two ways money leaves the charge. A mistake never happened, so it goes at once. */
-function TakeBack({ onReason, ...props }: TakeBackProps): ReactElement {
-  const { charge, reason } = props;
-  const [asked, setAsked] = useState(false);
+/** The ways money leaves the charge. A mistake never happened, so it goes at once. */
+function TakeBack({ box, ...props }: BoxProps): ReactElement {
+  const { charge, returning, onReturning } = props;
+  const last = lastHeld(charge);
+  const ledger = useLedger();
+  const payment = ledger.details.payments[last?.id ?? ""];
+  // Money that already went back did come in, so only the rest of the receipt can be a mistake.
+  const { refunds } = accountOf(ledger, charge).history;
+  const hadPart = refunds.some(({ sourceId }) => sourceId === last?.id);
+  const mistake = useMistake(charge);
+  const buttons = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef<Returning | null>(null);
+  useEffect(() => {
+    // Closed with the keyboard, the person is back on the button that opened it.
+    if (!returning && wasOpen.current && document.activeElement === document.body)
+      buttons.current?.querySelector<HTMLElement>(`[data-way=${wasOpen.current}]`)?.focus();
+    wasOpen.current = returning;
+  }, [returning]);
+  const [canceling, setCanceling] = useState(false);
+  const withdraw = (): void => {
+    onReturning(null);
+    if (hadPart && payment) setCanceling(true);
+    else if (mistake.held) props.onWithdraw();
+    else mistake.withdraw();
+  };
+  const toggle = (way: Returning): void => onReturning(returning === way ? null : way);
   return (
     <div>
       <div className={styles.line}>
         <span>
           {charge.receipts.length > 1 ? copyPt.ledgerWithdrawLast : copyPt.ledgerWithdraw}
         </span>
-        {asked || reason ? null : (
-          <button className={styles.link} onClick={() => setAsked(true)} type="button">
-            {copyPt.ledgerGiveReason}
-          </button>
-        )}
       </div>
-      {asked || reason ? (
-        <ReasonField
-          autoFocus={asked}
-          label={copyPt.undoTerminationReason}
-          onChange={onReason}
-          optional
-          value={reason}
-        />
-      ) : null}
-      <WaysBack {...props} />
-    </div>
-  );
-}
-
-function WaysBack({
-  charge,
-  reason,
-  onSaved,
-  onRefund,
-  onPart,
-  onWithdraw,
-}: Omit<TakeBackProps, "onReason">): ReactElement {
-  const { save, today } = useStore();
-  const ledger = useLedger();
-  const [canceling, setCanceling] = useState(false);
-  const last = lastHeld(charge);
-  const payment = ledger.details.payments[last?.id ?? ""];
-  // Money that already went back did come in, so only the rest of the receipt can be a mistake.
-  const { refunds } = accountOf(ledger, charge).history;
-  const hadPart = refunds.some(({ sourceId }) => sourceId === last?.id);
-  // What came later was worked out over this receipt, so it goes back first.
-  const held = hasLaterFacts(accountOf(ledger, charge));
-  const fees = feesAgreedWith(ledger, { chargeId: charge.id, receiptId: last?.id });
-  const without = withoutAgreedFees(
-    withoutImported(withoutLastReceipt(ledger, charge.id), ledger),
-    fees,
-  );
-  const did = formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge, ledger).toLowerCase());
-  const undone = undoneWords(fees);
-  const never = owedAfter(charge, { before: ledger, after: without, deed: "withdraw", today });
-  const withdraw = (): void => {
-    if (hadPart && payment) setCanceling(true);
-    else if (held) onWithdraw();
-    else
-      save(without, {
-        text: withReason(didUndoWords(fees, did), reason),
-        extras: { saved: onSaved },
-      });
-  };
-  return (
-    <>
       <div className={styles.ways}>
-        <div className={styles.pair}>
-          <WayBack label={copyPt.reversal} onPress={onRefund} />
-          <WayBack label={copyPt.refundPart} onPress={onPart} />
+        <div className={styles.pair} ref={buttons}>
+          <WayBack
+            isChosen={returning === "refund"}
+            way="refund"
+            label={copyPt.reversal}
+            onPress={() => toggle("refund")}
+          />
+          <WayBack
+            isChosen={returning === "part"}
+            way="part"
+            label={copyPt.refundPart}
+            onPress={() => toggle("part")}
+          />
           <WayBack label={copyPt.ledgerWrongReceipt} onPress={withdraw} />
         </div>
-        {held || hadPart || !never ? null : (
-          <p className={styles.quiet}>
-            {[formatMessage(copyPt.ledgerIfWrong, never), undone].filter(Boolean).join(" ")}
-          </p>
+        {returning && box ? <ReturnFields key={returning}>{box}</ReturnFields> : null}
+        {mistake.held || hadPart || !mistake.words ? null : (
+          <p className={styles.quiet}>{mistake.words}</p>
         )}
-        {hadPart ? <FeesStay fees={fees} /> : null}
+        {hadPart ? <FeesStay fees={mistake.fees} /> : null}
       </div>
       {canceling && payment ? (
         <PaymentReversalDialog
@@ -379,14 +414,80 @@ function WaysBack({
           studentId={ledger.studentId}
         />
       ) : null}
-    </>
+    </div>
   );
 }
 
-function WayBack({ label, onPress }: { label: string; onPress: () => void }): ReactElement {
+const FIRST_FIELD = "input, [role=combobox]";
+/** The box of the way chosen: the person goes on from its first field. */
+function ReturnFields({ children }: { children: ReactElement }): ReactElement {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+    box.current?.querySelector<HTMLElement>(FIRST_FIELD)?.focus();
+  }, []);
+  return (
+    <div className={`${styles.box} ${styles.enter}`} ref={box}>
+      {children}
+    </div>
+  );
+}
+
+type Mistake = {
+  /** What came later was worked out over this receipt, so it goes back first. */
+  held: boolean;
+  fees: StandingFees;
+  words: string | null;
+  withdraw: () => void;
+};
+/** The last receipt as if it had never come in. */
+function useMistake(charge: Charge): Mistake {
+  const { save, today } = useStore();
+  const ledger = useLedger();
+  const last = lastHeld(charge);
+  const fees = feesAgreedWith(ledger, { chargeId: charge.id, receiptId: last?.id });
+  const without = withoutAgreedFees(
+    withoutImported(withoutLastReceipt(ledger, charge.id), ledger),
+    fees,
+  );
+  const did = formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge, ledger).toLowerCase());
+  const never = owedAfter(charge, { before: ledger, after: without, deed: "withdraw", today });
+  return {
+    held: hasLaterFacts(accountOf(ledger, charge)),
+    fees,
+    words:
+      never &&
+      [formatMessage(copyPt.ledgerIfWrong, never), undoneWords(fees)].filter(Boolean).join(" "),
+    withdraw: () =>
+      save(without, {
+        text: didUndoWords(fees, did),
+        extras: {
+          saved: () => {
+            forgetTyped(ledger.studentId, refundKey(charge.id));
+            forgetTyped(ledger.studentId, refundPartKey(charge.id));
+          },
+        },
+      }),
+  };
+}
+
+function WayBack({
+  label,
+  onPress,
+  isChosen,
+  way,
+}: {
+  label: string;
+  onPress: () => void;
+  /** For the ones that open a box. */
+  isChosen?: boolean;
+  way?: Returning;
+}): ReactElement {
   const { saving } = useStore();
   return (
     <Button
+      aria-pressed={isChosen}
+      data-way={way}
       disabled={saving}
       onClick={onPress}
       size="sm"

@@ -1,6 +1,6 @@
 "use client";
 import type { ReactElement } from "react";
-import { Button, Checkbox } from "@lazuli/ui";
+import { Checkbox } from "@lazuli/ui";
 import {
   accountOf,
   addMonths,
@@ -17,19 +17,32 @@ import {
   type Fate,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
-import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
+import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Choice, DateBox, Field, MonthStep } from "./inputs";
 import { refundKey, useKept } from "./kept";
-import { Notice, Panel } from "./panel";
+import { Notice } from "./panel";
 import { useHeldPreview, type HeldPreview } from "./panel-held";
 import { ReasonField, withReason } from "./reason";
 import { fateWords, owedAfter, owedOn, owedOnWords, refundOf, reopenedWords } from "./refund";
-import { Resumed } from "./resumed";
-import { useLedger, useProposal, useStore } from "./store";
-import { chargeLabel, feesWords, nameOf } from "./texts";
+import type { LedgerExtras } from "./use-ledger-saving";
+import { useLedger, useStore } from "./store";
+import { chargeLabel, feesWords } from "./texts";
 import styles from "./panel.module.css";
+
+/** One way the money goes back, in the box under its button; the panel around it saves it. */
+export type ReturnBox = {
+  /** What is saved; null while something is missing. */
+  next: LedgerFacts | null;
+  text: string;
+  extras: LedgerExtras;
+  /** What it does, told before anybody confirms. */
+  sentence: ReactElement;
+  fields: ReactElement;
+};
+/** Which of the two boxes is open. */
+export type Returning = "refund" | "part";
 
 const FATES: readonly { id: Fate["do"]; label: string }[] = [
   { id: "open", label: copyPt.ledgerStillOpen },
@@ -38,7 +51,10 @@ const FATES: readonly { id: Fate["do"]; label: string }[] = [
 ];
 
 type Typed = {
+  /** Shared by the two ways, so changing between them keeps it. */
   reason: string;
+  /** The box it was typed in, open again when the person comes back. */
+  box: Returning;
   chosen: Fate["do"];
   bookKept: boolean;
   due: string;
@@ -58,6 +74,7 @@ export function useRefundKept(charge: Charge): RefundKept {
     },
     {
       reason: "",
+      box: "refund",
       chosen: "open",
       bookKept: false,
       due: charge.due,
@@ -70,11 +87,10 @@ export function useRefundKept(charge: Charge): RefundKept {
 /** The ledger with the money given back; the server works it out when something came later. */
 function useReturned(
   charge: Charge,
-  refunds: ReturnType<typeof refundOf>,
+  { today, active }: { today: string; active: boolean },
 ): Omit<HeldPreview, "after"> & { after: LedgerFacts | null } {
-  const { today } = useStore();
   const ledger = useLedger();
-  const held = hasLaterFacts(accountOf(ledger, charge));
+  const held = active && hasLaterFacts(accountOf(ledger, charge));
   const last = lastHeld(charge);
   const preview = useHeldPreview({
     charge,
@@ -82,8 +98,9 @@ function useReturned(
       ? charge.receipts.map((row) => (row === last ? { ...row, cents: 0 } : row))
       : charge.receipts,
     text: copyPt.reversal,
-    refunds,
+    refunds: held ? refundOf(charge, { today }) : null,
   });
+  if (!active) return { after: null, refused: null, waiting: false };
   if (held) return preview;
   const after: LedgerFacts = givenBack<LedgerFacts>(ledger, { chargeId: charge.id, on: today });
   return { after, refused: null, waiting: false };
@@ -128,81 +145,41 @@ const intoView = (asked: HTMLDivElement | null): void => {
 };
 
 /** Why the money went back and what becomes of the charge, saved as one change. */
-export function RefundPanel({
-  charge,
-  tabs,
-  kept,
-  onBack,
-  onDone,
-}: {
-  charge: Charge;
-  tabs: ReactElement;
-  kept: RefundKept;
-  onBack: () => void;
-  onDone: () => void;
-}): ReactElement {
-  const { save, today } = useStore();
+export function useRefundBox(
+  charge: Charge,
+  { kept, active }: { kept: RefundKept; active: boolean },
+): ReturnBox {
+  const { today } = useStore();
   const ledger = useLedger();
-  const { reason } = kept.value;
   const form = useFate(charge, kept);
   const { fate, ready } = form;
-  const said = reason.trim() || copyPt.exitReasonsNotGiven;
+  const said = kept.value.reason.trim() || copyPt.exitReasonsNotGiven;
   // The preview does not depend on the reason, so typing never asks for it again.
-  const { after, refused, waiting } = useReturned(charge, refundOf(charge, { today }));
+  const { after, refused, waiting } = useReturned(charge, { today, active });
   const next = after && ready ? withFate<LedgerFacts>(after, { id: charge.id, fate, today }) : null;
-  useProposal(next);
   const stands = Boolean(after?.charges.some((row) => row.id === charge.id && isPaid(row)));
   const { action, did } = fateWords(charge, { fate, stands, told: ledger });
-  return (
-    <Panel
-      action={ready ? action : copyPt.ledgerFateDue}
-      aside={
-        <Button onClick={onBack} size="sm" type="button" variant="ghost">
-          {copyPt.back2}
-        </Button>
-      }
-      note={
-        <>
-          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
-          <Resumed kept={kept} />
-        </>
-      }
-      onSubmit={() => {
-        if (next)
-          save(next, {
-            text: withReason(did, said),
-            after: onDone,
-            extras: {
-              refunds: refundOf(charge, { today, reason: said }),
-              saved: kept.forget,
-            },
-          });
-      }}
-      ready={next !== null}
-      saves
-      sentence={
-        refused ? (
-          <span className={styles.failed}>{refused}</span>
-        ) : (
-          <>
-            <Result
-              after={after}
-              before={charge}
-              fate={ready ? fate : null}
-              next={next}
-              waiting={waiting}
-            />
-            <Reopened after={next} charge={charge} />
-          </>
-        )
-      }
-      title={copyPt.reversal}
-      tone="destructive"
-    >
-      {tabs}
-      <Questions after={after} charge={charge} form={form} kept={kept} stands={stands} />
-    </Panel>
-  );
+  return {
+    next,
+    text: withReason(did, said),
+    extras: { refunds: refundOf(charge, { today, reason: said }) },
+    sentence: refused ? (
+      <span className={styles.failed}>{refused}</span>
+    ) : (
+      <>
+        {next ? <strong className="block">{action}</strong> : null}
+        <Result
+          after={after}
+          before={charge}
+          fate={ready ? fate : null}
+          next={next}
+          waiting={waiting}
+        />
+        <Reopened after={next} charge={charge} />
+      </>
+    ),
+    fields: <Questions after={after} charge={charge} form={form} kept={kept} stands={stands} />,
+  };
 }
 
 function Reopened({
@@ -218,20 +195,26 @@ function Reopened({
   return others ? <span className="block">{others}</span> : null;
 }
 
+/** The reason, the same one whatever box is open. */
+export function ReturnReason({ box, kept }: { box: Returning; kept: RefundKept }): ReactElement {
+  const { reason } = kept.value;
+  return (
+    <ReasonField
+      hint={reason.trim() ? undefined : copyPt.ledgerNoReasonHint}
+      onChange={(next) => kept.set({ reason: next, box: next ? box : "refund" })}
+      optional
+      value={reason}
+    />
+  );
+}
+
 type Asking = { charge: Charge; after: LedgerFacts | null; form: FateForm; stands: boolean };
 function Questions({ kept, ...asking }: Asking & { kept: RefundKept }): ReactElement {
   const { charge, form } = asking;
-  const { reason } = kept.value;
   return (
     <>
       <Shared charge={charge} />
-      <ReasonField
-        autoFocus
-        hint={reason.trim() ? undefined : copyPt.ledgerNoReasonHint}
-        onChange={(next) => kept.set({ reason: next })}
-        optional
-        value={reason}
-      />
+      <ReturnReason box="refund" kept={kept} />
       <Choice
         label={charge.kind === "TUITION" ? copyPt.ledgerAskFate : copyPt.ledgerAskFateCharge}
         onChange={form.setChosen}

@@ -9151,7 +9151,6 @@
   "ledgerDiscountRow": "Desconto",
   "ledgerIfWrong": "Lançado errado: {0}.",
   "ledgerWithoutDiscount": "Sem o desconto",
-  "ledgerGiveReason": "Dizer o motivo",
   "ledgerCameAndWent": "{0}, {1} de {2}, devolvido",
   "formatTreatmentForgive": "Perdoar {0}",
   "formatTreatmentKeepsFee": "Mantém {0} de multa",

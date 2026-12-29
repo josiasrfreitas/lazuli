@@ -18,7 +18,6 @@ import copyPt from "../../../i18n/pt";
 import { FeesStay, didUndoWords, undoneWords } from "./agree-fees";
 import { DateBox, Field, MethodPick, Money } from "./inputs";
 import { Panel } from "./panel";
-import { withReason } from "./reason";
 import type { LedgerExtras } from "./use-ledger-saving";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { chargeLabel, nameOf, type Told } from "./texts";
@@ -85,7 +84,8 @@ export function useHeldPreview(input: {
   );
   const active = changed && valid;
   const query = trpc.finance.previewStudentLedger.useQuery(asked, {
-    enabled: active,
+    // What was asked before the last change has no use anymore.
+    enabled: active && asked === request,
     retry: false,
     staleTime: 0,
     gcTime: 0,
@@ -137,27 +137,21 @@ const fixedOf = (last: Charge["receipts"][number] | undefined, today: string): F
   method: last?.method ?? null,
 });
 
-function didWords(
-  charge: Charge,
-  { told, ...done }: { told: Told } & ({ cents: number; on: string } | { reason: string }),
-): string {
+function didWords(charge: Charge, told: Told, fixed: { cents: number; on: string } | null): string {
   const label = chargeLabel(charge, told).toLowerCase();
-  return "reason" in done
-    ? withReason(formatMessage(copyPt.ledgerDidWithdraw, label), done.reason)
-    : formatMessage(copyPt.ledgerDidCorrectReceipt, money(done.cents), date(done.on), label);
+  return fixed
+    ? formatMessage(copyPt.ledgerDidCorrectReceipt, money(fixed.cents), date(fixed.on), label)
+    : formatMessage(copyPt.ledgerDidWithdraw, label);
 }
 
 export function HeldReceiptPanel({
   charge,
   deed,
-  reason,
   tabs,
   onDone,
 }: {
   charge: Charge;
   deed: "fix" | "withdraw";
-  /** Why a mistake is taken back, when somebody said it. */
-  reason: string;
   tabs: ReactElement;
   onDone: () => void;
 }): ReactElement {
@@ -170,10 +164,7 @@ export function HeldReceiptPanel({
   const receipts = typing
     ? charge.receipts.map((row) => (row === last ? { ...row, ...fixed, cents } : row))
     : charge.receipts.filter((row) => row !== last);
-  const text = didWords(charge, {
-    told: ledger,
-    ...(typing ? { cents, on: fixed.on } : { reason }),
-  });
+  const text = didWords(charge, ledger, typing ? { cents, on: fixed.on } : null);
   const preview = useHeldPreview({ charge, receipts, text, refunds: null });
   const { refused } = preview;
   const fees = useMemo(

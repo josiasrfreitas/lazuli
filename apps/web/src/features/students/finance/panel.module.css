@@ -141,6 +141,10 @@
   white-space: normal;
 }
 
+.panel > footer[data-fit] > button {
+  justify-self: start;
+}
+
 .sentence {
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
@@ -436,6 +440,21 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
+}
+
+.pair button[aria-pressed="true"] {
+  border-color: var(--destructive);
+  background: var(--destructive-muted);
+}
+
+/* The question of the button above it. */
+.box {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  padding: 0.75rem;
 }
 
 .pair button {

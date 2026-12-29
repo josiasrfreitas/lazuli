@@ -126,15 +126,15 @@ void test("a refund left half filled waits for its own charge, and for no other"
   );
   const refund = async (due: string): Promise<void> => {
     await openCharge(due);
-    await settle(() => press("O dinheiro foi devolvido"));
+    // Left open with something typed, it is open again by itself.
+    if (!text().includes("Motivo")) await settle(() => press("O dinheiro foi devolvido"));
   };
   await refund("11/01/2027");
   await fill("Motivo", "Mudou de cidade");
   await settle(() => press("Mudar o vencimento"));
   await settle(() => press("Um mês depois"));
-  await settle(() => press("Voltar"));
-  // The reason goes on beside the button, and the rest is where it was.
-  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
+  await settle(() => press("O dinheiro foi devolvido"));
+  assert.doesNotMatch(text(), /Motivo/u);
   await settle(() => press("O dinheiro foi devolvido"));
   assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
   assert.equal(fieldOf("Novo vencimento").value, "11/02/2027");
@@ -309,7 +309,8 @@ void test("what was already done on another screen is said, without offering the
     after: back,
     act: async () => {
       await settle(() => press("O dinheiro foi devolvido"));
-      await send(/^Devolver R/u)();
+      assert.match(text(), /Devolver R\$ 225,00 e deixar em aberto/u);
+      await send(/^Confirmar$/u)();
     },
   });
   assert.match(refund, /Este dinheiro já foi devolvido em outra tela/u);
