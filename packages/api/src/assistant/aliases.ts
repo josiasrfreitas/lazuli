@@ -9,6 +9,7 @@ import {
 import {
   classCodeOwner,
   nicknames,
+  noTeacher,
   opensName,
   ordinaryWord,
   prefixContext,
@@ -165,8 +166,6 @@ export function createAliasBook(): AliasBook {
     salt: randomBytes(keyBytes).toString("hex"),
   };
 }
-const noTeacher =
-  " [sem correspondência como PROFESSOR. Nenhum docente com esse nome entre os professores disponíveis.]";
 const ordinalWidth = 3;
 const maxChoices = 8;
 function documentKey(value: string, salt: string): string {
@@ -416,15 +415,18 @@ export class Aliases implements References {
       (group) => !requested || group.some((id) => this.entries.get(id)?.kind === requested),
     );
     const narrowed = this.narrow(candidates, mention);
+    const alone = narrowed.length === 1;
     const choices = narrowed.slice(0, maxChoices).map((group) => {
-      const tokens = group
-        .map((id) => {
-          const token = this.token(id);
-          this.book.mentions.add(token);
-          return token;
-        })
-        .join(", ");
-      return group.length === 1 ? tokens : "[Mesma pessoa nos papéis " + tokens + "]";
+      const tokens = group.map((id) => {
+        const token = this.token(id);
+        this.book.mentions.add(token);
+        return token;
+      });
+      if (tokens.length === 1) return tokens[0]!;
+      if (alone) return "[Mesma pessoa nos papéis " + tokens.join(", ") + "]";
+      // Among several people, one reference for each: roles side by side read as another person.
+      const role = group.findIndex((id) => this.entries.get(id)?.kind === requested);
+      return tokens[Math.max(role, 0)]!;
     });
     if (choices.length === 1) return choices.join("");
     return (
@@ -538,7 +540,7 @@ function searchMatches(
 /** "A turma do Marcos" usually names who teaches it, but may also name a student. */
 function classOwner(before: string, kinds: ReadonlySet<Entry["kind"] | undefined>): string {
   return /\bturmas? d[oa]$/u.test(before) && !kinds.has("PROFESSOR")
-    ? " [Nenhum docente com esse nome entre os professores disponíveis. Diga isso primeiro, antes de oferecer as opções.]"
+    ? " [Nenhum docente com esse nome entre os professores disponíveis. Se a frase fala de quem dá aula, diga isso primeiro.]"
     : "";
 }
 

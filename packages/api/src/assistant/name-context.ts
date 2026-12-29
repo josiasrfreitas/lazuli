@@ -78,3 +78,6 @@ export function ordinaryWord({ before, literal }: { before: string; literal: str
 export function withoutBrackets(text: string): string {
   return text.replaceAll(new RegExp(String.raw`\[(${aliasPattern.source})\](?!\()`, "giu"), "$1");
 }
+
+export const noTeacher =
+  " [sem correspondência como PROFESSOR. Nenhum docente com esse nome entre os professores disponíveis.]";

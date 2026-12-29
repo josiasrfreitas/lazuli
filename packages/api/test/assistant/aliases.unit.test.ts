@@ -314,3 +314,20 @@ void it("shows a name without the brackets the model copied from the notes", () 
   const token = people.mask("Bruno Moura");
   assert.equal(people.deliver("Com [" + token + "].").text, "Com Bruno Moura.");
 });
+
+void it("offers each person once, even with several roles, and keeps every role once chosen", () => {
+  const cpf = "12345678909";
+  const people = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["one", { name: "Elisa Rocha", kind: "ALUNO" }],
+      ["two", { name: "Elisa Cunha", kind: "ALUNO", cpf }],
+      ["payer", { name: "Elisa Cunha", kind: "PAGADOR", cpf }],
+    ]),
+  );
+  const asked = people.mask("matricula a Elisa");
+  assert.match(asked, /entre ALUNO_\d+; ALUNO_\d+\]/u);
+  assert.doesNotMatch(asked, /PAGADOR_|Mesma pessoa/u);
+  assert.match(people.mask("a pagadora Elisa"), /^a pagadora \[Mesma pessoa/u);
+  assert.match(people.mask("Elisa Cunha"), /^\[Mesma pessoa nos papéis ALUNO_\d+, PAGADOR_\d+\]$/u);
+});
