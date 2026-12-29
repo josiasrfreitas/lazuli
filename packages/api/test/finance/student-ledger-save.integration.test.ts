@@ -405,7 +405,10 @@ void test("a fixed discount comes before the discount for paying on time", async
     const [, soon] = scene.ids as [string, string];
     const before = page.ledger;
     // R$ 300,00 less R$ 50,00 on any day, less R$ 30,00 on time: R$ 220,00.
-    await page.change(soon, { own: { discount: 5_000, punctuality: 3_000 } });
+    await page.change(soon, {
+      own: { discount: 5_000, punctuality: 3_000 },
+      discountTitle: "Acerto",
+    });
     assert.equal(page.ledger.balances[soon], 25_000);
     const quote = expectedOn(accountOf(page.ledger, page.charge(soon)), TODAY);
     assert.deepEqual([quote.base, quote.punctual, quote.total], [25_000, 3_000, 22_000]);

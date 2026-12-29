@@ -11,6 +11,7 @@ import type { StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { forgivenTitle, ownTitle } from "./discount-title";
 import { discountReason } from "./reason";
 import { RefundFacts } from "./refund-facts";
 import { ReceiptProofs } from "./receipt-proofs";
@@ -47,8 +48,12 @@ function cameIn(
 }
 
 /** What the end of the enrollment lets go is no discount that somebody gave. */
-const labelOf = (kind: Kind, ended: boolean): string =>
-  kind === "forgiven" && !ended ? copyPt.ledgerOneOffDiscount : ROW_LABEL[kind];
+function labelOf(kind: Kind, { account, ended }: { account: Account; ended: boolean }): string {
+  const usual = ROW_LABEL[kind];
+  if (kind === "discount") return ownTitle(account) ?? usual;
+  if (kind !== "forgiven") return usual;
+  return forgivenTitle(account.charge) ?? (ended ? usual : copyPt.ledgerOneOffDiscount);
+}
 
 type Ways = {
   /** The receipt that the panel is about to record. */
@@ -189,7 +194,7 @@ export function ChargeStatement({
   const plain = rows.flatMap(({ kind, cents }) =>
     kind === "received" || kind === "returned"
       ? []
-      : [{ kind, cents, label: labelOf(kind, ended) }],
+      : [{ kind, cents, label: labelOf(kind, { account, ended }) }],
   );
   const moved = came.flatMap(({ cents, returned }) => [
     { cents: -cents },

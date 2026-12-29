@@ -20,6 +20,13 @@ const FULL_PCT = 100;
 /** Percentages are stored with four decimal places; less than this would be stored as none. */
 const SMALLEST_PCT = 0.0001;
 const id = z.string().uuid();
+/** What fits beside the amount in the list of charges. */
+export const DISCOUNT_TITLE = { min: 3, max: 30 } as const;
+const discountTitleSchema = z
+  .string()
+  .trim()
+  .min(DISCOUNT_TITLE.min, "Escreva um título para o desconto avulso.")
+  .max(DISCOUNT_TITLE.max, `Use até ${DISCOUNT_TITLE.max} caracteres no título do desconto.`);
 const WHOLE_CENTS = "Informe o valor em reais e centavos.";
 const cents = z
   .number({ invalid_type_error: WHOLE_CENTS, required_error: "Informe o valor." })
@@ -94,6 +101,8 @@ const receiptSchema = z
     method: paymentMethodSchema.nullable(),
     /** Given back before the due date was corrected: the charge is as if it had never come in. */
     uncounted: cents.optional(),
+    /** What staff call the discount of what this money left missing. */
+    forgivenTitle: discountTitleSchema.optional(),
   })
   .strict();
 
@@ -141,6 +150,8 @@ export const ledgerChargeSchema = z
     cents,
     /** Terms of this charge alone; an absent one follows the enrollment, null is without it. */
     own: termsSchema.partial(),
+    /** What staff call the discount in `own`; one given before titles has none. */
+    discountTitle: discountTitleSchema.optional(),
     /** Overpaid on another charge and taken off this one. Kept apart from an agreed discount. */
     credits: creditsSchema,
     receipts: z.array(receiptSchema),

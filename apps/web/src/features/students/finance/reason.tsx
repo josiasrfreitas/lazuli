@@ -1,6 +1,12 @@
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { Input } from "@lazuli/ui";
-import { enrollmentOf, termOf, type Charge, type LedgerFacts } from "@lazuli/domain/student-ledger";
+import {
+  enrollmentOf,
+  termOf,
+  type Account,
+  type Charge,
+  type LedgerFacts,
+} from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Field } from "./inputs";
@@ -11,8 +17,6 @@ import styles from "./panel.module.css";
 
 export type Deed = "cents" | "cancel" | "remove" | "undo";
 const SHORT = 3;
-/** A discount of one charge alone always says why. */
-export const DISCOUNT_REASON = SHORT;
 const CONTRACT_AMOUNT = 5;
 const MAX = 300;
 
@@ -58,40 +62,46 @@ export function discountReason(
   return given && at >= 0 ? given.text.slice(at + start.length) : null;
 }
 
-/** A discount only this charge has, and why; one that nobody explained says so. */
+export type Priced = Pick<Account, "charge" | "enrollment">;
+/** More than what was agreed for all of the enrollment: a discount of this charge alone. */
+export function hasOwnDiscount({ charge, enrollment }: Priced): boolean {
+  const agreed = termOf({ charge: { ...charge, own: {} }, enrollment }, "discount") ?? 0;
+  return (termOf({ charge, enrollment }, "discount") ?? 0) > agreed;
+}
+
+/** A discount only this charge has, with its name and why; one that nobody explained says so. */
 export function OwnDiscount({ charge }: { charge: Charge }): ReactElement | null {
   const ledger = useLedger();
   const enrollment = enrollmentOf(charge, ledger.enrollments);
+  if (!hasOwnDiscount({ charge, enrollment })) return null;
   const given = termOf({ charge, enrollment }, "discount") ?? 0;
-  const agreed = termOf({ charge: { ...charge, own: {} }, enrollment }, "discount") ?? 0;
-  if (given <= agreed) return null;
+  const { discountTitle } = charge;
   const reason = discountReason(ledger, charge.id);
+  const why = reason ? formatMessage(copyPt.ledgerDiscountBecause, reason) : null;
   return (
     <span className={styles.own}>
-      {formatMessage(
-        copyPt.ledgerOwnDiscount,
-        money(given),
-        reason
-          ? formatMessage(copyPt.ledgerDiscountBecause, reason)
-          : copyPt.ledgerDiscountUnexplained,
-      )}
+      {discountTitle
+        ? [formatMessage(copyPt.ledgerTitledDiscount, money(given), discountTitle), why]
+            .filter(Boolean)
+            .join(" ")
+        : formatMessage(
+            copyPt.ledgerOwnDiscount,
+            money(given),
+            why ?? copyPt.ledgerDiscountUnexplained,
+          )}
     </span>
   );
 }
 
 /** Asked for by what was just chosen: brought into sight, without taking what is being typed. */
-export function ReasonAsked(props: {
-  value: string;
-  onChange: (reason: string) => void;
-  label?: string;
-}): ReactElement {
+export function Asked({ children }: { children: ReactNode }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.scrollIntoView({ block: "nearest" });
   }, []);
   return (
     <div className={styles.enter} ref={box}>
-      <ReasonField {...props} />
+      {children}
     </div>
   );
 }

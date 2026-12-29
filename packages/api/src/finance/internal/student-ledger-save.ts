@@ -24,6 +24,7 @@ import { assertStillOwed } from "./student-ledger-owed.js";
 import { assertUnused, sheetAsStored } from "./student-ledger-sheet.js";
 import { holdFormation } from "./student-ledger-sheet-classes.js";
 import { readWritten } from "./student-ledger-sheet-record.js";
+import { assertTitled } from "./student-ledger-titles.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
 import { riskSentence } from "./student-ledger-risk.js";
 import { assertNewPerson, createPayer } from "./payers.js";
@@ -227,8 +228,10 @@ async function otherGoals(
     goals.set(studentId, { studentId, wanted });
     changes.push({ studentId, id: before.id, before, after });
   }
-  for (const { studentId, wanted } of goals.values())
+  for (const { studentId, wanted } of goals.values()) {
     assertStillOwed(ledgers.get(studentId)!, wanted);
+    assertTitled(ledgers.get(studentId)!, wanted);
+  }
   return { goals: [...goals.values()], changes };
 }
 
@@ -330,6 +333,7 @@ export async function saveStudentLedger(
     ledger,
   );
   assertStillOwed(ledger, wanted);
+  assertTitled(ledger, { enrollments: wanted.enrollments, charges: values.charges.put });
   const others = await otherGoals(request);
   await assertFamily(request, ledger);
   const payerId = await payerFor(request);

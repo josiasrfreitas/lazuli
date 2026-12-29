@@ -171,8 +171,13 @@ export function agreeableInterest(
 }
 
 /** By day, with a new one after those of the same day. */
-const inOrder = (known: readonly Receipt[], { id, on, cents, method }: Receipt): Receipt[] =>
-  [...known, { id, on, cents, method }].toSorted((left, right) => left.on.localeCompare(right.on));
+const inOrder = (
+  known: readonly Receipt[],
+  { id, on, cents, method, forgivenTitle }: Receipt,
+): Receipt[] =>
+  [...known, { id, on, cents, method, ...(forgivenTitle && { forgivenTitle }) }].toSorted(
+    (left, right) => left.on.localeCompare(right.on),
+  );
 
 type Posted = { history: SettlementHistory; settled: Settled };
 

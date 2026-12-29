@@ -98,6 +98,13 @@ tr[data-status="open"] .due {
   white-space: nowrap;
 }
 
+/* What staff typed is never cut: it goes on from the amount, and only a long one adds a line. */
+.parts small[data-titled] {
+  display: inline;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The price recedes where the eye looks for what is paid; only what it comes to is in full ink. */
 .price {
   color: var(--muted-foreground);
@@ -495,6 +502,7 @@ tr[data-pencil] .name {
   .scroll tr[data-status] td[data-col="difference"] {
     order: 4;
     margin-left: auto;
+    text-align: right;
   }
 
   .scroll tr[data-status] td[data-col="difference"]:empty {

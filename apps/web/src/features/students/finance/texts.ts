@@ -213,6 +213,10 @@ function chargeFields(charge: Charge, told: Told): Fields {
         termWords(charge.own[name]),
       ]),
     ),
+    [copyPt.ledgerDiscountTitle]:
+      [charge.discountTitle, ...charge.receipts.map((row) => row.forgivenTitle)]
+        .filter(Boolean)
+        .join(", ") || NOTHING,
     [copyPt.ledgerCredit]: money(creditOf(charge)),
     [copyPt.status]: charge.canceled ? copyPt.cancelledFeminine : copyPt.activeFeminine,
   };

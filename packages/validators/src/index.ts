@@ -343,6 +343,7 @@ export { noteBodySchema } from "./notes.js";
 
 export * from "./contract-restructure.js";
 export {
+  DISCOUNT_TITLE,
   LEDGER_CLOSING_REASONS,
   ledgerChargeSchema,
   ledgerClosingSchema,

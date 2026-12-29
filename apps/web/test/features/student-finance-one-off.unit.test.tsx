@@ -16,36 +16,43 @@ import { paid, studentLedger, tuition } from "../support/student-ledger.js";
 
 afterEach(closePage);
 
-void test("what did not come in may be a one-off discount, which always says why", async () => {
+void test("what did not come in may be a one-off discount, which always has a title", async () => {
   await openPage(() => studentLedger());
   await openCharge("11/01/2027");
   await fill("Valor recebido", "15000");
   assert.match(said(panel()), /O que fazer com o que falta/u);
-  assert.doesNotMatch(said(panel()), /Motivo do desconto/u);
+  assert.doesNotMatch(said(panel()), /Título do desconto/u);
   await settle(() => press("Desconto avulso"));
   assert.match(
     said(panel()),
-    /A parcela fica paga, com desconto avulso de R\$ 75,00\. Falta o motivo do desconto\./u,
+    /A parcela fica paga, com desconto avulso de R\$ 75,00\. Falta o título do desconto\./u,
   );
   assert.equal(submit().disabled, true);
-  await fill("Motivo do desconto", "Combinado com a família");
+  await fill("Título do desconto", "ab");
+  assert.equal(submit().disabled, true);
+  await fill("Título do desconto", "Acerto com a família");
   assert.equal(submit().disabled, false);
   await settle(() => press("Deixar em aberto"));
-  assert.doesNotMatch(said(panel()), /Motivo do desconto/u);
+  assert.doesNotMatch(said(panel()), /Título do desconto/u);
   assert.equal(submit().disabled, false);
 });
 
-void test("a discount typed on one charge asks why, and taking it off does not", async () => {
+void test("a discount typed on one charge asks for a title beside it, and taking it off does not", async () => {
   await openPage(() => studentLedger());
   await openCharge("11/01/2027", "Mudar a cobrança");
   await settle(() => press("Mudar só nesta"));
   await fill("Desconto avulso", "3000");
-  assert.match(said(panel()), /Falta o motivo do desconto\./u);
+  assert.match(said(panel()), /Falta o título do desconto\./u);
   assert.equal(submit().disabled, true);
-  await fill("Motivo do desconto", "Indicação de aluno");
+  assert.match(
+    said(panel()),
+    /Desconto avulso.*Título do desconto.*Motivo do desconto \(opcional\).*Zerar multa, juros e descontos/u,
+  );
+  await fill("Título do desconto", "Indicação de aluno");
+  assert.match(said(rowOf("11/01/2027")), /Indicação de aluno/u);
   assert.equal(submit().disabled, false);
   await fill("Desconto avulso", "0");
-  assert.doesNotMatch(said(panel()), /Motivo do desconto/u);
+  assert.doesNotMatch(said(panel()), /Título do desconto/u);
 });
 
 void test("a charge still to be paid tells its own discount and why it has it", async () => {
@@ -103,4 +110,34 @@ void test("the reason stays in sight on the charge it was given to", async () =>
   assert.match(said(rowOf("10/01/2027")), /avulso.*Desconto avulso −100,00.*Paga$/u);
   await openCharge("10/01/2027");
   assert.match(said(panel()), /Motivo do desconto: Combinado com a família/u);
+});
+
+void test("the title takes the place of the usual words, in the list and in the panel", async () => {
+  const typed = { due: "2027-01-10", own: { discount: 3000 }, discountTitle: "Indicação de aluno" };
+  const { receipts, settled } = paid(2, { due: "2026-12-10" });
+  const forgiven: Charge = {
+    ...tuition(2, { due: "2026-12-10" }),
+    receipts: receipts.map((row) => ({ ...row, cents: 15_000, forgivenTitle: "Irmãos" })),
+    settled: { ...settled!, forgiven: 7500 },
+  };
+  await openPage(() => studentLedger([forgiven, tuition(1, typed)]));
+  assert.match(said(rowOf("10/01/2027")), /Indicação de aluno −30,00/u);
+  assert.match(said(rowOf("10/12/2026")), /Irmãos −75,00/u);
+  assert.doesNotMatch(said(rowOf("10/12/2026")), /avulso/u);
+  await openCharge("10/01/2027");
+  assert.match(said(panel()), /Desconto de R\$ 30,00: Indicação de aluno\./u);
+  await openCharge("10/12/2026");
+  assert.match(said(panel()), /Irmãos− R\$ 75,00/u);
+});
+
+void test("a discount from before titles is left as it is until it grows", async () => {
+  await openPage(() => studentLedger([tuition(1, { due: "2027-01-10", own: { discount: 3000 } })]));
+  await openCharge("10/01/2027", "Mudar a cobrança");
+  assert.doesNotMatch(said(panel()), /Falta o título/u);
+  await fill("Desconto avulso", "2000");
+  assert.doesNotMatch(said(panel()), /Falta o título/u);
+  assert.equal(submit().disabled, false);
+  await fill("Desconto avulso", "4000");
+  assert.match(said(panel()), /Falta o título do desconto\./u);
+  assert.equal(submit().disabled, true);
 });

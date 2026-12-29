@@ -44,7 +44,15 @@ import {
 import { Choice, DueStep, Field, Money } from "./inputs";
 import { editKey, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
-import { DISCOUNT_REASON, ReasonAsked, reasonGiven, reasonLength, withReason } from "./reason";
+import { DiscountWhy, titleGiven } from "./discount-title";
+import {
+  Asked,
+  ReasonField,
+  hasOwnDiscount,
+  reasonGiven,
+  reasonLength,
+  withReason,
+} from "./reason";
 import { Resumed } from "./resumed";
 import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
@@ -73,6 +81,8 @@ type Typed = {
   day: number;
   stepped: boolean;
   why: DateReading;
+  /** What the discount of this charge alone is called. */
+  title: string;
   reason: string;
 };
 type Work = {
@@ -93,8 +103,9 @@ const changesOf = (
   dateChanged: due !== "" && due !== charge.due,
   amountChanged: cents !== null && cents !== charge.cents,
 });
-const factsOf = (charge: Charge, { fields, day }: Typed): ChargeFields => ({
+const factsOf = (charge: Charge, { fields, day, title }: Typed): ChargeFields => ({
   ...fields,
+  discountTitle: (fields.own.discount && title.trim()) || undefined,
   due: fields.due || charge.due,
   cents: fields.cents ?? 0,
   ofDay: day,
@@ -130,7 +141,7 @@ function workOf(
 
 type Form = Omit<Work, "more" | "wrong"> &
   Pick<Edited<LedgerFacts>, "asked" | "surplus" | "moved" | "count"> &
-  Pick<Typed, "fields" | "why" | "reason"> & {
+  Pick<Typed, "fields" | "why" | "title" | "reason"> & {
     typing: ReturnType<typeof useKept<Typed>>;
     set: (patch: Partial<Fields>) => void;
     months: number;
@@ -143,9 +154,8 @@ type Form = Omit<Work, "more" | "wrong"> &
     unfit: UnfitCharge | null;
     changed: boolean;
     facts: ReturnType<typeof whyFacts>;
-    /** More is let go of this charge than before. */
-    discounted: boolean;
-    /** How long the reason has to be; nothing when none is asked. */
+    discount: Discount;
+    /** How long the reason of another amount has to be; nothing when none is asked. */
     length: number;
     ready: boolean;
   };
@@ -168,6 +178,7 @@ function useTyped(charge: Charge): ReturnType<typeof useKept<Typed>> {
       day: dayOfDue(ledger.charges, charge),
       stepped: false,
       why: "more",
+      title: charge.discountTitle ?? "",
       reason: "",
     },
   );
@@ -178,16 +189,13 @@ function useEdit(charge: Charge): Form {
   const ledger = useLedger();
   const typing = useTyped(charge);
   const { set: keep, value: typed } = typing;
-  const { fields, why, reason } = typed;
+  const { fields, why, title, reason } = typed;
   const { more, wrong, ...work } = workOf(ledger, { charge, typed, today });
   const { ledger: next, asked, surplus, moved, count } = why === "more" ? more : wrong;
   const unfit = unfitCharge(ledger, next);
   const what = work.dateChanged ? "date" : "cents";
-  const discounted = isDiscounted(ledger, { charge, fields });
-  const length = Math.max(
-    work.amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0,
-    discounted ? DISCOUNT_REASON : 0,
-  );
+  const discount = discountOf(ledger, { charge, typed });
+  const length = work.amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0;
   return {
     ...work,
     typing,
@@ -218,19 +226,39 @@ function useEdit(charge: Charge): Form {
       { before: ledger, more: more.ledger, wrong: wrong.ledger },
       { asked: more.asked, today },
     ),
+    title,
     reason,
-    discounted,
+    discount,
     length,
-    ready: hasAmount(fields) && !unfit && reasonGiven(reason, length),
+    ready: hasAmount(fields) && !unfit && !discount.lacksTitle && reasonGiven(reason, length),
   };
 }
-function isDiscounted(
+
+type Discount = {
+  /** There is one of this charge alone, which has a name. */
+  isOwn: boolean;
+  /** More is let go of it than before. */
+  isMore: boolean;
+  isRenamed: boolean;
+  lacksTitle: boolean;
+};
+function discountOf(
   { enrollments }: LedgerFacts,
-  { charge, fields }: { charge: Charge; fields: Fields },
-): boolean {
+  { charge, typed: { fields, title } }: { charge: Charge; typed: Typed },
+): Discount {
   const enrollment = enrollmentOf(charge, enrollments);
-  const after = termOf({ charge: { ...charge, own: fields.own }, enrollment }, "discount") ?? 0;
-  return after > (termOf({ charge, enrollment }, "discount") ?? 0);
+  const after = { charge: { ...charge, own: fields.own }, enrollment };
+  const isMore =
+    (termOf(after, "discount") ?? 0) > (termOf({ charge, enrollment }, "discount") ?? 0);
+  const isOwn = !isPaid(charge) && hasOwnDiscount(after);
+  // One from before titles stays without a name until it grows.
+  const isNeeded = isMore || charge.discountTitle !== undefined;
+  return {
+    isOwn,
+    isMore,
+    isRenamed: isOwn && title.trim() !== (charge.discountTitle ?? ""),
+    lacksTitle: isOwn && !titleGiven(title, isNeeded),
+  };
 }
 const hasMoved = (next: LedgerFacts, ledger: LedgerFacts): boolean =>
   !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments);
@@ -255,8 +283,15 @@ function didWords(form: Form, label: string): string {
     form.wide ? copyPt.ledgerDidChangeMany : copyPt.ledgerDidChange,
     label,
   );
+  const { discount, title } = form;
+  const isNamed = title.trim() !== "" && discount.isOwn && (discount.isMore || discount.isRenamed);
   const why = form.asked.length > 0 ? WHY_LABEL[form.why] : "";
-  return withReason(text, [why, form.reason.trim()].filter(Boolean).join("; "));
+  // What was written for something that is no longer there is not a reason.
+  const reason = form.length > 0 || discount.isMore ? form.reason.trim() : "";
+  return withReason(
+    isNamed ? formatMessage(copyPt.ledgerDidTitled, text, title.trim()) : text,
+    [why, reason].filter(Boolean).join("; "),
+  );
 }
 
 /** With money already in, another date or amount leaves something to receive or to give back. */
@@ -278,7 +313,7 @@ function MoneyIn({ charge, form }: { charge: Charge; form: Form }): ReactElement
 
 /** Beside the button: why it is off, or that the result is in the list. */
 function sentenceOf(
-  { unfit, changed, discounted, reason, length }: Form,
+  { unfit, changed, discount }: Form,
   { id, reached, told }: { id: string; reached: string; told: Told },
 ): string {
   // One of the next ones is told by its name.
@@ -286,7 +321,7 @@ function sentenceOf(
     return unfit.charge.id === id
       ? unfitWords(unfit)
       : `${chargeLabel(unfit.charge, told)}: ${unfitWords(unfit)}`;
-  if (discounted && !reasonGiven(reason, length)) return copyPt.ledgerDiscountNeedsReason;
+  if (discount.lacksTitle) return copyPt.ledgerDiscountNeedsTitle;
   // Whom it reaches is said beside the choice, and one sentence is enough.
   return changed && !reached ? copyPt.ledgerInPencil : "";
 }
@@ -332,6 +367,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
       <Agreement charge={charge} onUndo={() => setDeed("undo")} />
       <AmountAndDate charge={charge} form={form} />
       <Reach form={form} reached={reached} />
+      <WhyAmount form={form} />
       {form.asked.length > 0 ? (
         <WhyChanged {...form.facts} onChange={(why) => typing.set({ why })} value={form.why} />
       ) : null}
@@ -345,23 +381,28 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           enrollment={enrollmentOf(charge, enrollments)}
           onChange={(own) => set({ own })}
           unfit={isOf(charge, unfit)}
-        />
+        >
+          {form.discount.isOwn ? (
+            <DiscountWhy
+              asksReason={form.discount.isMore && form.length === 0}
+              onChange={typing.set}
+              value={form}
+            />
+          ) : null}
+        </OwnTerms>
       )}
-      <WhyAsked form={form} />
       <Deeds charge={charge} onDeed={setDeed} />
     </Panel>
   );
 }
 
-/** Another amount and a bigger discount both say why. */
-function WhyAsked({ form }: { form: Form }): ReactElement | null {
+/** Another amount of a contract says why. */
+function WhyAmount({ form }: { form: Form }): ReactElement | null {
   if (form.length <= 0) return null;
   return (
-    <ReasonAsked
-      {...(form.discounted && !form.amountChanged && { label: copyPt.ledgerDiscountReason })}
-      onChange={(reason) => form.typing.set({ reason })}
-      value={form.reason}
-    />
+    <Asked>
+      <ReasonField onChange={(reason) => form.typing.set({ reason })} value={form.reason} />
+    </Asked>
   );
 }
 

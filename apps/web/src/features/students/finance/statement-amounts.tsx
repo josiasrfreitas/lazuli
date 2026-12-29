@@ -10,6 +10,8 @@ import {
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { forgivenTitle } from "./discount-title";
+import { hasOwnDiscount } from "./reason";
 import { ROW_LABEL } from "./texts";
 import styles from "./statement.module.css";
 
@@ -29,7 +31,7 @@ const SHORT: Record<Kind, string> = {
   discount: copyPt.ledgerFixedShort,
   punctual: copyPt.upToDate2,
   credit: copyPt.ledgerCreditShort,
-  forgiven: copyPt.ledgerOneOffShort,
+  forgiven: copyPt.ledgerLetGoShort,
   lateFee: copyPt.payLateFee.toLowerCase(),
   interest: copyPt.interestCharges.toLowerCase(),
 };
@@ -37,20 +39,27 @@ const signed = (cents: number): string =>
   `${cents < 0 ? "−" : "+"}${money(Math.abs(cents)).replace(/^R\$\s*/u, "")}`;
 
 type Facts = { account: Account; today: string };
-type Part = { kind: Kind; cents: number; label: string; short: string };
+type Part = { kind: Kind; cents: number; label: string; short: string; isTitle?: true };
+type Name = Pick<Part, "label" | "short" | "isTitle">;
+const ONE_OFF: Name = { label: copyPt.ledgerOneOffDiscount, short: copyPt.ledgerOneOffShort };
+/** A discount goes by the name staff gave it; one from before titles keeps the usual words. */
+function nameOf(kind: Kind, { account, ended }: Pick<Facts, "account"> & { ended: boolean }): Name {
+  const { charge } = account;
+  const usual = { label: ROW_LABEL[kind], short: SHORT[kind] };
+  if (kind !== "forgiven" && kind !== "discount") return usual;
+  const title = kind === "forgiven" ? forgivenTitle(charge) : charge.discountTitle;
+  if (title) return { label: title, short: title, isTitle: true };
+  if (kind === "discount") return hasOwnDiscount(account) ? ONE_OFF : usual;
+  // What the end of the enrollment let go is no discount that somebody gave.
+  return ended ? usual : ONE_OFF;
+}
 /** All that sets what the charge comes to apart from its price, as its panel adds it up. */
 function partsOf({ account, today, ended }: Facts & { ended: boolean }): Part[] {
   if (account.charge.canceled) return [];
-  // What the end of the enrollment let go is no discount that somebody gave.
-  const letGo = ended && (account.charge.settled?.forgiven ?? 0) > 0;
   const { rows } = statementOf(account, today);
   return KINDS.flatMap((kind): Part[] => {
-    const cents = rows.find((row) => row.kind === kind)?.cents ?? 0;
-    if (cents === 0) return [];
-    if (kind !== "forgiven") return [{ kind, cents, label: ROW_LABEL[kind], short: SHORT[kind] }];
-    return letGo
-      ? [{ kind, cents, label: ROW_LABEL[kind], short: copyPt.ledgerLetGoShort }]
-      : [{ kind, cents, label: copyPt.ledgerOneOffDiscount, short: SHORT[kind] }];
+    const cents = rows.reduce((sum, row) => (row.kind === kind ? sum + row.cents : sum), 0);
+    return cents === 0 ? [] : [{ kind, cents, ...nameOf(kind, { account, ended }) }];
   });
 }
 
@@ -65,9 +74,12 @@ export function Difference({ roomy, ...facts }: DifferenceProps): ReactNode {
   return (
     <span className={styles.parts}>
       <span aria-hidden="true">
-        {parts.map(({ kind, cents, label, short }) => (
+        {parts.map(({ kind, cents, label, short, isTitle }) => (
           <span key={kind}>
-            {signed(cents)} <small>{roomy ? label.toLowerCase() : short}</small>
+            {signed(cents)}{" "}
+            <small data-titled={isTitle || undefined}>
+              {roomy && !isTitle ? label.toLowerCase() : short}
+            </small>
           </span>
         ))}
       </span>

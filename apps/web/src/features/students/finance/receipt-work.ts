@@ -51,7 +51,8 @@ export type Typed = {
   /** The amount with fees was chosen, so there is something to preview. */
   fees: boolean;
   picked: PanelAnswer | null;
-  /** Why part of it is never charged. */
+  /** What the discount of what did not come in is called, and why it was given. */
+  title: string;
   reason: string;
   /** Null while the person leaves it to the overdue ones. */
   elsewhere: readonly string[] | null;
@@ -115,6 +116,8 @@ export type Start = {
   last: Receipt | undefined;
   /** The late fee and the interest that came with it. */
   had: Pick<Typed, Part> | null;
+  /** The one-off discount that it gave. */
+  gave: number;
   usual: string | null;
   first: Typed;
 };
@@ -277,7 +280,11 @@ type Standing = {
 };
 /** A correction that changes no money is not a save, so it cannot change these either. */
 const isAnother = ({ editing, last, value, cents }: Typing): boolean =>
-  !editing || value.on !== last?.on || value.method !== last.method || (cents ?? 0) !== last.cents;
+  !editing ||
+  value.on !== last?.on ||
+  value.method !== last.method ||
+  (cents ?? 0) !== last.cents ||
+  value.title.trim() !== (last.forgivenTitle ?? "");
 /** The books keep late fee and interest as one sum, so another division alone would not be saved. */
 const isOnlySplit = ({ editing, had, reading }: Typing): boolean =>
   editing && had !== null && reading.extra > 0 && reading.lateFee !== had.fee;
@@ -302,14 +309,18 @@ function standingOf(typing: Typing & Answering): Standing {
   };
 }
 
+/** What did not come in is let go; keeping the discount for paying in time is another thing. */
+export const isOneOff = ({ reading, answer }: Pick<Decided, "reading" | "answer">): boolean =>
+  reading.case === "short" && answer === "forgive";
 type Decided = Typing & Answering & Standing & { newId: (index: number) => string };
 type Money = Omit<Parameters<typeof withReceipt>[1], "charge" | "reading" | "answer" | "agreeFrom">;
-const moneyOf = ({ last, newId, value, cents, expected, charge }: Decided): Money => ({
+const moneyOf = ({ last, newId, value, cents, expected, charge, ...read }: Decided): Money => ({
   // A corrected receipt is still the same one, with its proofs and its history.
   id: last?.id ?? newId(0),
   on: value.on,
   cents: cents ?? 0,
   method: value.method,
+  ...(isOneOff(read) && value.title.trim() && { forgivenTitle: value.title.trim() }),
   expected,
   apart: { id: newId(1), description: formatMessage(copyPt.ledgerFeesOf, date(charge.due)) },
 });

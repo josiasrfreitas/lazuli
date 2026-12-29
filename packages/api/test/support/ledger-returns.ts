@@ -57,6 +57,8 @@ export function received(from: Next, input: Money & { id: string; receiptId?: st
     on,
     cents,
     method: "PIX",
+    // As the page asks it: only what is let go of the charge itself has a name.
+    ...(reading.case === "short" && answer === "forgive" && { forgivenTitle: "Acerto de teste" }),
     reading,
     expected,
     answer,

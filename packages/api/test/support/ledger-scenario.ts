@@ -47,6 +47,8 @@ type Received = {
   answer?: ReceiptAnswer;
   lateFee?: number;
   method?: string | null;
+  /** Of the one-off discount that `forgive` gives; null leaves it without one. */
+  title?: string | null;
 };
 const actorName = "Financeiro";
 
@@ -87,8 +89,10 @@ function receiptPreview(
     typedFee: input.lateFee ?? null,
     withoutFees: input.answer === "next" || input.answer === "keep",
   });
+  const title = input.title === undefined ? "Acerto de teste" : input.title;
   const wanted = withReceipt(ledger, {
     charge,
+    ...(input.answer === "forgive" && title !== null && { forgivenTitle: title }),
     id: receiptId,
     on: input.on,
     cents: input.cents,
