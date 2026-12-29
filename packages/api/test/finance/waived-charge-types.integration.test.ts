@@ -9,7 +9,7 @@ import {
   withoutLastReceipt,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
-import { installmentDetails } from "../../src/finance/internal/installment-details.js";
+import { installmentDetails } from "../../src/finance/index.js";
 import { pricesOf } from "../support/ledger-saves.js";
 import { ledgerPage, type LedgerPage } from "../support/ledger-scenario.js";
 import {
@@ -76,7 +76,10 @@ async function told(scene: Scene, page: LedgerPage): Promise<object> {
       const account = accountOf(ledger, charge);
       const { settled, extended, own, cents } = charge;
       return {
-        ...{ settled, extended, own, cents },
+        settled,
+        extended,
+        own,
+        cents,
         balance: ledger.balances[id],
         discountCents: details.get(id)?.discountCents,
         prices: pricesOf({ ...ledger, charges: [charge] }).map((row) => ({
@@ -345,8 +348,10 @@ sameWithOldRows("a new deadline after a collective reduction", async (scene, { s
 void test("the discount of an installment leaves out what was waived of its charges", async () => {
   await scenario(contract, async (scene) => {
     const [late, soon] = scene.ids as [string, string];
-    const discountOf = async (id: string): Promise<number | undefined> =>
-      (await installmentDetails(scene.tx, [id])).get(id)?.discountCents;
+    const discountOf = async (id: string): Promise<number | undefined> => {
+      const found = await installmentDetails(scene.tx, [id]);
+      return found.get(id)?.discountCents;
+    };
     await receive(scene, {
       id: late,
       date: "2026-01-20",
