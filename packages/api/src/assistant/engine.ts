@@ -1,10 +1,11 @@
-import { withoutInvalidCalls, toolHint } from "./tool-feedback.js";
+import { withoutInvalidCalls } from "./tool-feedback.js";
 import type { ToolDetail } from "./answer.js";
 import { failureDetails, type FailureDetails } from "./diagnostics.js";
 import { AssistantError } from "./failure.js";
 import { EngineError } from "./engine-error.js";
 import { newRecord, note, type AnswerRecord, type PieceRecord } from "./record.js";
 import { outputLimit } from "./meter.js";
+import { stepMessages } from "./request-size.js";
 import type { LapisEffort } from "./models.js";
 import {
   NoSuchToolError,
@@ -192,11 +193,10 @@ async function attempt(
       runState.timing.step++;
       note(() => runState.record.steps++);
       runState.timing.startedAt = performance.now();
+      const closing = completed >= initialSteps - 1;
       return {
-        toolChoice: rewrite || completed >= initialSteps - 1 ? "none" : "auto",
-        ...(invalid.size > 0
-          ? { messages: [...withoutInvalidCalls(input, invalid), toolHint] }
-          : {}),
+        toolChoice: rewrite || closing ? "none" : "auto",
+        messages: stepMessages(input, { invalid, closing: closing && !rewrite }),
       };
     },
   });
