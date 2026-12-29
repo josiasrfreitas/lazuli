@@ -27,6 +27,7 @@ import {
 import { UndoNegotiation, negotiationWords, negotiationsOf } from "./negotiations";
 import { contractEditWords, contractEditsOf } from "./contract-edits";
 import { useAtMost } from "~/lib/use-compact-columns";
+import { discountReason } from "./reason";
 import { useActions, useLedger, useStore } from "./store";
 import type { Ledger } from "./use-ledger-saving";
 import styles from "./statement.module.css";
@@ -267,7 +268,7 @@ export function Statement(): ReactElement {
             <HeadRow />
           </TableHeader>
           <TableBody>
-            {ledger ? <Groups {...list} {...{ filter, pickable, saved }} /> : null}
+            {ledger ? <Groups {...list} {...{ filter, pickable, roomy, saved }} /> : null}
             {ledger || load.failed ? null : <WaitingRows />}
           </TableBody>
         </Table>
@@ -299,15 +300,18 @@ function Groups({
   filter,
   saved,
   pickable,
+  roomy,
 }: ReturnType<typeof groupsOf> & {
   filter: Filter;
   pickable: ReadonlySet<string>;
   saved: LedgerFacts;
+  roomy: boolean;
 }): ReactElement[] {
   const { proposal, target, picked, today } = useStore();
   const { folded, leaving, fold } = useFolds(groups);
   const view = proposal ?? saved;
-  const { places } = useLedger().details;
+  const ledger = useLedger();
+  const { places } = ledger.details;
   return groups.map((group) => {
     const { key, enrollment, rows } = group;
     const closed = folded(group);
@@ -348,6 +352,8 @@ function Groups({
                     account={accountOf(gone.has(row.id) ? saved : view, row)}
                     gone={gone.has(row.id)}
                     place={gone.has(row.id) ? undefined : places[row.id]}
+                    reason={roomy ? discountReason(ledger, row.id) : null}
+                    roomy={roomy}
                     proposing={proposal !== null}
                     today={today}
                     was={was}

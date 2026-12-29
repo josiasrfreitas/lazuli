@@ -72,9 +72,40 @@ tr[data-status="open"] .due {
   color: var(--muted-foreground);
 }
 
-/* The panel is closed: the amounts of a line take more of the room, and stay near its name. */
-.scroll[data-roomy="true"] thead th:is([data-col="difference"], [data-col="total"]) {
-  width: 14rem;
+/* The panel is closed: the sum is written out, and takes most of the room there is. */
+.scroll[data-roomy="true"] th[data-col="difference"] {
+  width: 24rem;
+}
+
+.scroll[data-roomy="true"] th[data-col="total"] {
+  width: 13rem;
+}
+
+.scroll[data-roomy="true"] [data-col="difference"] {
+  padding-left: 1.5rem;
+}
+
+.parts {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 1.25rem;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.parts > [aria-hidden] {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
+}
+
+/* Whatever it says, the line stays one line; all of it is in the title and in the panel. */
+.reason {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1 1 0;
+  text-overflow: ellipsis;
 }
 
 /* The price recedes where the eye looks for what is paid; only what it comes to is in full ink. */
@@ -394,6 +425,10 @@ tr[data-pencil] .name {
   }
 
   /* What the dates and amounts do not use keeps "Mensalidade 12 de 12" in one line. */
+  .scroll[data-roomy="true"] th[data-col="difference"] {
+    width: 18rem;
+  }
+
   .scroll:not([data-roomy="true"]) thead th:nth-child(3) {
     width: 6rem;
   }
