@@ -18,6 +18,7 @@ bash infra/deploy/gcp/build.sh staging
 bash infra/deploy/gcp/smoke.sh "lazuli-gcp:staging-$(git rev-parse HEAD)"
 node --test scripts/test/gcp-*.unit.test.mjs
 python3 -B -m unittest discover -s infra/deploy/gcp/vm
+bash infra/deploy/gcp/test-activate-vm.sh
 bash infra/deploy/gcp/smoke-vm.sh "lazuli-gcp:staging-$(git rev-parse HEAD)"
 ```
 
@@ -39,17 +40,28 @@ OS Login administrativo via IAP e permissão de leitura do Job, execuções,
 Worker Pool e Artifact Registry. Usar uma revisão aprovada e limpa. O operador envia
 `infra/deploy/gcp/vm/` do **HEAD** por SSH e as configurações públicas das stacks.
 A VM lê os segredos com as identidades delegadas e monta os valores em memória.
-O smoke local usa variáveis sintéticas e rede desativada. Na VM, o systemd recria
-o conjunto Compose se um dos processos terminar. O encerramento do worker pode
-levar até 340 segundos. Testar a indisponibilidade conjunta antes de promover.
-A aplicação aponta para os dados e integrações reais de produção mesmo antes de
-receber tráfego público. Limitar o ensaio a operações sem efeitos externos.
+O smoke local usa variáveis sintéticas e rede desativada. Na VM, a web
+(`lazuli-web@2` ou `lazuli-web@3`) e o worker (`lazuli`) são serviços separados, e o
+systemd recria o processo que terminar. O encerramento do worker pode levar até 340 segundos.
+
+**A troca de versão não para a web.** Com a atual atendendo, `activate-vm.sh` apaga imagens
+antigas, baixa a nova e a sobe ao lado, no outro endereço da rede `lazuli-web`. Se ela responder
+`/login`, o script grava o endereço em `/opt/lazuli-direct/upstream`, que o Caddy da frente lê a
+cada pedido. A web antiga só para quando a última resposta em andamento termina, em até 150
+segundos. O worker é trocado por último, porque só pode haver um. Até o novo subir, as tarefas
+esperam na fila do Hatchet.
+
+- Falha antes da troca: a versão atual continua no ar, com o worker dela. A nova é desligada.
+- Falha depois da troca: a web nova atende e o worker fica desligado, sem religar o antigo.
+- Ficam na VM só as imagens atual, anterior e nova.
+- Durante a troca, as duas versões da web usam o mesmo banco. Toda migração precisa servir às duas.
+  A aplicação aponta para os dados e integrações reais de produção mesmo antes de
+  receber tráfego público. Limitar o ensaio a operações sem efeitos externos.
 
 1. Reservar a janela e serializar toda a operação, incluindo Pulumi. O lock na VM cobre
    somente a ativação remota. Registrar o digest anterior e confirmar compatibilidade
-   do schema com as duas versões e a recuperação dos dados. Cada ativação reinicia os
-   processos e pode causar indisponibilidade. Suspender despachos e drenar tarefas
-   antes de substituir um worker ativo.
+   do schema com as duas versões e a recuperação dos dados. Suspender despachos e drenar
+   tarefas antes de substituir um worker ativo.
 2. Para o primeiro ensaio, reutilizar o digest da última migração bem-sucedida em produção.
    Para uma nova versão, conferir o digest do build GitHub de produção e executar antes
    `node infra/deploy/gcp/deploy.mjs prod "$image" --migration-only`. Esse modo altera
@@ -84,8 +96,8 @@ node infra/deploy/gcp/deploy-vm.mjs "$image" --worker-after-drain
    os produtores. Manter o pool zerado em todos os applies enquanto a VM consumir.
 
 **Recuperação.** Em falha, manter a janela, conferir o estado real por IAP e parar
-a VM como consumidora com `sudo systemctl disable --now lazuli.service`. Isso também
-para a web. Confirmar a saída dos contêineres e a desconexão no Hatchet. Só então
+a VM como consumidora com `sudo systemctl disable --now lazuli.service`. A web continua no
+ar. Confirmar a saída do contêiner e a desconexão no Hatchet. Só então
 reativar um pool anterior, se a recuperação seguir pelo Cloud Run. A primeira
 implantação não tem revisão local anterior. Para voltar à web da VM, depois de
 confirmar compatibilidade com o schema e as versões atuais dos segredos, executar
@@ -280,7 +292,7 @@ equivalente indicado no segundo argumento. Ele confirma a entrega incremental de
 resposta sintética do AI SDK pelo Next e Caddy, sem autenticar no chat ou chamar um modelo.
 
 ```sh
-sudo bash infra/deploy/gcp/smoke-vm-sse.sh "$image" /run/lazuli/Caddyfile
+sudo bash infra/deploy/gcp/smoke-vm-sse.sh "$image" infra/deploy/gcp/vm/Caddyfile
 sudo timeout -k 30s 295s bash infra/deploy/gcp/smoke-vm-recovery.sh "$image"
 ```
 

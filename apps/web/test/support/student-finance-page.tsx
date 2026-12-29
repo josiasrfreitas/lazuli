@@ -33,9 +33,18 @@ export let calls: string[] = [];
 /** Where the page sent the person to. */
 export let visited: string[] = [];
 const ROUTER = { push: (href: string) => void visited.push(href) } as object as AppRouterInstance;
-export async function closePage(): Promise<void> {
+/** Goes to another screen: what was typed stays kept. */
+export async function leavePage(): Promise<void> {
   await unmount?.();
   unmount = undefined;
+}
+/** Whether the browser asks before the page is loaded again. */
+export const asksToLeave = (): boolean =>
+  !globalThis.window.dispatchEvent(
+    new globalThis.window.Event("beforeunload", { cancelable: true }),
+  );
+export async function closePage(): Promise<void> {
+  await leavePage();
   calls = [];
   visited = [];
   clearTypedDrafts();

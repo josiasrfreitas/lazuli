@@ -16,7 +16,7 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { FeesStay, didUndoWords, undoneWords } from "./agree-fees";
+import { FeesStay, FeesUndone, didUndoWords } from "./agree-fees";
 import { DateBox, Field, MethodPick, Money } from "./inputs";
 import { Panel } from "./panel";
 import type { LedgerExtras } from "./use-ledger-saving";
@@ -151,31 +151,30 @@ function didWords(
     : formatMessage(copyPt.ledgerDidWithdraw, label);
 }
 
-/** What happens to the agreement made with the receipt that is fixed, or taken back. */
-function AgreedWith({
-  fees,
-  typing,
-}: {
-  fees: StandingFees;
-  typing: boolean;
-}): ReactElement | null {
-  if (typing) return <FeesStay fees={fees} />;
-  const undone = undoneWords(fees);
-  return undone ? <p className={styles.quiet}>{undone}</p> : null;
-}
+const FeesAfter = ({ fees, typing }: { fees: StandingFees; typing: boolean }): ReactElement =>
+  typing ? <FeesStay fees={fees} /> : <FeesUndone fees={fees} />;
 
-const DEEDS = {
-  fix: {
-    action: copyPt.saveCorrection,
-    title: copyPt.ledgerCorrectReceipt,
-    tone: "primary",
-  },
-  withdraw: {
-    action: copyPt.ledgerWithdraw,
-    title: copyPt.ledgerWithdraw,
-    tone: "destructive",
-  },
-} as const;
+/** Only a receipt that never came in takes back what was agreed with it. */
+function useWithoutFees(
+  { after }: HeldPreview,
+  {
+    charge,
+    last,
+    typing,
+  }: { charge: Charge; last: Charge["receipts"][number] | undefined; typing: boolean },
+): { after: HeldPreview["after"]; fees: StandingFees } {
+  const ledger = useLedger();
+  const receiptId = last?.id;
+  const fees = useMemo(
+    () => feesAgreedWith(ledger, { chargeId: charge.id, receiptId }),
+    [ledger, charge.id, receiptId],
+  );
+  const without = useMemo(
+    () => (after && !typing ? withoutAgreedFees(after, fees) : after),
+    [after, typing, fees],
+  );
+  return { after: without, fees };
+}
 
 export function HeldReceiptPanel({
   charge,
@@ -203,20 +202,13 @@ export function HeldReceiptPanel({
   });
   const preview = useHeldPreview({ charge, receipts, text, refunds: null });
   const { refused } = preview;
-  const fees = useMemo(
-    () => feesAgreedWith(ledger, { chargeId: charge.id, receiptId: last?.id }),
-    [ledger, charge.id, last?.id],
-  );
-  // Only a receipt that never came in takes back what was agreed with it.
-  const after = useMemo(
-    () => (preview.after && !typing ? withoutAgreedFees(preview.after, fees) : preview.after),
-    [preview.after, typing, fees],
-  );
+  const { after, fees } = useWithoutFees(preview, { charge, last, typing });
+  const title = copyPt.ledgerWithdraw;
   useProposal(after);
   const sentence = owedWords(preview, { id: charge.id, today });
   return (
     <Panel
-      {...DEEDS[deed]}
+      action={typing ? copyPt.saveCorrection : title}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       onSubmit={() => {
         if (after) save(after, { text: typing ? text : didUndoWords(fees, text), after: onDone });
@@ -224,13 +216,15 @@ export function HeldReceiptPanel({
       ready={after !== null}
       saves
       sentence={refused ? <span className={styles.failed}>{refused}</span> : sentence}
+      title={typing ? copyPt.ledgerCorrectReceipt : title}
+      tone={typing ? "primary" : "destructive"}
     >
       {tabs}
       {typing ? (
         <FixedFields set={(patch) => setFixed((now) => ({ ...now, ...patch }))} value={fixed} />
       ) : null}
       <p className={styles.quiet}>{copyPt.ledgerReceiptHeld}</p>
-      <AgreedWith fees={fees} typing={typing} />
+      <FeesAfter fees={fees} typing={typing} />
     </Panel>
   );
 }

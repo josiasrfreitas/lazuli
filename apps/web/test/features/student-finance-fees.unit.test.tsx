@@ -10,6 +10,7 @@ import {
   openCharge,
   openPage,
   panel,
+  rowOf,
   said,
   submit,
 } from "../support/student-finance-page.js";
@@ -63,6 +64,9 @@ void test("without late fee or interest the two fields stay, and the rest is for
   assert.deepEqual(figures(), ["R$ 250,00", "R$ 0,00", "R$ 0,00"]);
   assert.match(text(), /Ficam perdoados/u);
   assert.equal(submit().disabled, false);
+  // Waived fees are no one-off discount: no title is asked, and the list does not tell one.
+  assert.doesNotMatch(text(), /Título do desconto/u);
+  assert.doesNotMatch(said(rowOf(LATE)), /avulso/iu);
 });
 
 void test("what was typed stays when the day changes, with the new suggestion beside", async () => {
@@ -177,7 +181,7 @@ void test("agreed, the installments to come take them and the effect is said bef
     assert.equal(isChecked(), "true");
     assert.match(text(), /Mudam 2 parcelas a vencer, até 10\/02\/2027/u);
     assert.match(text(), /a de 11\/01\/2027 passa de R\$ 257,50 para R\$ 265,00/u);
-    assert.match(text(), /As vencidas, as de outro valor ou condição e o contrato não mudam/u);
+    assert.match(text(), /As vencidas, as diferentes desta e o contrato não mudam/u);
   });
   // The late fee is as it was agreed, so it is not written again.
   const own = { interest: 1000 };
@@ -204,7 +208,10 @@ void test("what cannot be agreed is not offered, and another choice clears the a
   await fill(INTEREST, "10000");
   assert.doesNotMatch(text(), AGREE);
   await fill(FEE, "800");
-  assert.match(text(), /os juros seguem o que já estava combinado/u);
+  assert.match(
+    text(),
+    /Os juros das próximas não mudam: R\$ 100,00 em 30 dias seria muito para um mês/u,
+  );
   await settle(() => agreeBox()!.click());
   assert.equal(isChecked(), "true");
   await choose("Sem encargos");
@@ -220,6 +227,23 @@ void test("an amount typed by hand agrees on nothing, and the fees typed over it
   assert.doesNotMatch(text(), AGREE);
   await fill(FEE, "1500");
   assert.match(text(), /multa de R\$ 15,00 \(6%\) e juros de R\$ 5,00 \(2%\) por mês/u);
+});
+
+void test("fees typed before another amount was written by hand are not agreed on", async () => {
+  await openPage(() => studentLedger());
+  await openCharge(LATE);
+  await fill(INTEREST, "1000");
+  assert.match(text(), AGREE);
+  await fill(AMOUNT, "27000");
+  assert.doesNotMatch(text(), AGREE);
+});
+
+void test("without saying what the amount is there is nothing to agree on", async () => {
+  await openPage(() => studentLedger());
+  await openCharge(LATE);
+  await fill(AMOUNT, "40000");
+  assert.equal(submit().disabled, true);
+  assert.doesNotMatch(text(), AGREE);
 });
 
 void test("a loose charge has no next ones to agree on", async () => {
@@ -245,17 +269,20 @@ void test("another price or other fees are not reached, and without any left not
   assert.doesNotMatch(text(), AGREE);
 });
 
+type Row = (typeof OPEN)[number];
+type Saved = ReturnType<typeof studentLedger>["charges"][number];
 /** Received with fees agreed for the next two; the last one got another due date since then. */
 function agreedLedger(): ReturnType<typeof studentLedger> {
-  const [late, next, last] = OPEN as [(typeof OPEN)[0], (typeof OPEN)[0], (typeof OPEN)[0]];
+  const [late, next, last] = OPEN as [Row, Row, Row];
   const own = { lateFee: 500, interest: 1000 };
   const receipt = { id: late.id.replace("01", "09"), on: TODAY, cents: 26_500, method: "PIX" };
   const settled = { ...NOTHING_SETTLED, lateFee: 500, interest: 1000 };
   const received = { ...late, receipts: [receipt], settled };
-  const pair = (before: typeof late, after: typeof late): object => ({
+  const saved = (row: Row): Saved => ({ ...row, extended: null });
+  const pair = (before: Row, after: Row): { id: string; before: Saved; after: Saved } => ({
     id: before.id,
-    before,
-    after,
+    before: saved(before),
+    after: saved(after),
   });
   const change = {
     id: late.id.replace("01", "08"),
@@ -267,7 +294,7 @@ function agreedLedger(): ReturnType<typeof studentLedger> {
     charges: [pair(late, received), pair(next, { ...next, own }), pair(last, { ...last, own })],
   };
   return studentLedger([received, { ...next, own }, { ...last, due: "2027-02-15", own }], {
-    changes: [change] as object as ReturnType<typeof studentLedger>["changes"],
+    changes: [change],
   });
 }
 void test("a receipt that was a mistake takes back what was agreed with it", async () => {
@@ -280,7 +307,7 @@ void test("a receipt that was a mistake takes back what was agreed with it", asy
   });
   await openCharge(LATE);
   assert.match(text(), /Desfaz também a multa e os juros combinados com ele em 1 parcela/u);
-  assert.match(text(), /A de 15\/02\/2027 mudou depois e fica com o que tem hoje/u);
+  assert.match(text(), /A parcela de 15\/02\/2027 mudou depois e fica como está/u);
   await choose("Foi lançado errado");
   await waitFor("the save", () => sent.length > 0);
   assert.deepEqual(
@@ -298,4 +325,102 @@ void test("a correction says that what was agreed goes on", async () => {
   await openCharge(LATE);
   await choose("Corrigir");
   assert.match(text(), /combinados com este recebimento continuam em 2 parcelas/u);
+});
+
+const LOWER = "O desconto desta parcela foi R$ 15,00";
+const CREDIT = "Guardar R$ 10,00 como crédito";
+const chosen = (): string[] =>
+  [...panel().querySelectorAll("button[aria-pressed=true]")]
+    .map((item) => said(item))
+    .filter((item) => [LOWER, CREDIT].includes(item));
+
+void test("on time, an amount that is neither the price nor the agreed one is asked about", async () => {
+  await openPage(() => studentLedger());
+  await openCharge("11/01/2027");
+  assert.equal(submit().disabled, false);
+  for (const [cents, ask] of [
+    ["23500", true],
+    ["22500", false],
+    ["25000", false],
+    ["22501", true],
+  ] as const) {
+    await fill(AMOUNT, cents);
+    assert.equal(QUESTION.test(text()), ask, cents);
+    assert.equal(submit().disabled, ask, cents);
+  }
+  await fill(AMOUNT, "23500");
+  assert.match(text(), /Entraram R\$ 10,00 a mais que o combinado em dia \(R\$ 225,00\)\./u);
+  assert.deepEqual(chosen(), []);
+  assert.doesNotMatch(text(), /Outra cobrança/u);
+  await choose(LOWER);
+  assert.deepEqual(chosen(), [LOWER]);
+  assert.match(text(), /A parcela fica paga\./u);
+  assert.equal(submit().disabled, false);
+  await choose(CREDIT);
+  assert.deepEqual(chosen(), [CREDIT]);
+  assert.equal(submit().disabled, false);
+});
+
+void test("a receipt already recorded with another discount is corrected without asking again", async () => {
+  const known = paid(4, { due: "2026-10-26" });
+  const receipts = known.receipts.map((row) => ({ ...row, cents: 23_500 }));
+  const settled = { ...known.settled!, punctual: 1500 };
+  await openPage(() => studentLedger([...OPEN, { ...known, receipts, settled }]));
+  await openCharge("26/10/2026");
+  await choose("Corrigir");
+  assert.deepEqual(chosen(), [LOWER]);
+  assert.equal(submit().disabled, false);
+  await fill(AMOUNT, "24000");
+  assert.deepEqual(chosen(), []);
+  assert.equal(submit().disabled, true);
+});
+
+void test("a part paid late whose day is corrected is asked about, and settles nothing by itself", async () => {
+  const known = paid(4, { due: "2026-10-26" });
+  const receipts = known.receipts.map((row) => ({ ...row, on: "2026-11-10", cents: 23_500 }));
+  const settled = { ...known.settled!, punctual: 0 };
+  await openPage(() => studentLedger([...OPEN, { ...known, receipts, settled }]));
+  await openCharge("26/10/2026");
+  await choose("Corrigir");
+  await fill("Dia em que entrou", "26/10/2026");
+  assert.match(text(), QUESTION);
+  assert.deepEqual(chosen(), []);
+  assert.equal(submit().disabled, true);
+});
+
+const ODD = /Confira a vírgula/u;
+/** R$ 170,00 on time out of R$ 250,00. */
+const discounted = (): ReturnType<typeof studentLedger> => {
+  // Nothing is late, or what is beyond the price would go there by itself.
+  const ledger = studentLedger(OPEN.slice(1));
+  return {
+    ...ledger,
+    charges: ledger.charges.map((charge) => ({
+      ...charge,
+      own: { ...charge.own, punctuality: 8000 },
+    })),
+  };
+};
+
+void test("on time, the notice of an odd amount waits for one far above the full price", async () => {
+  await openPage(discounted);
+  await openCharge("11/01/2027");
+  for (const [cents, asks, odd] of [
+    ["22001", true, false],
+    ["23000", true, false],
+    ["25000", false, false],
+    ["33000", true, false],
+    ["250000", true, true],
+  ] as const) {
+    await fill(AMOUNT, cents);
+    assert.equal(submit().disabled, asks, cents);
+    assert.equal(ODD.test(text()), odd, cents);
+    assert.doesNotMatch(text(), /São R\$ 0,00/u);
+  }
+  await fill(AMOUNT, "23000");
+  await choose("Guardar R$ 60,00 como crédito");
+  assert.equal(submit().disabled, false);
+  assert.doesNotMatch(text(), ODD);
+  await choose("O desconto desta parcela foi R$ 20,00");
+  assert.doesNotMatch(text(), ODD);
 });

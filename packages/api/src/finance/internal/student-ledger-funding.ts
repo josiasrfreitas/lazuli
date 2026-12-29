@@ -78,7 +78,8 @@ const sameReceipt = (left: Receipts[number], right: Receipts[number] | undefined
   left.id === right.id &&
   left.on === right.on &&
   left.cents === right.cents &&
-  left.method === right.method;
+  left.method === right.method &&
+  left.forgivenTitle === right.forgivenTitle;
 
 /** The receipts on record that are gone or say something else in the end. */
 export const changedReceipts = (before: Receipts, after: Receipts): string[] =>
@@ -193,10 +194,13 @@ function shareTargets(receipts: Receipts, targets: Target[]): Target[][] {
 /** Late fee and interest go to the first receipts that can pay them; the rest to the last one. */
 export function shareAmong(receipts: Receipts, posting: Posting): ReceiptPosting[] {
   const targets = shareTargets(receipts, posting.targets);
+  const forgivenTitle = receipts.findLast((row) => row.forgivenTitle)?.forgivenTitle;
   let charges = Math.max(0, posting.charges);
   let { lateFee } = posting;
-  return receipts.map((receipt, index) => {
+  return receipts.map((row, index) => {
     const last = index === receipts.length - 1;
+    // The last one carries what is forgiven, and so its title.
+    const receipt = last ? { ...row, forgivenTitle } : row;
     const sent = targets[index]!;
     const own = receipt.cents - sent.reduce((sum, { cents }) => sum + cents, 0);
     const here = last ? charges : Math.min(charges, own);

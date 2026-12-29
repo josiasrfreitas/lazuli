@@ -230,7 +230,7 @@ void test("a discount that does not fit in the charge is named beside it, before
   assert.equal(submit().disabled, true);
   // All of it is a full discount, which is valid with the other terms as they are.
   await fill("Desconto avulso", "25000");
-  await fill("Motivo do desconto", "Combinado com a família");
+  await fill("Título do desconto", "Acerto com a família");
   assert.equal(submit().disabled, false, said(panel()));
 });
 

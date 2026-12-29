@@ -2,7 +2,7 @@
 # Synthetic SSE, no published ports, mounted credentials, cloud calls or DB.
 set -euo pipefail
 image=${1:?Usage: bash infra/deploy/gcp/smoke-vm-sse.sh IMAGE [rendered-Caddyfile]}
-config=${2:-/run/lazuli/Caddyfile}
+config=$(realpath "${2:-$(dirname "$0")/vm/Caddyfile}")
 test -s "$config"
 docker run --rm -i --pull never --network none --cap-drop ALL --security-opt no-new-privileges \
   --user 1000:1000 --memory 512m --mount "type=bind,source=$config,target=/tmp/Caddyfile,readonly" \

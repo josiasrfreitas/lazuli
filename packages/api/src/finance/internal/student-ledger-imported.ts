@@ -6,7 +6,7 @@ import { writeTerms } from "./student-ledger-terms.js";
 /** The imported receipt came before any other: only with it does its entry come back. */
 async function withFirstReceipt(
   database: LedgerContext["database"],
-  charges: { id: string; receipts: { id: string }[] }[],
+  charges: Pick<ChargePlan, "id" | "wanted">[],
 ): Promise<string[]> {
   const first = await database.paymentAllocation.findMany({
     where: { installmentId: { in: charges.map(({ id }) => id) }, creditFromId: null },
@@ -16,7 +16,7 @@ async function withFirstReceipt(
   });
   const known = new Map(first.map((row) => [row.installmentId, row.receiptId ?? row.id]));
   return charges
-    .filter(({ id, receipts }) => receipts.some((receipt) => receipt.id === known.get(id)))
+    .filter(({ id, wanted }) => wanted?.receipts.some((receipt) => receipt.id === known.get(id)))
     .map(({ id }) => id);
 }
 
@@ -25,10 +25,12 @@ async function withFirstReceipt(
  * the same price, the entry comes back too instead of an agreement that nobody made, so that taking
  * the receipt out again still takes it. Run after the receipts are in.
  */
-export async function returnImported(context: LedgerContext, plans: ChargePlan[]): Promise<void> {
-  if (!context.reverting || plans.length === 0) return;
+export async function returnImported(
+  context: LedgerContext,
+  charges: Pick<ChargePlan, "id" | "wanted" | "enrollment">[],
+): Promise<void> {
+  if (!context.reverting || charges.length === 0) return;
   const { database, actor } = context;
-  const charges = plans.map(({ id, wanted }) => ({ id, receipts: wanted?.receipts ?? [] }));
   const installmentIds = await withFirstReceipt(database, charges);
   const rows = await database.installmentAdjustment.findMany({
     where: {
@@ -46,7 +48,7 @@ export async function returnImported(context: LedgerContext, plans: ChargePlan[]
     },
   });
   const orderIds = new Set<string>();
-  const returned = new Set<string>();
+  const raised = new Set<string>();
   for (const { id, amountCents, installmentId, installment } of rows) {
     const written = { deletedAt: context.now, updatedById: actor.id };
     if (amountCents > 0) {
@@ -56,6 +58,7 @@ export async function returnImported(context: LedgerContext, plans: ChargePlan[]
       });
       if (count === 0) continue;
       orderIds.add(installment.orderId);
+      raised.add(installmentId);
     } else {
       const { count } = await database.installmentAdjustment.updateMany({
         where: { installmentId, role: "FIXED_DISCOUNT", amountCents },
@@ -67,11 +70,14 @@ export async function returnImported(context: LedgerContext, plans: ChargePlan[]
       where: { id, deletedAt: { not: null } },
       data: { deletedAt: null, updatedById: actor.id },
     });
-    returned.add(installmentId);
   }
-  // The percentages are over what is agreed, and what came back as an entry no longer is.
-  for (const { id, wanted: charge, enrollment } of plans)
-    if (charge && returned.has(id))
-      await writeTerms(context, { charge, enrollment, discounted: { charge, enrollment } });
   await refreshOrders(context, orderIds);
+  // The percentages are over the amount of the installment, which the entry just made another.
+  for (const { id, wanted: charge, enrollment } of charges)
+    if (charge && raised.has(id))
+      await writeTerms(context, {
+        charge,
+        enrollment,
+        discounted: { charge, enrollment },
+      });
 }

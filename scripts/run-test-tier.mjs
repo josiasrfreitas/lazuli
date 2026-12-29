@@ -16,9 +16,7 @@ if (!validTiers.has(tier)) {
 const packageDirectory = process.cwd();
 const infrastructure = tier === "integration" || tier === "transport";
 const allTestFiles = listTestFiles(packageDirectory, tier);
-const testFiles = infrastructure
-  ? takeShard(allTestFiles, process.env.LAZULI_TEST_SHARD)
-  : allTestFiles;
+const testFiles = takeShard(allTestFiles, process.env.LAZULI_TEST_SHARD);
 
 if (testFiles.length === 0) {
   process.stdout.write(`No ${tier} tests to run in ${packageDirectory}.\n`);
@@ -30,9 +28,11 @@ const needsTypeScriptLoader = testFiles.some(
 );
 const setupPath = path.join(packageDirectory, "test", "setup.mjs");
 const databases = infrastructure ? readDatabases() : 0;
+const recorded = Boolean(process.env.LAZULI_TEST_SHARD);
 const commonArguments = [
   ...(infrastructure ? ["--env-file-if-exists=../../.env"] : []),
   ...(needsTypeScriptLoader ? ["--import", "tsx"] : []),
+  ...(recorded ? ["--import", new URL("lib/test-file-record.mjs", import.meta.url).href] : []),
   // Chooses the database before the setup of the package connects to it.
   ...(databases > 0
     ? ["--import", new URL("lib/test-database-lease.mjs", import.meta.url).href]
@@ -49,7 +49,8 @@ const result = spawnSync(process.execPath, [...commonArguments, ...reportArgumen
   env: {
     ...process.env,
     NODE_ENV: "test",
-    ...(leases ? { LAZULI_TEST_LEASES: leases, LAZULI_TEST_RECORD: createRecord() } : {}),
+    ...(leases ? { LAZULI_TEST_LEASES: leases } : {}),
+    ...(recorded ? { LAZULI_TEST_RECORD: createRecord() } : {}),
     // Unit imports may initialize database clients, but must never reach a real database.
     ...(infrastructure ? {} : { DATABASE_URL: "postgresql://unit:unit@127.0.0.1:1/lazuli_unit" }),
   },

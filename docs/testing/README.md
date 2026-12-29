@@ -115,12 +115,12 @@ Warnings remain non-blocking while calibrated. There is deliberately no `max-ass
   Turbo caches are isolated by job and restored from that job's latest snapshot, so concurrent
   jobs cannot overwrite each other's cache.
 - Test files share tables, so two of them may only run at the same time on different databases. CI
-  splits the integration and transport files into parts (`LAZULI_TEST_SHARD`, every nth file), each
-  a job with its own Postgres. In a part, each test process holds one of the copies of the migrated
+  splits the files of every tier into parts (`LAZULI_TEST_SHARD`, every nth file of each package),
+  each a job; those of integration and transport have their own Postgres. In a part, each test process holds one of the copies of the migrated
   database (`LAZULI_TEST_DATABASES`, see `scripts/lib/test-database-lease.mjs`). Without these
   variables, as in local runs, files run one at a time on `DATABASE_URL`.
-  `Testes de integração e transporte` joins the JUnit and LCOV reports of the parts and fails when
-  a part fails or when any test file of the repository did not run exactly once.
+  `Testes unitários, scripts e estilos` and `Testes de integração e transporte` join the JUnit and
+  LCOV reports of their parts and fail when a part fails or when any test file of the repository did not run exactly once.
   One file never runs in parallel with itself: split a file that takes minutes, moving what the
   halves share to `test/support/`.
 - The Postgres of CI logs queries over one second and waits for locks; a failed part prints them.

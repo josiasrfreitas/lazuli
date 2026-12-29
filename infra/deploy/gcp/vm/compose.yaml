@@ -29,13 +29,11 @@ services:
     stop_grace_period: 15s
     networks:
       web:
-        ipv4_address: 172.30.0.2
-    ports:
-      - "127.0.0.1:8181:8181"
+        ipv4_address: ${WEB_ADDRESS:-172.30.0.2}
     volumes:
-      - /run/lazuli/web.json:/run/env.json:ro
-      - /run/lazuli/server-ca.pem:/etc/lazuli/server-ca.pem:ro
-      - /run/lazuli/Caddyfile:/app/infra/deploy/gcp/Caddyfile:ro
+      - ${RUN_DIR:-/run/lazuli}/web.json:/run/env.json:ro
+      - ${RUN_DIR:-/run/lazuli}/server-ca.pem:/etc/lazuli/server-ca.pem:ro
+      - ${RUN_DIR:-/run/lazuli}/Caddyfile:/app/infra/deploy/gcp/Caddyfile:ro
     healthcheck:
       test:
         - CMD
@@ -59,8 +57,8 @@ services:
       worker:
         ipv4_address: 172.30.1.2
     volumes:
-      - /run/lazuli/worker.json:/run/env.json:ro
-      - /run/lazuli/server-ca.pem:/etc/lazuli/server-ca.pem:ro
+      - ${RUN_DIR:-/run/lazuli}/worker.json:/run/env.json:ro
+      - ${RUN_DIR:-/run/lazuli}/server-ca.pem:/etc/lazuli/server-ca.pem:ro
     healthcheck:
       test: ["CMD", "test", "-f", "/tmp/lazuli-worker-ready"]
       interval: 10s

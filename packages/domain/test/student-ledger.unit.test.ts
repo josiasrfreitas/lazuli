@@ -180,9 +180,13 @@ void test("fees agreed with a payment reach what is still to come, or the overdu
 
 const agreeing = (
   id: string,
-  { on, lateFee, interest }: { on: string; lateFee: number; interest: number },
+  {
+    on,
+    lateFee,
+    interest,
+    facts = ledger(),
+  }: { on: string; lateFee: number; interest: number; facts?: LedgerFacts },
 ): AgreedFees | null => {
-  const facts = ledger();
   const expected = quoteIn(facts, { id, on });
   return feesToAgree(facts, {
     charge: row(facts, id),
@@ -208,6 +212,40 @@ void test("only what makes sense by the month becomes an agreement", () => {
   assert.equal(agreeing("dez", { ...short, lateFee: 500 }), null);
   const fee = agreeing("dez", { ...short, lateFee: 800 });
   assert.deepEqual([fee?.lateFee, fee?.interest, fee?.interestKept], [800, 250, true]);
+  // R$ 3,00 for the same 2 days would still be 18% by the month.
+  assert.equal(agreeing("dez", { ...short, lateFee: 500, interest: 300 }), null);
+});
+
+const FEES = { on: "2026-12-25", lateFee: 800, interest: 500 };
+const patched = (id: string, patch: Partial<Charge>): LedgerFacts => ({
+  ...ledger(),
+  charges: ledger().charges.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+});
+void test("fees over only a part of the price, or over a new date, are no agreement", () => {
+  assert.notEqual(agreeing("dez", FEES), null);
+  // The late fee was already paid, and the interest runs over what is left.
+  const part = receive(ledger(), { id: "dez", on: "2026-12-15", cents: 10_000, answer: "open" });
+  assert.equal(agreeing("dez", { ...FEES, facts: part }), null);
+  const credited = patched("dez", { credits: [{ from: "nov", cents: 10_000 }] });
+  assert.equal(agreeing("dez", { ...FEES, facts: credited }), null);
+  assert.equal(agreeing("jan", { ...FEES, on: "2027-01-11" }), null);
+  const extended = patched("dez", {
+    extended: { on: "2026-12-09", owed: 0, from: "2026-12-10" },
+  });
+  assert.equal(agreeing("dez", { ...FEES, facts: extended }), null);
+});
+
+void test("one with another discount, for any day or for paying in time, was agreed apart", () => {
+  const free = enrollment({ rules: [{ from: null, terms: { ...TERMS, interest: null } }] });
+  const reached = (own: Charge["own"]): string[] | undefined =>
+    agreeing("dez", {
+      ...FEES,
+      facts: { ...patched("jan", { own }), enrollments: [free] },
+    })?.rows.map(({ id }) => id);
+  assert.deepEqual(reached({}), ["jan", "fev"]);
+  assert.deepEqual(reached({ discount: 0 }), ["jan", "fev"]);
+  assert.deepEqual(reached({ discount: 5_000 }), ["fev"]);
+  assert.deepEqual(reached({ punctuality: 0 }), ["fev"]);
 });
 
 void test("only a weekend due date can wait for Monday", () => {

@@ -2,6 +2,7 @@ import { formatBRLFromCents as money } from "~/lib/format";
 import {
   creditOf,
   hasReceipt,
+  lowerDiscount,
   type Charge,
   type Expected,
   type ReceiptAnswer,
@@ -45,9 +46,19 @@ function shortWords(missing: number, { base, lateFee, interest, total }: Expecte
       )
     : formatMessage(copyPt.ledgerReadShort, money(missing), money(total));
 }
+const ABOVE: Partial<Record<ReceiptReading["case"], string>> = {
+  above: copyPt.ledgerReadAboveOnTime,
+  "late-above": copyPt.ledgerReadAbove,
+  between: copyPt.ledgerReadBetween,
+};
 /** The amount, explained in one sentence. */
 export function readingWords(reading: ReceiptReading, expected: Expected): string {
-  const { base, daysLate, punctual, lateFee, interest, total } = expected;
+  const { daysLate, punctual, lateFee, interest, total } = expected;
+  const above = ABOVE[reading.case];
+  if (above) {
+    const limit = reading.case === "between" ? total : expected.base;
+    return formatMessage(above, money(reading.extra), money(limit));
+  }
   const daysText = plural(daysLate, [copyPt.formatPayDay, copyPt.formatDays]);
   switch (reading.case) {
     case "exact": {
@@ -62,19 +73,13 @@ export function readingWords(reading: ReceiptReading, expected: Expected): strin
     case "late-agreed": {
       return sumWords(reading, { expected, cents: total });
     }
-    case "late-above": {
-      return formatMessage(copyPt.ledgerReadAbove, money(reading.extra), money(base));
-    }
     case "late-bare": {
       return formatMessage(copyPt.ledgerReadBare, money(lateFee + interest));
     }
     case LATE_DISCOUNT: {
       return formatMessage(copyPt.ledgerReadLateDiscount, daysText);
     }
-    case "above": {
-      return formatMessage(copyPt.ledgerReadAboveOnTime, money(reading.extra), money(base));
-    }
-    case "short": {
+    default: {
       return shortWords(reading.missing, expected);
     }
   }
@@ -112,6 +117,7 @@ export function settledWords(reading: ReceiptReading, answer: PanelAnswer): stri
 export function readingQuestion(reading: ReceiptReading): string | null {
   switch (reading.case) {
     case "above":
+    case "between":
     case "late-above": {
       return copyPt.ledgerAskAbove;
     }
@@ -134,6 +140,7 @@ export function readingQuestion(reading: ReceiptReading): string | null {
 export type PanelAnswer = ReceiptAnswer | "elsewhere";
 const ANSWERS: Record<PanelAnswer, string> = {
   elsewhere: copyPt.otherBilling,
+  lower: copyPt.ledgerLowerDiscount,
   open: copyPt.ledgerLeaveOpen,
   forgive: copyPt.treatmentForgive,
   later: copyPt.ledgerChargeApart,
@@ -149,27 +156,20 @@ export function answerOptions(
   if (reading.case === LATE_DISCOUNT) labels.forgive = copyPt.ledgerKeepDiscount;
   if (reading.case === "short") labels.forgive = copyPt.ledgerOneOffDiscount;
   if (nextReached > 1) labels.next = copyPt.ledgerTakeFromNexts;
+  if (reading.case === "between") {
+    labels.lower = formatMessage(copyPt.ledgerLowerDiscount, money(lowerDiscount(reading)));
+    labels.next = formatMessage(copyPt.ledgerKeepAsCredit, money(reading.extra));
+  }
   return answers.map((id) => ({ id, label: labels[id] }));
 }
 
-const TENFOLD = 10;
 const HUNDREDFOLD = 100;
-const SLIPS = [TENFOLD, HUNDREDFOLD];
-/** The digits of the amount expected, with the comma in another place. */
-export function slippedComma(cents: number | null, expected: number): boolean {
-  return Boolean(cents) && SLIPS.some((times) => cents! * times === expected);
-}
-/**
- * Says what is odd about the amount; it can be registered all the same. `own` is the part that
- * stays in the charge with the answer chosen, so what is beyond it is the surplus told above.
- */
-export function unusualWords(
-  cents: number,
-  { total, own }: { total: number; own: number },
-): string {
-  if (cents < total) return formatMessage(copyPt.ledgerSmallAmount, money(cents), money(total));
-  const times = SLIPS.find((slip) => total * slip === cents);
+const TENFOLD = 10;
+/** Says what is odd about an amount ten times off; it can be registered all the same. */
+export function slipWords(cents: number, { above, of }: { above: boolean; of: number }): string {
+  if (!above) return formatMessage(copyPt.ledgerSmallAmount, money(cents), money(of));
+  const times = [TENFOLD, HUNDREDFOLD].find((slip) => of * slip === cents);
   return times
-    ? formatMessage(copyPt.ledgerTimesAmount, money(cents), times, money(total))
-    : formatMessage(copyPt.ledgerUnusualAmount, money(cents - own), money(own));
+    ? formatMessage(copyPt.ledgerTimesAmount, money(cents), times, money(of))
+    : formatMessage(copyPt.ledgerUnusualAmount, money(cents - of), money(of));
 }
