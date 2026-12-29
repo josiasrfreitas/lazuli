@@ -211,7 +211,7 @@ jobs:
       # A failure in one part must not hide what the others would tell.
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16-alpine
@@ -233,9 +233,10 @@ jobs:
         ports: ["9090:9090"]
     env:
       DATABASE_URL: postgresql://lazuli:lazuli@localhost:5432/lazuli?schema=public
-      # Each part runs every third test file, on four processes with one database for each.
+      # Each part runs every nth test file, on three processes with one database for each. The fourth
+      # core of the runner is left for Postgres, so that long transactions stay far from their limits.
       LAZULI_TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
-      LAZULI_TEST_DATABASES: 4
+      LAZULI_TEST_DATABASES: 3
     steps:
       - name: Preparar código
         uses: actions/checkout@v4

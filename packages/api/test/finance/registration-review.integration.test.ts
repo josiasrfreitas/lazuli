@@ -170,17 +170,22 @@ void it("what the script keeps for the undo is seen nowhere", async () => {
   assert.ok("excluded" in coverage["ActivityEvent"]!);
 });
 
+/** Skips the folders of others before going into them: reading all of node_modules took 25 s. */
+function sourcesIn(folder: string): string[] {
+  const entries = readdirSync(new URL(`../../../../${folder}/`, import.meta.url), {
+    withFileTypes: true,
+  });
+  return entries.flatMap((entry) => {
+    const name = `${folder}/${entry.name}`;
+    if (entry.isDirectory())
+      return /^(node_modules|generated|test|\.next|dist)$/u.test(entry.name) ? [] : sourcesIn(name);
+    return /\.(ts|tsx|mjs|js|sql|sh)$/u.test(name) ? [name] : [];
+  });
+}
+
 void it("nothing in the system erases the history that keeps the undo", () => {
   const erases = /activityEvent\s*\.\s*delete|(DELETE FROM|TRUNCATE)[^;]*"ActivityEvent"/iu;
-  const files = ["apps", "packages", "infra", "scripts"].flatMap((folder) =>
-    readdirSync(new URL(`../../../../${folder}/`, import.meta.url), {
-      recursive: true,
-      encoding: "utf8",
-    })
-      .filter((name) => /\.(ts|tsx|mjs|js|sql|sh)$/u.test(name))
-      .filter((name) => !/(^|\/)(node_modules|generated|test|\.next|dist)\//u.test(name))
-      .map((name) => `${folder}/${name}`),
-  );
+  const files = ["apps", "packages", "infra", "scripts"].flatMap((folder) => sourcesIn(folder));
   assert.ok(files.length > 500);
   const erasing = files.filter((name) =>
     erases.test(readFileSync(new URL(`../../../../${name}`, import.meta.url), "utf8")),
