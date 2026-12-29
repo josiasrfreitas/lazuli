@@ -326,7 +326,10 @@ export class Aliases implements References {
         if (term === written && !/^\p{Lu}[\p{Ll}\p{M}]{1,4}$/u.test(word)) return word;
         if (!prefixContext(written, before)) return word;
         if (!this.opensSomebody(term, word)) return word;
-        return this.search("BUSCA_PREFIXO", { literal: word, term }) + " [apelido, use nomeComeca]";
+        return (
+          this.search("BUSCA_PREFIXO", { literal: word, term }) +
+          " [apelido, use nomeComeca e responda com a referência encontrada]"
+        );
       },
     );
   }
