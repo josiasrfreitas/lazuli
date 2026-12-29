@@ -10,6 +10,11 @@ import { restructureFixture, scheduleFixture } from "./restructure-fixture.js";
 export const now = new Date("2026-01-30T12:00:00Z");
 export const reason = "Revisão solicitada pelo responsável";
 const actorName = "Remanejamento";
+/**
+ * Only stops a test that hangs: no code of the application runs all of this in one transaction.
+ * The longest scenario makes 12 thousand queries and took 25 s alone on a slow runner of CI.
+ */
+const SCENARIO_TIMEOUT_MS = 120_000;
 type Operations = ContractRestructurePreview["operations"];
 type Preview = Awaited<ReturnType<FinanceModule["previewContractRestructure"]>>;
 export type Scene = {
@@ -111,7 +116,7 @@ export async function scenario(
         });
         throw sentinel;
       },
-      { timeout: 30_000 },
+      { timeout: SCENARIO_TIMEOUT_MS },
     ),
     (error) => error === sentinel,
   );

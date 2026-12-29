@@ -12,6 +12,11 @@ for (const test of tests.slice(0, 10)) {
   process.stdout.write(`  ${test.seconds.toFixed(3)}s  ${test.name} [${test.report}]\n`);
 }
 
+const files = reports.flatMap(readFiles).toSorted((left, right) => right.seconds - left.seconds);
+if (files.length > 0) process.stdout.write("Ten slowest files, with their start-up:\n");
+for (const { file, seconds } of files.slice(0, 10))
+  process.stdout.write(`  ${seconds.toFixed(1)}s  ${file}\n`);
+
 const overBudget = tests.filter((test) => test.seconds > TEST_BUDGET_SECONDS[test.tier]);
 for (const test of overBudget) {
   process.stderr.write(
@@ -52,6 +57,18 @@ function findReports() {
     }
   }
   return found.toSorted();
+}
+
+/** Only the infrastructure tiers of CI write down the time of each file. */
+function readFiles(report) {
+  const record = report
+    .replace(`${path.sep}junit${path.sep}`, `${path.sep}files${path.sep}`)
+    .replace(/\.xml$/u, ".jsonl");
+  if (!existsSync(record)) return [];
+  return readFileSync(record, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 }
 
 function readReport(report) {

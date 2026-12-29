@@ -80,10 +80,12 @@
     },
     "test:integration": {
       "dependsOn": ["^build"],
+      "env": ["LAZULI_TEST_DATABASES", "LAZULI_TEST_SHARD"],
       "cache": false
     },
     "test:transport": {
       "dependsOn": ["^build"],
+      "env": ["LAZULI_TEST_DATABASES", "LAZULI_TEST_SHARD"],
       "cache": false
     },
     "test:e2e": {
