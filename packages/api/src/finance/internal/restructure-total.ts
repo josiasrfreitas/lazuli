@@ -90,3 +90,9 @@ export function carriedTerms(
   const terms = installmentTerms(item) ?? contract;
   return restated(moneyOf(terms, nominalCents(item)), { contract, baseCents });
 }
+
+export const isFixed = ({ role }: SettlementItem["adjustments"][number]): boolean =>
+  role === "FIXED_DISCOUNT";
+/** The discount for any day, written on the installment apart from its amount. */
+export const fixedOf = (item: SettlementItem): number =>
+  -item.adjustments.filter((row) => isFixed(row)).reduce((sum, row) => sum + row.amountCents, 0);

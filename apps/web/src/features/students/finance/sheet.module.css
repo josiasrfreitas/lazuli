@@ -1,5 +1,8 @@
 .sheet {
   --lz-control-sm: 1.875rem;
+  /* Under the button that closes, which the dialog draws before it. */
+  position: relative;
+  z-index: -1;
   display: grid;
   height: 100%;
   min-height: 0;
@@ -424,9 +427,6 @@
 @media (max-width: 60rem) {
   /* One column that scrolls as a whole: each part keeps its own height, the buttons stay. */
   .sheet {
-    /* Under the button that closes, which the dialog draws before it. */
-    position: relative;
-    z-index: -1;
     overflow-y: auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr auto;

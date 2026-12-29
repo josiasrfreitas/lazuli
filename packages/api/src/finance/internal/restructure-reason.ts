@@ -14,8 +14,14 @@ const dateBR = (date: string): string => date.split("-").toReversed().join("/");
 type Removed = TuitionChange["removed"][number];
 type Moved = TuitionChange["moved"][number];
 
+/** The amount as the contract lists it: the fixed discount is a condition of its own. */
+const listed = (
+  cents: number,
+  { fixedDiscountCents = 0 }: { fixedDiscountCents?: number | undefined },
+): string => money(cents + fixedDiscountCents);
+
 function removalText(line: Removed): string {
-  return `Parcela ${line.sequenceNumber} removida: ${dateBR(line.dueDate)}, ${money(line.amountCents)}`;
+  return `Parcela ${line.sequenceNumber} removida: ${dateBR(line.dueDate)}, ${listed(line.amountCents, line)}`;
 }
 
 function moveText(line: Moved, materialName: string | null): string {
@@ -23,7 +29,9 @@ function moveText(line: Moved, materialName: string | null): string {
   if (line.dueDate !== line.resultingDueDate)
     changes.push(`vencimento de ${dateBR(line.dueDate)} para ${dateBR(line.resultingDueDate)}`);
   if (line.nominalChangeCents !== 0)
-    changes.push(`valor de ${money(line.amountCents)} para ${money(line.resultingAmountCents)}`);
+    changes.push(
+      `valor de ${listed(line.amountCents, line)} para ${listed(line.resultingAmountCents, line)}`,
+    );
   const name = materialName ? `${materialName}, parcela` : "Parcela";
   return `${name} ${line.sequenceNumber}: ${changes.join(" e ")}`;
 }
@@ -34,7 +42,7 @@ function installmentTexts(tuition: TuitionChange[]): string[] {
     ...removed.map((line) => removalText(line)),
     ...added.map(
       (line) =>
-        `Parcela ${line.sequenceNumber} criada: ${dateBR(line.dueDate)}, ${money(line.amountCents)}`,
+        `Parcela ${line.sequenceNumber} criada: ${dateBR(line.dueDate)}, ${listed(line.amountCents, line)}`,
     ),
   ]);
 }

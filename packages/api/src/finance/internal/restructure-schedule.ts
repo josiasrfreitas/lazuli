@@ -4,6 +4,7 @@ import { badRequest } from "../../trpc/errors.js";
 import { adjustedPrincipalCents, reductionLine } from "./contract-renegotiation.js";
 import { moveLine, type Move } from "./restructure-move.js";
 import { agreedDueDate } from "./restructure-save.js";
+import { fixedOf } from "./restructure-total.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString } from "./shared.js";
 
@@ -67,7 +68,9 @@ function removeLine(item: SettlementItem, context: Context): Removal {
   if (line.paidCents > 0) throw badRequest("Parcela com pagamento não pode ser removida.");
   if (line.openPrincipalCents <= 0)
     throw badRequest("Selecione uma parcela com principal em aberto.");
+  const fixedDiscountCents = fixedOf(item);
   return {
+    ...(fixedDiscountCents > 0 && { fixedDiscountCents }),
     installmentId: item.id,
     sequenceNumber: item.sequenceNumber,
     dueDate: line.dueDate,

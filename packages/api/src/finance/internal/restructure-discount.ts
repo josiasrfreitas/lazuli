@@ -2,6 +2,7 @@ import type { ContractRestructurePreview } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { adjustedPrincipalCents } from "./contract-renegotiation.js";
 import { keptReason } from "./restructure-shift.js";
+import { fixedOf, isFixed } from "./restructure-total.js";
 import { destinations, isOverdue, isSettled, newAmounts } from "./restructure-terms-scope.js";
 import type { previewTerms } from "./restructure-terms.js";
 import type { SettlementItem } from "./settlement-data.js";
@@ -17,10 +18,6 @@ export type DiscountPlan = {
   revisions: Revision[];
 };
 const REASON = "Desconto fixo do contrato";
-
-const isFixed = ({ role }: Adjustment): boolean => role === "FIXED_DISCOUNT";
-const fixedOf = (item: SettlementItem): number =>
-  -item.adjustments.filter((row) => isFixed(row)).reduce((sum, row) => sum + row.amountCents, 0);
 
 const planned = (installmentId: string, discountCents: number): Adjustment => {
   const now = new Date();

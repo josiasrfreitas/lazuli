@@ -10,7 +10,7 @@ import {
   type InterestCorrection,
 } from "./restructure-interest.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
-import { nominalCents } from "./restructure-total.js";
+import { fixedOf, nominalCents } from "./restructure-total.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Clock = { today: string; now: Date };
@@ -25,6 +25,8 @@ export type Move = {
   resultingDueDate: string;
   /** Open principal; interest and fines are always reported apart, in `chargesCents`. */
   amountCents: number;
+  /** Under this change, and out of both amounts; only when there is one. */
+  fixedDiscountCents?: number;
   /** Payments are applied again from the new date, so this may change with the date alone. */
   resultingAmountCents: number;
   /** What the agreed amount itself changes; zero when only the date moves. */
@@ -113,7 +115,9 @@ export function moveLine(
     );
   const postedInterest = interestCorrection(corrected);
   const after = amounts(withInterest(corrected, { correction: postedInterest, now }), clock);
+  const fixedDiscountCents = fixedOf(item);
   return {
+    ...(fixedDiscountCents > 0 && { fixedDiscountCents }),
     installmentId: item.id,
     sequenceNumber: item.sequenceNumber,
     resultingSequenceNumber: item.sequenceNumber,

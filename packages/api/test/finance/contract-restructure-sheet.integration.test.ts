@@ -237,3 +237,24 @@ void test("a new installment comes with the fixed discount, and leaves with it",
     assert.deepEqual(await page(scene), before);
   });
 });
+
+void test("the review tells the amounts as the list has them, with the discount apart", async () => {
+  await monthlyContract(async (scene) => {
+    const discounted = {
+      type: "SET_TERMS",
+      scope: "UPCOMING",
+      keepOwn: true,
+      terms: { fixedDiscountCents: 1000 },
+    } as const;
+    // R$ 330 less the R$ 10 of the discount this same change brings.
+    const plan = await scene.confirm([
+      discounted,
+      { type: "MOVE", installmentId: scene.ids[2]!, amountCents: 32_000 },
+    ]);
+    assert.match(plan.changes, /Parcela 3: valor de R\$ 300,00 para R\$ 330,00/u);
+    const { rows } = await page(scene);
+    assert.deepEqual(rows[2]!.slice(0, 2), [33_000, 1000]);
+    const removal = await scene.preview([{ type: "REMOVE", installmentId: scene.ids[3]! }]);
+    assert.match(removal.changes, /Parcela 4 removida: 10\/04\/2026, R\$ 300,00/u);
+  });
+});
