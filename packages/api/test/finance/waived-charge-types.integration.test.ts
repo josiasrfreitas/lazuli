@@ -247,10 +247,10 @@ async function negotiate(
   );
 }
 /** Undone only after the page said what would be owed. */
-async function undoNegotiation(scene: Scene, id: string): Promise<number> {
+async function undoNegotiation(scene: Scene, id: string): Promise<number | null> {
   const options = await scene.service.treatmentUndoOptions(id);
   assert.equal(options?.blocker, null);
-  assert.ok(options.balanceAfterCents !== null);
+  assert.notEqual(options.balanceAfterCents, null);
   await scene.service.undoTreatment({ agreementId: options.id, reason }, actor);
   return options.balanceAfterCents;
 }
