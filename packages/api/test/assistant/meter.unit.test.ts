@@ -20,12 +20,12 @@ void it("counts outstanding reservations, settles once and refuses an overrun", 
   db.exec("CREATE TABLE usage(id INTEGER PRIMARY KEY, name TEXT, reserved REAL, actual REAL)");
   db.close();
   const reserve = labReserve(file);
-  const settle = await reserve(12);
+  const settle = await reserve(17);
   await assert.rejects(async () => reserve(4), /Limite/);
   const usage = { inputTokens: 1, cachedInputTokens: 0, outputTokens: 1, reasoningTokens: 0 };
   await settle(2, usage);
   await settle(0, usage);
-  await reserve(13);
+  await reserve(18);
   await assert.rejects(async () => reserve(1), /Limite/);
 });
 void it("requires a reservation before the wire and charges the reported token mix", async (context) => {
