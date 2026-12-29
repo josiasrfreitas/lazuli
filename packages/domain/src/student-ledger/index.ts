@@ -10,7 +10,13 @@ export {
   type Account,
 } from "./account.js";
 export * from "./charges.js";
-export { feesToAgree, type AgreedFees } from "./agreed-fees.js";
+export {
+  feesAgreedWith,
+  feesToAgree,
+  withoutAgreedFees,
+  type AgreedFees,
+  type StandingFees,
+} from "./agreed-fees.js";
 export * from "./schedule.js";
 export * from "./credits.js";
 export * from "./receipt.js";

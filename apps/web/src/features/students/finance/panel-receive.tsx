@@ -5,6 +5,7 @@ import {
   accountOf,
   chargeStatus,
   expectedOn,
+  feesAgreedWith,
   isUnusual,
   takesMoney,
   yearOf,
@@ -12,7 +13,7 @@ import {
   type Expected,
 } from "@lazuli/domain/student-ledger";
 import type { ReceiptRefusal } from "@lazuli/domain";
-import { AgreeFees, didAgreeWords } from "./agree-fees";
+import { AgreeFees, FeesStay, didAgreeWords } from "./agree-fees";
 import { Check } from "./check";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
@@ -193,6 +194,14 @@ export function ReceivePanel({
       <Amounts form={form} />
       <Sum form={form} onUndoRefund={onUndoRefund} saved={saved} />
       <Meaning form={form} />
+      {editing ? (
+        <FeesStay
+          fees={feesAgreedWith(ledger, {
+            chargeId: saved.id,
+            receiptId: saved.receipts.at(-1)?.id,
+          })}
+        />
+      ) : null}
       {form.onlyCredit ? null : <MoreFacts form={form} />}
       <Unusual form={form} />
     </Panel>

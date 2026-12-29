@@ -9299,9 +9299,17 @@
   "ledgerFeesNextReachOne": "Only the installment of {0} changes.",
   "ledgerFeesNextReachMany": "{0} installments still to come change, up to {1}.",
   "ledgerFeesNextEffect": "30 days late, the one of {0} goes from {1} to {2}.",
-  "ledgerFeesNextOthersStay": "Overdue ones and the contract do not change.",
+  "ledgerFeesNextOthersStay": "Overdue ones, those with another amount or terms, and the contract do not change.",
   "ledgerFeesNextInterestKept": "{0} of {1} is no basis for a month, so interest stays as it was agreed.",
   "ledgerDidAgreeFees": "{0}. Agreed {1} {2}",
   "ledgerFeesNextInOne": "for the next installment",
-  "ledgerFeesNextInMany": "for the next {0} installments"
+  "ledgerFeesNextInMany": "for the next {0} installments",
+  "ledgerFeesNextFeeAlone": "late fee of {0}",
+  "ledgerFeesBackOne": "It also undoes the late fee and the interest agreed with it on 1 installment.",
+  "ledgerFeesBackMany": "It also undoes the late fee and the interest agreed with it on {0} installments.",
+  "ledgerFeesKeptOne": "The one of {0} changed later and keeps what it has today. Check it.",
+  "ledgerFeesKeptMany": "The ones of {0} changed later and keep what they have today. Check them.",
+  "ledgerDidUndoFees": "{0}. Undone the agreed late fee and interest {1}",
+  "ledgerFeesStayOne": "The late fee and the interest agreed with this receipt go on in 1 installment. To change it, open the installment.",
+  "ledgerFeesStayMany": "The late fee and the interest agreed with this receipt go on in {0} installments. To change them, open each one."
 }

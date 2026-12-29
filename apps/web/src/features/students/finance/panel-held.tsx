@@ -3,9 +3,11 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import {
   accountOf,
   expectedOn,
+  feesAgreedWith,
   lastHeld,
   sameFacts,
   takesMoney,
+  withoutAgreedFees,
   type Charge,
 } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
@@ -13,6 +15,7 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { FeesStay, didUndoWords, undoneWords } from "./agree-fees";
 import { DateBox, Field, MethodPick, Money } from "./inputs";
 import { Panel } from "./panel";
 import { withReason } from "./reason";
@@ -172,7 +175,17 @@ export function HeldReceiptPanel({
     ...(typing ? { cents, on: fixed.on } : { reason }),
   });
   const preview = useHeldPreview({ charge, receipts, text, refunds: null });
-  const { after, refused } = preview;
+  const { refused } = preview;
+  const fees = useMemo(
+    () => feesAgreedWith(ledger, { chargeId: charge.id, receiptId: last?.id }),
+    [ledger, charge.id, last?.id],
+  );
+  // Only a receipt that never came in takes back what was agreed with it.
+  const after = useMemo(
+    () => (preview.after && !typing ? withoutAgreedFees(preview.after, fees) : preview.after),
+    [preview.after, typing, fees],
+  );
+  const undone = undoneWords(fees);
   const title = copyPt.ledgerWithdraw;
   useProposal(after);
   const sentence = owedWords(preview, { id: charge.id, today });
@@ -181,7 +194,7 @@ export function HeldReceiptPanel({
       action={typing ? copyPt.saveCorrection : title}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       onSubmit={() => {
-        if (after) save(after, { text, after: onDone });
+        if (after) save(after, { text: typing ? text : didUndoWords(fees, text), after: onDone });
       }}
       ready={after !== null}
       saves
@@ -194,6 +207,8 @@ export function HeldReceiptPanel({
         <FixedFields set={(patch) => setFixed((now) => ({ ...now, ...patch }))} value={fixed} />
       ) : null}
       <p className={styles.quiet}>{copyPt.ledgerReceiptHeld}</p>
+      {typing ? <FeesStay fees={fees} /> : null}
+      {!typing && undone ? <p className={styles.quiet}>{undone}</p> : null}
     </Panel>
   );
 }

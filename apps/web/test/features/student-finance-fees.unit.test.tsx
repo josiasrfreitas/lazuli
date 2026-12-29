@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { NOTHING_SETTLED } from "@lazuli/domain/student-ledger";
 import type { SaveStudentLedgerInput } from "@lazuli/validators";
 import { settle, waitFor } from "../support/trpc-dom.js";
 import {
@@ -176,9 +177,10 @@ void test("agreed, the installments to come take them and the effect is said bef
     assert.equal(isChecked(), "true");
     assert.match(text(), /Mudam 2 parcelas a vencer, até 10\/02\/2027/u);
     assert.match(text(), /a de 11\/01\/2027 passa de R\$ 257,50 para R\$ 265,00/u);
-    assert.match(text(), /As vencidas e o contrato não mudam/u);
+    assert.match(text(), /As vencidas, as de outro valor ou condição e o contrato não mudam/u);
   });
-  const own = { lateFee: 500, interest: 1000 };
+  // The late fee is as it was agreed, so it is not written again.
+  const own = { interest: 1000 };
   assert.deepEqual(
     charges.put.map((row) => [row.due, row.own]),
     [
@@ -226,4 +228,74 @@ void test("a loose charge has no next ones to agree on", async () => {
   await openPage(() => studentLedger([free, ...others]));
   await openCharge(LATE);
   assert.doesNotMatch(text(), AGREE);
+});
+
+void test("another price or other fees are not reached, and without any left nothing is offered", async () => {
+  const [late, next, last] = OPEN;
+  const dearer = { ...next!, cents: 30_000 };
+  await openPage(() => studentLedger([late!, dearer, last!]));
+  await openCharge(LATE);
+  await fill(INTEREST, "1000");
+  await settle(() => agreeBox()!.click());
+  assert.match(text(), /Só a parcela de 10\/02\/2027 muda/u);
+  await closePage();
+  await openPage(() => studentLedger([late!, dearer, { ...last!, own: { lateFee: 0 } }]));
+  await openCharge(LATE);
+  await fill(INTEREST, "1000");
+  assert.doesNotMatch(text(), AGREE);
+});
+
+/** Received with fees agreed for the next two; the last one got another due date since then. */
+function agreedLedger(): ReturnType<typeof studentLedger> {
+  const [late, next, last] = OPEN as [(typeof OPEN)[0], (typeof OPEN)[0], (typeof OPEN)[0]];
+  const own = { lateFee: 500, interest: 1000 };
+  const receipt = { id: late.id.replace("01", "09"), on: TODAY, cents: 26_500, method: "PIX" };
+  const settled = { ...NOTHING_SETTLED, lateFee: 500, interest: 1000 };
+  const received = { ...late, receipts: [receipt], settled };
+  const pair = (before: typeof late, after: typeof late): object => ({
+    id: before.id,
+    before,
+    after,
+  });
+  const change = {
+    id: late.id.replace("01", "08"),
+    at: `${TODAY}T12:00:00.000Z`,
+    text: "Recebimento",
+    undone: false,
+    enrollments: [],
+    others: [],
+    charges: [pair(late, received), pair(next, { ...next, own }), pair(last, { ...last, own })],
+  };
+  return studentLedger([received, { ...next, own }, { ...last, due: "2027-02-15", own }], {
+    changes: [change] as unknown as ReturnType<typeof studentLedger>["changes"],
+  });
+}
+void test("a receipt that was a mistake takes back what was agreed with it", async () => {
+  const sent: SaveStudentLedgerInput[] = [];
+  await openPage(agreedLedger, {
+    onWrite: (path, input) => {
+      if (path === "finance.saveStudentLedger") sent.push(input as SaveStudentLedgerInput);
+      return { data: agreedLedger() };
+    },
+  });
+  await openCharge(LATE);
+  assert.match(text(), /Desfaz também a multa e os juros combinados com ele em 1 parcela/u);
+  assert.match(text(), /A de 15\/02\/2027 mudou depois e fica com o que tem hoje/u);
+  await choose("Foi lançado errado");
+  await waitFor("the save", () => sent.length > 0);
+  assert.deepEqual(
+    sent[0]!.charges.put.map((row) => [row.due, row.receipts.length, row.own]),
+    [
+      ["2026-11-26", 0, {}],
+      ["2027-01-11", 0, {}],
+    ],
+  );
+  assert.match(sent[0]!.text, /Desfeito o combinado de multa e juros na próxima parcela/u);
+});
+
+void test("a correction says that what was agreed goes on", async () => {
+  await openPage(agreedLedger);
+  await openCharge(LATE);
+  await choose("Corrigir");
+  assert.match(text(), /combinados com este recebimento continuam em 2 parcelas/u);
 });

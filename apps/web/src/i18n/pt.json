@@ -9299,9 +9299,17 @@
   "ledgerFeesNextReachOne": "Só a parcela de {0} muda.",
   "ledgerFeesNextReachMany": "Mudam {0} parcelas a vencer, até {1}.",
   "ledgerFeesNextEffect": "Com 30 dias de atraso, a de {0} passa de {1} para {2}.",
-  "ledgerFeesNextOthersStay": "As vencidas e o contrato não mudam.",
+  "ledgerFeesNextOthersStay": "As vencidas, as de outro valor ou condição e o contrato não mudam.",
   "ledgerFeesNextInterestKept": "{0} de {1} não servem de base para um mês, então os juros seguem o que já estava combinado.",
   "ledgerDidAgreeFees": "{0}. Combinado {1} {2}",
   "ledgerFeesNextInOne": "na próxima parcela",
-  "ledgerFeesNextInMany": "nas próximas {0} parcelas"
+  "ledgerFeesNextInMany": "nas próximas {0} parcelas",
+  "ledgerFeesNextFeeAlone": "multa de {0}",
+  "ledgerFeesBackOne": "Desfaz também a multa e os juros combinados com ele em 1 parcela.",
+  "ledgerFeesBackMany": "Desfaz também a multa e os juros combinados com ele em {0} parcelas.",
+  "ledgerFeesKeptOne": "A de {0} mudou depois e fica com o que tem hoje. Confira.",
+  "ledgerFeesKeptMany": "As de {0} mudaram depois e ficam com o que têm hoje. Confira.",
+  "ledgerDidUndoFees": "{0}. Desfeito o combinado de multa e juros {1}",
+  "ledgerFeesStayOne": "A multa e os juros combinados com este recebimento continuam em 1 parcela. Para mudar, abra a parcela.",
+  "ledgerFeesStayMany": "A multa e os juros combinados com este recebimento continuam em {0} parcelas. Para mudar, abra cada uma."
 }

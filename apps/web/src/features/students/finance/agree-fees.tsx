@@ -5,6 +5,7 @@ import {
   expectedOn,
   type AgreedFees,
   type LedgerFacts,
+  type StandingFees,
 } from "@lazuli/domain/student-ledger";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -16,15 +17,17 @@ import { plural, shareText } from "./texts";
 import type { ReceiptForm } from "./use-receipt";
 
 const MONTH = 30;
-type Asked = Pick<AgreedFees, "lateFee" | "interest">;
+const days = new Intl.ListFormat("pt-BR");
+type Asked = Pick<AgreedFees, "lateFee" | "interest" | "interestKept">;
 /** "multa de R$ 5,00 (2%) e juros de R$ 10,00 (4%) por mês"; the share only where it is read. */
-function agreedWords({ lateFee, interest }: Asked, base: number | null): string {
+function agreedWords({ lateFee, interest, interestKept }: Asked, base: number | null): string {
   const amount = (cents: number): string => {
     const share = shareText(cents, base);
     return share
       ? formatMessage(copyPt.deleteStudentFormatCharges, money(cents), share)
       : money(cents);
   };
+  if (interestKept) return formatMessage(copyPt.ledgerFeesNextFeeAlone, amount(lateFee));
   if (interest === 0) return formatMessage(copyPt.ledgerFeesNextOnlyFee, amount(lateFee));
   return lateFee === 0
     ? formatMessage(copyPt.ledgerFeesNextOnlyInterest, amount(interest))
@@ -87,5 +90,43 @@ export function didAgreeWords({ agree, agreeable }: ReceiptForm, did: string): s
     did,
     agreedWords(agreeable, null),
     plural(agreeable.rows.length, [copyPt.ledgerFeesNextInOne, copyPt.ledgerFeesNextInMany]),
+  );
+}
+
+/** What a receipt that never came in does to the agreement made with it; null without one. */
+export function undoneWords({ back, kept }: StandingFees): string | null {
+  const words = [
+    ...(back.length > 0
+      ? [plural(back.length, [copyPt.ledgerFeesBackOne, copyPt.ledgerFeesBackMany])]
+      : []),
+    ...(kept.length > 0
+      ? [
+          formatMessage(
+            kept.length === 1 ? copyPt.ledgerFeesKeptOne : copyPt.ledgerFeesKeptMany,
+            days.format(kept.map(({ due }) => date(due))),
+          ),
+        ]
+      : []),
+  ];
+  return words.join(" ") || null;
+}
+/** The same in the history, only for what really goes back. */
+export const didUndoWords = ({ back }: StandingFees, did: string): string =>
+  back.length === 0
+    ? did
+    : formatMessage(
+        copyPt.ledgerDidUndoFees,
+        did,
+        plural(back.length, [copyPt.ledgerFeesNextInOne, copyPt.ledgerFeesNextInMany]),
+      );
+
+/** The money did come in, so what was agreed with it goes on, and the screen says where. */
+export function FeesStay({ fees: { back, kept } }: { fees: StandingFees }): ReactElement | null {
+  const count = back.length + kept.length;
+  if (count === 0) return null;
+  return (
+    <p className={styles.quiet}>
+      {plural(count, [copyPt.ledgerFeesStayOne, copyPt.ledgerFeesStayMany])}
+    </p>
   );
 }
