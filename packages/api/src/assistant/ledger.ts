@@ -9,11 +9,10 @@ import { readLimits } from "../chat/usage-state.js";
 import type { StaffUser } from "../trpc/context.js";
 import { AssistantError } from "./failure.js";
 import type { Reserve } from "./meter.js";
-import { defaultLapisModel, type LapisModelId } from "./models.js";
+import { defaultLapisModel, mayChooseModel, type LapisModelId } from "./models.js";
 import { cleanup, save } from "./persistence.js";
 import type { Session } from "./session.js";
 
-export const modelId = defaultLapisModel;
 const leaseMs = 150_000,
   maxRequests = 11; // Includes the tool-free alias correction.
 type Lease = {
@@ -107,16 +106,17 @@ async function prior(
   };
 }
 export async function begin(session: Session, admission: Admission): Promise<Lease> {
-  const staffUser = session.staffUser,
-    model = admission.model ?? modelId,
-    price = chatModelPrice(model);
-  if (!staffUser || !price) throw new Error("Unavailable");
+  const staffUser = session.staffUser;
+  if (!staffUser) throw new Error("Unavailable");
   return session.db.$transaction(async (tx) => {
     await lockChatBudget(tx);
     const now = session.now ?? new Date();
     const existing = await prior(tx, { ...admission, staffUser, now });
     if (existing) return existing;
     const { sessionId, fresh, turn } = admission;
+    const model = admission.model ?? defaultLapisModel;
+    const price = chatModelPrice(model);
+    if (!price) throw new Error("Unavailable");
     await claim(tx, { sessionId, staffUser, now, fresh });
     const position = await nextPosition(tx, sessionId);
     const { id: messageId } = await tx.chatMessage.create({
@@ -160,9 +160,12 @@ export function checkPeriod(start: Date, { now, exempt }: { now: Date; exempt: b
   const week = saoPauloWeekBounds(start);
   if (now < week.start || now >= week.end) throw new PeriodClosed();
 }
-/** The school's list says what the staff is offered; the developer's choice is not part of it. */
-function offered(settings: { offeredModelIds: readonly string[] }, model: string): boolean {
-  return model !== modelId || settings.offeredModelIds.includes(model);
+/** The school's list says what the staff is offered; the developer is not bound by it. */
+function offered(
+  { offeredModelIds }: { offeredModelIds: readonly string[] },
+  { staffUser, model }: { staffUser: StaffUser; model: string },
+): boolean {
+  return mayChooseModel(staffUser) || offeredModelIds.includes(model);
 }
 // An in-flight request remains charged at its ceiling even after a process crash.
 // Reported usage replaces the hold in the same update as the token counters.
@@ -186,7 +189,7 @@ export function reserve(session: Session, lease: Lease): Reserve {
         settings,
       );
       if (
-        !offered(settings, lease.model) ||
+        !offered(settings, { staffUser, model: lease.model }) ||
         !(amount > 0) ||
         !Number.isFinite(amount) ||
         admissionLimit(limits, amount)

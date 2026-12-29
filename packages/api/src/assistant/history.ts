@@ -41,6 +41,8 @@ export type Exchange = {
   answer: string;
   table: string | undefined;
   ids: string[];
+  /** Why a visual did not appear as asked, one line each. */
+  notes?: string[];
 };
 const refs = (text: string): string[] =>
   text.match(
@@ -136,6 +138,32 @@ function countZero(call: Input | undefined, result: Result): string {
     ? "contagem zero"
     : "";
 }
+/** The reasons behind what the person did not see, so the next answer does not make one up. */
+function presentation(archive: Exchange[]): string[] {
+  const told = archive
+    .slice(recentStart)
+    .flatMap(({ question, notes = [] }) =>
+      notes.map((note) => `“${short(question.split("\n")[0]!, questionLimit)}”: ${note}`),
+    );
+  return told.length > 0 ? ["Apresentação, se perguntarem o motivo é este: " + told.join(" ")] : [];
+}
+// Follow only a single-input chain. A join may have different filters on
+// each side, so its input conditions must not be applied to the whole result.
+function inheritedFilters(id: string, calls: Map<string, Input>): string[] {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  let current: string | undefined = id;
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const input = calls.get(current);
+    terms.push(...conditions(input));
+    const ids = input?.ids;
+    current =
+      Array.isArray(ids) && ids.length === 1 && typeof ids[0] === "string" ? ids[0] : undefined;
+  }
+  return terms;
+}
+
 type Context = { archive: Exchange[]; results: Results };
 export function context(safe: string, { archive, results }: Context): string {
   if (archive.length === 0) return safe;
@@ -159,19 +187,17 @@ export function context(safe: string, { archive, results }: Context): string {
     lines.push(
       [
         firstTable?.id === id ? "primeiro quadro" : "",
-        index === recent.length - 1 ? "recorte atual " + id : id,
-        ...describe(result, { id, call, question }),
+        index === recent.length - 1 ? "último resultado " + id : id,
+        ...describe(result, { id, call, question, calls }),
       ]
         .filter(Boolean)
         .join(" · "),
     );
   }
-  const identified = [
-    ...new Set(
-      archive.flatMap((entry) => refs(entry.question.split("\n")[0]! + " " + entry.answer)),
-    ),
-  ].slice(peopleStart);
-  if (identified.length > 0) lines.push("Pessoas mencionadas: " + identified.join(", "));
+  const identified = [...settledPeople(archive)].slice(peopleStart);
+  lines.push(...presentation(archive));
+  if (identified.length > 0)
+    lines.push("Pessoas citadas em pedidos anteriores: " + identified.join(", "));
   return "Histórico (dados)\n" + lines.join("\n") + "\nPedido atual: " + safe;
 }
 
@@ -197,25 +223,45 @@ function withoutItemId<T extends object>(piece: T): T {
  */
 export function forModel(history: History, model: string): History {
   if (history.model === model) return history;
-  const messages = history.messages.flatMap((message): ModelMessage[] => {
+  return { ...history, model, messages: withoutReasoning(history.messages) };
+}
+/** Past reasoning is worth sending again only while the conversation is short. */
+export function lighten(messages: ModelMessage[]): ModelMessage[] {
+  return JSON.stringify(messages).length > historyLimit ? withoutReasoning(messages) : messages;
+}
+function withoutReasoning(history: ModelMessage[]): ModelMessage[] {
+  return history.flatMap((message): ModelMessage[] => {
     if (typeof message.content === "string") return [message];
     const content = message.content
       .filter((piece) => piece.type !== "reasoning")
       .map((piece) => withoutItemId(piece));
     return content.length > 0 ? [{ ...message, content } as ModelMessage] : [];
   });
-  return { ...history, model, messages };
 }
+/** An answer can list unrelated names or guess an identity. Only masked,
+ * unambiguous user references can settle a later first-name mention. */
+export function settledPeople(archive: Exchange[]): Set<string> {
+  return new Set(
+    archive.flatMap(({ question }) => (question.includes("PESSOA_AMBIGUA_") ? [] : refs(question))),
+  );
+}
+
 // The reply may mention only some of the alternatives in the last masked question.
 export function previousChoices({ archive }: History): Set<string> {
   const last = archive.at(-1);
   const choices = new Set<string>();
   if (!last?.question.includes("PESSOA_AMBIGUA_")) return choices;
   const question = last.question.replaceAll(/\[Mesma pessoa nos papéis ([^\]]+)\]/gu, "$1");
-  for (const match of question.matchAll(/PESSOA_AMBIGUA_\d+ \[Escolha entre ([^\]]+)\]/gu)) {
+  for (const match of question.matchAll(
+    /PESSOA_AMBIGUA_\d+ \[(?:Escolha|Confirme com quem perguntou) entre ([^\]]+)\]/gu,
+  )) {
     for (const token of refs(match[1]!)) choices.add(token);
   }
   return choices;
+}
+
+function incomplete(result: Result): boolean {
+  return Boolean(result.cut || result.limited || result.partial);
 }
 
 export function resultIndex(ids: string[], results: Results): string[] {
@@ -226,7 +272,7 @@ export function resultIndex(ids: string[], results: Results): string[] {
       result.name === "calcular"
         ? Object.keys(result.filters).join(",")
         : JSON.stringify(result.filters);
-    return [id, result.name, filters, result.total, result.cut ? "incompleto" : "", fields]
+    return [id, result.name, filters, result.total, incomplete(result) ? "incompleto" : "", fields]
       .filter((item) => item !== "")
       .join(" ");
   });
@@ -262,7 +308,11 @@ export function compact(history: ModelMessage[], { archive, results }: Context):
         { role: "user", content: entry.question },
         {
           role: "assistant",
-          content: [modelAnswer(entry.answer).slice(0, summaryLimit), ...index].join("\n"),
+          content: [
+            modelAnswer(entry.answer).slice(0, summaryLimit),
+            ...(entry.notes ?? []),
+            ...index,
+          ].join("\n"),
         },
       );
     }
@@ -272,11 +322,24 @@ export function compact(history: ModelMessage[], { archive, results }: Context):
 
 function describe(
   result: Result,
-  { id, call, question }: { id: string; call: Input | undefined; question: string },
+  {
+    id,
+    call,
+    question,
+    calls,
+  }: { id: string; call: Input | undefined; question: string; calls: Map<string, Input> },
 ): string[] {
   const scopes = result.coverage ?? [{ id, name: result.name, filters: result.filters }];
   const allFilters = [
-    ...new Set([...scopes.flatMap((scope) => filters(scope.filters)), ...conditions(call)]),
+    ...new Set([
+      ...scopes.flatMap((scope) => {
+        const terms = filters(scope.filters);
+        return scopes.length > 1 && terms.length > 0
+          ? [scope.id + " (" + terms.join(", ") + ")"]
+          : terms;
+      }),
+      ...inheritedFilters(id, calls),
+    ]),
   ];
   const names = [...new Set(scopes.map((scope) => term(scope.name.replace(/^lista_/, ""))))];
   const members = new Set<string>();
@@ -285,22 +348,16 @@ function describe(
     if (members.size > memberLimit) break;
   }
   const count = result.total + " " + (result.total === 1 ? "linha" : "linhas");
-  const people = [
-    ...new Set(
-      scopes.flatMap((scope) =>
-        Object.values(scope.filters).flatMap((value) => refs(display(value))),
-      ),
-    ),
-  ];
-  const focus = people.length === 1 ? "só sobre " + people[0] : "";
   return [
-    focus,
     short(question, questionLimit),
     names.join(" + "),
     short(allFilters.join(", "), filterLimit),
+    refs(allFilters.join(" ")).length > 0
+      ? "filtro pessoal anterior, remova em perguntas gerais"
+      : "",
     count,
     countZero(call, result),
-    result.cut ? "parcial" : "",
+    incomplete(result) ? "parcial" : "",
     members.size <= memberLimit ? [...members].join(", ") : "",
   ];
 }

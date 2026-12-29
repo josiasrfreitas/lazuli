@@ -135,14 +135,17 @@ function identityQuery({ sql }: SqlRequest, { sources, from, masked }: Plan): st
     (withFilter(sql, relation) ?? relation)
   );
 }
-export async function checkJoin(request: SqlRequest, output: Row[]): Promise<void> {
+export async function checkJoin(request: SqlRequest, output: Row[]): Promise<string[]> {
   const parsed = await checkedPlan(request);
   preserveJoinedRows(request, output);
-  if (!parsed) return checkDerived(request, output);
+  if (!parsed) {
+    await checkDerived(request, output);
+    return [];
+  }
   const { sources } = parsed;
   const track = trackProjection(parsed) && !sources.some(({ table }) => missingOrigins(table.rows));
   const checks = measures(parsed);
-  if (!track && !needsCheck(sources, checks)) return;
+  if (!track && !needsCheck(sources, checks)) return projectedAdditive(parsed, { output });
   const query = track ? projectionQuery(request, parsed) : identityQuery(request, parsed);
   const result = await new Workspace(request.tables, request.signal).verify(query);
   if (result.status !== "ok" || result.truncated)
@@ -150,12 +153,15 @@ export async function checkJoin(request: SqlRequest, output: Row[]): Promise<voi
       "calc_join_lost_rows",
       "Não foi possível conferir as linhas de origem. Reduza o recorte.",
     );
+  let indexed: Row[] | undefined;
   if (track) {
     const rows = alignProjection(parsed, { rows: result.rows, output });
     validateProjection(rows, output);
+    indexed = rows;
     remember(parsed, { rows, output });
   }
   for (const measure of checks) check(result.rows, measure);
+  return projectedAdditive(parsed, { output, indexed });
 }
 function projectionQuery({ sql }: SqlRequest, { from, sources }: Plan): string {
   const ids = sources.map(({ alias, key }) => alias + "._rowid_ AS " + key);
@@ -232,4 +238,44 @@ async function checkedPlan(request: SqlRequest): Promise<Plan | undefined> {
 }
 async function checkDerived(request: SqlRequest, output: Row[]): Promise<void> {
   if (output.some((row) => joined(row))) await traceDerivedJoin(request, output);
+}
+
+// A matching output name alone proves nothing: an expression can reuse a source alias.
+function projectedAdditive(
+  parsed: Plan,
+  { output, indexed }: { output: Row[]; indexed?: Row[] | undefined },
+): string[] {
+  const { select, sources } = parsed;
+  // DISTINCT drops the rows that repeat, and their values with them.
+  if (/\bgroup\s+by\b|^\s*select\s+distinct\b/u.test(parsed.masked)) return [];
+  const relation = surface(parsed.masked.slice(parsed.from)).split(
+    /\b(?:where|order|limit)\b/u,
+  )[0]!;
+  // A comma join or unrecognized relation has no verified row ids for every input.
+  if (
+    relation.includes(",") ||
+    (relation.match(/\b(?:from|join)\b/gu) ?? []).length !== sources.length
+  )
+    return [];
+  const fields = select.replace(/^\s*select\s+/u, "").trim();
+  if (sources.length === 1 && /^(?:\w+\.)?\*$/u.test(fields))
+    return sources[0]!.table.additive ?? [];
+  const names = Object.keys(output[0] ?? {});
+  const terms = surface(fields).split(",");
+  if (terms.length !== names.length) return [];
+  let offset = 0;
+  return terms.flatMap((term, index) => {
+    const expression = fields.slice(offset, offset + term.length).trim();
+    offset += term.length + 1;
+    const match = /^(?:(\w+)\.)?(\w+)(?:\s+(?:as\s+)?\w+)?$/u.exec(expression);
+    if (!match) return [];
+    const source = sourceFor(sources, { qualifier: match[1], field: match[2]! });
+    if (!source?.table.additive?.some((name) => name.toLowerCase() === match[2])) return [];
+    const name = names[index]!;
+    return sources.length === 1 || uniqueOrigins(indexed, source.key) ? [name] : [];
+  });
+}
+
+function uniqueOrigins(rows: Row[] | undefined, key: string): boolean {
+  return !!rows && new Set(rows.map((row) => row[key])).size === rows.length;
 }

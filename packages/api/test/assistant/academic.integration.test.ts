@@ -183,6 +183,9 @@ void it("reconciles reserved and available minutes with the absences screen", as
   assert.equal(actual.minutos_perdidos, expected.duration);
   assert.equal(actual.minutos_por_realizar, expected.duration);
   assert.equal(actual.compensada, false);
+  assert.equal(actual.teve_agendamento, true);
+  assert.equal(actual.com_presenca, false);
+  assert.equal(actual.sem_chamada, true);
   const filtered = await read("lista_reposicoes", {
     aluno: session().references.token(fixture.studentId),
   });

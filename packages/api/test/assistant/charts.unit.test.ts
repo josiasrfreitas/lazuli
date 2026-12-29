@@ -6,7 +6,7 @@ import type { Result, Row } from "../../src/assistant/result.js";
 import { studentAge, ageBand } from "../../src/dashboard/home-audience.js";
 
 const legacy = { type: "chart", result: "r1", title: "Alunos", ["x"]: "mes", ["y"]: "alunos" };
-const chart = { ...legacy, form: "bar", extra: [], split: null };
+const chart = { ...legacy, width: "full", style: null, form: "bar", extra: [], split: null };
 const rows: Row[] = ["2026-01", "2026-02", "2026-03"].map((mes, index) => ({
   mes,
   alunos: index,
@@ -29,11 +29,31 @@ const result: Result = {
     { name: "frequencia", type: "number" },
     ...["aa", "bb", "cc"].map((name) => ({ name, type: "number" as const })),
   ],
+  measures: { alunos: "people", outros: "count", aa: "count", bb: "count", cc: "count" },
 };
-function read(piece: object, options: { stored?: boolean; data?: Row[] } = {}): Promise<Decoded> {
+/** The piece as delivered: its totals go to the screen, never to the history. */
+function delivered(piece: object, data = rows): object {
+  const asked = piece as { y: string; extra?: string[] };
+  const measured = [asked.y, ...(asked.extra ?? [])].map((name) => [
+    name,
+    data.reduce((sum, row) => sum + Number(row[name] ?? 0), 0),
+  ]);
+  return { ...piece, measureTotals: Object.fromEntries(measured) as object };
+}
+function read(
+  piece: object,
+  options: { stored?: boolean; data?: Row[]; shares?: boolean } = {},
+): Promise<Decoded> {
   const data = options.data ?? rows;
   const conversation = {
-    result: () => Promise.resolve({ ...result, rows: data, total: data.length }),
+    result: () =>
+      Promise.resolve({
+        ...result,
+        // Percentages are parts of one whole only when share calculated them.
+        ...(options.shares ? { name: "calcular", additive: ["parte", "frequencia"] } : {}),
+        rows: data,
+        total: data.length,
+      }),
     deliver: (text: string) => Promise.resolve({ text, unknown: [] }),
   };
   return decode(JSON.stringify({ parts: [{ type: "text", text: "Alunos" }, piece] }), {
@@ -44,10 +64,17 @@ function read(piece: object, options: { stored?: boolean; data?: Row[] } = {}): 
 }
 for (const form of chartForms) {
   void test("preserves the requested " + form + " in delivery and storage", async () => {
-    const piece = { ...chart, form, extra: form === "stacked" ? ["outros"] : [] };
-    const decoded = await read(piece);
-    assert.deepEqual(decoded.answer[1], piece);
-    assert.deepEqual(JSON.parse(decoded.masked), { parts: decoded.answer });
+    const piece = {
+      ...chart,
+      form,
+      split: ["heatmap", "stacked-100"].includes(form) ? "grupo" : null,
+      extra: ["stacked", "combo"].includes(form) ? ["outros"] : [],
+    };
+    // Every full bar needs something to divide.
+    const data = form === "stacked-100" ? rows.map((row) => ({ ...row, alunos: 2 })) : rows;
+    const decoded = await read(piece, { data });
+    assert.deepEqual(decoded.answer[1], delivered(piece, data));
+    assert.deepEqual(JSON.parse(decoded.masked), { parts: [decoded.answer[0], piece] });
   });
 }
 void test("infers a mark only for previously stored charts without new fields", async () => {
@@ -57,8 +84,8 @@ void test("infers a mark only for previously stored charts without new fields", 
   const unknown = await read({ ...chart, form: "other" }, { stored: true });
   const inline = await read({ ...chart, rows });
   assert.equal(fresh.answer[1], null);
-  assert.deepEqual(months.answer[1], { ...chart, form: "line" });
-  assert.deepEqual(pair.answer[1], chart);
+  assert.deepEqual(months.answer[1], delivered({ ...chart, form: "line" }));
+  assert.deepEqual(pair.answer[1], delivered(chart, rows.slice(0, 2)));
   assert.equal(unknown.answer[1], null);
   assert.equal(inline.answer[1], null);
 });
@@ -69,7 +96,7 @@ const many = Array.from({ length: 9 }, (_item, index) => ({
 }));
 const twoClasses = (column: string, values: number[]): Row[] =>
   values.map((value, index) => ({ mes: "Turma " + String(index), [column]: value }));
-const invalid: [object, RegExp, Row[]?][] = [
+const invalid: [object, RegExp, Row[]?, boolean?][] = [
   [{ ["y"]: "grupo" }, /numérico/],
   [{}, /vazio/, []],
   [{ form: "pie" }, /2 a 8/, rows.slice(0, 1)],
@@ -91,18 +118,27 @@ const invalid: [object, RegExp, Row[]?][] = [
   [{ extra: ["alunos"] }, /repita/],
   [{ split: "ausente" }, /inexistente/],
   [{ extra: ["ausente"] }, /inexistente/],
-  [{ split: "grupo" }, /até 8/, many],
+  [
+    { ["y"]: "frequencia", split: "grupo" },
+    /até 8/,
+    many.map((row) => ({ ...row, frequencia: 1 })),
+  ],
   [{ split: "grupo" }, /repetido/, [...rows, rows[0]!]],
-  [{ form: "ring", ["y"]: "parte" }, /não somam 100%/, twoClasses("parte", [90, 85])],
-  [{ form: "pie", ["y"]: "frequencia" }, /não somam 100%/, twoClasses("frequencia", [0.9, 0.85])],
+  [{ form: "ring", ["y"]: "parte" }, /não somam 100%/, twoClasses("parte", [90, 85]), true],
+  [
+    { form: "pie", ["y"]: "frequencia" },
+    /não somam 100%/,
+    twoClasses("frequencia", [0.9, 0.85]),
+    true,
+  ],
   [{ form: "line" }, /uma vez/, [...rows, rows[0]!]],
   [{ form: "area" }, /uma vez/, [...rows, rows[0]!]],
   [{}, /nenhum valor/, rows.map((row) => ({ ...row, alunos: null }))],
   [{ form: "line" }, /nenhum valor/, rows.map((row) => ({ ...row, alunos: null }))],
 ];
-for (const [index, [fields, reason, data = rows]] of invalid.entries()) {
+for (const [index, [fields, reason, data = rows, shares = false]] of invalid.entries()) {
   void test(`explains chart refusal ${index}: ${reason.source}`, async () => {
-    const decoded = await read({ ...chart, ...fields }, { data });
+    const decoded = await read({ ...chart, ...fields }, { data, shares });
     assert.equal(decoded.answer[1], null);
     assert.match(decoded.problems[0]!, reason);
   });
@@ -112,17 +148,18 @@ void test("accepts eight categories, eight series and three extra measures at th
   for (const fields of [{ form: "pie" }, { split: "grupo" }, { extra: ["aa", "bb", "cc"] }]) {
     const piece = { ...chart, ...fields };
     const decoded = await read(piece, { data });
-    assert.deepEqual(decoded.answer[1], piece);
+    assert.deepEqual(decoded.answer[1], delivered(piece, data));
   }
 });
 void test("accepts percentages of one whole, a zero, and a month without a value", async () => {
   const shares = { ...chart, form: "ring", ["y"]: "parte" };
-  const whole = await read(shares, { data: twoClasses("parte", [60, 40]) });
-  assert.deepEqual(whole.answer[1], shares);
+  const data = twoClasses("parte", [60, 40]);
+  const whole = await read(shares, { data, shares: true });
+  assert.deepEqual(whole.answer[1], delivered(shares, data));
   const line = { ...chart, form: "line" };
   const months = rows.map((row, index) => ({ ...row, alunos: index === 0 ? 0 : null }));
   const sparse = await read(line, { data: months });
-  assert.deepEqual(sparse.answer[1], line);
+  assert.deepEqual(sparse.answer[1], delivered(line, months));
 });
 const teachers = (count: number): Row[] =>
   Array.from({ length: count }, (_item, index) => ({
@@ -136,13 +173,14 @@ for (const [name, data, form] of [
 ] satisfies [string, Row[], string][]) {
   void test("opens an old chart over " + name + " as " + form, async () => {
     const decoded = await read(legacy, { stored: true, data });
-    assert.deepEqual(decoded.answer[1], { ...chart, form });
+    assert.deepEqual(decoded.answer[1], delivered({ ...chart, form }, data));
   });
 }
 void test("allows repeated x in different series", async () => {
   const piece = { ...chart, form: "stacked", split: "grupo" };
-  const decoded = await read(piece, { data: [...rows, { ...rows[0], grupo: "B" }] });
-  assert.deepEqual(decoded.answer[1], piece);
+  const data = [...rows, { ...rows[0]!, grupo: "B" }];
+  const decoded = await read(piece, { data });
+  assert.deepEqual(decoded.answer[1], delivered(piece, data));
 });
 const band = (birth: string | null): string =>
   ageBand(studentAge(birth ? new Date(birth) : null, "2026-12-17")).label;

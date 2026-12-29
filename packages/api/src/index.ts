@@ -87,10 +87,16 @@ export type {
   AnswerFailure,
   AnswerPart,
   ChartForm,
+  ChartStyle,
+  TableStyle,
+  PartWidth,
+  NumberValue,
+  NumberItem,
   ResultRequest,
   ResultWindow,
   ToolDetail as AnswerToolDetail,
 } from "./assistant/answer.js";
+export type { LapisEffort } from "./assistant/models.js";
 export { visibleSubjects } from "./assistant/subjects.js";
 export type { ShownColumn as AssistantColumn } from "./assistant/presentation.js";
 export type { Cell as AssistantCell, Row as AssistantRow } from "./assistant/result.js";

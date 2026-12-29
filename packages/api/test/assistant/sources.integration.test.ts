@@ -152,7 +152,7 @@ void it("rejects unknown filters before reading the source and never logs unknow
 
 void it("matches the recorded source description byte for byte", async () => {
   const error =
-    'Turma de qualquer semestre por início da turma ou do semestre, ocupação hoje. Use de e ate inclusivos ou igualdade em coluna. {"data":"d","mes":"t","turma":"t","semestre":"t","professor":"t","estagio":"t","trilha":"t","situacao":"t","capacidade":"n","alunos":"n","vagas":"n","tipo":"t","formato":"t","com_vaga":"b","dias_da_turma":"t"}';
+    'Turma por início da turma ou semestre. Alunos e vagas hoje ou, para turmas futuras, no início. Use de e ate inclusivos ou igualdade em coluna. {"data":"d","mes":"t","turma":"t","semestre":"t","professor":"t","estagio":"t","trilha":"t","situacao":"t","capacidade":"n","alunos":"n","vagas":"n","tipo":"t","formato":"t","com_vaga":"b","dias_da_turma":"t"}';
   const replay = await compareRead(session, {
     call: { input: { nome: "lista_turmas", esquema: true }, error },
     expected: error,
@@ -356,4 +356,24 @@ void it("reports an absent person without disclosing a restricted column or anot
       "Um evento por dia. ALUNO_001 não aparece neste assunto no período consultado.",
     );
   }
+});
+
+void it("reports distinct people only inside the selected period, omitting nulls", async () => {
+  const read = createRegistry([
+    {
+      ...extra,
+      columns: { inicio: field("Início", day), aluno: field("Aluno", person) },
+      query: () =>
+        Promise.resolve([
+          { inicio: "2026-12-13", aluno: "ALUNO_002" },
+          { inicio: "2026-12-14", aluno: "ALUNO_001" },
+          { inicio: "2026-12-14", aluno: "ALUNO_001" },
+          { inicio: "2026-12-14", aluno: null },
+        ]),
+    },
+  ]);
+  const reply = await read(session, { nome: extra.key, filtros: { de: "2026-12-14" } });
+  assert.equal(reply.status, "ok");
+  assert.equal(reply.result.total, 3);
+  assert.match(reply.result.meaning ?? "", /aluno=1\./u);
 });

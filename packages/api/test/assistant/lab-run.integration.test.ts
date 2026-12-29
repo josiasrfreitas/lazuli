@@ -45,7 +45,7 @@ void it("runs a turn of the command-line laboratory over the three reads, with a
   );
   const table = parts.find((piece) => piece.type === "table");
   assert.ok(table);
-  assert.equal(table.result, parts[0]?.result);
+  assert.equal(table.result, parts.find((piece) => piece.type === "chart")?.result);
   const page = { offset: 0, limit: 25 };
   const request = { conversation: id, result: table.result, columns: table.columns, ...page };
   const options = { signal: new AbortController().signal };

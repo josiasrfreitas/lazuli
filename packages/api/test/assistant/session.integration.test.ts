@@ -274,3 +274,26 @@ void it("echoes only the typed fragment for unlinked guardians and staff without
     await db.guardian.delete({ where: { id: guardian.id } });
   }
 });
+
+void it("searches an abbreviated name by prefix in the authorized role across reads", async () => {
+  const row = await db.student.create({ data: { fullName: "Yolanda Exemplo" } });
+  try {
+    const id = await createConversation(session);
+    const chat = await openConversation(session, id, options);
+    const masked = await chat.mask("A Yo tem turma?");
+    const prefix = masked.match(/BUSCA_\d+/u)?.[0];
+    assert.ok(prefix);
+    assert.ok(!masked.includes("Yo"));
+    const next = await openConversation(session, id, options);
+    const { result } = await next.read({
+      nome: "lista_alunos",
+      filtros: { campoNome: "aluno", nomeComeca: prefix },
+    });
+    assert.equal(result.total, 1);
+    const shown = await next.deliver(String(result.rows[0]?.aluno));
+    assert.equal(shown.text, row.fullName);
+    await forgetConversation(session, id);
+  } finally {
+    await db.student.delete({ where: { id: row.id } });
+  }
+});

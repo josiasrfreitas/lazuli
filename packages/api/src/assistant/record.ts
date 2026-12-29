@@ -27,7 +27,7 @@ export type ToolRecord = {
 };
 export type PieceRecord = {
   attempt: number;
-  type: "text" | "chart" | "table" | typeof unknown;
+  type: "text" | "chart" | "table" | "numbers" | typeof unknown;
   form?: ChartForm | typeof unknown;
   outcome: "accepted" | "adapted" | "refused";
   code?: PieceCode;
@@ -112,7 +112,7 @@ type Raw = { type?: string | undefined; form?: string | undefined };
 /** What was asked for, read from a piece that may not even be valid. */
 export function describePiece(value: Raw): Pick<PieceRecord, "type" | "form"> {
   const { type, form } = value;
-  if (type === "text" || type === "table") return { type };
+  if (type === "text" || type === "table" || type === "numbers") return { type };
   if (type !== "chart") return { type: unknown };
   return { type, form: chartForms.find((item) => item === form) ?? unknown };
 }

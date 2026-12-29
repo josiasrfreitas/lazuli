@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, it, type TestContext } from "node:test";
 import { db } from "@lazuli/db";
 import type { StaffUser } from "@lazuli/api";
-import { answerLog } from "../../src/assistant/diagnostics.js";
+import { answerLog, type AnswerLog } from "../../src/assistant/diagnostics.js";
 import { assistantResponse } from "../../src/assistant/production.js";
 import { DEFAULT_CHAT_SETTINGS } from "../../src/chat/settings.js";
 import { serializedBody } from "../support/catalog-provider.js";
@@ -94,7 +94,7 @@ function provider(context: TestContext, { calls = false } = {}): Sent[] {
   return sent;
 }
 
-type Question = { turn: string; model?: string; conversation?: string };
+type Question = { turn: string; model?: string; effort?: string; conversation?: string };
 function ask(question: Question, staffUser = developer): Promise<Response> {
   return assistantResponse(
     { db, staffUser, now: NOW },
@@ -116,6 +116,8 @@ void it("refuses a model outside the list, and any model asked by who is not the
     const refused = await ask({ turn, model });
     assert.equal(refused.status, 400, model);
   }
+  const unknown = await ask({ turn, effort: "xhigh" });
+  assert.equal(unknown.status, 400);
   const previous = await db.chatSettings.findUnique({ where: settings });
   const values = { ...DEFAULT_CHAT_SETTINGS, allowedUserIds: [ADMIN.id] };
   await db.user.update({ where, data: { role: "ADMIN" } });
@@ -129,6 +131,8 @@ void it("refuses a model outside the list, and any model asked by who is not the
       const refused = await ask({ turn, model }, ADMIN);
       assert.equal(refused.status, 403, model);
     }
+    const thinking = await ask({ turn, effort: "low" }, ADMIN);
+    assert.equal(thinking.status, 403);
     assert.equal(sent.length, 0);
     assert.equal(await db.chatUsage.count({ where: own }), 0);
     // Without the field the same person is answered by the server's model, which is not named.
@@ -138,6 +142,20 @@ void it("refuses a model outside the list, and any model asked by who is not the
       sent.map(({ model }) => model),
       [LUNA],
     );
+    // Offering another model in the settings does not change who answers the staff.
+    const offer = (offeredModelIds: string[]): Promise<object> =>
+      db.chatSettings.update({
+        where: settings,
+        data: { offeredModelIds, defaultModelId: offeredModelIds[0]! },
+      });
+    await offer([LUNA, TERRA]);
+    await answered({ turn: crypto.randomUUID() }, ADMIN);
+    assert.equal(sent.at(-1)?.model, LUNA);
+    await offer(["gpt-6.2-sol"]);
+    const count = sent.length;
+    const withdrawn = await answered({ turn: crypto.randomUUID() }, ADMIN);
+    assert.match(withdrawn, /"reason":"budget"/u);
+    assert.equal(sent.length, count);
   } finally {
     await db.user.update({ where, data: { role: "SYSTEM_ADMIN" } });
     await db.chatSettings.deleteMany({ where: settings });
@@ -145,21 +163,33 @@ void it("refuses a model outside the list, and any model asked by who is not the
   }
 });
 
-for (const { asked, model, input, cached, output } of [
-  { asked: undefined, model: LUNA, input: 0.1, cached: 0.01, output: 0.5 },
-  { asked: LUNA, model: LUNA, input: 0.1, cached: 0.01, output: 0.5 },
-  { asked: TERRA, model: TERRA, input: 1, cached: 0.05, output: 5 },
+const lunaPrice = { model: LUNA, input: 0.1, cached: 0.01, output: 0.5 };
+const terraPrice = { model: TERRA, input: 1, cached: 0.05, output: 5 };
+for (const { asked, effort, used, model, input, cached, output } of [
+  { ...lunaPrice, asked: undefined, effort: undefined, used: "medium" },
+  { ...lunaPrice, asked: undefined, effort: "high", used: "high" },
+  { ...lunaPrice, asked: LUNA, effort: "low", used: "low" },
+  { ...terraPrice, asked: TERRA, effort: undefined, used: "low" },
+  { ...terraPrice, asked: TERRA, effort: "medium", used: "medium" },
 ])
-  void it(`reserves, charges and records ${model} at its own price when asked for ${asked ?? "nothing"}`, async (context) => {
+  void it(`reserves, charges and records ${model} at its own price with ${used} effort when asked for ${asked ?? "no model"} and ${effort ?? "no effort"}`, async (context) => {
     const sent = provider(context);
-    const logged: string[] = [];
-    context.mock.method(answerLog, "write", (line: { model: string }) => logged.push(line.model));
+    const logged: string[][] = [];
+    context.mock.method(answerLog, "write", (line: AnswerLog) =>
+      logged.push([line.model, line.effort]),
+    );
     const turn = crypto.randomUUID();
-    const answer = await answered({ turn, ...(asked ? { model: asked } : {}) });
-    assert.match(answer, new RegExp(`"type":"done","model":"${model}"`, "u"));
+    const answer = await answered({
+      turn,
+      ...(asked ? { model: asked } : {}),
+      ...(effort ? { effort } : {}),
+    });
+    assert.match(answer, new RegExp(`"type":"done","model":"${model}","effort":"${used}"`, "u"));
     const [request] = sent;
     assert.ok(request);
     assert.equal(request.model, model);
+    const { reasoning } = JSON.parse(request.body) as { reasoning: { effort: string } };
+    assert.equal(reasoning.effort, used);
     // One token per byte and 2,000 of framing, with 4,500 of answer.
     const ceiling = ((Buffer.byteLength(request.body) + 2000) * input + 4500 * output) / 1_000_000;
     assert.ok(Math.abs(request.held - ceiling) < 1e-6, `${request.held} is not ${ceiling}`);
@@ -185,16 +215,16 @@ for (const { asked, model, input, cached, output } of [
       },
     );
     await new Promise((resolve) => setImmediate(resolve));
-    assert.deepEqual(logged, [model]);
+    assert.deepEqual(logged, [[model, used]]);
   });
 
 void it("keeps the conversation and leaves the other model's own items behind when the model changes", async (context) => {
   const sent = provider(context, { calls: true });
   const conversation = crypto.randomUUID();
-  await answered({ turn: conversation });
+  await answered({ turn: conversation, model: LUNA });
   const second = crypto.randomUUID();
   await answered({ turn: second, conversation, model: TERRA });
-  await answered({ turn: crypto.randomUUID(), conversation });
+  await answered({ turn: crypto.randomUUID(), conversation, model: LUNA });
   assert.deepEqual(
     sent.map(({ model }) => model),
     [LUNA, LUNA, TERRA, TERRA, LUNA],
@@ -227,4 +257,18 @@ void it("keeps the conversation and leaves the other model's own items behind wh
   const replayed = await answered({ turn: second, conversation, model: LUNA });
   assert.match(replayed, /"type":"done","model":"gpt-6\.1-terra"/u);
   assert.equal(sent.length, 5);
+});
+
+void it("reads a conversation saved without its model as Luna's", async (context) => {
+  const sent = provider(context, { calls: true });
+  const conversation = crypto.randomUUID();
+  await answered({ turn: conversation, model: LUNA });
+  const saved = await db.assistantTurn.findFirstOrThrow({ where: { sessionId: conversation } });
+  const { model, ...payload } = saved.payload as { model?: string };
+  assert.equal(model, LUNA);
+  await db.assistantTurn.updateMany({ where: { sessionId: conversation }, data: { payload } });
+  await answered({ turn: crypto.randomUUID(), conversation, model: TERRA });
+  const next = sent.at(-2);
+  assert.equal(next?.model, TERRA);
+  assert.doesNotMatch(next.body, /sealed-gpt-6-luna/u);
 });

@@ -216,3 +216,34 @@ void it("protects surnames alone or at the start of any sentence", () => {
     assert.match(aliases.mask(question), /ALUNO_\d+/u);
   }
 });
+
+void it("shows the names a calculation gathered in one cell, only when each one is granted", () => {
+  const aliases = new Aliases(
+    createAliasBook(),
+    new Map([
+      ["first", { name: "Primeira Pessoa", kind: "ALUNO" as const }],
+      ["second", { name: "Segunda Pessoa", kind: "ALUNO" as const }],
+      ["other", { name: "Outra Pessoa", kind: "ALUNO" as const }],
+    ]),
+  );
+  const [first, second] = [aliases.mask("Primeira Pessoa"), aliases.mask("Segunda Pessoa")];
+  const other = aliases.token("other");
+  const cell = (value: string): string | number | boolean | null | undefined =>
+    page(
+      { conversation: "c", result: "r1", columns: ["nomes"], offset: 0, limit: 10 },
+      {
+        aliases,
+        result: {
+          name: "calcular",
+          columns: [{ name: "nomes", type: "text" }],
+          rows: [{ nomes: value }],
+          total: 1,
+          filters: {},
+          cut: false,
+        },
+      },
+    ).rows[0]?.nomes;
+  assert.equal(cell(first + "\n" + second), "Primeira Pessoa, Segunda Pessoa");
+  assert.equal(cell(first + ", " + other), "Referência indisponível");
+  assert.equal(cell("ver " + first + ", " + second), "Referência indisponível");
+});

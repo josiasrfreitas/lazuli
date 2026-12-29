@@ -31,6 +31,14 @@ export class AssistantLimitError extends Error {
 
 // Legacy chat shares one budget across an answer. The assistant repeats its schemas in each stream.
 const assistantInputLimit = 131_072;
+// Reasoning goes back sealed, at several bytes per token, and says nothing about the question's size.
+const sealedReasoning = /"encrypted_content":"([^"\\]*)"/gu;
+const assistantSealedLimit = 1_048_576; // 1 MiB
+function withinAssistantLimit(body: string, bytes: number): boolean {
+  let sealed = 0;
+  for (const [, content] of body.matchAll(sealedReasoning)) sealed += content!.length;
+  return sealed <= assistantSealedLimit && bytes - sealed <= assistantInputLimit;
+}
 // 4 MiB per call covers 4 × 128 KiB of echoes plus 4,500 × 768 bytes for SSE deltas and framing.
 const assistantResponseLimit = 4_194_304;
 const MAX_RESPONSE_BYTES = 524_288; // 512 KiB
@@ -39,12 +47,13 @@ function boundedFetch(
   { measure, assistant = false }: { measure: (bytes: number) => void; assistant?: boolean },
 ): NonNullable<OpenAiFetch> {
   const shared = { remaining: MAX_RESPONSE_BYTES };
-  const limit = assistant ? assistantInputLimit : MAX_CHAT_INPUT_TOKENS - FRAMING_TOKENS;
   return async (url, init) => {
     if (typeof init?.body !== "string") throw new Error("Expected serialized chat input");
     const bytes = Buffer.byteLength(init.body);
-    if (bytes > limit)
-      throw assistant ? new AssistantLimitError("input") : new Error("Chat input budget exceeded");
+    if (assistant && !withinAssistantLimit(init.body, bytes))
+      throw new AssistantLimitError("input");
+    if (!assistant && bytes > MAX_CHAT_INPUT_TOKENS - FRAMING_TOKENS)
+      throw new Error("Chat input budget exceeded");
     measure(bytes);
     const response = await send(url, init);
     if (!response.body) return response;

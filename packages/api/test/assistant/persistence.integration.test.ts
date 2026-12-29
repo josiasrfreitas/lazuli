@@ -159,7 +159,9 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   assert.match(first, /"type":"omitted","position":1/);
   await saveClassList(turn);
   // The details belong to the live answer only: nothing stores them to send again.
-  assert.equal(await ask(turn, replica), first.replace(/^\{"type":"details".*\n/mu, ""));
+  // The stored turn keeps the model, not the effort.
+  const stored = first.replace(/^\{"type":"details".*\n/mu, "").replace(',"effort":"medium"', "");
+  assert.equal(await ask(turn, replica), stored);
   assert.doesNotMatch(first, /matriculado_agora/u);
   assert.equal(send.mock.callCount(), 2);
   assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 2);
@@ -286,7 +288,11 @@ void it("replays a stored legacy chart and preserves an explicit form on the sam
   });
   const { id } = await conversation.read({ nome: "lista_turmas" });
   const old = { type: "chart", result: id, title: "Turmas", ["x"]: "turma", ["y"]: "vagas" };
-  const parts = [old, { ...old, form: "bar-horizontal", extra: [], split: null }];
+  const parts = [
+    old,
+    { ...old, form: "bar-horizontal", extra: [], split: null },
+    { type: "table", result: id, title: "Turmas", columns: ["turma"] },
+  ];
   active.history.archive.push({
     turn,
     question: "Quantas turmas?",
@@ -306,6 +312,7 @@ void it("replays a stored legacy chart and preserves an explicit form on the sam
   assert.match(replayed, /"type":"done"/u);
   assert.match(replayed, /"form":"bar"/u);
   assert.match(replayed, /"form":"bar-horizontal"/u);
+  assert.match(replayed, /"type":"table".*"width":"full","style":null/u);
   assert.equal(send.mock.callCount(), 0);
 });
 

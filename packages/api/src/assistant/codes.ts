@@ -66,6 +66,15 @@ export const pieceCodes = [
   "chart_repeated_time",
   "chart_slices",
   "chart_series",
+  "chart_many_series",
+  "chart_combo",
+  "chart_heatmap",
+  "chart_shares",
+  "piece_partial_result",
+  "piece_not_additive",
+  "piece_style",
+  "piece_numbers",
+  "piece_mixed_units",
 ] as const;
 export type ReadCode = (typeof readCodes)[number];
 export type CalculationCode = (typeof calculationCodes)[number];

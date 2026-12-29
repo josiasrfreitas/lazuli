@@ -23,9 +23,13 @@ export function validateFilter(step: Filter, rows: Row[]): void {
   const { value, test, column: columnName } = step;
   check(
     ["eq", "ne", "in", "contains", "gt", "gte", "lt", "lte"].includes(test) && value !== undefined,
-    "Escolha test e value para o filtro.",
+    "Use test eq/ne/in/contains/gt/gte/lt/lte com value, ou isnull/notnull sem value.",
   );
-  if (test === "in") check(Array.isArray(value), "in exige lista.");
+  if (test === "in")
+    check(
+      Array.isArray(value),
+      "in exige lista de valores em value. Para comparar dois resultados, inclua ambos em ids e use join pela coluna comum.",
+    );
   validateSample(step, rows.find((row) => (row[columnName] ?? null) !== null)?.[columnName]);
 }
 function validateSample({ test, value }: Filter, sample: Cell | undefined): void {

@@ -49,7 +49,8 @@ export const candidates: Source = {
   subject: "interessados",
   key: "lista_interessados",
   example: "situacao=WAITING",
-  meaning: "Interessado por chegada, etapa e fila de alocação. Turno desejado não cadastrado.",
+  meaning:
+    "Cadastro por chegada. Só fila atual, sem histórico de saídas, semestre de interesse ou turno desejado.",
   date: {
     column: "data",
     basis: "snapshot",

@@ -11,7 +11,7 @@ import {
   type Session,
 } from "./session.js";
 import { AssistantError } from "./failure.js";
-import { defaultLapisModel } from "./models.js";
+import { unrecordedLapisModel } from "./models.js";
 
 import { lifetime, maxBytes } from "./retention.js";
 const cleanupBatch = 32;
@@ -53,7 +53,7 @@ export async function restore(session: Session, sessionId?: string): Promise<Act
     snapshot,
     messages,
     archive,
-    model = defaultLapisModel,
+    model = unrecordedLapisModel,
   } = row.payload as typeof row.payload & Payload;
   // Imports are isolated even from simultaneous window reads on this replica.
   const local = await importConversation(session, { ...snapshot, conversationId: randomUUID() });

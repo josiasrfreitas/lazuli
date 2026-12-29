@@ -22,7 +22,7 @@ export const appointments: Source = {
   example: "tipo=MAKEUP",
   date: { column: "data", basis: "event", meaning: "Data agendada do atendimento." },
   meaning:
-    "encerrado=true se o horário já terminou, mesmo sem atendimento. Para realização use atendido=true e realizados_min. Atendimento vinculado não acrescenta horas à turma. destino_cancelado indica que a aula de destino foi cancelada.",
+    "aula é o destino, não a falta de origem (lista_reposicoes). encerrado=true se o horário já terminou, mesmo sem atendimento. Para realização use atendido=true e realizados_min. Atendimento vinculado não acrescenta horas à turma. destino_cancelado indica que a aula de destino foi cancelada.",
   paths: ["appointments.list"],
   capabilities: [],
   columns: {
