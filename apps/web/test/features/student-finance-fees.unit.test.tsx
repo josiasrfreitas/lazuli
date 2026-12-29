@@ -128,3 +128,88 @@ void test("a correction opens with the late fee and the interest that were recor
   assert.match(text(), /retire o recebimento e registre de novo/u);
   assert.equal(submit().disabled, true);
 });
+
+const LOWER = "O desconto desta parcela foi R$ 15,00";
+const CREDIT = "Guardar R$ 10,00 como crédito";
+const chosen = (): string[] =>
+  [...panel().querySelectorAll("button[aria-pressed=true]")]
+    .map((item) => said(item))
+    .filter((item) => [LOWER, CREDIT].includes(item));
+
+void test("on time, an amount that is neither the price nor the agreed one is asked about", async () => {
+  await openPage(() => studentLedger());
+  await openCharge("11/01/2027");
+  assert.equal(submit().disabled, false);
+  for (const [cents, ask] of [
+    ["23500", true],
+    ["22500", false],
+    ["25000", false],
+    ["22501", true],
+  ] as const) {
+    await fill(AMOUNT, cents);
+    assert.equal(QUESTION.test(text()), ask, cents);
+    assert.equal(submit().disabled, ask, cents);
+  }
+  await fill(AMOUNT, "23500");
+  assert.match(text(), /Entraram R\$ 10,00 a mais que o combinado em dia \(R\$ 225,00\)\./u);
+  assert.deepEqual(chosen(), []);
+  assert.doesNotMatch(text(), /Outra cobrança/u);
+  await choose(LOWER);
+  assert.deepEqual(chosen(), [LOWER]);
+  assert.match(text(), /A parcela fica paga\./u);
+  assert.equal(submit().disabled, false);
+  await choose(CREDIT);
+  assert.deepEqual(chosen(), [CREDIT]);
+  assert.equal(submit().disabled, false);
+});
+
+void test("a receipt already recorded with another discount is corrected without asking again", async () => {
+  const known = paid(4, { due: "2026-10-26" });
+  const receipts = known.receipts.map((row) => ({ ...row, cents: 23_500 }));
+  const settled = { ...known.settled!, punctual: 1500 };
+  await openPage(() => studentLedger([...OPEN, { ...known, receipts, settled }]));
+  await openCharge("26/10/2026");
+  await choose("Corrigir");
+  assert.deepEqual(chosen(), [LOWER]);
+  assert.equal(submit().disabled, false);
+  await fill(AMOUNT, "24000");
+  assert.deepEqual(chosen(), []);
+  assert.equal(submit().disabled, true);
+});
+
+const ODD = /Confira a vírgula/u;
+/** R$ 170,00 on time out of R$ 250,00. */
+const discounted = (): ReturnType<typeof studentLedger> => {
+  // Nothing is late, or what is beyond the price would go there by itself.
+  const ledger = studentLedger(OPEN.slice(1));
+  return {
+    ...ledger,
+    charges: ledger.charges.map((charge) => ({
+      ...charge,
+      own: { ...charge.own, punctuality: 8000 },
+    })),
+  };
+};
+
+void test("on time, the notice of an odd amount waits for one far above the full price", async () => {
+  await openPage(discounted);
+  await openCharge("11/01/2027");
+  for (const [cents, asks, odd] of [
+    ["22001", true, false],
+    ["23000", true, false],
+    ["25000", false, false],
+    ["33000", true, false],
+    ["250000", true, true],
+  ] as const) {
+    await fill(AMOUNT, cents);
+    assert.equal(submit().disabled, asks, cents);
+    assert.equal(ODD.test(text()), odd, cents);
+    assert.doesNotMatch(text(), /São R\$ 0,00/u);
+  }
+  await fill(AMOUNT, "23000");
+  await choose("Guardar R$ 60,00 como crédito");
+  assert.equal(submit().disabled, false);
+  assert.doesNotMatch(text(), ODD);
+  await choose("O desconto desta parcela foi R$ 20,00");
+  assert.doesNotMatch(text(), ODD);
+});
