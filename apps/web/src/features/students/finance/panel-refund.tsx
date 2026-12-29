@@ -142,6 +142,7 @@ export function RefundPanel({
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
+  const ledger = useLedger();
   const { reason } = kept.value;
   const form = useFate(charge, kept);
   const { fate, ready } = form;
@@ -151,7 +152,7 @@ export function RefundPanel({
   const next = after && ready ? withFate<LedgerFacts>(after, { id: charge.id, fate, today }) : null;
   useProposal(next);
   const stands = Boolean(after?.charges.some((row) => row.id === charge.id && isPaid(row)));
-  const { action, did } = fateWords(charge, { fate, stands });
+  const { action, did } = fateWords(charge, { fate, stands, told: ledger });
   return (
     <Panel
       action={ready ? action : copyPt.ledgerFateDue}
@@ -162,7 +163,7 @@ export function RefundPanel({
       }
       note={
         <>
-          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
           <Resumed kept={kept} />
         </>
       }
@@ -274,12 +275,13 @@ function Asked({
 
 /** One payment of several charges, or of siblings: only the part of this one goes back. */
 function Shared({ charge }: { charge: Charge }): ReactElement | null {
-  const { details } = useLedger();
+  const ledger = useLedger();
+  const { details } = ledger;
   const last = lastHeld(charge);
   if (!last || !details.payments[last.id]?.shared) return null;
   return (
     <Notice>
-      {formatMessage(copyPt.ledgerSharedRefund, chargeLabel(charge), money(last.cents))}
+      {formatMessage(copyPt.ledgerSharedRefund, chargeLabel(charge, ledger), money(last.cents))}
     </Notice>
   );
 }

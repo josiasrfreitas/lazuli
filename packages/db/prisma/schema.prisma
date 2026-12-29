@@ -429,6 +429,7 @@ model Period {
   sessionGenerationRequests SessionGenerationRequest[]
   calendarReconciliationRequests CalendarReconciliationRequest[]
   classPlans SemesterClassPlan[]
+  registrations RegistrationSemester[]
   placements SemesterPlacement[]
 
   @@map("Semester")
@@ -1014,7 +1015,11 @@ model Contract {
   signedPlan Json? @map("signed_plan")
   /// Last signature undone, `{ signedOn, plan, current }`, for when the same one is recorded again.
   undoneSignature Json? @map("undone_signature")
+  /// What the percentages of the contract are over. By total it is the average installment, rounded
+  /// down: only a reference, since each installment has its own amount and the total is their sum.
   monthlyAmountCents Int? @map("monthly_amount_cents")
+  /// Agreed by the total of the course, in installments that may differ, and not by the month.
+  pricedByTotal Boolean @default(false) @map("priced_by_total")
   baseMonthlyAmountCents Int? @map("base_monthly_amount_cents")
   standardPunctualityDiscountPct Decimal? @map("standard_punctuality_discount_pct") @db.Decimal(7, 4)
   scholarshipPct Decimal @default(0) @map("scholarship_pct") @db.Decimal(7, 4)
@@ -1109,12 +1114,27 @@ model Registration {
   contract    Contract?
   orders      Order[]
   enrollments RegistrationEnrollment[]
+  semesters   RegistrationSemester[]
 
   @@index([studentId])
   @@index([renewedFromId])
   @@index([createdById])
   @@index([updatedById])
   @@map("registrations")
+}
+
+/// The semesters a registration is of, one or many. Worked out from its classes and dates by
+/// `semestersOf`, together with the links to its classes.
+model RegistrationSemester {
+  registrationId String   @map("registration_id") @db.Uuid
+  semesterId     String   @map("semester_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  semester       Period       @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@id([registrationId, semesterId])
+  @@index([semesterId])
+  @@map("registration_semesters")
 }
 
 /// A class can run through a renewal, so it may belong to more than one registration.

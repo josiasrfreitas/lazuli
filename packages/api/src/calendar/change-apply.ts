@@ -1,4 +1,4 @@
-import { holdPeriods, settleRegistrations } from "@lazuli/db/registrations";
+import { holdPeriods, settleRegistrations, settleSemesters } from "@lazuli/db/registrations";
 import { bindUndatedIntakes } from "../semester-organization/future-student-intake.js";
 import type { Prisma } from "@lazuli/db";
 import type { CalendarChange } from "./change-schema.js";
@@ -33,8 +33,10 @@ async function persistPeriod(
   const { id, name } = change;
   const data = { name, startDate: day(change.from), endDate: day(change.through) };
   if (!id) {
+    await holdPeriods(database);
     const created = await database.period.create({ data });
     await bindUndatedIntakes(database, created);
+    await settleSemesters(database);
     return created.id;
   }
   await holdPeriods(database);
@@ -51,6 +53,7 @@ async function persistPeriod(
   });
   await bindUndatedIntakes(database, period);
   await settlePeriod(database, id);
+  await settleSemesters(database);
   return id;
 }
 

@@ -16,6 +16,7 @@ import type { ReceiptRefusal } from "@lazuli/domain";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { DISCOUNT_REASON, OwnDiscount, ReasonAsked, reasonGiven, withReason } from "./reason";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
@@ -38,7 +39,7 @@ import {
 } from "./reading";
 import { plausible } from "./read-date";
 import { useLedger, useStore } from "./store";
-import { chargeLabel, feesWords, nameOf } from "./texts";
+import { chargeLabel, feesWords, nameOf, type Told } from "./texts";
 import styles from "./panel.module.css";
 
 /** Beside what was typed, what the agreement says for the day; one press brings it back. */
@@ -120,18 +121,23 @@ function actionWords(form: ReceiptForm, today: string): string {
 }
 
 /** What the history tells of it. */
-function didWords(form: ReceiptForm): string {
+function didWords(form: ReceiptForm, told: Told): string {
   const { charge, editing, on, studentOf } = form;
   const cents = form.cents ?? 0;
   const shares = form.spread?.shares ?? [];
   const own = cents - shares.reduce((sum, share) => sum + share.cents, 0);
   const label =
     shares.length > 0
-      ? sharedLabel([{ charge, cents: own }, ...shares], studentOf)
-      : chargeLabel(charge).toLowerCase();
+      ? sharedLabel([{ charge, cents: own }, ...shares], { studentOf, told })
+      : chargeLabel(charge, told).toLowerCase();
   if (form.onlyCredit) return formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label);
   const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
-  return formatMessage(text, money(cents), date(on), label);
+  const did = formatMessage(text, money(cents), date(on), label);
+  if (form.oneOff === 0) return did;
+  return withReason(
+    formatMessage(copyPt.ledgerDidWithDiscount, did, money(form.oneOff)),
+    form.reason,
+  );
 }
 
 export function ReceivePanel({
@@ -148,7 +154,8 @@ export function ReceivePanel({
   onDone: () => void;
 }): ReactElement {
   const { save, today } = useStore();
-  const { studentId } = useLedger();
+  const ledger = useLedger();
+  const { studentId } = ledger;
   const form = useReceipt(saved, editing);
   const { charge, on, next, undecided } = form;
   const submit = (): void => {
@@ -157,20 +164,25 @@ export function ReceivePanel({
       form.forget();
       if (!editing && plausible(on, today)) rememberVisit(studentId, { on, method: form.method });
     };
-    save(next, { text: didWords(form), after: onDone, extras: { ...form.extras, saved: after } });
+    save(next, {
+      text: didWords(form, ledger),
+      after: onDone,
+      extras: { ...form.extras, saved: after },
+    });
   };
   return (
     <Panel
       action={actionWords(form, today)}
       note={
         <>
-          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+          {formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
           <Resumed form={form} />
+          <OwnDiscount charge={saved} />
         </>
       }
       busy={copyPt.registeringEllipsis}
       onSubmit={submit}
-      ready={next !== null && !undecided && !form.noFee}
+      ready={next !== null && !undecided && !form.noFee && !lacksReason(form)}
       saves
       sentence={next || undecided ? <Outcome form={form} /> : null}
       title={editing ? copyPt.ledgerCorrectReceipt : copyPt.ledgerWhatCameIn}
@@ -185,6 +197,9 @@ export function ReceivePanel({
     </Panel>
   );
 }
+
+const lacksReason = ({ oneOff, reason }: ReceiptForm): boolean =>
+  oneOff > 0 && !reasonGiven(reason, DISCOUNT_REASON);
 
 /** The amount, the day, the method and what else changes the account of that day. */
 function CameIn({ form }: { form: ReceiptForm }): ReactElement {
@@ -420,6 +435,10 @@ function Outcome({ form }: { form: ReceiptForm }): ReactElement {
   if (form.noFee) return <>{copyPt.payFeeMissing}</>;
   if (form.undecided) return <>{undecidedWords(form)}</>;
   if (form.destinations) return <>{form.destinations}</>;
+  if (form.oneOff > 0) {
+    const paid = formatMessage(copyPt.ledgerWillBePaidWithDiscount, money(form.oneOff));
+    return <>{lacksReason(form) ? `${paid} ${copyPt.ledgerDiscountNeedsReason}` : paid}</>;
+  }
   const left = leftIn(form, today);
   if (!left || left.total <= 0) return <>{copyPt.ledgerWillBePaid}</>;
   return (
@@ -517,6 +536,18 @@ function Spreading({ form }: { form: ReceiptForm }): ReactElement {
   );
 }
 
+/** What did not come in was let go as a discount, and a discount says why. */
+function WhyLess({ form }: { form: ReceiptForm }): ReactElement | null {
+  if (form.oneOff <= 0) return null;
+  return (
+    <ReasonAsked
+      label={copyPt.ledgerDiscountReason}
+      onChange={form.setReason}
+      value={form.reason}
+    />
+  );
+}
+
 function Question({ form }: { form: ReceiptForm }): ReactElement | null {
   const { reading, answer, matched, follows } = form;
   if (reading.answers.length === 0 && !follows) return null;
@@ -532,6 +563,7 @@ function Question({ form }: { form: ReceiptForm }): ReactElement | null {
         />
       ) : null}
       {matched ? <Settled form={form} /> : null}
+      <WhyLess form={form} />
       {answer === "elsewhere" ? <Spreading form={form} /> : null}
       {answer === "fee" || follows ? <Split form={form} /> : null}
     </div>

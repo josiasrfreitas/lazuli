@@ -11,21 +11,20 @@ import {
   type ReactNode,
 } from "react";
 import type { LedgerChange, LedgerFacts } from "@lazuli/domain/student-ledger";
-import type { ContractTab } from "../profile/contract-editor-dialog";
 import { lastSheetDraft } from "./sheet-draft";
 import type { SheetDraft } from "./sheet-state";
 import type { Ledger, LedgerExtras, LedgerSaving } from "./use-ledger-saving";
 
 export type Target =
   | { kind: "home" }
+  /** Nothing beside the list, which takes all of the room. */
+  | { kind: "closed" }
   | { kind: "enrollment"; id: string }
   | { kind: "charge"; id: string; tab?: "edit" }
   | { kind: "add"; stageId?: string; book?: true; enrollmentId?: string }
   | { kind: "close"; id: string }
   | { kind: "class"; id: string }
   | { kind: "log" };
-/** A part of the contract of an enrollment, open over the page to be changed. */
-export type ContractTarget = { enrollmentId: string; tab: ContractTab };
 export type SheetMode = "new" | "fix" | "renew";
 export type SheetTarget = {
   mode: SheetMode;
@@ -39,6 +38,8 @@ export type SheetTarget = {
 type Actions = {
   open: (target: Target) => void;
   toggle: (ids: readonly string[], on: boolean) => void;
+  /** What left the list is no longer picked; the panel stays as it is for the others. */
+  unpick: (ids: readonly string[]) => void;
 };
 /** The first read of the page. */
 export type Load = { failed: boolean; retry: () => void };
@@ -53,9 +54,6 @@ type Store = Actions & {
   propose: (next: LedgerFacts | null) => void;
   target: Target;
   picked: readonly string[];
-  /** It opens without touching the panel, where something may still be waiting to be saved. */
-  contract: ContractTarget | null;
-  openContract: (contract: ContractTarget | null) => void;
   sheet: SheetTarget | null;
   openSheet: (sheet: SheetTarget | null) => void;
   draft: SheetDraft | null;
@@ -100,13 +98,15 @@ export function useLedger(): Ledger {
 
 const HOME: Target = { kind: "home" };
 
-type Place = Pick<Store, "target" | "picked" | "contract" | "openContract" | "sheet" | "openSheet">;
+type Place = Pick<Store, "target" | "picked" | "sheet" | "openSheet">;
 /** What is open and what is picked; moving on leaves behind what was being done. */
-function usePlace(start: Target, move: () => void): { actions: Actions; place: Place } {
+function usePlace(
+  start: Target,
+  { move, stay }: { move: () => void; stay: () => void },
+): { actions: Actions; place: Place } {
   const [target, setTarget] = useState<Target>(start);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
-  const [contract, openContract] = useState<ContractTarget | null>(null);
   const actions = useMemo<Actions>(
     () => ({
       open: (next) => {
@@ -121,6 +121,7 @@ function usePlace(start: Target, move: () => void): { actions: Actions; place: P
           return on ? [...rest, ...ids] : rest;
         });
       },
+      unpick: (ids) => setPicked((now) => now.filter((id) => !ids.includes(id))),
     }),
     [move],
   );
@@ -128,15 +129,14 @@ function usePlace(start: Target, move: () => void): { actions: Actions; place: P
     () => ({
       target,
       picked,
-      contract,
-      openContract,
       sheet,
+      // Over the panel, where something may still be waiting to be saved: it stays in pencil.
       openSheet: (next) => {
-        move();
+        stay();
         setSheet(next);
       },
     }),
-    [target, picked, contract, sheet, move],
+    [target, picked, sheet, stay],
   );
   return { actions, place };
 }
@@ -187,13 +187,16 @@ export function StoreProvider({
   const readDraft = useCallback((): void => setReads((count) => count + 1), []);
   const draft = ledger ? lastSheetDraft(ledger.studentId) : null;
 
-  const move = useCallback((): void => {
+  const stay = useCallback((): void => {
     // A late answer must not touch what the person went on to do.
     leave();
-    propose(null);
     dismiss();
   }, [leave, dismiss]);
-  const { actions, place } = usePlace(start, move);
+  const move = useCallback((): void => {
+    stay();
+    propose(null);
+  }, [stay]);
+  const { actions, place } = usePlace(start, { move, stay });
   const writing = useWriting(send, propose);
 
   const value = useMemo<Store>(

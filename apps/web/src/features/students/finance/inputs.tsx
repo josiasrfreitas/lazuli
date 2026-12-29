@@ -15,6 +15,7 @@ import { maskDateBR } from "~/lib/masks";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { missingDay, plausible, readDate } from "./read-date";
+import { useRefusedSign } from "./refused-sign";
 import { useLedger, useStore } from "./store";
 import { plural, shareText } from "./texts";
 import styles from "./inputs.module.css";
@@ -24,6 +25,7 @@ export { Choice } from "./choice";
 export function Field({
   label,
   hint,
+  wrong = false,
   children,
   wide = false,
   id: known,
@@ -32,6 +34,8 @@ export function Field({
   /** When something else looks for the field. */
   id?: string;
   hint?: ReactNode;
+  /** The hint says why what is written cannot be saved. */
+  wrong?: boolean;
   children: (id: string) => ReactNode;
   wide?: boolean;
 }): ReactElement {
@@ -43,7 +47,15 @@ export function Field({
         {label}
       </label>
       {children(id)}
-      {hint ? <small className={styles.hint}>{hint}</small> : null}
+      {hint ? (
+        <small
+          className={styles.hint}
+          data-tone={wrong ? "wrong" : undefined}
+          role={wrong ? "alert" : undefined}
+        >
+          {hint}
+        </small>
+      ) : null}
     </div>
   );
 }
@@ -60,17 +72,49 @@ type MoneyProps = {
   disabled?: boolean;
   invalid?: boolean;
 };
-/** Entering selects the amount, so typing replaces it. */
+/** Longer than this, the amount and its share would run over each other. */
+const ROOM = 15;
+function shareBeside(value: number | null, of: number | null | undefined): string | null {
+  const share = of === undefined ? null : shareText(value, of);
+  return share && formatBRLFromCents(value ?? 0).length + share.length <= ROOM ? share : null;
+}
+function Refusal(): ReactElement {
+  return (
+    <small className={styles.hint} data-tone="warning" role="alert">
+      {copyPt.ledgerNoNegative}
+    </small>
+  );
+}
+function Doubt({ cents }: { cents: number }): ReactElement {
+  return (
+    <small className={styles.hint} data-tone="warning" role="status">
+      {formatMessage(copyPt.ledgerReadAs, formatBRLFromCents(cents))}
+    </small>
+  );
+}
+/**
+ * Entering selects the amount, so typing replaces it. A negative amount is never read as if it had
+ * no sign: it stays written as it is, and nothing is saved, until somebody erases or replaces it.
+ */
 export function Money({ value, onChange, of, label, ...props }: MoneyProps): ReactElement {
   const entering = useRef(false);
   const [doubt, setDoubt] = useState<number | null>(null);
-  const share = of === undefined || props.invalid ? null : shareText(value, of);
+  const { refused, enter, ...capture } = useRefusedSign({
+    value,
+    onChange,
+    disabled: props.disabled,
+  });
+  const invalid = props.invalid || refused !== null;
+  const share = invalid ? null : shareBeside(value, of);
   return (
-    <span className={styles.money}>
+    <span className={styles.money} {...capture}>
       <CurrencyInput
         {...props}
+        invalid={invalid}
         aria-label={label}
         autoComplete="off"
+        // The button of the form reads it: see `dateWaits`.
+        data-unsettled={refused !== null || undefined}
         onClick={(event) => {
           if (!entering.current) return;
           entering.current = false;
@@ -79,20 +123,19 @@ export function Money({ value, onChange, of, label, ...props }: MoneyProps): Rea
         }}
         onFocus={(event) => {
           entering.current = true;
+          enter();
           event.preventDefault();
           event.currentTarget.select();
         }}
         onDoubt={setDoubt}
         onValueChange={onChange}
+        placeholder={refused ?? props.placeholder}
         size="sm"
-        value={value}
+        value={refused === null ? value : null}
       />
       {share ? <span className={styles.share}>{share}</span> : null}
-      {doubt !== null && doubt === value ? (
-        <small className={styles.hint} data-tone="warning" role="status">
-          {formatMessage(copyPt.ledgerReadAs, formatBRLFromCents(doubt))}
-        </small>
-      ) : null}
+      {refused === null ? null : <Refusal />}
+      {doubt !== null && doubt === value ? <Doubt cents={doubt} /> : null}
     </span>
   );
 }
@@ -317,11 +360,14 @@ export function MonthStep({
   value,
   onChange,
   label,
+  title,
   idle = copyPt.ledgerNoShift,
 }: {
   value: number;
   onChange: (value: number) => void;
   label: string;
+  /** Said on the left, over what it says, with the buttons across from both. */
+  title?: string;
   /** What it says while nothing moved, where no label tells what it moves. */
   idle?: string;
 }): ReactElement {
@@ -330,7 +376,13 @@ export function MonthStep({
   if (value !== 0)
     words = formatMessage(value > 0 ? copyPt.ledgerForward : copyPt.ledgerBackward, size);
   return (
-    <div aria-label={label} className={styles.step} role="group">
+    <div
+      aria-label={label}
+      className={styles.step}
+      data-titled={title ? true : undefined}
+      role="group"
+    >
+      {title ? <b>{title}</b> : null}
       <span>
         <button
           aria-label={copyPt.ledgerMonthBefore}

@@ -74,6 +74,20 @@
   padding: 0.1875rem 0.25rem;
 }
 
+/* What is only read starts where the text of the fields does. */
+.rows [data-fact] > td:nth-child(3),
+.rows [data-fact] > td:nth-child(4),
+[data-paid] .rows [data-fact] > td.happened {
+  padding-left: 0.8125rem;
+}
+
+.note {
+  padding-block: 0.375rem 0.75rem;
+  padding-left: 1.875rem;
+  color: var(--muted-foreground);
+  font-size: var(--lz-text-caption);
+}
+
 /* The list above already says these; here they only hold the columns in place. */
 .rows .unseen th {
   height: 0;
@@ -469,7 +483,7 @@
   .rows td.happened[data-label]::before {
     color: var(--muted-foreground);
     padding-left: 0.75rem;
-    content: attr(data-label);
+    content: attr(data-label) " ";
   }
 
   .rows td.happened:nth-child(5) {
@@ -483,6 +497,10 @@
   .rows .offer td[colspan],
   .rows .why td[colspan] {
     grid-column: 1 / -1;
+  }
+
+  .rows .why td[colspan] {
+    white-space: normal;
   }
 
   .past > div {
@@ -518,7 +536,7 @@
 
   .rows td.tick::after {
     color: var(--muted-foreground);
-    content: attr(data-label);
+    content: attr(data-label) " ";
     font-size: 0.6875rem;
     line-height: 1.2;
   }

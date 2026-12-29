@@ -4,12 +4,19 @@ import { badRequest } from "../../trpc/errors.js";
 import { adjustedPrincipalCents, reductionLine } from "./contract-renegotiation.js";
 import { moveLine, type Move } from "./restructure-move.js";
 import { agreedDueDate } from "./restructure-save.js";
+import { fixedOf } from "./restructure-total.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString } from "./shared.js";
 
 const MAX_CENTS = 2_147_483_647;
 type Operation = ContractRestructurePreview["operations"][number];
-type Line = { sequenceNumber: number; dueDate: string; amountCents: number };
+type Line = {
+  sequenceNumber: number;
+  dueDate: string;
+  amountCents: number;
+  /** Written on it apart; `amountCents` is already without it. */
+  fixedDiscountCents?: number | undefined;
+};
 type Removal = Line & { installmentId: string; chargesCents: number };
 type Renumbered = { installmentId: string; from: number; to: number };
 /** Limits staff may cross on purpose; the preview names each one before confirmation. */
@@ -61,7 +68,9 @@ function removeLine(item: SettlementItem, context: Context): Removal {
   if (line.paidCents > 0) throw badRequest("Parcela com pagamento não pode ser removida.");
   if (line.openPrincipalCents <= 0)
     throw badRequest("Selecione uma parcela com principal em aberto.");
+  const fixedDiscountCents = fixedOf(item);
   return {
+    ...(fixedDiscountCents > 0 && { fixedDiscountCents }),
     installmentId: item.id,
     sequenceNumber: item.sequenceNumber,
     dueDate: line.dueDate,
@@ -87,8 +96,13 @@ function replaceLines(
 }
 
 function append(plan: TuitionChange, line: Omit<Line, "sequenceNumber">): void {
-  const { dueDate, amountCents } = line;
-  plan.added.push({ sequenceNumber: 0, dueDate, amountCents });
+  const { dueDate, amountCents, fixedDiscountCents } = line;
+  plan.added.push({
+    sequenceNumber: 0,
+    dueDate,
+    amountCents,
+    ...(fixedDiscountCents && { fixedDiscountCents }),
+  });
   plan.afterCents += amountCents;
 }
 

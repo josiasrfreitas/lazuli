@@ -7,7 +7,7 @@ import {
   type RestructureInput,
   type ScheduleSource,
 } from "./contract-schedule-model";
-import type { ContractTerms } from "./contract-terms-model";
+import type { RecordedTerms } from "./contract-terms-model";
 
 export type ContractPreview = RouterOutputs["finance"]["previewContractRestructure"];
 export type ContractReview = {
@@ -17,7 +17,7 @@ export type ContractReview = {
   commandId: string;
 };
 /** What the screen was filled from. Terms are null where they are not edited. */
-export type ContractBase = { source: ScheduleSource; terms: ContractTerms | null };
+export type ContractBase = { source: ScheduleSource; terms: RecordedTerms | null };
 export type ContractChange = {
   review: ContractReview | null;
   /** Null when the server refused; the reason is in `error`. */

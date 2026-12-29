@@ -26,7 +26,7 @@ const saleState = z.object({
   cardFeeCents: z.number().nullable(),
   quotedInstallmentCents: z.number(),
 });
-const contractState = z.record(z.union([z.string(), z.number(), z.null()]));
+const contractState = z.record(z.union([z.string(), z.number(), z.boolean(), z.null()]));
 
 /** What a restructure changed, kept inside its audit record so it can be undone exactly. */
 export const undoDataSchema = z.object({

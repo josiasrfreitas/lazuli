@@ -5,6 +5,7 @@ import { getStaffIdentity, type StaffIdentity, type StaffRole } from "@lazuli/au
 import { createServiceLogger, requestIdFromHeaders, withCheckpoint } from "@lazuli/logging";
 import { rolesFor, type Access } from "./access";
 import { PAGE_ACCESS, type GuardedPage } from "./page-access";
+import { signInHref } from "./sign-in-return";
 import { experienceActivationHref, experienceHome } from "./staff-experience";
 
 const logger = createServiceLogger("web");
@@ -36,7 +37,7 @@ async function requireRole(allowed: readonly StaffRole[]): Promise<StaffIdentity
   );
 
   if (identity === null) {
-    redirect("/login");
+    redirect(signInHref(requestHeaders.get("x-lazuli-page-url")));
   }
 
   const roles = identity.roles ?? [identity.role];

@@ -3,9 +3,10 @@ import { Prisma } from "@lazuli/db/prisma";
 import type { LedgerCharge, LedgerEnrollment } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { keptTerms, type InstallmentTerms } from "./installment-terms.js";
-import { termsOn } from "./student-ledger-charge.js";
+import { termsBase, termsOn } from "./student-ledger-charge.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
+import { moneyBRL } from "./shared.js";
 
 const PERCENT = 100;
 const PCT_PRECISION = 10_000;
@@ -16,6 +17,28 @@ export function percentOf(cents: number | null, baseCents: number): number | nul
   if (cents === null || cents === 0) return cents;
   if (baseCents <= 0) return 0;
   return Math.round((cents / baseCents) * PERCENT * PCT_PRECISION) / PCT_PRECISION;
+}
+
+/** Why the terms do not fit what they are over, and what to change; null when they do. */
+export function termsProblem({
+  cents,
+  terms: { discount, punctuality, interest },
+}: {
+  cents: number;
+  terms: Record<"discount" | "punctuality" | "interest", number | null>;
+}): string | null {
+  const [fixed, onTime, monthly] = [discount ?? 0, punctuality ?? 0, interest ?? 0];
+  const amount = moneyBRL(cents);
+  if (fixed > cents)
+    return `o desconto de ${moneyBRL(fixed)} é maior que o valor de ${amount}. Diminua o desconto.`;
+  const base = termsBase(cents, fixed);
+  if (onTime > base)
+    return fixed > 0 && fixed < cents
+      ? `o desconto fixo de ${moneyBRL(fixed)} com o desconto em dia de ${moneyBRL(onTime)} passa do valor de ${amount}. Diminua um dos dois.`
+      : `o desconto em dia de ${moneyBRL(onTime)} é maior que o valor de ${amount}. Diminua o desconto em dia.`;
+  if (monthly > base)
+    return `os juros de ${moneyBRL(monthly)} por mês são maiores que os ${moneyBRL(base)} a pagar. Diminua os juros.`;
+  return null;
 }
 
 /** The discount for any day lowers the charge itself, before every other term. */
@@ -112,8 +135,8 @@ export async function writeTerms(
   const { database, actor } = context;
   const wanted = lateTermsOf({ charge, enrollment });
   const discount = termOf({ charge, enrollment }, "discount") ?? 0;
-  if (discount > charge.cents)
-    throw badRequest(`${chargeTitle(charge)}: o desconto é maior que o valor.`);
+  const problem = termsProblem({ cents: charge.cents, terms: { ...wanted, discount } });
+  if (problem) throw badRequest(`${chargeTitle(charge)}: ${problem}`);
   const before =
     discounted &&
     termOf({ charge: discounted.charge, enrollment: discounted.enrollment }, "discount");
@@ -130,7 +153,7 @@ export async function writeTerms(
     termsOn(charge.cents, { ...contract, discountCents: discount }),
     wanted,
   );
-  const baseCents = charge.cents - discount;
+  const baseCents = termsBase(charge.cents, discount);
   const agreed: InstallmentTerms = {
     interestRatePctMonthly: percentOf(wanted.interest, baseCents),
     punctualityDiscountPct: percentOf(wanted.punctuality, baseCents),

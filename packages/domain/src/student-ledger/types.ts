@@ -86,7 +86,10 @@ export type LedgerEnrollment = {
   /** The day of the month the end really falls on, while a short month holds it back. */
   endOfDay?: number | undefined;
   endedOn: string | null;
+  /** By total, only the average installment, which the terms are over. */
   monthly: number | null;
+  /** Agreed by the total of the course: it is the sum of the installments, which may differ. */
+  byTotal?: true | undefined;
   /** Tuitions it had before, so an installment left behind can still follow. */
   former: number[];
   rules: TermRule[];

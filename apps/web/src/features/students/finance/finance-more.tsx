@@ -1,7 +1,7 @@
 "use client";
 import { useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
-import { Ellipsis, Handshake, History, RotateCcw, type LucideIcon } from "lucide-react";
+import { CreditCard, Ellipsis, Handshake, History, RotateCcw, type LucideIcon } from "lucide-react";
 import { Button, Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@lazuli/ui";
 import { ledgerSummary } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
@@ -16,11 +16,12 @@ const TreatmentDialog = dynamic(() =>
 const PaymentReversalDialog = dynamic(() =>
   import("../profile/payment-reversal-dialog").then((module) => module.PaymentReversalDialog),
 );
+const MethodDialog = dynamic(() => import("./method-dialog").then((module) => module.MethodDialog));
 const FinanceHistoryWindow = dynamic(() =>
   import("../profile/finance-history-dialog").then((module) => module.FinanceHistoryWindow),
 );
 
-type Way = "negotiate" | "return" | "history";
+type Way = "negotiate" | "return" | "method" | "history";
 type Item = { way: Way; label: string; icon: LucideIcon };
 
 /** What is needed now and then, about the student's money as a whole and not about one charge. */
@@ -35,6 +36,7 @@ export function FinanceMore(): ReactElement {
       ? [{ way: "negotiate" as const, label: copyPt.negotiateInstallments, icon: Handshake }]
       : []),
     { way: "return", label: copyPt.cancelOrDelayReceipt, icon: RotateCcw },
+    { way: "method", label: copyPt.ledgerNewMethod, icon: CreditCard },
     { way: "history", label: copyPt.financialHistory, icon: History },
   ];
   return (
@@ -67,21 +69,28 @@ export function FinanceMore(): ReactElement {
           </div>
         </PopoverContent>
       </Popover>
-      {ledger && way === "negotiate" ? (
-        <TreatmentDialog onClose={close} studentId={ledger.studentId} />
-      ) : null}
-      {ledger && way === "return" ? (
-        <PaymentReversalDialog onClose={close} studentId={ledger.studentId} />
-      ) : null}
-      {ledger && way === "history" ? (
-        <FinanceHistoryWindow
-          onClose={close}
-          studentId={ledger.studentId}
-          studentName={studentName}
-        />
+      {ledger && way ? (
+        <Window onClose={close} studentId={ledger.studentId} studentName={studentName} way={way} />
       ) : null}
     </>
   );
+}
+
+function Window({
+  way,
+  studentId,
+  studentName,
+  onClose,
+}: {
+  way: Way;
+  studentId: string;
+  studentName: string;
+  onClose: () => void;
+}): ReactElement {
+  if (way === "negotiate") return <TreatmentDialog {...{ onClose, studentId }} />;
+  if (way === "return") return <PaymentReversalDialog {...{ onClose, studentId }} />;
+  if (way === "method") return <MethodDialog onClose={onClose} />;
+  return <FinanceHistoryWindow {...{ onClose, studentId, studentName }} />;
 }
 
 /** The same negotiation, opened from charges that are late. */

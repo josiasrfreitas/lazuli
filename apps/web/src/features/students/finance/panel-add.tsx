@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Button, Checkbox, Input } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { type Charge, type LedgerEnrollment, type LedgerKind } from "@lazuli/domain/student-ledger";
@@ -25,6 +25,7 @@ import { PayerPick } from "./payer-pick";
 import { Resumed } from "./resumed";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { enrollmentName } from "./texts";
+import { countText } from "./whole-number";
 import styles from "./panel.module.css";
 
 const KINDS: { id: LedgerKind; label: string }[] = [
@@ -33,7 +34,6 @@ const KINDS: { id: LedgerKind; label: string }[] = [
   { id: "TUITION", label: copyPt.tuitionPayment },
   { id: "OTHER", label: copyPt.payOther },
 ];
-const COUNT_DIGITS = 2;
 
 /** Reads the prices again once the server says that they are others. */
 function useFreshPrices(retry: () => void): void {
@@ -106,9 +106,15 @@ export function AddPanel(props: AddProps): ReactElement {
   useFreshPrices(books.retry);
   const due = typed.due ?? dueOf(ledger, { kind, today });
   const form: AddForm = { ...typed, due, book: bookIn(typed.book, books) };
-  const work = workOf(ledger, { choices: choicesOf(ledger, { form, books }), newId, today });
-  const { added, fee, next, sold } = work;
-  const ready = added.ready && !fee;
+  const work = workOf(ledger, {
+    choices: choicesOf(ledger, { form, books }),
+    newId,
+    today,
+    isAgreed: books.isAgreed,
+  });
+  const { added, fee, next, sold, over } = work;
+  const ready = added.ready && !fee && !over;
+  const [typing, setTyping] = useState(false);
   useProposal(added.total > 0 && !fee ? next : null);
   const submit = (again: boolean): void =>
     save(next, {
@@ -147,12 +153,14 @@ export function AddPanel(props: AddProps): ReactElement {
         </>
       }
       onSubmit={() => submit(false)}
+      onTyping={setTyping}
       ready={ready}
       saves
       sentence={sentenceOf(work, ledger.details.payer)}
       title={copyPt.ledgerAddCharge}
+      whole
     >
-      <Fields books={books} set={set} work={work} />
+      <Fields books={books} set={set} work={typing ? { ...work, over: null } : work} />
     </Panel>
   );
 }
@@ -188,18 +196,23 @@ function Fields({ work, books, set }: WorkProps): ReactElement {
         <BookPick
           books={books}
           onChange={(next) =>
-            // Another book has another price; typing a name does not touch the amount.
-            set(
-              next.stageId === form.book.stageId
-                ? { book: next }
-                : { book: next, cents: undefined },
-            )
+            // Another book has another price, which never replaces what somebody typed.
+            set({ book: next, ...(next.stageId && { cents: form.cents ?? undefined }) })
           }
           told={sold.length > 0}
           value={form.book}
         />
       ) : null}
-      <What cents={cents} form={form} set={set} times={times} />
+      <What
+        cents={cents}
+        form={form}
+        over={work.over}
+        source={work.source}
+        steady={form.kind === "TUITION" && enrollment !== null}
+        set={set}
+        times={times}
+        wrongTimes={work.wrongTimes}
+      />
       {work.selling ? <BookCost books={books} set={set} work={work} /> : null}
       {enrollments.length > 0 ? (
         <Belongs enrollment={enrollment} form={form} outside={added.outside} set={set} />
@@ -324,12 +337,39 @@ function BookScholarship({
 
 type PartProps = { form: AddForm; set: (patch: Partial<AddForm>) => void };
 
+type AmountLineProps = Pick<Work, "source" | "over"> & {
+  /** It keeps its place, since the discounts of the enrollment may not fit. */
+  steady: boolean;
+};
+/** Where the amount came from, or why it cannot be charged. */
+function AmountLine({ steady, source, over }: AmountLineProps): ReactElement | null {
+  if (!steady && !source && !over) return null;
+  return (
+    <p
+      className={`${styles.source} ${over ? styles.wrong : styles.quiet}`}
+      data-steady={steady || undefined}
+      role={over ? "alert" : undefined}
+    >
+      {over ?? source}
+    </p>
+  );
+}
+
 function What({
   form,
   set,
   times,
   cents,
-}: PartProps & { times: number; cents: number | null }): ReactElement {
+  over,
+  source,
+  steady,
+  wrongTimes,
+}: PartProps &
+  AmountLineProps & {
+    times: number;
+    cents: number | null;
+    wrongTimes: string | null;
+  }): ReactElement {
   const book = form.kind === "MATERIAL";
   const each = times > 1 ? copyPt.ledgerAmountEach : copyPt.amount;
   return (
@@ -339,6 +379,7 @@ function What({
           <Money
             autoFocus={!book}
             id={id}
+            invalid={over !== null}
             onChange={(value) => set({ cents: value })}
             value={cents}
           />
@@ -347,6 +388,7 @@ function What({
       <Field label={times > 1 ? copyPt.value1StDueDate : copyPt.dueDate}>
         {(id) => <DateBox id={id} onCommit={(due) => set({ due })} value={form.due} />}
       </Field>
+      <AmountLine {...{ steady, source, over }} />
       {book ? null : (
         <Field label={copyPt.description}>
           {(id) => (
@@ -360,15 +402,14 @@ function What({
           )}
         </Field>
       )}
-      <Field label={copyPt.ledgerHowMany}>
+      <Field hint={wrongTimes} label={copyPt.ledgerHowMany} wrong>
         {(id) => (
           <Few>
             <Input
               id={id}
               inputMode="numeric"
-              onChange={(event) =>
-                set({ count: event.target.value.replaceAll(/\D/gu, "").slice(0, COUNT_DIGITS) })
-              }
+              invalid={wrongTimes !== null}
+              onChange={(event) => set({ count: countText(event.target.value) })}
               onFocus={(event) => event.currentTarget.select()}
               size="sm"
               value={form.count}
@@ -386,12 +427,13 @@ function Belongs({
   enrollment,
   outside,
 }: PartProps & { enrollment: LedgerEnrollment | null; outside: boolean }): ReactElement {
-  const { enrollments } = useLedger();
+  const ledger = useLedger();
+  const { enrollments } = ledger;
   let hint: string | undefined;
   if (enrollment && outside)
     hint = formatMessage(copyPt.ledgerOutsidePeriod, date(enrollment.start), date(enrollment.end));
   else if (enrollment && form.choice === null)
-    hint = formatMessage(copyPt.ledgerFallsIn, date(form.due), enrollmentName(enrollment));
+    hint = formatMessage(copyPt.ledgerFallsIn, date(form.due), enrollmentName(enrollment, ledger));
   return (
     <Field hint={hint} label={copyPt.enrollment}>
       {(id) => (
@@ -402,7 +444,7 @@ function Belongs({
             { id: "", label: copyPt.ledgerNoEnrollment },
             ...enrollments.map((item) => ({
               id: item.id,
-              label: `${enrollmentName(item)}, ${formatMessage(
+              label: `${enrollmentName(item, ledger)}, ${formatMessage(
                 copyPt.inicioAnswerMonths,
                 date(item.start),
                 date(item.end),

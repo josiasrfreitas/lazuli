@@ -25,7 +25,7 @@ export function ContractConditions({ contract }: { contract: FinanceContract }):
     [copyPt.effectivePeriod, contractPeriod(contract)],
     [copyPt.dueDate, monthlyDueLabel(contract)],
     [copyPt.payer, contract.payerName],
-    [copyPt.punctuality, punctuality(contract.punctualityDiscountPct)],
+    [copyPt.punctuality, punctuality(contract)],
   ] as const;
   return (
     <div className={styles.conditions}>
@@ -39,7 +39,14 @@ export function ContractConditions({ contract }: { contract: FinanceContract }):
       </dl>
       <ul className={styles.items} aria-label={copyPt.contractItems}>
         {rows.map((item) => (
-          <Item key={item.id} item={item} payerName={contract.payerName} />
+          <Item
+            key={item.id}
+            item={item}
+            name={
+              item.kind === "TUITION" && isByTotal(contract) ? copyPt.installments : itemName(item)
+            }
+            payerName={contract.payerName}
+          />
         ))}
         <Adjustment label={copyPt.cardFees} cents={-totals.fee} />
         <Adjustment label={copyPt.settingsInTheCollections} cents={totals.adjustments} />
@@ -66,7 +73,16 @@ export function ContractConditions({ contract }: { contract: FinanceContract }):
   );
 }
 
-function punctuality(percent: number): string {
+/** By the total of the course, the percentage is over an average that nobody agreed. */
+const isByTotal = ({ draftTerms }: FinanceContract): boolean =>
+  Boolean(draftTerms?.tuitionSchedule);
+function punctuality(contract: FinanceContract): string {
+  const { draftTerms, punctualityDiscountPct: percent } = contract;
+  if (percent > 0 && draftTerms && isByTotal(contract)) {
+    const { nominalMonthlyCents, fixedDiscountCents = 0, onTimeMonthlyCents } = draftTerms;
+    const cents = (nominalMonthlyCents ?? 0) - fixedDiscountCents - (onTimeMonthlyCents ?? 0);
+    return formatMessage(copyPt.formatDiscountPerInstallment, money(cents));
+  }
   return percent > 0
     ? `${percent.toLocaleString("pt-BR")}${copyPt.percentDiscountMonthlyPaymentsPaidUpDueDate}`.replace(
         /\.$/u,
@@ -75,7 +91,15 @@ function punctuality(percent: number): string {
     : copyPt.noPunctualityDiscount;
 }
 
-function Item({ item, payerName }: { item: FinanceSchedule; payerName: string }): ReactElement {
+function Item({
+  item,
+  name,
+  payerName,
+}: {
+  item: FinanceSchedule;
+  name: string;
+  payerName: string;
+}): ReactElement {
   const [open, setOpen] = useState(false);
   const [visited, setVisited] = useState(false);
   const amount = itemAmount(item);
@@ -96,10 +120,10 @@ function Item({ item, payerName }: { item: FinanceSchedule; payerName: string })
                 setVisited(true);
               }}
             >
-              {itemName(item)} <ChevronDown aria-hidden="true" className={motion.chevron} />
+              {name} <ChevronDown aria-hidden="true" className={motion.chevron} />
             </button>
           ) : (
-            itemName(item)
+            name
           )}
           <ItemNote item={item} />
         </div>

@@ -37,6 +37,10 @@
   color: var(--warning);
 }
 
+.hint[data-tone="wrong"] {
+  color: var(--destructive);
+}
+
 .money,
 .date {
   position: relative;
@@ -48,6 +52,11 @@
 .money input,
 .date input {
   font-variant-numeric: tabular-nums;
+}
+
+/* What was typed and refused reads as written, not as an example. */
+.money input[data-unsettled]::placeholder {
+  color: var(--foreground);
 }
 
 /* As wide as what they hold, wherever the field stands. */
@@ -124,6 +133,21 @@
 .step button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
+}
+
+.step[data-titled] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+}
+
+.step[data-titled] > b {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.step[data-titled] > span {
+  grid-area: 1 / 2 / span 2;
 }
 
 /* A date with its months beside it; what the date has to say goes on below both. */
@@ -205,22 +229,9 @@
 }
 
 .link {
-  justify-self: start;
-  border-radius: var(--radius-sm);
-  color: var(--interactive);
-  cursor: pointer;
-  font-size: var(--lz-text-caption);
+  composes: link from "./panel.module.css";
 }
 
 .known .link {
-  margin-right: 0.75rem;
-}
-
-.link:hover {
-  text-decoration: underline;
-}
-
-.link:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  margin-right: 0.375rem;
 }

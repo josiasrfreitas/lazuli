@@ -45,6 +45,7 @@ export const coverage: Record<string, Decision> = {
   Contract: { covered: ["lista_contratos", "lista_alunos"] },
   Registration: { excluded: "Empty until the registration ledger is in use" },
   RegistrationEnrollment: { excluded: "Empty until the registration ledger is in use" },
+  RegistrationSemester: { excluded: "Derived from the registration and its classes" },
   StudentLedgerChange: { excluded: "History of the finance page; its result is in the charges" },
   StudentLedgerCommand: { excluded: "Internal record against repeated requests" },
   EnrollmentFeeCommand: { excluded: "Internal identity of enrollment fee requests" },

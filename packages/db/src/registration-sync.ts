@@ -1,6 +1,8 @@
 // Runs in plain Node as well, from infra/deploy: types aside, it imports nothing that needs a build.
 import { planRegistrations } from "@lazuli/domain/registration-links";
 import type { RegistrationFacts, RegistrationPlan } from "@lazuli/domain/registration-links";
+import { semestersWithComing } from "@lazuli/domain/registration-semesters";
+import type { RegistrationSpan, SemesterDates } from "@lazuli/domain/registration-semesters";
 
 type Value = string | string[] | boolean | null;
 /** Runs one statement with $1, $2… in the caller's transaction. */
@@ -176,7 +178,55 @@ export async function syncRegistrations(
   );
   const plans = await planStudents(query, studentIds);
   for (const plan of plans) await applyPlan(query, { plan, runId });
+  await syncSemesters(query, studentIds);
   return plans;
+}
+
+export const SEMESTERS = `(SELECT coalesce(json_agg(json_build_object(
+    'id', period.id, 'name', period.name, 'start', period.start_date, 'end', period.end_date
+  ) ORDER BY period.start_date, period.id), '[]') FROM "Semester" period
+  WHERE period.deleted_at IS NULL)`;
+type SemesterLink = { registrationId: string; semesterId: string };
+type Span = RegistrationSpan & { id: string; saved: string[] };
+const SPANS = `SELECT ${SEMESTERS} AS semesters, (SELECT coalesce(json_agg(json_build_object(
+    'id', reg.id, 'start', ${FIRST_DAY}, 'end', ${LAST_DAY},
+    'classSemesterIds', ARRAY(SELECT DISTINCT class.semester_id FROM registration_enrollments link
+      JOIN "Enrollment" stay ON stay.id = link.enrollment_id AND stay.deleted_at IS NULL
+      JOIN "Class" class ON class.id = stay.class_id AND class.deleted_at IS NULL
+      WHERE link.registration_id = reg.id),
+    'saved', ARRAY(SELECT semester_id FROM registration_semesters WHERE registration_id = reg.id)
+  )), '[]') FROM registrations reg
+    LEFT JOIN "Contract" agreed ON agreed.registration_id = reg.id AND agreed.deleted_at IS NULL
+    WHERE reg.deleted_at IS NULL
+      AND ($1::uuid[] IS NULL OR reg.student_id = ANY($1::uuid[]))) AS spans`;
+
+/** The semesters each registration is of; null for every student, once a semester changes. */
+export async function syncSemesters(query: Query, studentIds: string[] | null): Promise<void> {
+  const [read] = await query<{ semesters: SemesterDates[]; spans: Span[] }>(SPANS, [studentIds]);
+  if (!read) return;
+  const add: SemesterLink[] = [];
+  const remove: SemesterLink[] = [];
+  for (const { id: registrationId, saved, ...span } of read.spans) {
+    const wanted = semestersWithComing(span, read.semesters).flatMap(({ id, recorded }) =>
+      recorded ? [id] : [],
+    );
+    const row = (semesterId: string): SemesterLink => ({ registrationId, semesterId });
+    add.push(...wanted.filter((id) => !saved.includes(id)).map((id) => row(id)));
+    remove.push(...saved.filter((id) => !wanted.includes(id)).map((id) => row(id)));
+  }
+  const rows = 'json_to_recordset($1::json) AS row("registrationId" uuid, "semesterId" uuid)';
+  if (remove.length > 0)
+    await query(
+      `DELETE FROM registration_semesters link USING ${rows}
+       WHERE link.registration_id = row."registrationId" AND link.semester_id = row."semesterId"`,
+      [JSON.stringify(remove)],
+    );
+  if (add.length > 0)
+    await query(
+      `INSERT INTO registration_semesters (registration_id, semester_id)
+       SELECT "registrationId", "semesterId" FROM ${rows} ON CONFLICT DO NOTHING`,
+      [JSON.stringify(add)],
+    );
 }
 
 type Write = { plan: StudentPlan; runId: string | null };

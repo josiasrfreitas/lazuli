@@ -76,7 +76,39 @@ void it("groups nominal commitments by agreement month independently of start, i
       projectedCents: 1_080_000,
       monthlyEquivalentCents: 90_000,
     });
+    // R$ 900,00 in 3 installments over 6 months, agreed by the total.
+    await db.contract.create({
+      data: {
+        ...base,
+        agreedOn: new Date("2093-02-01"),
+        monthlyAmountCents: 30_000,
+        durationMonths: 6,
+        pricedByTotal: true,
+        orders: {
+          create: {
+            kind: "TUITION",
+            description: "Curso",
+            principalAmountCents: 90_000,
+            installmentCount: 3,
+            dueDay: 10,
+            startDate: new Date("2093-02-01"),
+            firstDueDate: new Date("2093-02-10"),
+          },
+        },
+      },
+    });
+    const byTotal = await finance(db, "unused-read-actor").contractClosings(
+      2093,
+      new Date("2093-04-01T03:00:00Z"),
+    );
+    assert.deepEqual(byTotal.months[1], {
+      month: "2093-02",
+      count: 1,
+      projectedCents: 90_000,
+      monthlyEquivalentCents: 15_000,
+    });
   } finally {
+    await db.order.deleteMany({ where: { contract: { studentId: student.id } } });
     await db.contract.deleteMany({ where: { studentId: student.id } });
     await db.student.delete({ where: { id: student.id } });
     await db.payer.delete({ where: { id: payer.id } });

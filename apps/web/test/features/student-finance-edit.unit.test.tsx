@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { NOTHING_SETTLED, type Charge } from "@lazuli/domain/student-ledger";
 import type { SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
-import { press, settle, waitFor, type Answer } from "../support/trpc-dom.js";
+import { press, settle, type as write, waitFor, type Answer } from "../support/trpc-dom.js";
 import {
   calls,
   closePage,
@@ -99,9 +99,9 @@ void test("the enrollment puts all its open installments off, with the end and t
   });
   const { sent, read, answer } = saving(studentLedger([...OPEN.slice(1), partial, agreed]));
   await openPage(read, { onWrite: answer });
-  assert.match(said(panel()), /Adiar ou adiantar 2 parcelas em aberto/u);
+  assert.match(said(panel()), /Parcelas em aberto\s*2 parcelas/u);
   assert.match(said(panel()), /a primeira vence em 11\/01\/2027/u);
-  assert.match(said(panel()), /Hoje somam R\$ 450,00 em aberto/u);
+  assert.match(said(panel()), /parcelas\s*R\$ 450,00/u);
   await step("Um mês depois");
   assert.match(said(panel()), /A primeira passa de 11\/01\/2027 para 11\/02\/2027/u);
   assert.match(said(panel()), /A matrícula passa a ir até 10\/09\/2027|continua até/u);
@@ -121,7 +121,7 @@ void test("with none to put off the enrollment says why, instead of leaving the 
     extended: { on: TODAY, owed: 0, from: "2027-04-12" },
   });
   await openPage(() => studentLedger([partial, agreed]));
-  assert.match(said(panel()), /Adiar ou adiantar parcelas/u);
+  assert.match(said(panel()), /Parcelas em aberto/u);
   assert.match(
     said(panel()),
     /2 ficam na data delas: uma paga em parte, uma com prazo combinado\. Para mudar a data de uma delas, abra a parcela\./u,
@@ -213,11 +213,11 @@ void test("a contract changed after it was signed says so, with what was signed"
     },
   };
   await openPage(() => books);
-  assert.match(said(panel()), /Assinado em 10\/08\/2026, com mudanças depois/u);
+  assert.match(said(panel()), /Com mudanças depois da assinatura/u);
   assert.match(said(panel()), /12 parcelas, R\$ 3\.000,00 no total, até 10\/08\/2027/u);
 });
 
-const ROOM = { id: chargeId(51), name: "Turma A" };
+const ROOM = { id: chargeId(51), name: "Turma A", semesterId: chargeId(52) };
 const chooseRoom = async (): Promise<void> => {
   await settle(() => panel().querySelector<HTMLInputElement>("input[name=ledger-class]")!.focus());
   await waitFor("the classes", () => document.querySelector("[role=option]") !== null);
@@ -230,8 +230,8 @@ void test("the first class is saved to the enrollment it was asked for", async (
     onWrite: answer,
     answers: { "semesterOrganization.studentIntent": [] },
   });
-  await settle(() => press("Sem turma: escolher agora"));
-  await waitFor("the class", () => said(panel()).includes("Escolher turma"));
+  await settle(() => press("Escolher turma"));
+  await waitFor("the class", () => panel().querySelector("input[name=ledger-class]") !== null);
   assert.equal(submit().disabled, true);
   await chooseRoom();
   await settle(() => submit().click());
@@ -293,10 +293,19 @@ function creditAhead(): Charge[] {
   ];
 }
 
+void test("the panel separates the enrollment total from the on-time price", async () => {
+  await openPage(() => studentLedger());
+  assert.match(said(panel()), /3 mensalidades\s*R\$ 750,00/u);
+  assert.match(said(panel()), /Total da matrícula\s*R\$ 750,00/u);
+  assert.match(said(panel()), /R\$ 675,00 pagando sempre em dia/u);
+});
+
 void test("what the enrollment says is open is what is still owed, with the credit taken off", async () => {
   await openPage(() => studentLedger(creditAhead()));
-  assert.match(said(panel()), /Adiar ou adiantar 3 parcelas em aberto/u);
-  assert.match(said(panel()), /Hoje somam R\$ 850,00 em aberto/u);
+  assert.match(said(panel()), /Parcelas em aberto\s*3 parcelas/u);
+  assert.match(said(panel()), /3 parcelas\s*R\$ 850,00/u);
+  assert.match(said(panel()), /Total da matrícula\s*R\$ 1.200,00/u);
+  assert.doesNotMatch(said(panel()), /pagando sempre em dia/u);
 });
 
 void test("an ended enrollment counts what is missing of the one paid in part", async () => {
@@ -365,4 +374,48 @@ void test("a new charge left half typed waits in the page until it is launched o
   await settle(() => press("Fechar"));
   await add();
   assert.doesNotMatch(said(panel()), /Ficou guardado/u);
+});
+
+void test("the panel of the enrollment closes, and choosing the enrollment opens it again", async () => {
+  await openPage(() => studentLedger());
+  assert.match(said(panel()), /Matrícula 2026\.2/u);
+  await settle(() => press("Fechar"));
+  assert.equal(document.querySelector("aside"), null);
+  await settle(() => press("Matrícula 2026.210/08/2026 a 10/08/2027"));
+  assert.match(said(panel()), /Matrícula 2026\.2/u);
+});
+
+const lines = (): string[] =>
+  [...document.querySelectorAll("tbody tr:not([data-group])")].map((row) => said(row));
+
+void test("the tuition comes first, and a quiet line tells it from the other charges", async () => {
+  const book = tuition(4, { due: "2026-12-15", kind: "MATERIAL", description: "Livro 1" });
+  await openPage(() => studentLedger([book, ...OPEN]));
+  assert.equal(lines()[3], "Outras cobranças");
+  assert.match(lines()[4]!, /^Livro/u);
+  await closePage();
+  for (const only of [[book], OPEN]) {
+    await openPage(() => studentLedger(only));
+    assert.equal(lines().includes("Outras cobranças"), false);
+    await closePage();
+  }
+});
+
+void test("a payment method is created from the menu, and the receipts offer it", async () => {
+  const sent: object[] = [];
+  await openPage(() => studentLedger(), {
+    onWrite: (path, input) => {
+      sent.push([path, input]);
+      return { data: { code: "CUSTOM_1", name: "Cheque", allowsExternalInstallments: false } };
+    },
+  });
+  await settle(() => press("Outras ações"));
+  await settle(() => press("Criar forma de pagamento"));
+  await waitFor("the window", () => document.querySelector("[name=payment-method-name]") !== null);
+  await settle(() => write("[name=payment-method-name]", "cheque"));
+  await settle(() =>
+    document.querySelector<HTMLInputElement>("[name=payment-method-name]")!.form!.requestSubmit(),
+  );
+  await waitFor("the end", () => document.querySelector("[name=payment-method-name]") === null);
+  assert.deepEqual(sent, [["finance.createPaymentMethod", { name: "Cheque" }]]);
 });

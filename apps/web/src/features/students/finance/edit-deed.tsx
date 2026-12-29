@@ -132,7 +132,7 @@ export function DeedPanel({
   const changed = !sameFacts(next.charges, ledger.charges);
   useProposal(changed ? next : null);
   const length = changed ? reasonLength(deed, { ledger, rows }) : 0;
-  const label = chargeLabel(charge);
+  const label = chargeLabel(charge, ledger);
   const reached = rows.length - kept.length;
   const text = didWords(deed, { label, whole: answers.whole, reached });
   return (

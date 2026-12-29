@@ -20,7 +20,7 @@ import { useSendRefundProof } from "./proof-uploads";
 import { ReasonField, withReason } from "./reason";
 import { Resumed } from "./resumed";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
-import { chargeLabel, nameOf } from "./texts";
+import { chargeLabel, nameOf, type Told } from "./texts";
 import styles from "./panel.module.css";
 
 const USUAL_METHOD = "PIX";
@@ -108,10 +108,19 @@ const notedIn = ({ reference, reason }: Part): { reference?: string; reason: str
   ...(reference.trim() && { reference: reference.trim() }),
   reason: reason.trim() || copyPt.exitReasonsNotGiven,
 });
-function didWords(charge: Charge, { cents, reason }: { cents: number; reason: string }): string {
-  const label = chargeLabel(charge).toLowerCase();
+function didWords(
+  charge: Charge,
+  { cents, reason, told }: { cents: number; reason: string; told: Told },
+): string {
+  const label = chargeLabel(charge, told).toLowerCase();
   return withReason(formatMessage(copyPt.ledgerDidGiveBack, money(cents), label), reason);
 }
+
+const receiptsLess = (
+  { receipts }: Charge,
+  refund: { receiptId: string; cents: number } | null,
+): Charge["receipts"] =>
+  refund ? changed(receipts, { id: refund.receiptId, cents: -refund.cents }) : receipts;
 
 /** Only a part of a receipt went back: the rest stays paid, and the charge stays open for it. */
 export function RefundPartPanel({
@@ -129,7 +138,8 @@ export function RefundPartPanel({
   onDone: () => void;
 }): ReactElement {
   const { save } = useStore();
-  const sendProof = useSendRefundProof(useLedger().studentId);
+  const ledger = useLedger();
+  const sendProof = useSendRefundProof(ledger.studentId);
   const refundId = useNewIds()(1);
   const form = useRefundPart(charge, given);
   const { kept, refund } = form;
@@ -137,9 +147,7 @@ export function RefundPartPanel({
   // What was typed in words does not change the sum, so it never asks for it again.
   const shown = useHeldPreview({
     charge,
-    receipts: refund
-      ? changed(charge.receipts, { id: refund.receiptId, cents: -refund.cents })
-      : charge.receipts,
+    receipts: receiptsLess(charge, refund),
     text: copyPt.refundPart,
     refunds: refund ? [refund] : null,
   });
@@ -148,7 +156,7 @@ export function RefundPartPanel({
   const submit = (): void => {
     if (!after || !refund) return;
     save(after, {
-      text: didWords(charge, { cents: refund.cents, reason }),
+      text: didWords(charge, { cents: refund.cents, reason, told: ledger }),
       after: onDone,
       extras: {
         refunds: [{ id: refundId, ...refund, ...notedIn(kept.value) }],
@@ -169,7 +177,7 @@ export function RefundPartPanel({
           {copyPt.back2}
         </Button>
       }
-      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       onSubmit={submit}
       ready={after !== null}
       saves
@@ -315,7 +323,8 @@ export function UndoRefundPanel({
   onDone: () => void;
 }): ReactElement {
   const { save } = useStore();
-  const { details } = useLedger();
+  const ledger = useLedger();
+  const { details } = ledger;
   const refunds = details.payments[receiptId]?.returned ?? [];
   // It is still told while the list already shows the charge without it.
   const [refund] = useState(() => refunds.find((row) => row.id === id));
@@ -324,7 +333,7 @@ export function UndoRefundPanel({
   const text = formatMessage(
     copyPt.ledgerDidUndoRefund,
     money(cents),
-    chargeLabel(charge).toLowerCase(),
+    chargeLabel(charge, ledger).toLowerCase(),
   );
   const undone = [id];
   const shown = useHeldPreview({
@@ -344,7 +353,7 @@ export function UndoRefundPanel({
           {copyPt.back2}
         </Button>
       }
-      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge), date(charge.due))}
+      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       onSubmit={() => {
         if (after) save(after, { text, after: onDone, extras: { undoneRefunds: undone } });
       }}

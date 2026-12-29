@@ -147,6 +147,7 @@ export function answerOptions(
 ): { id: PanelAnswer; label: string }[] {
   const labels = { ...ANSWERS };
   if (reading.case === LATE_DISCOUNT) labels.forgive = copyPt.ledgerKeepDiscount;
+  if (reading.case === "short") labels.forgive = copyPt.ledgerOneOffDiscount;
   if (nextReached > 1) labels.next = copyPt.ledgerTakeFromNexts;
   return answers.map((id) => ({ id, label: labels[id] }));
 }

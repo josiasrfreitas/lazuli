@@ -2,6 +2,8 @@
 import { useRef, type ReactElement } from "react";
 import { toastManager } from "@lazuli/ui";
 import type { StudentLedger } from "@lazuli/validators";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import { formatDateOnlyBR } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
@@ -17,10 +19,15 @@ export type ContractEdit = NonNullable<StudentLedger["details"]["contractEdits"]
 export const contractEditsOf = ({ details }: Pick<Ledger, "details">): ContractEdit[] =>
   (details.contractEdits ?? []).filter(({ isUndo }) => !isUndo).toReversed();
 
-export function contractEditWords(ledger: Ledger, { enrollmentId, reason }: ContractEdit): string {
+export function contractEditWords(
+  ledger: Ledger,
+  { enrollmentId, reason, changes }: ContractEdit,
+): string {
   const enrollment = ledger.enrollments.find(({ id }) => id === enrollmentId);
-  const title = enrollment ? enrollmentTitle(enrollment) : copyPt.contract;
-  return withReason(formatMessage(copyPt.ledgerContractEdited, title), reason);
+  const title = enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.contract;
+  const did = formatMessage(copyPt.ledgerContractEdited, title);
+  // With nothing typed the contract keeps the changes themselves, which are told below.
+  return changes?.startsWith(reason) ? did : withReason(did, reason);
 }
 
 /** Made in Editar contrato: no change of this list, so each is undone by the contract. */
@@ -36,11 +43,12 @@ export function ContractEdits({ rows }: { rows: ContractEdit[] }): ReactElement 
 
 function Edit({ edit }: { edit: ContractEdit }): ReactElement {
   const ledger = useLedger();
-  const { id, contractId, changes, reason, undone } = edit;
-  const lines = changes && changes !== reason ? changes.split("; ") : [];
+  const { id, contractId, changes, undone } = edit;
+  const lines = changes ? changes.split("; ") : [];
   return (
     <div className={styles.entry} data-undone={undone || undefined}>
       <p>{contractEditWords(ledger, edit)}</p>
+      <MadeBy contractId={contractId} id={id} />
       {lines.length > 0 ? (
         <ul className={styles.values}>
           {lines.map((line) => (
@@ -57,6 +65,28 @@ function Edit({ edit }: { edit: ContractEdit }): ReactElement {
   );
 }
 
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
+const useHistory = (contractId: string) =>
+  trpc.finance.contractRestructureHistory.useQuery(
+    { contractId },
+    { staleTime: 0, refetchOnWindowFocus: false },
+  );
+
+/** Who changed it and when, which the contract keeps. */
+function MadeBy({ contractId, id }: Pick<ContractEdit, "contractId" | "id">): ReactElement | null {
+  const entry = useHistory(contractId).data?.find((row) => row.id === id);
+  if (!entry) return null;
+  return (
+    <p className={styles.quiet}>
+      {formatMessage(
+        copyPt.ledgerReceivedOn,
+        entry.actorName,
+        formatDateOnlyBR(saoPauloDateOnly(entry.createdAt)),
+      )}
+    </p>
+  );
+}
+
 /** The contract says whether it can still go back, and what stands in the way when it cannot. */
 function UndoEdit({
   contractId,
@@ -67,10 +97,7 @@ function UndoEdit({
 }): ReactElement | null {
   const { saving } = useStore();
   const utils = trpc.useUtils();
-  const history = trpc.finance.contractRestructureHistory.useQuery(
-    { contractId },
-    { staleTime: 0, refetchOnWindowFocus: false },
-  );
+  const history = useHistory(contractId);
   /** One identity, so a retry never undoes twice. */
   const commandId = useRef<string>(undefined);
   const undo = trpc.finance.undoContractRestructure.useMutation({

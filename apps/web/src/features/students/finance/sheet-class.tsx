@@ -364,7 +364,7 @@ export function Classes({ state, setState, period }: Part & { period: Period }):
           }
           size="sm"
           type="button"
-          variant="link"
+          variant="secondary"
         >
           {copyPt.ledgerSwapMidway}
         </Button>

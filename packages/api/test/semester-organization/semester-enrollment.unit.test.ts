@@ -38,14 +38,20 @@ const told = (
   charges: object[] = [],
 ): ReturnType<typeof semesterEnrollment> =>
   semesterEnrollment(
-    { today: "2026-12-27", enrollments, charges } as object as StudentLedger,
+    {
+      today: "2026-12-27",
+      enrollments,
+      charges,
+      details: { semesters: { new: ["2027.1"] } },
+    } as object as StudentLedger,
     semester,
   );
 
 void test("the newest enrollment that reaches the semester is the one told", () => {
   const old = enrollment("old", ["2026-04-15", "2027-04-15"]);
   assert.equal(told([old]).current?.id, "old");
-  assert.equal(told([old, enrollment("new", ["2027-04-16", "2027-12-15"])]).current?.id, "new");
+  const { current } = told([old, enrollment("new", ["2027-04-16", "2027-12-15"])]);
+  assert.deepEqual([current?.id, current?.semesters], ["new", ["2027.1"]]);
   assert.equal(told([{ ...old, endedOn: "2027-01-10" }]).current, null);
 });
 

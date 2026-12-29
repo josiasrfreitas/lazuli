@@ -18,6 +18,7 @@ import { ContractHistory } from "./contract-history";
 import { RestructureReview, RestructureTotal } from "./contract-restructure-review";
 import { ScheduleFields } from "./contract-schedule-fields";
 import {
+  lacksAmount,
   rebaseSchedule,
   resultingEnd,
   scheduleInput,
@@ -28,14 +29,14 @@ import {
   type ScheduleLine,
   type ScheduleSource,
 } from "./contract-schedule-model";
-import { TermsChanges, TermsFields, TermsScopeField } from "./contract-terms-fields";
+import { OnTimeWarning, TermsChanges, TermsFields, TermsScopeField } from "./contract-terms-fields";
 import {
   reachText,
   rebaseTerms,
   scopedPatch,
   termForm,
   termsPatch,
-  type ContractTerms,
+  type RecordedTerms,
   type TermErrors,
   type TermForm,
   type TermsScope,
@@ -101,7 +102,7 @@ export function ContractEditorDialog(props: Props): ReactElement {
   );
 }
 
-type Base = { source: ScheduleSource; terms: ContractTerms };
+type Base = { source: ScheduleSource; terms: RecordedTerms };
 type EditorProps = Props & { base: Base };
 
 /** What is being typed, from how the contract was when it opened. */
@@ -167,7 +168,7 @@ function askedBy(
 ): { stopped: Partial<Draft> } | { input: RestructureInput; free: boolean; empty: boolean } {
   const { base, lines, form } = draft;
   const { source, terms } = base;
-  if (lines.some((line) => !line.cents)) return { stopped: { tab: "installments" } };
+  if (lines.some((line) => lacksAmount(line))) return { stopped: { tab: "installments" } };
   const { patch, errors } = termsPatch(terms, form);
   if (Object.keys(errors).length > 0) return { stopped: { tab: "terms", errors } };
   // Nobody keeps paying after a full scholarship, unless staff say so in the review.
@@ -300,7 +301,8 @@ function Editor(props: EditorProps): ReactElement {
         <Notices change={change} lost={lost} onRefresh={refresh} />
         {review ? (
           <Review
-            {...{ lines, applied, agreed, change, reason }}
+            {...{ lines, applied, agreed, change, reason, fixedDiscountCents }}
+            byTotal={source.byTotal ?? false}
             onApply={(next) => void apply(next)}
             onReason={setReason}
             review={review}
@@ -334,6 +336,8 @@ function Review({
   lines,
   applied,
   reason,
+  fixedDiscountCents,
+  byTotal,
   onApply,
   onReason,
 }: {
@@ -343,6 +347,8 @@ function Review({
   lines: ScheduleLine[];
   applied: boolean;
   reason: string;
+  fixedDiscountCents: number;
+  byTotal: boolean;
   onApply: (applied: boolean) => void;
   onReason: (reason: string) => void;
 }): ReactElement {
@@ -350,7 +356,8 @@ function Review({
   return (
     <>
       <RestructureReview preview={preview} />
-      <TermsChanges {...preview.terms} />
+      {!byTotal && <OnTimeWarning fixedDiscountCents={fixedDiscountCents} terms={preview.terms} />}
+      <TermsChanges {...preview.terms} totalLess={byTotal ? fixedDiscountCents : undefined} />
       {reached && <p>{reached}</p>}
       {agreed && (
         <AgreedAmount
@@ -423,6 +430,7 @@ function Tabs({
           <TermsFields
             form={form}
             fixedDiscountCents={source.fixedDiscountCents}
+            byTotal={source.byTotal ?? false}
             errors={errors}
             disabled={change.pending}
             onChange={(next) => set({ nothing: false, form: next })}

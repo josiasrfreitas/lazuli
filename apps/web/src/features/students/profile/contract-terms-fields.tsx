@@ -1,6 +1,7 @@
 "use client";
 import type { ReactElement } from "react";
 import {
+  Alert,
   Field,
   FieldError,
   Input,
@@ -15,11 +16,13 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import {
   CLEARABLE,
-  TERM_GROUPS,
   isMoneyTerm,
+  onTimeChange,
   shareBase,
   shareCents,
   shareText,
+  isOfInstallment,
+  termGroups,
   termChanges,
   termValue,
   withShare,
@@ -36,12 +39,14 @@ import styles from "./contract-terms.module.css";
 export function TermsFields({
   form,
   fixedDiscountCents,
+  byTotal = false,
   errors,
   disabled,
   onChange,
 }: {
   form: TermForm;
   fixedDiscountCents: number | null;
+  byTotal?: boolean;
   errors: TermErrors;
   disabled: boolean;
   onChange: (form: TermForm) => void;
@@ -49,7 +54,7 @@ export function TermsFields({
   const charged = termValue(form, "monthlyAmountCents");
   return (
     <>
-      {TERM_GROUPS.map((group) => (
+      {termGroups(byTotal).map((group) => (
         <fieldset key={group.label} className={styles.group} disabled={disabled}>
           <legend className={styles.legend}>{group.label}</legend>
           {group.fields.map((field) => (
@@ -58,6 +63,7 @@ export function TermsFields({
               field={field}
               form={form}
               fixedDiscountCents={fixedDiscountCents}
+              byTotal={byTotal}
               error={errors[field.name]}
               onChange={onChange}
             />
@@ -70,30 +76,40 @@ export function TermsFields({
           {group.hint && <p className={styles.hint}>{group.hint}</p>}
         </fieldset>
       ))}
-      <NarrativeField
-        name="scholarshipAgreement"
-        label={copyPt.scholarshipAgreement}
-        rows={2}
-        value={form.scholarshipAgreement}
-        onChange={(value) => onChange({ ...form, scholarshipAgreement: value })}
-        placeholder=""
-        error={errors.scholarshipAgreement}
-      />
+      {!byTotal && (
+        <NarrativeField
+          name="scholarshipAgreement"
+          label={copyPt.scholarshipAgreement}
+          rows={2}
+          value={form.scholarshipAgreement}
+          onChange={(value) => onChange({ ...form, scholarshipAgreement: value })}
+          placeholder=""
+          error={errors.scholarshipAgreement}
+        />
+      )}
     </>
   );
 }
+
+/** The percentage of the amount typed, or that it is for each installment of a total. */
+const besideShare = (
+  form: TermForm,
+  { name, byTotal }: { name: TermField["name"]; byTotal: boolean },
+): string => (byTotal && isOfInstallment(name) ? copyPt.contractTermsEach : shareText(form, name));
 
 /** Amounts are typed in reais and read as a percentage beside them, never the other way around. */
 function TermInput({
   field: { name, label },
   form,
   fixedDiscountCents,
+  byTotal,
   error,
   onChange,
 }: {
   field: TermField;
   form: TermForm;
   fixedDiscountCents: number | null;
+  byTotal: boolean;
   error: string | undefined;
   onChange: (form: TermForm) => void;
 }): ReactElement {
@@ -136,7 +152,7 @@ function TermInput({
         </UnitField>
       )}
       <span className={styles.beside}>
-        {base !== null && shareText(form, name)}
+        {base !== null && besideShare(form, { name, byTotal })}
         {name === "cancellationFeePct" && copyPt.contractTermsOfWhatIsLeft}
       </span>
       <FieldError match={error !== undefined}>
@@ -150,11 +166,13 @@ function TermInput({
 export function TermsChanges({
   before,
   after,
+  totalLess,
 }: {
   before: ContractTerms;
   after: ContractTerms;
+  totalLess?: number | undefined;
 }): ReactElement | null {
-  const changes = termChanges(before, after);
+  const changes = termChanges({ before, after, totalLess });
   if (changes.length === 0) return null;
   return (
     <table className={styles.changes} aria-label={copyPt.contractTermsChangesLabel}>
@@ -175,6 +193,23 @@ export function TermsChanges({
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** A scholarship takes the discount for paying on time away, which can cost more than it gives. */
+export function OnTimeWarning({
+  terms,
+  fixedDiscountCents,
+}: {
+  terms: { before: ContractTerms; after: ContractTerms };
+  fixedDiscountCents: number;
+}): ReactElement | null {
+  const prices = onTimeChange(terms, fixedDiscountCents);
+  if (!prices) return null;
+  return (
+    <Alert role="note" variant="warning">
+      {formatMessage(copyPt.contractTermsOnTimeChange, brl(prices.before), brl(prices.after))}
+    </Alert>
   );
 }
 

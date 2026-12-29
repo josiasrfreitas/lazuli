@@ -7,7 +7,7 @@ import { Badge, Button, DetailFact, InlineSkeleton } from "@lazuli/ui";
 
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { enrollmentName } from "~/features/students/finance/texts";
+import { semesterWords } from "~/features/students/finance/texts";
 import { financeLink } from "~/features/students/finance-link";
 import { plainReason } from "./formation";
 import { personHref, useLocation } from "./location";
@@ -153,7 +153,7 @@ function BeforeFact({ person, last }: { person: Person; last: Period }): ReactEl
     <DetailFact
       label={formatMessage(
         running ? copyPt.formatCurrentEnrollment : copyPt.formatPastEnrollment,
-        enrollmentName(last),
+        semesterWords(last),
       )}
     >
       <span className={LINE}>
@@ -191,7 +191,7 @@ function PeriodLine({
 }
 function labelOf({ current, last, semester }: Known): string {
   const label = !current && last ? copyPt.formatNextPeriod : copyPt.formatEnrollment;
-  return formatMessage(label, current ? enrollmentName(current) : semester);
+  return formatMessage(label, current ? semesterWords(current) : semester);
 }
 
 /** Each period in its own line, with what it lacks and the way to settle it beside it. */

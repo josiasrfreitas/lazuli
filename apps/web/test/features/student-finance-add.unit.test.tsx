@@ -19,13 +19,22 @@ import {
   closePage,
   fieldOf,
   fill,
+  leave,
   openPage,
   panel,
   rowOf,
   said,
   submit,
 } from "../support/student-finance-page.js";
-import { ENROLLMENT, OPEN, STUDENT, chargeId, studentLedger } from "../support/student-ledger.js";
+import {
+  ENROLLMENT,
+  OPEN,
+  STUDENT,
+  chargeId,
+  paid,
+  studentLedger,
+  tuition,
+} from "../support/student-ledger.js";
 
 const { ADD_KEY } = await import("../../src/features/students/finance/kept.js");
 const { keepTyped } = await import("../../src/lib/typed-drafts.js");
@@ -232,7 +241,7 @@ void test("a book sold from an enrollment goes to it, and can still go to anothe
     search: `?material=vender&matricula=${next.contractId}`,
   });
   await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
-  assert.match(said(panel()), /2027\.2, 11\/08\/2027/u);
+  assert.match(said(panel()), /2027\.2 e 2028\.1, 11\/08\/2027/u);
   const { charges } = await send(books.sent);
   assert.equal(charges.put[0]!.enrollmentId, next.id);
 });
@@ -286,13 +295,37 @@ const sponsored = (charges: Charge[] = []): StudentLedger => {
     details: { ...ledger.details, contracts: { [ENROLLMENT]: agreement } },
   };
 };
-for (const [name, charges] of [
-  ["the first tuition", []],
-  ["another tuition, with one already charged,", [OPEN[2]!]],
-] as [string, Charge[]][])
+const NO_TUITION = /Bolsa integral, sem mensalidade/u;
+void test("a full scholarship says how much tuition agreed apart is still owed", async () => {
+  await openPage(() =>
+    sponsored([
+      paid(1, { due: "2026-10-26" }),
+      OPEN[1]!,
+      OPEN[2]!,
+      { ...tuition(4, { due: "2027-03-10" }), canceled: true },
+      tuition(5, { due: "2027-03-10", kind: "MATERIAL", description: "Livro 2" }),
+    ]),
+  );
+  assert.match(
+    said(panel()),
+    /Bolsa integral\. Continuam a pagar 2 mensalidades combinadas à parte, R\$ 450,00\./u,
+  );
+  assert.match(said(panel()), /3 mensalidades\s*R\$ 750,00/u);
+  assert.doesNotMatch(said(panel()), /Bolsa integral\s*R\$/u);
+  assert.doesNotMatch(said(panel()), NO_TUITION);
+});
+
+for (const [name, charges, says] of [
+  ["the first tuition", [], NO_TUITION],
+  [
+    "another tuition, with one already charged,",
+    [OPEN[2]!],
+    /Continua a pagar 1 mensalidade combinada à parte, R\$ 225,00\./u,
+  ],
+] as [string, Charge[], RegExp][])
   void test(`${name} over a full scholarship is warned about, not blocked`, async () => {
     await openPage(() => sponsored(charges), { answers });
-    assert.match(said(panel()), /Bolsa integral, sem mensalidade/u);
+    assert.match(said(panel()), says);
     await settle(() => press("Lançar cobrança"));
     assert.doesNotMatch(said(panel()), /bolsa integral/u);
     await kind("Mensalidade");
@@ -451,4 +484,67 @@ void test("a link to a book shows the draft of something else, and the book once
   await kind("Descartar");
   assert.ok(fieldOf("Preço do livro"));
   assert.doesNotMatch(said(panel()), /Descrição/u);
+});
+
+const kindOf = (name: string): Promise<void> =>
+  settle(() => {
+    const options = panel().querySelectorAll<HTMLElement>("button, [role=radio]");
+    const option = [...options].find((item) => said(item) === name);
+    assert.ok(option, name);
+    option.click();
+  });
+
+void test("a tuition starts with what was agreed, and says how much it is on time", async () => {
+  await openPage(() => studentLedger(), { answers });
+  await settle(() => press("Lançar cobrança"));
+  await kindOf("Mensalidade");
+  assert.match(fieldOf("Valor").value, /250,00/u);
+  assert.match(said(panel()), /Combinado na matrícula\. Em dia, fica R\$ 225,00\./u);
+  assert.equal(submit().disabled, false);
+  await fill("Valor", "30000");
+  assert.doesNotMatch(said(panel()), /Combinado na matrícula/u);
+  assert.match(said(panel()), /Em dia, fica R\$ 275,00\./u);
+  await kindOf("Taxa de matrícula");
+  await kindOf("Mensalidade");
+  assert.match(fieldOf("Valor").value, /300,00/u);
+});
+
+void test("no kind of charge opens with an error, and an erased amount stays erased", async () => {
+  await openPage(() => studentLedger(), { answers });
+  await settle(() => press("Lançar cobrança"));
+  for (const kind of ["Livro", "Taxa de matrícula", "Mensalidade", "Outra"]) {
+    await kindOf(kind);
+    assert.equal(
+      panel().querySelector("[role=alert], [aria-invalid=true]")?.outerHTML,
+      undefined,
+      kind,
+    );
+  }
+  assert.equal(fieldOf("Valor").value, "");
+  await kindOf("Mensalidade");
+  await fill("Valor", "");
+  await leave("Valor");
+  assert.equal(fieldOf("Valor").value, "");
+  assert.equal(panel().querySelector("[role=alert], [aria-invalid=true]")?.outerHTML, undefined);
+  assert.equal(submit().disabled, true);
+});
+
+void test("an amount below the discount is only refused once its field is left", async () => {
+  await openPage(() => studentLedger(), { answers });
+  await settle(() => press("Lançar cobrança"));
+  await kindOf("Mensalidade");
+  await settle(() => fieldOf("Valor").focus());
+  for (const typed of ["1", "25", "1000"]) {
+    await fill("Valor", typed);
+    assert.equal(panel().querySelector("[role=alert]")?.outerHTML, undefined, typed);
+    assert.equal(submit().disabled, true);
+  }
+  await leave("Valor");
+  assert.match(
+    said(panel()),
+    /O desconto em dia desta matrícula é de R\$ 25,00, maior que o valor de R\$ 10,00/u,
+  );
+  await fill("Valor", "20000");
+  assert.equal(panel().querySelector("[role=alert]")?.outerHTML, undefined);
+  assert.equal(submit().disabled, false);
 });

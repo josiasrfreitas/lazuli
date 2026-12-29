@@ -18,6 +18,8 @@ export type Books = {
   nameOf: (stageId: string) => string | null;
   /** Agreed in this contract, or the school's price; null while there is none. */
   priceOf: (stageId: string, contractId: string | null) => number | null;
+  /** The price is of this contract, and not the school's. */
+  isAgreed: (stageId: string, contractId: string | null) => boolean;
   /** The book the student needs next, when the school can tell. */
   suggested: string | null;
   owns: (stageId: string) => boolean;
@@ -34,6 +36,9 @@ export function useBooks(enabled: boolean): Books {
   const owned = mine.data?.soldStageIds ?? [];
   const known = (stageId: string): (typeof stages)[number] | undefined =>
     stages.find(({ id }) => id === stageId);
+  const agreedPrice = (stageId: string, contractId: string | null): number | null =>
+    mine.data?.planned.find((book) => book.stageId === stageId && book.contractId === contractId)
+      ?.agreedPriceCents || null;
   return {
     // Without the prices a book would come in as if it had none.
     loading: enabled && (catalog.isPending || prices.isPending),
@@ -58,14 +63,13 @@ export function useBooks(enabled: boolean): Books {
     },
     nameOf: (stageId) => known(stageId)?.name ?? null,
     priceOf: (stageId, contractId) => {
-      const agreed = mine.data?.planned.find(
-        (book) => book.stageId === stageId && book.contractId === contractId,
-      )?.agreedPriceCents;
+      const agreed = agreedPrice(stageId, contractId);
       if (agreed) return agreed;
       const stage = known(stageId);
       if (!stage || !prices.data) return null;
       return prices.data[stage.track.ageGroup === "CHILD" ? "child" : "adult"].cashCents;
     },
+    isAgreed: (stageId, contractId) => agreedPrice(stageId, contractId) !== null,
     suggested: mine.data?.suggestedStageId ?? null,
     owns: (stageId) => owned.includes(stageId),
   };

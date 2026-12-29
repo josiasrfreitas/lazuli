@@ -137,6 +137,33 @@ void test("a book on the card asks for the fee nobody configured", async () => {
   assert.ok(rowOf("11/01/2027"));
 });
 
+void test("the times of a card are a whole number, refused as they were typed", async () => {
+  const planned = {
+    [chargeId(5)]: { method: "CARD" as never, installments: 13, feePct: 5, feeCents: 0 },
+  };
+  const first = studentLedger([book], { methods: [CARD] });
+  const books = { ...first, details: { ...first.details, planned } };
+  const { sent, answer } = saving(books);
+  await openPage(() => books, { onWrite: answer });
+  await openCharge("11/01/2027");
+  await settle(() =>
+    [...panel().querySelectorAll("button")].find((item) => said(item) === "Mudar")!.click(),
+  );
+  await fill("Taxa do cartão", "7,5");
+  for (const times of ["1,2", "1.2", "0"]) {
+    await fill("No cartão", times);
+    assert.equal(fieldOf("No cartão").value, times);
+    assert.match(said(panel()), /Use um número inteiro, de 1 a 99/u, times);
+    await settle(() => submit().click());
+    assert.equal(sent.length, 0);
+  }
+  await fill("No cartão", "14");
+  assert.doesNotMatch(said(panel()), /Use um número inteiro/u);
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length === 1);
+  assert.equal(sent[0]!.payments?.[0]?.card?.installments, 14);
+});
+
 const signedOut: Answer = () => ({ refused: "Sessão expirada", code: "UNAUTHORIZED" });
 
 void test("without a session nothing typed is lost, and the page says how to go on", async () => {
@@ -179,6 +206,9 @@ void test("a receipt registered with another student says where, one press away"
   ledger.details.payments[charge.receipts[0]!.id] = {
     id: chargeId(90),
     thirdPartyName: null,
+    payerName: "Mãe Inventada",
+    registeredBy: "Secretaria Inventada",
+    registeredOn: "2026-11-25",
     cardFeeCents: 0,
     proofs: [],
     returned: [],
@@ -188,6 +218,8 @@ void test("a receipt registered with another student says where, one press away"
   await openPage(() => ledger);
   await openCharge("26/11/2026");
   assert.match(said(panel()), /Registrado na página de Irmão Inventado/u);
+  assert.match(said(panel()), /Pago por Mãe Inventada/u);
+  assert.match(said(panel()), /Registrado por Secretaria Inventada em 25\/11\/2026/u);
   const link = [...panel().querySelectorAll("a")].find((item) => said(item) === "Irmão Inventado");
   assert.equal(link?.getAttribute("href"), `/alunos/${chargeId(81)}?secao=financeiro`);
 });

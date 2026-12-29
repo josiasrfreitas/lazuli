@@ -81,11 +81,12 @@ const withClass = (ledger: Ledger, { id, stay }: { id: string; stay: ClassStay }
 /** The first class of an enrollment that has none, chosen here and saved to this enrollment. */
 export function ClassPanel({ enrollment }: { enrollment: LedgerEnrollment }): ReactElement {
   const { save, open, today } = useStore();
-  const { studentId } = useLedger();
+  const ledger = useLedger();
+  const { studentId } = ledger;
   const planned = usePlannedClass(studentId);
   const { rooms, chosen, choose, asksStage, from, stay, missing, next } = useFirstClass(enrollment);
   const { id } = enrollment;
-  const title = enrollmentTitle(enrollment);
+  const title = enrollmentTitle(enrollment, ledger);
   if (planned)
     return (
       <Panel note={title} title={copyPt.chooseClass}>

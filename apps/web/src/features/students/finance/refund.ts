@@ -11,7 +11,7 @@ import {
 import { formatMessage } from "../../../i18n/format-message";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import copyPt from "../../../i18n/pt";
-import { chargeLabel, nameOf } from "./texts";
+import { chargeLabel, nameOf, type Told } from "./texts";
 import type { LedgerExtras } from "./use-ledger-saving";
 
 const USUAL_METHOD = "PIX";
@@ -33,11 +33,11 @@ export function refundOf(
       ]
     : [];
 }
-export function refundText(charge: Charge): string {
+export function refundText(charge: Charge, told: Told): string {
   return formatMessage(
     copyPt.ledgerDidGiveBack,
     money(lastHeld(charge)?.cents ?? 0),
-    chargeLabel(charge).toLowerCase(),
+    chargeLabel(charge, told).toLowerCase(),
   );
 }
 
@@ -52,7 +52,7 @@ export function reopenedWords(
     .flatMap((row) => {
       const cents = row.id === from ? 0 : owedIn(after, row.id) - owedIn(before, row.id);
       return cents > 0
-        ? [formatMessage(copyPt.ledgerOwesAgain, nameOf(row), date(row.due), money(cents))]
+        ? [formatMessage(copyPt.ledgerOwesAgain, nameOf(row, after), date(row.due), money(cents))]
         : [];
     })
     .join(" ");
@@ -95,10 +95,10 @@ export function owedOnWords(owed: Expected, on: string): string {
 /** The button says the result, and the history keeps the same thing with the reason. */
 export function fateWords(
   charge: Charge,
-  { fate, stands }: { fate: Fate; stands: boolean },
+  { fate, stands, told }: { fate: Fate; stands: boolean; told: Told },
 ): { action: string; did: string } {
   const cents = money(lastHeld(charge)?.cents ?? 0);
-  const did = refundText(charge);
+  const did = refundText(charge, told);
   if (fate.do === "open") return { action: formatMessage(copyPt.ledgerGiveBackOpen, cents), did };
   if (fate.do === "due") {
     const moved = formatMessage(copyPt.ledgerDidGiveBackDue, did, date(fate.due));

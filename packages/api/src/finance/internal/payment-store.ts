@@ -11,7 +11,7 @@ import { badRequest } from "../../trpc/errors.js";
 import { releaseLeftovers } from "./canceled-leftovers.js";
 import { assertFeeFitsMethod } from "./card-fee.js";
 import { reconcileAfterPayment } from "./settlement-corrections.js";
-import { type FinanceDatabase, toDateOnlyString } from "./shared.js";
+import { moneyBRL, type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
 export type PaymentAllocationInput = {
   installmentId: string;
@@ -81,6 +81,9 @@ export const paymentAllocationSelect = {
   amountCents: true,
 } as const;
 
+/** What the database holds as one amount. */
+const MAX_PAYMENT_CENTS = 2_147_483_647;
+
 export async function persistPayment(input: {
   database: FinanceDatabase;
   values: {
@@ -104,6 +107,10 @@ export async function persistPayment(input: {
   allocationRows: PaymentAllocationInput[];
   staffUserId: string;
 }): Promise<{ paymentEntry: PaymentEntrySummary; allocations: PaymentAllocationSummary[] }> {
+  if (input.values.amountCents > MAX_PAYMENT_CENTS)
+    throw badRequest(
+      `A soma deste pagamento passa do limite de ${moneyBRL(MAX_PAYMENT_CENTS)}. Registre em pagamentos separados.`,
+    );
   const method = await paymentMethodFor(input.database, input.values);
   const externalInstallments = validatedExternalInstallments(
     input.values.externalInstallments,

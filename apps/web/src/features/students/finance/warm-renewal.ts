@@ -5,7 +5,7 @@ import { useStore } from "./store";
 
 export const GOING_FRESH_MS = 60_000;
 
-/** Asked for when the pointer or the focus reaches "Renovar", so the sheet opens already filled. */
+/** Asked for when the pointer or the focus reaches "Nova matrícula", so the sheet opens already filled. */
 export function useWarmRenewal(): () => void {
   const { ledger } = useStore();
   const utils = trpc.useUtils();

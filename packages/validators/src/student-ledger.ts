@@ -17,6 +17,8 @@ const MAX_BOOKS = 20;
 const MIN_REASON = 3;
 const MAX_AGREEMENT = 5000;
 const FULL_PCT = 100;
+/** Percentages are stored with four decimal places; less than this would be stored as none. */
+const SMALLEST_PCT = 0.0001;
 const id = z.string().uuid();
 const WHOLE_CENTS = "Informe o valor em reais e centavos.";
 const cents = z
@@ -72,6 +74,8 @@ export const ledgerEnrollmentSchema = z
     endedOn: civilDateSchema.nullable(),
     /** Null while unknown, and for a full scholarship. */
     monthly: cents.nullable(),
+    /** Agreed by the total of the course; `monthly` is then only the average installment. */
+    byTotal: z.literal(true).optional(),
     /** Tuitions agreed before, oldest first: installments still at one of them follow a change. */
     former: z.array(cents),
     /** Terms by the first due date they rule; `from` null is the beginning of the enrollment. */
@@ -226,6 +230,11 @@ const ledgerDetailsSchema = z
     payer: payerSchema.nullable(),
     /** The student's situation, which ending an enrollment can change. */
     status: studentStatusSchema,
+    /**
+     * By enrollment: the names of its semesters, oldest first. Without any, it is from before the
+     * school registered them.
+     */
+    semesters: z.record(id, z.array(z.string())),
     /** By class stay. */
     openStays: z.record(id, openStaySchema),
     /**
@@ -274,6 +283,10 @@ const ledgerDetailsSchema = z
         .object({
           id,
           thirdPartyName: z.string().nullable(),
+          payerName: z.string(),
+          /** Who typed it in, and the day in São Paulo. */
+          registeredBy: z.string().nullable(),
+          registeredOn: civilDateSchema,
           cardFeeCents: cents,
           proofs: z.array(z.object({ id, fileName: z.string(), contentType: z.string() }).strict()),
           /** The same money also paid other charges, of this student or of others. */
@@ -467,7 +480,11 @@ export const studentLedgerSchema = z
     /** Oldest first. */
     changes: z.array(ledgerChangeSchema),
     /** What the panels offer, so opening one asks nothing from the server. */
-    classes: z.array(z.object({ id, name: z.string() }).strict()),
+    classes: z.array(z.object({ id, name: z.string(), semesterId: id }).strict()),
+    /** For the name of an enrollment that nobody saved yet. */
+    semesters: z.array(
+      z.object({ id, name: z.string(), start: civilDateSchema, end: civilDateSchema }).strict(),
+    ),
     methods: z.array(
       z
         .object({
@@ -592,7 +609,7 @@ const bookSaleSchema = z
     /** Part of the price that is not charged; the charges are what is left. */
     scholarshipPct: z
       .number()
-      .gt(0, "A bolsa é maior que 0%.")
+      .min(SMALLEST_PCT, "A bolsa é maior que 0%.")
       .lt(FULL_PCT, "Para bolsa de 100%, lance o livro sem cobrança.")
       .optional(),
     scholarshipAgreement: z
@@ -641,7 +658,7 @@ export const ledgerSheetSchema = z
     agreedOn: civilDateSchema,
     scholarship: z
       .object({
-        pct: z.number().positive().max(FULL_PCT),
+        pct: z.number().min(SMALLEST_PCT, "A bolsa é maior que 0%.").max(FULL_PCT),
         /** The monthly amount before the scholarship. */
         monthly: cents.positive(),
         agreement: z.string().trim().max(MAX_AGREEMENT).optional(),
@@ -655,7 +672,7 @@ export const ledgerSheetSchema = z
           .object({
             stageId: id,
             semester: z.number().int().min(1).max(MAX_BOOKS),
-            cents: cents.nullable(),
+            cents: cents.positive("Informe um preço maior que zero para o livro.").nullable(),
           })
           .strict(),
       )

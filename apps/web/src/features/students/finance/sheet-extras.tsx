@@ -8,6 +8,7 @@ import { BookPick } from "./book-pick";
 import { useBooks, type BookChoice, type Books } from "./books";
 import { useGoing } from "./going";
 import { useDrag, type Drag } from "./sheet-drag";
+import { ConfirmResale } from "./sheet-resale";
 import { LineCells, LineHead, Overdue, type Change } from "./sheet-line";
 import {
   addedExtra,
@@ -19,13 +20,13 @@ import {
   withPrice,
   type SheetState,
 } from "./sheet-state";
+import { namesIn } from "./sheet-price";
 import { KIND_LABEL, chargeLabel, nameOf } from "./texts";
 import styles from "./sheet-rows.module.css";
 
 type Props = {
   state: SheetState;
   setState: Change;
-  fixing: boolean;
   renewing: boolean;
   contractId: string | null;
   /** Lines that already existed: their book is a sale, no longer a choice. */
@@ -158,7 +159,7 @@ type Named = Pick<Props, "state" | "setState" | "known"> & {
 function ExtraName({ row, books, onBook, state, setState, known }: Named): ReactElement | string {
   if (row.kind === "MATERIAL")
     return known.has(row.id) ? (
-      nameOf(row)
+      nameOf(row, namesIn(state))
     ) : (
       <BookPick
         bare
@@ -215,14 +216,13 @@ function ExtraRow({
   index,
   state,
   setState,
-  fixing,
   known,
 }: Props & Named & { drag: Drag; index: number }): ReactElement {
   const free = row.id in state.gifts;
   return (
     <>
       <tr data-canceled={row.canceled || undefined} data-line={row.id} {...drag.row(row.id, index)}>
-        <td>{drag.grip({ id: row.id, index, name: chargeLabel(row) })}</td>
+        <td>{drag.grip({ id: row.id, index, name: chargeLabel(row, namesIn(state)) })}</td>
         <td className={styles.named}>
           <ExtraName {...{ books, known, onBook, row, setState, state }} />
           {row.canceled ? <small> {copyPt.ledgerCanceledSmall}</small> : null}
@@ -235,12 +235,13 @@ function ExtraRow({
           onDue={(due) => {
             if (due) setState((now) => patched(now, { id: row.id, due }));
           }}
-          onRemove={() => setState((now) => removed(now, { id: row.id, fixing }))}
+          onRemove={() => setState((now) => removed(now, row.id))}
           row={row}
           setState={setState}
           state={state}
         />
       </tr>
+      {known.has(row.id) ? null : <ConfirmResale id={row.id} setState={setState} state={state} />}
       {free ? <WhyFree id={row.id} setState={setState} state={state} /> : null}
     </>
   );

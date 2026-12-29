@@ -1,6 +1,7 @@
 "use client";
 import type { ReactElement, ReactNode } from "react";
 import {
+  enrollmentOf,
   lastHeld,
   statementOf,
   type Account,
@@ -10,28 +11,20 @@ import type { StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { discountReason } from "./reason";
 import { RefundFacts } from "./refund-facts";
 import { ReceiptProofs } from "./receipt-proofs";
-import { useLedger } from "./store";
+import { useLedger, useStore } from "./store";
+import { ROW_LABEL } from "./texts";
 import styles from "./panel.module.css";
 
 type Payment = StudentLedger["details"]["payments"][string];
-type Recorded = Payment["returned"][number];
-type Returned = Pick<Recorded, "on" | "cents"> & Partial<Recorded>;
+type Returning = Payment["returned"][number];
+type Returned = Pick<Returning, "on" | "cents"> & Partial<Returning>;
 /** Opens the way to take one refund off by itself. */
 export type UndoRefund = (refund: { id: string; receiptId: string }) => void;
 type Came = { id: string; on: string; method: string | null; cents: number; returned: Returned[] };
 type Kind = Exclude<StatementRow["kind"], "received" | "returned">;
-const LABEL: Record<Kind, string> = {
-  agreed: copyPt.agreed,
-  discount: copyPt.ledgerDiscountRow,
-  punctual: copyPt.ledgerPunctualityTerm,
-  credit: copyPt.ledgerCredit,
-  lateFee: copyPt.payLateFee,
-  interest: copyPt.interestCharges,
-  forgiven: copyPt.ledgerForgiven,
-  canceled: copyPt.cancelledFeminine,
-};
 const FIRST = new Set<StatementRow["kind"]>(["agreed", "discount", "punctual", "credit"]);
 const sum = (rows: readonly { cents: number }[]): number =>
   rows.reduce((total, { cents }) => total + cents, 0);
@@ -53,6 +46,10 @@ function cameIn(
   });
 }
 
+/** What the end of the enrollment lets go is no discount that somebody gave. */
+const labelOf = (kind: Kind, ended: boolean): string =>
+  kind === "forgiven" && !ended ? copyPt.ledgerOneOffDiscount : ROW_LABEL[kind];
+
 type Ways = {
   /** The receipt that the panel is about to record. */
   entering?: string | undefined;
@@ -60,8 +57,9 @@ type Ways = {
   onFix?: (() => void) | undefined;
   onUndoRefund?: UndoRefund | undefined;
 };
-const line = ({ kind, cents }: { kind: Kind; cents: number }): ReactElement => (
-  <Entry key={kind} label={LABEL[kind]}>
+type Plain = { kind: Kind; cents: number; label: string };
+const line = ({ kind, cents, label }: Plain): ReactElement => (
+  <Entry key={kind} label={label}>
     {kind === "agreed" ? money(cents) : signed(cents)}
   </Entry>
 );
@@ -92,12 +90,12 @@ function CameLine({
           <>
             {id === entering ? `${copyPt.ledgerEntersNow}, ` : ""}
             {`${date(on)}, ${way}`}
-            {onFix ? <Fixing isLast={isLast} onFix={onFix} payment={details.payments[id]} /> : null}
           </>
         }
       >
         {signed(-cents)}
       </Entry>
+      {onFix ? <Fixing isLast={isLast} onFix={onFix} payment={details.payments[id]} /> : null}
       {returned.map((row, index) => (
         <Entry
           key={row.id ?? index}
@@ -116,6 +114,31 @@ function CameLine({
     </div>
   );
 }
+
+/** Who typed it in, and who paid when it was not the student. */
+function Recorded({
+  payment: { payerName, thirdPartyName, registeredBy, registeredOn },
+}: {
+  payment: Payment;
+}): ReactElement | null {
+  const { studentName } = useStore();
+  const isStudent = payerName.trim().toLowerCase() === studentName.trim().toLowerCase();
+  const paidBy = thirdPartyName || isStudent ? null : formatMessage(copyPt.ledgerPaidBy, payerName);
+  const recorded = registeredBy
+    ? formatMessage(copyPt.ledgerRecordedBy, registeredBy, date(registeredOn))
+    : null;
+  const lines = [paidBy, recorded].filter(Boolean);
+  return lines.length > 0 ? (
+    <>
+      {lines.map((text) => (
+        <small className={styles.quiet} key={text}>
+          {text}
+        </small>
+      ))}
+    </>
+  ) : null;
+}
+
 function Fixing({
   isLast,
   payment,
@@ -127,12 +150,15 @@ function Fixing({
 }): ReactElement {
   return (
     <>
-      {isLast ? (
-        <button className={styles.link} onClick={onFix} type="button">
-          {copyPt.ledgerFix}
-        </button>
-      ) : null}
-      {payment ? <ReceiptProofs payment={payment} /> : null}
+      {payment ? <Recorded payment={payment} /> : null}
+      <span className={styles.acts}>
+        {isLast ? (
+          <button className={styles.link} onClick={onFix} type="button">
+            {copyPt.ledgerFix}
+          </button>
+        ) : null}
+        {payment ? <ReceiptProofs payment={payment} /> : null}
+      </span>
     </>
   );
 }
@@ -153,11 +179,17 @@ export function ChargeStatement({
   today: string;
   total: string;
 }): ReactElement {
-  const { details } = useLedger();
+  const ledger = useLedger();
+  const { details } = ledger;
+  const { charge } = account;
+  const ended = Boolean(enrollmentOf(charge, ledger.enrollments)?.endedOn);
+  const reason = discountReason(ledger, charge.id);
   const { rows, left } = statementOf(account, today);
   const came = cameIn(account, { rows, payments: details.payments });
   const plain = rows.flatMap(({ kind, cents }) =>
-    kind === "received" || kind === "returned" ? [] : [{ kind, cents }],
+    kind === "received" || kind === "returned"
+      ? []
+      : [{ kind, cents, label: labelOf(kind, ended) }],
   );
   const moved = came.flatMap(({ cents, returned }) => [
     { cents: -cents },
@@ -179,6 +211,11 @@ export function ChargeStatement({
       ))}
       {extra > 0 ? <Entry label={copyPt.ledgerExcess}>{signed(extra)}</Entry> : null}
       {plain.filter(({ kind }) => !FIRST.has(kind)).map((row) => line(row))}
+      {reason ? (
+        <small className={styles.quiet}>
+          {formatMessage(copyPt.ledgerDiscountBecause, reason)}
+        </small>
+      ) : null}
       <Entry label={total} strong>
         {money(left)}
       </Entry>

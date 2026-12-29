@@ -11,12 +11,14 @@ import styles from "./panel.module.css";
 type Mark = { risk: boolean; why?: NonNullable<LedgerExtras["risks"]>; after?: () => void };
 
 /** Saved on its own, like in the class formation, which reads the same risk. */
-function useRiskSave({ id, start }: LedgerEnrollment): (mark: Mark) => void {
+function useRiskSave(enrollment: LedgerEnrollment): (mark: Mark) => void {
   const { save } = useStore();
-  const { charges, enrollments } = useLedger();
+  const ledger = useLedger();
+  const { charges, enrollments } = ledger;
+  const { id } = enrollment;
   return ({ risk, why, after }) => {
     const what = risk ? copyPt.atRisk : copyPt.renewalSignalRemoved;
-    const text = `${enrollmentTitle({ start })}: ${what.toLowerCase()}`;
+    const text = `${enrollmentTitle(enrollment, ledger)}: ${what.toLowerCase()}`;
     const next = enrollments.map((row) => (row.id === id ? { ...row, risk } : row));
     save({ charges, enrollments: next }, { text, after, extras: why && { risks: why } });
   };
@@ -65,8 +67,8 @@ export function SignalRisk({ enrollment }: { enrollment: LedgerEnrollment }): Re
     });
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={<Button size="sm" type="button" variant="link" />}>
-        {copyPt.signalRisk}
+      <PopoverTrigger render={<Button size="sm" type="button" variant="secondary" />}>
+        {copyPt.signalExitRisk}
       </PopoverTrigger>
       <RiskReasons busy={saving} close={() => setOpen(false)} pick={pick} />
     </Popover>

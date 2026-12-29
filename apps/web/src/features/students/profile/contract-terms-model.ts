@@ -12,7 +12,12 @@ const SCHEMA_PROBE_ID = "00000000-0000-4000-8000-000000000000";
 const TERM_PATH_INDEX = 3;
 
 /** The financial terms a contract copied from the school rule when it was signed. */
-export type ContractTerms = RouterOutputs["finance"]["contractTerms"];
+export type RecordedTerms = RouterOutputs["finance"]["contractTerms"];
+export type ContractTerms = Omit<
+  RecordedTerms,
+  // Changed only in the sheet of the contract.
+  "fixedDiscountCents" | "pricedByTotal"
+>;
 export type TermName = keyof ContractTerms;
 type NumericTerm = Exclude<TermName, "scholarshipAgreement">;
 export type TermForm = Record<TermName, string>;
@@ -52,6 +57,19 @@ export const TERM_GROUPS: readonly {
     ],
   },
 ];
+
+/** The monthly amount and the scholarship over it, which a contract priced by its total has not. */
+const OF_MONTHLY: ReadonlySet<TermName> = new Set<TermName>([
+  "baseMonthlyAmountCents",
+  "scholarshipPct",
+]);
+export const termGroups = (byTotal: boolean): typeof TERM_GROUPS =>
+  byTotal
+    ? TERM_GROUPS.map((group) => ({
+        ...group,
+        fields: group.fields.filter(({ name }) => !OF_MONTHLY.has(name)),
+      }))
+    : TERM_GROUPS;
 
 const LABELS: Record<TermName, string> = {
   ...(Object.fromEntries(
@@ -155,6 +173,9 @@ export function withTerm(
   return { ...next, monthlyAmountCents: fieldText("monthlyAmountCents", charged) };
 }
 
+/** A share of what each installment is worth, not of the ceiling of the school. */
+export const isOfInstallment = (name: TermName): boolean => SHARE_OF[name] === "monthlyAmountCents";
+
 /** The percentage read beside the amount typed. */
 export function shareText(form: TermForm, name: NumericTerm): string {
   const pct = termValue(form, name);
@@ -257,12 +278,55 @@ export function formatTerm(name: TermName, value: number | string | null): strin
   return `${value.toLocaleString("pt-BR", { maximumFractionDigits: PERCENT_DIGITS })}%`;
 }
 
+/** What is agreed for each installment reads in reais, never as a share of their average. */
+function inReais(
+  terms: ContractTerms,
+  { name, fixedDiscountCents }: { name: TermName; fixedDiscountCents: number },
+): string {
+  if (!isOfInstallment(name) || terms[name] === null) return formatTerm(name, terms[name]);
+  const cents = shareCents(termForm(terms), {
+    name: name as NumericTerm,
+    fixedDiscountCents,
+  });
+  return cents === null ? formatTerm(name, terms[name]) : money(cents);
+}
+
 /** Before and after for every term the preview says will change, in form order. */
-export function termChanges(before: ContractTerms, after: ContractTerms): TermChange[] {
+export function termChanges({
+  before,
+  after,
+  totalLess,
+}: {
+  before: ContractTerms;
+  after: ContractTerms;
+  /** The fixed discount of a contract priced by its total, whose shares read in reais. */
+  totalLess?: number | undefined;
+}): TermChange[] {
+  const read = (terms: ContractTerms, name: TermName): string =>
+    totalLess === undefined
+      ? formatTerm(name, terms[name])
+      : inReais(terms, { name, fixedDiscountCents: totalLess });
   return NAMES.filter((name) => before[name] !== after[name]).map((name) => ({
     name,
     label: LABELS[name],
-    before: formatTerm(name, before[name]),
-    after: formatTerm(name, after[name]),
+    before: read(before, name),
+    after: read(after, name),
   }));
+}
+
+/** The tuition paid on time, when the change takes from the discount it has for that. */
+export function onTimeChange(
+  { before, after }: { before: ContractTerms; after: ContractTerms },
+  fixedDiscountCents: number,
+): { before: number; after: number } | null {
+  const pctOf = (terms: ContractTerms): number => terms.punctualityDiscountPct ?? 0;
+  if (pctOf(after) >= pctOf(before)) return null;
+  const priceOf = (terms: ContractTerms): number =>
+    priceAfterDiscountCents(
+      Math.max(0, (terms.monthlyAmountCents ?? 0) - fixedDiscountCents),
+      pctOf(terms),
+    );
+  const prices = { before: priceOf(before), after: priceOf(after) };
+  const says = prices.before > 0 && prices.after > 0 && prices.before !== prices.after;
+  return says ? prices : null;
 }

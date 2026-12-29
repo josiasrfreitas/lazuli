@@ -273,7 +273,8 @@ export function mistakeOf(
   closing: LedgerClosing;
   unpaid: number;
   receipts: number;
-  attended: string[];
+  /** The classes that do not leave with it. */
+  attended: ClassStay[];
   /** The attended class is all there is of this enrollment. */
   blocked: boolean;
 } {
@@ -282,7 +283,7 @@ export function mistakeOf(
   const never = enrollment.classes.filter(({ id }) => openStays[id] && !openStays[id].attended);
   const ids = new Set(never.flatMap(({ id }) => [id, ...(openStays[id]?.entries ?? [])]));
   const leaving = [...ids].map((stayId) => ({ stayId, on: null }));
-  const attended = enrollment.classes.filter(({ id }) => !ids.has(id)).map(({ name }) => name);
+  const attended = enrollment.classes.filter(({ id }) => !ids.has(id));
   const next = removeEnrollment<LedgerFacts>(ledger, { enrollmentId, leaving });
   const own = ledger.charges.filter((row) => row.enrollmentId === enrollmentId);
   const receipts = own.filter((row) => isPaid(row)).length;

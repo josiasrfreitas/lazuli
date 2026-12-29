@@ -27,7 +27,8 @@ import { Notice, Panel } from "./panel";
 import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
 import { staysWords } from "./stays";
 import { useActions, useLedger, useNewIds, useProposal, useStore } from "./store";
-import { plural } from "./texts";
+import { unfitCharge } from "./terms-fit";
+import { chargeLabel, plural, unfitWords } from "./texts";
 import type { Ledger } from "./use-ledger-saving";
 import styles from "./panel.module.css";
 
@@ -164,6 +165,18 @@ function MovedDates({
   );
 }
 
+/** The first of them that cannot be as it is asked, by its name. */
+function overWords(ledger: LedgerFacts, next: LedgerFacts): string | null {
+  const unfit = unfitCharge(ledger, next);
+  return unfit && `${chargeLabel(unfit.charge, ledger)}: ${unfitWords(unfit)}`;
+}
+const isReady = (asked: {
+  changed: boolean;
+  over: string | null;
+  reason: string;
+  length: number;
+}): boolean => asked.changed && asked.over === null && reasonGiven(asked.reason, asked.length);
+
 /** The same deed for every picked line. */
 export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
   const { save, today } = useStore();
@@ -184,6 +197,8 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
   const set = (patch: Partial<Form>): void => setForm((now) => ({ ...now, ...patch }));
   const work = workOf(ledger, { form, ids, today, newId });
   const { ledger: next, kept, surplus } = work[form.why];
+  const over = overWords(ledger, next);
+  const [typing, setTyping] = useState(false);
   const reached = rows.filter((row) => !kept.some(({ charge }) => charge.id === row.id));
   const length = lengthOf(deed, { ledger, rows: reached });
   const changed = hasMoved(next, ledger);
@@ -199,6 +214,7 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
         </Button>
       }
       closable={false}
+      onTyping={setTyping}
       note={formatMessage(
         paying ? copyPt.ledgerOpenBefore : copyPt.formatOutstanding,
         money(owedOf(ledger, { rows, today })),
@@ -206,13 +222,13 @@ export function ManyPanel({ ids }: { ids: readonly string[] }): ReactElement {
       onSubmit={() =>
         save(next, { text: didWords(form, { work, count: reached.length }), after: clear })
       }
-      ready={changed && reasonGiven(reason, length)}
+      ready={isReady({ changed, over, reason, length })}
       saves
       sentence={<>{sentenceOf({ paying, changed, count: reached.length, of: rows.length })}</>}
       title={plural(rows.length, [copyPt.ledgerChargeOne, copyPt.formatPayCharges])}
       tone={tone}
     >
-      <Asked form={form} rows={rows} set={set} />
+      <Asked form={form} over={typing ? null : over} rows={rows} set={set} />
       {deed === "dates" && changed ? <MovedDates after={next} reached={reached} /> : null}
       <Consequences {...{ form, set, work, rows, reached }} surplus={surplus} kept={kept} />
       {length > 0 ? (
@@ -242,7 +258,12 @@ function Asked({
   form: { deed, cents, months },
   set,
   rows,
-}: Setting & { rows: Charge[] }): ReactElement {
+  over,
+}: Setting & {
+  rows: Charge[];
+  /** Why one of them cannot have this amount. */
+  over: string | null;
+}): ReactElement {
   const { today } = useStore();
   const ledger = useLedger();
   const late = rows.filter((row) => isOverdue(accountOf(ledger, row), today)).map(({ id }) => id);
@@ -257,9 +278,15 @@ function Asked({
       />
       {late.length > 0 ? <Negotiate chargeIds={late} /> : null}
       {deed === "cents" ? (
-        <Field label={copyPt.ledgerNewAmountEach}>
+        <Field hint={over} label={copyPt.ledgerNewAmountEach} wrong>
           {(id) => (
-            <Money autoFocus id={id} onChange={(next) => set({ cents: next })} value={cents} />
+            <Money
+              autoFocus
+              id={id}
+              invalid={over !== null}
+              onChange={(next) => set({ cents: next })}
+              value={cents}
+            />
           )}
         </Field>
       ) : null}

@@ -14,8 +14,14 @@ const dateBR = (date: string): string => date.split("-").toReversed().join("/");
 type Removed = TuitionChange["removed"][number];
 type Moved = TuitionChange["moved"][number];
 
+/** The amount as the contract lists it: the fixed discount is a condition of its own. */
+const listed = (
+  cents: number,
+  { fixedDiscountCents = 0 }: { fixedDiscountCents?: number | undefined },
+): string => money(cents + fixedDiscountCents);
+
 function removalText(line: Removed): string {
-  return `Parcela ${line.sequenceNumber} removida: ${dateBR(line.dueDate)}, ${money(line.amountCents)}`;
+  return `Parcela ${line.sequenceNumber} removida: ${dateBR(line.dueDate)}, ${listed(line.amountCents, line)}`;
 }
 
 function moveText(line: Moved, materialName: string | null): string {
@@ -23,7 +29,9 @@ function moveText(line: Moved, materialName: string | null): string {
   if (line.dueDate !== line.resultingDueDate)
     changes.push(`vencimento de ${dateBR(line.dueDate)} para ${dateBR(line.resultingDueDate)}`);
   if (line.nominalChangeCents !== 0)
-    changes.push(`valor de ${money(line.amountCents)} para ${money(line.resultingAmountCents)}`);
+    changes.push(
+      `valor de ${listed(line.amountCents, line)} para ${listed(line.resultingAmountCents, line)}`,
+    );
   const name = materialName ? `${materialName}, parcela` : "Parcela";
   return `${name} ${line.sequenceNumber}: ${changes.join(" e ")}`;
 }
@@ -34,16 +42,18 @@ function installmentTexts(tuition: TuitionChange[]): string[] {
     ...removed.map((line) => removalText(line)),
     ...added.map(
       (line) =>
-        `Parcela ${line.sequenceNumber} criada: ${dateBR(line.dueDate)}, ${money(line.amountCents)}`,
+        `Parcela ${line.sequenceNumber} criada: ${dateBR(line.dueDate)}, ${listed(line.amountCents, line)}`,
     ),
   ]);
 }
 
 type Agreed = ReturnType<typeof previewTerms>["before"];
-const TERMS: [Exclude<keyof Agreed, "scholarshipAgreement">, string][] = [
+type Named = Exclude<keyof Agreed, "scholarshipAgreement" | "pricedByTotal">;
+const TERMS: [Named, string][] = [
   ["baseMonthlyAmountCents", "Mensalidade antes da bolsa"],
   ["monthlyAmountCents", "Mensalidade"],
   ["scholarshipPct", "Bolsa"],
+  ["fixedDiscountCents", "Desconto fixo"],
   ["punctualityDiscountPct", "Desconto de pontualidade"],
   ["interestRatePctMonthly", "Juros por mês de atraso"],
   ["fixedLateFeeCents", "Multa por atraso"],
@@ -52,26 +62,53 @@ const TERMS: [Exclude<keyof Agreed, "scholarshipAgreement">, string][] = [
   ["maximumDiscountPct", "Desconto máximo"],
   ["standardPunctualityDiscountPct", "Pontualidade padrão da escola"],
 ];
-const OF_TUITION = new Set<keyof Agreed>(["punctualityDiscountPct", "interestRatePctMonthly"]);
+const OF_TUITION = new Set<Named>(["punctualityDiscountPct", "interestRatePctMonthly"]);
 const PERCENT_DIGITS = 4;
+type AgreedTerms = { before: Agreed; after: Agreed };
 
-type AgreedTerms = { before: Agreed; after: Agreed; fixedDiscountCents: number };
+/** A percentage of the tuition in reais, as it is agreed; null when it is not one. */
+function inReais(terms: Agreed, name: Named): string | null {
+  const value = terms[name];
+  const base = Math.max(0, (terms.monthlyAmountCents ?? 0) - (terms.fixedDiscountCents ?? 0));
+  return OF_TUITION.has(name) && value !== null && base > 0
+    ? money(base - priceAfterDiscountCents(base, value))
+    : null;
+}
+function valueOf(terms: Agreed, name: Named): string {
+  const value = terms[name];
+  if (value === null) return "não combinado";
+  if (name.endsWith("Cents")) return money(value);
+  const percent = `${value.toLocaleString("pt-BR", { maximumFractionDigits: PERCENT_DIGITS })}%`;
+  const reais = inReais(terms, name);
+  if (reais === null) return percent;
+  // Over the average of a total, the percentage says nothing about any installment.
+  return terms.pricedByTotal ? reais : `${reais} (${percent})`;
+}
+
+/** Whether staff would read another value: the same reais over another amount are the same term. */
+function changedTerm({ before, after }: AgreedTerms, name: Named): boolean {
+  if (before[name] === after[name]) return false;
+  const reais = inReais(before, name);
+  if (reais !== null && reais === inReais(after, name)) return false;
+  // Without a scholarship it is the monthly amount, told once.
+  return name !== "baseMonthlyAmountCents" || before.scholarshipPct > 0 || after.scholarshipPct > 0;
+}
 
 /** Each condition that became another, in reais where it is agreed in reais. */
-function termsTexts({ before, after, fixedDiscountCents }: AgreedTerms): string[] {
-  const valueOf = (terms: Agreed, name: (typeof TERMS)[number][0]): string => {
-    const value = terms[name];
-    if (value === null) return "não combinado";
-    if (name.endsWith("Cents")) return money(value);
-    const percent = `${value.toLocaleString("pt-BR", { maximumFractionDigits: PERCENT_DIGITS })}%`;
-    const base = Math.max(0, (terms.monthlyAmountCents ?? 0) - fixedDiscountCents);
-    return OF_TUITION.has(name) && base > 0
-      ? `${money(base - priceAfterDiscountCents(base, value))} (${percent})`
-      : percent;
-  };
-  const lines = TERMS.filter(([name]) => before[name] !== after[name]).map(
-    ([name, label]) => `${label} de ${valueOf(before, name)} para ${valueOf(after, name)}`,
+function termsTexts(terms: AgreedTerms): string[] {
+  const { before, after } = terms;
+  const labelOf = (name: Named, label: string): string =>
+    name === "monthlyAmountCents" && after.pricedByTotal ? "Média das parcelas" : label;
+  const lines = TERMS.filter(([name]) => changedTerm(terms, name)).map(
+    ([name, label]) =>
+      `${labelOf(name, label)} de ${valueOf(before, name)} para ${valueOf(after, name)}`,
   );
+  if (before.pricedByTotal !== after.pricedByTotal)
+    lines.unshift(
+      after.pricedByTotal
+        ? "Valor combinado por mês passa a ser pelo total"
+        : "Valor combinado pelo total passa a ser por mês",
+    );
   // What staff wrote may be long, and it is in the contract.
   return before.scholarshipAgreement === after.scholarshipAgreement
     ? lines

@@ -44,7 +44,13 @@ void it("offers to fill a grade or attendance only when the server asks for it",
 type Enrollment = NonNullable<PersonDetail["enrollment"]>;
 const covered: Enrollment = {
   semester: "2027.1",
-  current: { id: "e", start: "2027-02-01", end: "2027-12-15", agreed: true },
+  current: {
+    id: "e",
+    start: "2027-02-01",
+    end: "2027-12-15",
+    agreed: true,
+    semesters: ["2027.1", "2027.2"],
+  },
   last: null,
   fee: { state: "paid", on: null },
   book: { state: "paid", on: null },
@@ -88,7 +94,7 @@ void it("says once that the semester has no contract, beside the enrollment that
     {
       ...covered,
       current: null,
-      last: { id: "p", start: "2026-02-01", end: "2026-12-15" },
+      last: { id: "p", start: "2026-02-01", end: "2026-12-15", semesters: ["2026.1", "2026.2"] },
       fee: null,
       book: null,
     },

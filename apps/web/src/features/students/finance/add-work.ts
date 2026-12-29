@@ -2,6 +2,7 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import {
   accountOf,
   balanceOf,
+  expectedOn,
   stretched,
   suggestEnrollment,
   withPaidAddition,
@@ -14,6 +15,8 @@ import copyPt from "../../../i18n/pt";
 import {
   additionOf,
   feeOf,
+  isCounted,
+  mostTimes,
   payerOf,
   pctOf,
   timesOf,
@@ -23,7 +26,9 @@ import {
 import type { BookChoice, useBooks } from "./books";
 import { payerLacks, type Payer } from "./payer";
 import { hasFullScholarship } from "./scholarship";
-import { nameOf } from "./texts";
+import { unfitCharge, type UnfitCharge } from "./terms-fit";
+import { nameOf, unfitWords } from "./texts";
+import { isWhole } from "./whole-number";
 import type { Ledger } from "./use-ledger-saving";
 
 /** Above any installment, for the charge that takes what was paid beyond the amount. */
@@ -56,11 +61,16 @@ export type Books = ReturnType<typeof useBooks>;
 export const bookIn = ({ stageId, name }: BookChoice, books: Books): BookChoice =>
   stageId ? { stageId, name: books.nameOf(stageId) ?? name } : { stageId, name };
 
+/** What was already agreed for that kind of charge; the price of a book is in the catalog. */
+const knownAmount = (kind: AddForm["kind"], enrollment: LedgerEnrollment | null): number | null =>
+  (kind === "TUITION" && enrollment?.agreed && enrollment.monthly) || null;
+
 type Choices = {
   form: AddForm;
   /** The catalog book being sold. */
   selling: string | null;
   enrollment: LedgerEnrollment | null;
+  /** What the system already knows it costs, suggested while nobody types another amount. */
   price: number | null;
   cents: number | null;
   asksPayer: boolean;
@@ -78,7 +88,7 @@ export function choicesOf(
       ? suggestEnrollment(enrollments, due)
       : (enrollments.find(({ id }) => id === choice) ?? null);
   const contractId = enrollment?.contractId ?? null;
-  const price = selling ? books.priceOf(selling, contractId) : null;
+  const price = selling ? books.priceOf(selling, contractId) : knownAmount(form.kind, enrollment);
   return {
     form,
     selling,
@@ -97,10 +107,26 @@ export type Work = Choices & {
   fee: Charge | null;
   times: number;
   next: LedgerFacts;
+  /** Where the amount came from, and what is left of it when paid on time. */
+  source: string | null;
+  /** Why the amount cannot be charged with what was agreed for the enrollment. */
+  over: string | null;
+  /** Why it cannot be charged in that many times. */
+  wrongTimes: string | null;
 };
 export function workOf(
   ledger: Ledger,
-  { choices, newId, today }: { choices: Choices; newId: (index: number) => string; today: string },
+  {
+    choices,
+    newId,
+    today,
+    isAgreed,
+  }: {
+    choices: Choices;
+    newId: (index: number) => string;
+    today: string;
+    isAgreed: Books["isAgreed"];
+  },
 ): Work {
   const { form, enrollment, cents, price, asksPayer, sold } = choices;
   const { kind } = form;
@@ -119,13 +145,54 @@ export function workOf(
     enrollmentId: kind === "TUITION" ? (enrollment?.id ?? null) : null,
     apart: newId(APART),
   });
+  const fee = feeOf(ledger, { kind, enrollment });
+  const unfit = fee ? null : unfitCharge(ledger, next);
   return {
     ...choices,
     added,
-    fee: feeOf(ledger, { kind, enrollment }),
+    fee,
     times: timesOf(form),
     next,
+    ...amountWords(unfit, () => sourceOf(next, { choices, first: added.rows[0], isAgreed })),
+    wrongTimes:
+      added.free || isCounted(form)
+        ? null
+        : formatMessage(
+            form.count === "" || isWhole(form.count)
+              ? copyPt.ledgerTimesRange
+              : copyPt.ledgerTimesWhole,
+            mostTimes(kind),
+          ),
   };
+}
+
+/** Under the amount there is why it does not fit or where it came from, never both. */
+const amountWords = (
+  unfit: UnfitCharge | null,
+  source: () => string | null,
+): Pick<Work, "source" | "over"> =>
+  unfit ? { source: null, over: unfitWords(unfit) } : { source: source(), over: null };
+
+type Source = { choices: Choices; first: Charge | undefined; isAgreed: Books["isAgreed"] };
+function sourceOf(next: LedgerFacts, { choices, first, isAgreed }: Source): string | null {
+  const { cents, price, selling, enrollment } = choices;
+  if (!cents) return null;
+  let from: string | null = null;
+  if (cents === price) {
+    from = copyPt.ledgerAmountAgreed;
+    if (selling)
+      from = isAgreed(selling, enrollment?.contractId ?? null)
+        ? copyPt.ledgerAmountOfPlan
+        : copyPt.ledgerAmountOfBook;
+  }
+  const row = next.charges.find(({ id }) => id === first?.id);
+  // As if nothing had been received yet, since that is what the amount stands for.
+  const onTime = row ? expectedOn(accountOf(next, { ...row, receipts: [] }), row.due).total : cents;
+  return (
+    [from, onTime < cents && formatMessage(copyPt.ledgerAmountOnTime, money(onTime))]
+      .filter(Boolean)
+      .join(" ") || null
+  );
 }
 
 const eachOf = ({ added: { rows }, cents }: Work): string => money(rows[0]?.cents ?? cents ?? 0);
@@ -184,7 +251,10 @@ export function didWords(work: Work): string {
   const { kind, book, due } = work.form;
   const { rows, total, free } = work.added;
   if (free) return formatMessage(copyPt.ledgerDidGiveBook, book.name);
-  const what = nameOf({ kind, description: rows[0]?.description ?? book.name });
+  const what = nameOf(
+    { kind, description: rows[0]?.description ?? book.name, enrollmentId: rows[0]?.enrollmentId },
+    work.next,
+  );
   return work.times > 1
     ? formatMessage(copyPt.ledgerDidAddMany, what, partsWords(work), money(total), date(due))
     : formatMessage(copyPt.ledgerDidAdd, what, eachOf(work), date(due));

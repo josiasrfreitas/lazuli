@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@lazuli/db";
+import { lastDayOf, semestersWithComing } from "@lazuli/domain/registration-semesters";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { holdsBack } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
@@ -81,13 +82,14 @@ function periodOf(
 
 function agreementOf(
   contract?: ContractRow,
-): Pick<LedgerEnrollment, "contractId" | "agreed" | "monthly" | "former" | "rules"> {
+): Pick<LedgerEnrollment, "contractId" | "agreed" | "monthly" | "byTotal" | "former" | "rules"> {
   if (!contract) return { contractId: null, agreed: false, monthly: null, former: [], rules: [] };
   const monthly = contract.monthlyCents || null;
   return {
     contractId: contract.id,
     agreed: true,
     monthly,
+    ...(contract.byTotal && { byTotal: true }),
     former: [],
     rules: [{ from: null, terms: termsOn(monthly, contract) }],
   };
@@ -129,6 +131,30 @@ function creditsOf({ holdings }: LedgerRows, frame: Frame): LedgerEnrollment["cr
     )
     .map(({ from, cents }) => ({ from, cents }))
     .toSorted((left, right) => left.from.localeCompare(right.from));
+}
+
+/**
+ * The ones on record, and the ones it goes on to that the school has not registered yet. A contract
+ * nobody recorded an enrollment of has all of them worked out here.
+ */
+function semestersIn(
+  { registrations, stays, semesters }: LedgerRows,
+  enrollments: LedgerEnrollment[],
+): StudentLedger["details"]["semesters"] {
+  const saved = new Map(registrations.map((row) => [row.id, row.semesters]));
+  const semesterOf = new Map(stays.map((stay) => [stay.id, stay.semesterId]));
+  return Object.fromEntries(
+    enrollments.map(({ id, start, end, endedOn, classes }) => {
+      const known = saved.get(id) ?? [];
+      const classSemesterIds = classes.flatMap((stay) => semesterOf.get(stay.id) ?? []);
+      const all = semestersWithComing(
+        { start, end: lastDayOf({ end, endedOn }), classSemesterIds },
+        semesters,
+      );
+      const rest = known.length > 0 ? all.filter(({ recorded }) => !recorded) : all;
+      return [id, [...known, ...rest.map(({ name }) => name)]];
+    }),
+  );
 }
 
 /** A class with no contract at all is an enrollment of its own, waiting for the agreement. */
@@ -242,9 +268,11 @@ export function buildLedger(
     timelines,
     details: {
       ...ledgerDetails(rows, new Map(rows.contracts.map((row) => [row.id, enrollmentIdOf(row)]))),
+      semesters: semestersIn(rows, enrollments),
       ...(unmatched.length > 0 && { unmatched: Object.fromEntries(unmatched) }),
     },
     classes: rows.classes,
+    semesters: rows.semesters,
     methods: rows.methods,
     cardFees: rows.cardRates
       ? readMaterialCardFeeRates(rows.cardRates.byTimes, rows.cardRates.pct)

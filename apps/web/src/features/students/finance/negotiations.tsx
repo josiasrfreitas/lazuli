@@ -39,7 +39,7 @@ export function negotiationsOf({ details }: Pick<Ledger, "details">): Negotiatio
 
 function subject(ledger: Ledger, { rows }: Negotiation): string {
   const charge = ledger.charges.find(({ id }) => id === rows[0]!.chargeId);
-  if (rows.length === 1 && charge) return chargeLabel(charge).toLowerCase();
+  if (rows.length === 1 && charge) return chargeLabel(charge, ledger).toLowerCase();
   return plural(rows.length, [copyPt.blocksInstallment, copyPt.formatInstallments]);
 }
 export const negotiationWords = (ledger: Ledger, negotiation: Negotiation): string =>
@@ -112,7 +112,7 @@ export function Negotiations({ rows }: { rows: Negotiation[] }): ReactElement {
               <div key={row.id}>
                 <ul className={styles.values}>
                   <li>
-                    {several ? `${chargeLabel(charge)}, ` : ""}
+                    {several ? `${chargeLabel(charge, ledger)}, ` : ""}
                     {several ? givenWords(row).toLowerCase() : givenWords(row)}
                   </li>
                 </ul>

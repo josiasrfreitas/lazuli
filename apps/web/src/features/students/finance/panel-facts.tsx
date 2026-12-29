@@ -15,10 +15,13 @@ import { Choice, Field, Pick } from "./inputs";
 import { proofRead, samePerson, type CardTerms, type ProofRead } from "./payment-facts";
 import { useStore } from "./store";
 import type { ReceiptForm } from "./use-receipt";
+import { countText, isWhole } from "./whole-number";
 import styles from "./panel.module.css";
 
 const USUAL_TIMES = 12;
-const MAX_TIMES_DIGITS = 2;
+const MAX_TIMES = 99;
+/** Room for a wrong one to be seen as it was typed. */
+const MAX_TIMES_DIGITS = 4;
 const MAX_PCT_LENGTH = 7;
 const OTHER = "other";
 
@@ -83,25 +86,36 @@ export function CardFacts({ form }: { form: ReceiptForm }): ReactElement | null 
   );
 }
 
+const isTimes = (text: string): boolean =>
+  isWhole(text) && Number(text) >= 1 && Number(text) <= MAX_TIMES;
+
 function Times({ card, form }: { card: CardTerms; form: ReceiptForm }): ReactElement {
   const { times, fee } = card;
   const total = fee?.chargedCents ?? form.cents ?? 0;
   const [other, setOther] = useState(times > USUAL_TIMES);
   const [text, setText] = useState(String(times));
+  const wrong = text !== "" && !isTimes(text);
   if (other)
     return (
-      <Field hint={timesLabel(times, total)} label={copyPt.byCard}>
+      <Field
+        hint={wrong ? formatMessage(copyPt.ledgerTimesWhole, MAX_TIMES) : timesLabel(times, total)}
+        label={copyPt.byCard}
+        wrong={wrong}
+      >
         {(id) => (
           <Input
             autoComplete="off"
             autoFocus
             id={id}
             inputMode="numeric"
+            invalid={wrong}
+            // The button of the form reads it: see `dateWaits`.
+            data-unsettled={wrong || undefined}
             maxLength={MAX_TIMES_DIGITS}
             onChange={(event) => {
-              const next = event.target.value.replaceAll(/\D/gu, "");
+              const next = countText(event.target.value);
               setText(next);
-              form.setFacts({ times: Math.max(1, Number(next)) });
+              if (next === "" || isTimes(next)) form.setFacts({ times: Number(next) || 1 });
             }}
             onFocus={(event) => event.target.select()}
             size="sm"

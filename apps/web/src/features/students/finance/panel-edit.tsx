@@ -24,6 +24,7 @@ import {
   type Edited,
   type Kept,
   type LedgerFacts,
+  termOf,
 } from "@lazuli/domain/student-ledger";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -43,11 +44,12 @@ import {
 import { Choice, DueStep, Field, Money } from "./inputs";
 import { editKey, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
-import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
+import { DISCOUNT_REASON, ReasonAsked, reasonGiven, reasonLength, withReason } from "./reason";
 import { Resumed } from "./resumed";
 import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
-import { chargeLabel, movedWords, plural } from "./texts";
+import { unfitCharge, type UnfitCharge } from "./terms-fit";
+import { chargeLabel, movedWords, plural, unfitWords, type Told } from "./texts";
 import styles from "./panel.module.css";
 
 /** The ones after this one that still owe, but keep their date, or their amount. */
@@ -137,8 +139,12 @@ type Form = Omit<Work, "more" | "wrong"> &
     step: (months: number) => void;
     stays: string | null;
     next: LedgerFacts;
+    /** A term that does not fit in the amount, of this one or of one that changes with it. */
+    unfit: UnfitCharge | null;
     changed: boolean;
     facts: ReturnType<typeof whyFacts>;
+    /** More is let go of this charge than before. */
+    discounted: boolean;
     /** How long the reason has to be; nothing when none is asked. */
     length: number;
     ready: boolean;
@@ -175,8 +181,13 @@ function useEdit(charge: Charge): Form {
   const { fields, why, reason } = typed;
   const { more, wrong, ...work } = workOf(ledger, { charge, typed, today });
   const { ledger: next, asked, surplus, moved, count } = why === "more" ? more : wrong;
+  const unfit = unfitCharge(ledger, next);
   const what = work.dateChanged ? "date" : "cents";
-  const length = work.amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0;
+  const discounted = isDiscounted(ledger, { charge, fields });
+  const length = Math.max(
+    work.amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0,
+    discounted ? DISCOUNT_REASON : 0,
+  );
   return {
     ...work,
     typing,
@@ -196,6 +207,7 @@ function useEdit(charge: Charge): Form {
       })),
     stays: work.wide ? staysWords(staysOf(ledger, { charge, what }), what) : null,
     next,
+    unfit,
     asked,
     surplus,
     moved,
@@ -207,9 +219,18 @@ function useEdit(charge: Charge): Form {
       { asked: more.asked, today },
     ),
     reason,
+    discounted,
     length,
-    ready: hasAmount(fields) && reasonGiven(reason, length),
+    ready: hasAmount(fields) && !unfit && reasonGiven(reason, length),
   };
+}
+function isDiscounted(
+  { enrollments }: LedgerFacts,
+  { charge, fields }: { charge: Charge; fields: Fields },
+): boolean {
+  const enrollment = enrollmentOf(charge, enrollments);
+  const after = termOf({ charge: { ...charge, own: fields.own }, enrollment }, "discount") ?? 0;
+  return after > (termOf({ charge, enrollment }, "discount") ?? 0);
 }
 const hasMoved = (next: LedgerFacts, ledger: LedgerFacts): boolean =>
   !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments);
@@ -255,12 +276,32 @@ function MoneyIn({ charge, form }: { charge: Charge; form: Form }): ReactElement
   );
 }
 
+/** Beside the button: why it is off, or that the result is in the list. */
+function sentenceOf(
+  { unfit, changed, discounted, reason, length }: Form,
+  { id, reached, told }: { id: string; reached: string; told: Told },
+): string {
+  // One of the next ones is told by its name.
+  if (unfit)
+    return unfit.charge.id === id
+      ? unfitWords(unfit)
+      : `${chargeLabel(unfit.charge, told)}: ${unfitWords(unfit)}`;
+  if (discounted && !reasonGiven(reason, length)) return copyPt.ledgerDiscountNeedsReason;
+  // Whom it reaches is said beside the choice, and one sentence is enough.
+  return changed && !reached ? copyPt.ledgerInPencil : "";
+}
+
+const isOf = ({ id }: Charge, unfit: UnfitCharge | null): UnfitCharge | null =>
+  unfit?.charge.id === id ? unfit : null;
+
 export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement }): ReactElement {
   const { open, save } = useStore();
   const ledger = useLedger();
   const { enrollments } = ledger;
   const form = useEdit(charge);
   const [deed, setDeed] = useState<EditDeed | null>(null);
+  const [writing, setWriting] = useState(false);
+  const unfit = writing ? null : form.unfit;
   const { fields, set, typing, changed, next } = form;
   useProposal(changed && !deed ? next : null);
   if (deed) return <DeedPanel charge={charge} deed={deed} onBack={() => setDeed(null)} />;
@@ -268,8 +309,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
   return (
     <Panel
       {...(changed ? { action: copyPt.saveTransferToReview } : {})}
-      // Whom it reaches is said beside the choice, and one sentence is enough.
-      sentence={changed && !reached ? copyPt.ledgerInPencil : ""}
+      sentence={sentenceOf({ ...form, unfit }, { id: charge.id, reached, told: ledger })}
       note={
         <>
           <Subtitle charge={charge} fields={fields} />
@@ -278,11 +318,12 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
       }
       onSubmit={() =>
         save(next, {
-          text: didWords(form, chargeLabel(charge)),
+          text: didWords(form, chargeLabel(charge, ledger)),
           after: () => open({ kind: "charge", id: charge.id, tab: "edit" }),
           extras: { saved: typing.forget },
         })
       }
+      onTyping={setWriting}
       ready={form.ready}
       saves
       title={copyPt.ledgerChangeCharge}
@@ -295,11 +336,6 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
         <WhyChanged {...form.facts} onChange={(why) => typing.set({ why })} value={form.why} />
       ) : null}
       <MoneyIn charge={charge} form={form} />
-      {form.length > 0 ? (
-        <div className={styles.enter}>
-          <ReasonField onChange={(reason) => typing.set({ reason })} value={form.reason} />
-        </div>
-      ) : null}
       <Words charge={charge} fields={fields} set={set} />
       <Identity charge={charge} fields={fields} set={set} />
       {isPaid(charge) ? null : (
@@ -308,10 +344,24 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           charge={{ ...charge, own: fields.own }}
           enrollment={enrollmentOf(charge, enrollments)}
           onChange={(own) => set({ own })}
+          unfit={isOf(charge, unfit)}
         />
       )}
+      <WhyAsked form={form} />
       <Deeds charge={charge} onDeed={setDeed} />
     </Panel>
+  );
+}
+
+/** Another amount and a bigger discount both say why. */
+function WhyAsked({ form }: { form: Form }): ReactElement | null {
+  if (form.length <= 0) return null;
+  return (
+    <ReasonAsked
+      {...(form.discounted && !form.amountChanged && { label: copyPt.ledgerDiscountReason })}
+      onChange={(reason) => form.typing.set({ reason })}
+      value={form.reason}
+    />
   );
 }
 
@@ -388,21 +438,28 @@ function Deeds({
   const reactivate = (): void => {
     const deed = { do: "reactivate" } as const;
     const next = editMany<LedgerFacts>(ledger, { ids: [charge.id], deed, today });
-    save(next.ledger, { text: formatMessage(copyPt.ledgerDidReactivate, chargeLabel(charge)) });
+    save(next.ledger, {
+      text: formatMessage(copyPt.ledgerDidReactivate, chargeLabel(charge, ledger)),
+    });
   };
   return (
     <div className={styles.pair}>
       {charge.canceled ? (
-        <Button disabled={saving} onClick={reactivate} size="sm" type="button" variant="ghost">
+        <Button disabled={saving} onClick={reactivate} size="sm" type="button" variant="secondary">
           {copyPt.ledgerReactivate}
         </Button>
       ) : null}
       {takesMoney(accountOf(ledger, charge)) ? (
-        <Button onClick={() => onDeed("cancel")} size="sm" type="button" variant="ghost">
+        <Button onClick={() => onDeed("cancel")} size="sm" type="button" variant="secondary">
           {copyPt.ledgerCancelCharge}
         </Button>
       ) : null}
-      <Button onClick={() => onDeed("remove")} size="sm" type="button" variant="destructive-ghost">
+      <Button
+        onClick={() => onDeed("remove")}
+        size="sm"
+        type="button"
+        variant="destructive-outline"
+      >
         {copyPt.delete}
       </Button>
     </div>

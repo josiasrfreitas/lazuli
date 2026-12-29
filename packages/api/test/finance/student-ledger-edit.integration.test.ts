@@ -550,3 +550,61 @@ void test("an installment keeps its number when it is given time, on every scree
     assert.deepEqual(await numbers(), { [first]: "1 de 3", [last]: "3 de 3" });
   });
 });
+
+void test("terms that pass what the charge is worth are refused saying what to change", async () => {
+  const refused: { change: Partial<LedgerCharge>; why: RegExp }[] = [
+    { change: { own: { discount: 60_000 } }, why: /R\$\s600,00 é maior.*Diminua o desconto/u },
+    { change: { own: { discount: 28_000, punctuality: 3_000 } }, why: /Diminua um dos dois/u },
+    { change: { own: { punctuality: 30_001 } }, why: /Diminua o desconto em dia/u },
+    { change: { cents: 1_000 }, why: /em dia de R\$\s30,00 é maior que o valor de R\$\s10,00/u },
+    { change: { own: { interest: 2_147_483_647 } }, why: /Diminua os juros/u },
+  ];
+  for (const { change, why } of refused)
+    await run(async (page, scene) => {
+      const later = idsOf(scene)[2];
+      const { own } = page.charge(later);
+      // The contract of the fixture asks for another tuition: these are what 10% of R$ 300 is.
+      const terms = { ...own, punctuality: 3_000, ...change.own };
+      await assert.rejects(page.change(later, { ...change, own: terms }), {
+        code: "BAD_REQUEST",
+        message: why,
+      });
+    });
+});
+
+void test("a discount of the whole charge is saved, undone, and leaves the other terms as they were", async () => {
+  await run(async (page, scene) => {
+    const later = idsOf(scene)[2];
+    const before = page.charge(later);
+    await page.change(later, { own: { ...before.own, discount: before.cents } });
+    assert.equal(page.ledger.balances[later], 0);
+    const changeId = page.ledger.changes.at(-1)!.id;
+    await page.revert(changeId);
+    assert.deepEqual(page.charge(later), before);
+    await page.revert(changeId);
+    // Taken off by hand it is the same charge again.
+    await page.change(later, { own: before.own });
+    assert.deepEqual(page.charge(later), before);
+    assert.equal(page.ledger.balances[later], 30_000);
+  });
+});
+
+void test("one payment above what the books hold is refused in words", async () => {
+  await run(async (page, scene) => {
+    const [first, second] = idsOf(scene);
+    const cents = 2_147_483_647;
+    const paid = [first, second].map((id) => page.paid({ id, on: TODAY, cents, answer: "keep" }));
+    const charges = page.ledger.charges.map((row) => {
+      const at = [first, second].indexOf(row.id);
+      return paid[at]?.wanted.charges.find(({ id }) => id === row.id) ?? row;
+    });
+    const receiptIds = paid.map(({ receiptId }) => receiptId);
+    await assert.rejects(
+      page.save(
+        { enrollments: page.ledger.enrollments, charges },
+        { payments: [{ id: randomUUID(), receiptIds }] },
+      ),
+      { code: "BAD_REQUEST", message: /pagamentos separados/u },
+    );
+  });
+});

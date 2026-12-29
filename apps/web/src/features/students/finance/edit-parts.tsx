@@ -22,7 +22,8 @@ import copyPt from "../../../i18n/pt";
 import { agreementOf } from "./edit-deed";
 import { Choice, Field, Money, Pick } from "./inputs";
 import { useLedger } from "./store";
-import { KIND_LABEL, TERM_LABEL, enrollmentName, enrollmentTitle } from "./texts";
+import type { UnfitCharge } from "./terms-fit";
+import { KIND_LABEL, TERM_LABEL, enrollmentName, enrollmentTitle, unfitWords } from "./texts";
 import styles from "./panel.module.css";
 
 export type Fields = {
@@ -178,7 +179,10 @@ export function Identity({
                 onChange={(enrollmentId) => set({ enrollmentId })}
                 options={[
                   { id: "", label: copyPt.ledgerNoEnrollment },
-                  ...enrollments.map((item) => ({ id: item.id, label: enrollmentName(item) })),
+                  ...enrollments.map((item) => ({
+                    id: item.id,
+                    label: enrollmentName(item, ledger),
+                  })),
                 ]}
                 value={fields.enrollmentId}
               />
@@ -192,14 +196,15 @@ export function Identity({
 
 /** What the charge is and, under it, its date; while that changes, it is the original one. */
 export function Subtitle({ charge, fields }: { charge: Charge; fields: Fields }): ReactElement {
-  const { enrollments } = useLedger();
+  const ledger = useLedger();
+  const { enrollments } = ledger;
   const enrollment = enrollments.find(({ id }) => id === fields.enrollmentId);
   const changed = fields.due !== charge.due;
   return (
     <>
       {[
         KIND_LABEL[fields.kind],
-        enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment,
+        enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.ledgerNoEnrollment,
       ].join(" · ")}
       <br />
       {formatMessage(changed ? copyPt.ledgerDueWas : copyPt.ledgerDueOf, date(charge.due))}
@@ -230,7 +235,8 @@ export function Words({
   fields: Fields;
   set: Set;
 }): ReactElement {
-  const { enrollments } = useLedger();
+  const ledger = useLedger();
+  const { enrollments } = ledger;
   const [open, setOpen] = useState(false);
   const { kind, description } = fields;
   const contract = enrollmentOf(charge, enrollments)?.contractId;
@@ -286,16 +292,25 @@ function Summary({
   );
 }
 
+/** With none agreed for the enrollment, a discount here is of this charge and of no other. */
+const labelOf = (name: TermName, enrollment: LedgerEnrollment | undefined): string =>
+  name === "discount" && !enrollment?.rules.some(({ terms }) => terms.discount)
+    ? copyPt.ledgerOneOffDiscount
+    : TERM_LABEL[name];
+
 /** Late fee, interest and discounts of this charge alone; empty follows the enrollment. */
 export function OwnTerms({
   charge,
   enrollment,
   base,
+  unfit,
   onChange,
 }: {
   charge: Charge;
   enrollment: LedgerEnrollment | undefined;
   base: number | null;
+  /** The one that does not fit in the amount, always in sight. */
+  unfit: UnfitCharge | null;
   onChange: (own: Charge["own"]) => void;
 }): ReactElement {
   const has = Object.values(charge.own).some((value) => value !== undefined);
@@ -306,7 +321,9 @@ export function OwnTerms({
     const rest = Object.entries(charge.own).filter(([key]) => key !== name);
     onChange(Object.fromEntries(cents === null ? rest : [...rest, [name, cents]]));
   };
-  if (!open)
+  // It stays open while the amount is typed again.
+  if (unfit && !open) setOpen(true);
+  if (!open && !unfit)
     return (
       <Summary
         action={copyPt.ledgerChangeTermsHere}
@@ -323,10 +340,11 @@ export function OwnTerms({
       <h3>{copyPt.ledgerOwnTerms}</h3>
       <div className={styles.grid}>
         {values.map(({ name, value }) => (
-          <Field key={name} label={TERM_LABEL[name]}>
+          <Field key={name} label={labelOf(name, enrollment)}>
             {(id) => (
               <Money
                 id={id}
+                invalid={unfit?.term === name}
                 of={base}
                 onChange={(cents) => set(name, cents)}
                 placeholder={copyPt.ledgerNotAgreed}
@@ -336,6 +354,11 @@ export function OwnTerms({
           </Field>
         ))}
       </div>
+      {unfit ? (
+        <p className={styles.wrong} role="alert">
+          {unfitWords(unfit)}
+        </p>
+      ) : null}
       {active ? (
         <button
           className={styles.link}

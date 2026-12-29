@@ -6,6 +6,7 @@ import { STUDENT_STATUS_LABELS } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { keptClassWords } from "./attended-class";
 import {
   endingOf,
   feeOf,
@@ -129,7 +130,7 @@ function Ends({
   const first = firstDay(enrollment, today);
   const possible = on >= first && on <= today;
   useProposal(possible ? next : null);
-  const title = enrollmentTitle(enrollment);
+  const title = enrollmentTitle(enrollment, ledger);
   const { payer: known } = ledger.details;
   const needsPayer = lacksPayer({ payer: known, enrollment }, { form, ending });
   const lacks = needsPayer ? payerLacks(form.payer) : null;
@@ -186,6 +187,7 @@ function PickEach({
   isOn: (id: string) => boolean;
   onChange: (id: string, on: boolean) => void;
 }): ReactElement {
+  const ledger = useLedger();
   return (
     <div
       aria-label={copyPt.ledgerPickToCancel}
@@ -196,7 +198,7 @@ function PickEach({
       {rows.map(({ charge, cents }) => (
         <label className={styles.target} key={charge.id}>
           <Checkbox checked={isOn(charge.id)} onCheckedChange={(on) => onChange(charge.id, on)} />
-          <span>{chargeLabel(charge)}</span>
+          <span>{chargeLabel(charge, ledger)}</span>
           <strong>{money(cents)}</strong>
         </label>
       ))}
@@ -310,6 +312,7 @@ function Places({
   places: Place[];
   set: Set;
 }): ReactElement | null {
+  const ledger = useLedger();
   // A move out of a class falls with it, so it is only asked while the student stays there.
   const falls = new Set(
     places.filter(({ leaves }) => leaves).flatMap(({ next }) => next.map(({ stay }) => stay.id)),
@@ -342,7 +345,11 @@ function Places({
               : next.map(({ stay: entry, of }) =>
                   of ? (
                     <p className={styles.quiet} key={entry.id}>
-                      {formatMessage(copyPt.ledgerEntryStays, entry.name, enrollmentName(of))}
+                      {formatMessage(
+                        copyPt.ledgerEntryStays,
+                        entry.name,
+                        enrollmentName(of, ledger),
+                      )}
                     </p>
                   ) : null,
                 )}
@@ -439,6 +446,7 @@ function Joined({ form, set }: { form: CloseForm; set: Set }): ReactElement {
 
 /** Owing something never keeps the enrollment from ending; it is only said how much. */
 function After({ ending: { goneCents, owes, credit } }: { ending: Ending }): ReactElement | null {
+  const ledger = useLedger();
   if (goneCents + owes + credit.left === 0 && credit.used.length === 0) return null;
   return (
     <div className={styles.after}>
@@ -451,7 +459,11 @@ function After({ ending: { goneCents, owes, credit } }: { ending: Ending }): Rea
       ) : null}
       {credit.used.map(({ charge, cents }) => (
         <p className={styles.quiet} key={charge.id}>
-          {formatMessage(copyPt.ledgerCreditTaken, money(cents), chargeLabel(charge).toLowerCase())}
+          {formatMessage(
+            copyPt.ledgerCreditTaken,
+            money(cents),
+            chargeLabel(charge, ledger).toLowerCase(),
+          )}
         </p>
       ))}
     </div>
@@ -498,8 +510,8 @@ function WrongRecord({
   const wrong = mistakeOf(ledger, { enrollment, today });
   const { next, closing, attended, blocked, receipts, unpaid } = wrong;
   useProposal(blocked ? null : next);
-  const title = enrollmentTitle(enrollment);
-  const names = attended.join(", ");
+  const title = enrollmentTitle(enrollment, ledger);
+  const names = attended.map(({ name }) => name).join(", ");
   return (
     <Panel
       action={copyPt.ledgerRemoveEnrollment}
@@ -523,7 +535,7 @@ function WrongRecord({
               ...(receipts > 0
                 ? [plural(receipts, [copyPt.ledgerReceiptStaysOne, copyPt.ledgerReceiptStaysMany])]
                 : []),
-              ...(names ? [formatMessage(copyPt.ledgerAttendedStays, names)] : []),
+              ...attended.map((stay) => keptClassWords(ledger, { enrollment, stay, today })),
               copyPt.ledgerEndCanUndo,
             ].join(" ")
       }
@@ -536,10 +548,9 @@ function WrongRecord({
         <div className={styles.enter}>
           <p className={styles.quiet}>{copyPt.ledgerWrongNote}</p>
           <EditContract
-            enrollment={enrollment}
+            enrollmentId={enrollment.id}
             label={copyPt.ledgerFixInstead}
             onOpen={() => open({ kind: "enrollment", id: enrollment.id })}
-            tab="installments"
           />
         </div>
       ) : null}

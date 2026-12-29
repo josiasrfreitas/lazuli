@@ -1,4 +1,3 @@
-import { priceAfterDiscountCents } from "@lazuli/domain";
 import {
   byDate,
   hasReceipt,
@@ -18,27 +17,15 @@ import {
   isFree,
   lacksStage,
   tuitionIn,
+  WHOLE,
   type SheetState,
 } from "./sheet-state";
+import { fullMonthly } from "./scholarship";
 import { payerExtras } from "./payer";
+import { confirmedSales } from "./sheet-resale";
 import type { SheetTarget } from "./store";
 import type { Ledger, LedgerExtras } from "./use-ledger-saving";
 
-const WHOLE = 100;
-const FARTHEST = 2;
-/** Rounding hides a few cents of the amount before the scholarship. */
-const NEAR = [0, 1, -1, FARTHEST, -FARTHEST];
-
-/** The monthly amount before the scholarship that leaves exactly this one, or null. */
-export function fullMonthly(monthly: number | null, pct: number): number | null {
-  if (!monthly || pct >= WHOLE) return null;
-  const about = Math.round(monthly / (1 - pct / WHOLE));
-  return (
-    NEAR.map((step) => about + step).find(
-      (cents) => priceAfterDiscountCents(cents, pct) === monthly,
-    ) ?? null
-  );
-}
 function scholarshipOf(state: SheetState): LedgerSheet["scholarship"] {
   if (!state.agreed) return undefined;
   const free = isFree(state);
@@ -109,18 +96,23 @@ function withMoney(ledger: LedgerFacts, rows: readonly Charge[]): LedgerFacts {
   return next;
 }
 
-function booksOf(state: SheetState): NonNullable<LedgerExtras["books"]> {
+function booksOf(state: SheetState, { details }: Ledger): NonNullable<LedgerExtras["books"]> {
   return state.rows.flatMap(({ id }) => {
     const stageId = state.books[id];
     if (!stageId) return [];
     const seenPriceCents = state.prices[id] ?? null;
     const why = state.gifts[id];
+    const soldBeforeIds = confirmedSales(state, { id, sold: details.soldBooks });
+    const book = {
+      stageIds: [stageId],
+      seenPriceCents,
+      ...(soldBeforeIds.length > 0 && { soldBeforeIds }),
+    };
     return why === undefined
-      ? [{ stageIds: [stageId], seenPriceCents, chargeIds: [id] }]
+      ? [{ ...book, chargeIds: [id] }]
       : [
           {
-            stageIds: [stageId],
-            seenPriceCents,
+            ...book,
             chargeIds: [],
             enrollmentId: state.id,
             scholarshipAgreement: why.trim(),
@@ -174,7 +166,7 @@ function sheetOf({ state, target }: Scope, classes: readonly ClassStay[]): Ledge
 /** What is on record stays; the contract says the period and what is agreed. */
 function agreedIn(
   { endOfDay, ...known }: LedgerEnrollment,
-  { contractId, agreed, monthly, rules, start, end }: LedgerEnrollment,
+  { contractId, agreed, monthly, byTotal, rules, start, end }: LedgerEnrollment,
 ): LedgerEnrollment {
   return {
     ...known,
@@ -182,6 +174,7 @@ function agreedIn(
     contractId,
     agreed,
     monthly,
+    ...(byTotal && { byTotal }),
     rules,
     start,
     end,
@@ -236,7 +229,7 @@ export function savingOf(
     receipts: [],
     settled: null,
   }));
-  const books = booksOf(state);
+  const books = booksOf(state, ledger);
   return {
     next: withMoney(
       { ...before, enrollments, charges: [...before.charges, ...bare] },
@@ -254,6 +247,8 @@ export function savingOf(
 /** Why the sheet cannot be saved yet, besides what its lines lack. */
 export type Blocked =
   | "monthly"
+  | "total"
+  | "amounts"
   | "free-monthly"
   | "no-installments"
   | "discount"
@@ -280,11 +275,15 @@ function classProblem(state: SheetState, period: Period): Blocked | null {
     return state.classes.some((stay) => stayOutside(stay, period)) ? "class-outside" : null;
   return room?.same ? null : chosenProblem(state, period);
 }
+const unpriced = ({ byTotal }: SheetState): Blocked => (byTotal ? "total" : "monthly");
+const lacksAmount = ({ byTotal, rows }: SheetState): boolean =>
+  byTotal && tuitionIn(rows).some(({ cents }) => cents === 0);
 function agreementProblem(state: SheetState): Blocked | null {
   if (!state.agreed) return null;
   const free = isFree(state);
   if (!free && tuitionIn(state.rows).length === 0) return "no-installments";
-  if (!state.monthly) return free ? "free-monthly" : "monthly";
+  if (!state.monthly) return free ? "free-monthly" : unpriced(state);
+  if (lacksAmount(state)) return "amounts";
   return !free && discountOver(state) ? "discount" : null;
 }
 export function blockedBy(state: SheetState): Blocked | null {

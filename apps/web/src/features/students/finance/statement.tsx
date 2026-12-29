@@ -1,6 +1,6 @@
 "use client";
 import { Fragment, useEffect, useMemo, useState, type ReactElement } from "react";
-import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@lazuli/ui";
+import { Button, Table, TableBody, TableCell, TableHeader, TableRow } from "@lazuli/ui";
 import { Plus, Undo2 } from "lucide-react";
 import {
   accountOf,
@@ -15,10 +15,19 @@ import {
 } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
 import { Choice, Pick } from "./inputs";
-import { COLUMNS, ChargeRow, GroupRow, WaitingRows, settledOf } from "./statement-rows";
+import {
+  columnsOf,
+  ChargeRow,
+  GroupRow,
+  HeadRow,
+  OthersRow,
+  WaitingRows,
+  settledOf,
+} from "./statement-rows";
 import { UndoNegotiation, negotiationWords, negotiationsOf } from "./negotiations";
 import { contractEditWords, contractEditsOf } from "./contract-edits";
-import { useLedger, useStore } from "./store";
+import { useAtMost } from "~/lib/use-compact-columns";
+import { useActions, useLedger, useStore } from "./store";
 import type { Ledger } from "./use-ledger-saving";
 import styles from "./statement.module.css";
 
@@ -56,6 +65,13 @@ function isShown(
   if (filter === "paid") return status === "paid";
   return status === "late" || status === "open" || status === "partial";
 }
+
+const isTuition = ({ kind }: Charge): boolean => kind === "TUITION";
+/** In an enrollment, its tuition and then the rest: books, fees and what was charged once. */
+const tuitionFirst = (rows: readonly Charge[]): Charge[] => [
+  ...rows.filter((row) => isTuition(row)),
+  ...rows.filter((row) => !isTuition(row)),
+];
 
 /** Everything the list draws, worked out once for each saved state, proposal and filter. */
 function groupsOf(input: {
@@ -99,10 +115,7 @@ function groupsOf(input: {
     groups: [
       ...(loose.length > 0 ? [group(null, loose)] : []),
       ...enrollments.map((item) =>
-        group(
-          item,
-          visible.filter(({ enrollmentId }) => enrollmentId === item.id),
-        ),
+        group(item, tuitionFirst(visible.filter(({ enrollmentId }) => enrollmentId === item.id))),
       ),
     ],
   };
@@ -145,6 +158,30 @@ function useFolds(groups: readonly Group[]): {
       else setLeaving(group.key);
     },
   };
+}
+
+/** The saved charges the filter lets through: only these can be picked, and stay picked. */
+function usePickable(
+  saved: LedgerFacts,
+  { filter, today }: { filter: Filter; today: string },
+): ReadonlySet<string> {
+  const { picked, saving } = useStore();
+  const { unpick } = useActions();
+  const pickable = useMemo(
+    () =>
+      new Set(
+        saved.charges
+          .filter((row) => isShown(row, { filter, view: saved, today }))
+          .map(({ id }) => id),
+      ),
+    [saved, filter, today],
+  );
+  useEffect(() => {
+    const hidden = picked.filter((id) => !pickable.has(id));
+    // While a save travels, the picked ones may already look as it leaves them.
+    if (hidden.length > 0 && !saving) unpick(hidden);
+  }, [picked, pickable, saving, unpick]);
+  return pickable;
 }
 
 /** What the list shows, and the way to one charge more. */
@@ -198,9 +235,18 @@ function NotLoaded({ retry }: { retry: () => void }): ReactElement {
   );
 }
 
+/** Below this, even with the panel closed, the discount and the interest stay beside the price. */
+const COMPACT = 1279;
+function useDetailed(): boolean {
+  const { target, picked } = useStore();
+  const compact = useAtMost(COMPACT);
+  return target.kind === "closed" && picked.length === 0 && !compact;
+}
+
 /** Everything that was charged and everything that came in. It is also the preview of any change. */
 export function Statement(): ReactElement {
   const { ledger, proposal, today, load } = useStore();
+  const detailed = useDetailed();
   const [chosen, setFilter] = useState<Filter>("all");
   const saved = ledger ?? EMPTY;
   const filters = filtersFor(saved);
@@ -210,24 +256,18 @@ export function Statement(): ReactElement {
     () => groupsOf({ saved, proposal, filter, today }),
     [saved, proposal, filter, today],
   );
+  const pickable = usePickable(saved, { filter, today });
   const blank = ledger?.charges.length === 0 && list.groups.length === 0;
   return (
     <section aria-label={copyPt.collectionsAndReceipts} className={styles.card}>
       <Toolbar filter={filter} filters={filters} onChange={setFilter} />
-      <div className={styles.scroll}>
+      <div className={styles.scroll} data-detailed={detailed}>
         <Table aria-busy={!ledger} aria-label={copyPt.charges} density="dense">
           <TableHeader sticky>
-            <TableRow interactive={false}>
-              <TableHead className="w-10" />
-              <TableHead>{copyPt.charge}</TableHead>
-              <TableHead className="w-28">{copyPt.dueDate}</TableHead>
-              <TableHead className="w-36 text-right">{copyPt.amount}</TableHead>
-              <TableHead className="w-52 pl-6">{copyPt.received}</TableHead>
-              <TableHead className="w-48">{copyPt.status}</TableHead>
-            </TableRow>
+            <HeadRow detailed={detailed} />
           </TableHeader>
           <TableBody>
-            {ledger ? <Groups {...list} filter={filter} saved={saved} /> : null}
+            {ledger ? <Groups {...list} {...{ detailed, filter, pickable, saved }} /> : null}
             {ledger || load.failed ? null : <WaitingRows />}
           </TableBody>
         </Table>
@@ -239,13 +279,33 @@ export function Statement(): ReactElement {
   );
 }
 
+function NoneRow({ detailed, filter }: { detailed: boolean; filter: Filter }): ReactElement {
+  return (
+    <TableRow interactive={false}>
+      <TableCell />
+      <TableCell colSpan={columnsOf(detailed)}>
+        <span className={styles.none}>
+          {filter === "all" ? copyPt.ledgerNoCharge : copyPt.ledgerNoneOfKind}
+        </span>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 function Groups({
   groups,
   gone,
   before,
   filter,
   saved,
-}: ReturnType<typeof groupsOf> & { filter: Filter; saved: LedgerFacts }): ReactElement[] {
+  detailed,
+  pickable,
+}: ReturnType<typeof groupsOf> & {
+  filter: Filter;
+  pickable: ReadonlySet<string>;
+  saved: LedgerFacts;
+  detailed: boolean;
+}): ReactElement[] {
   const { proposal, target, picked, today } = useStore();
   const { folded, leaving, fold } = useFolds(groups);
   const view = proposal ?? saved;
@@ -259,10 +319,12 @@ function Groups({
     return (
       <Fragment key={key}>
         <GroupRow
+          detailed={detailed}
           current={target.kind === "enrollment" && target.id === enrollment?.id}
           enrollment={enrollment}
           folded={closed || leaving === key}
           onFold={() => fold(group)}
+          pickable={own.flatMap(({ id }) => (pickable.has(id) ? [id] : []))}
           picked={picked}
           rows={own}
           settled={settledOf(saved, { rows: own, today })}
@@ -271,34 +333,34 @@ function Groups({
         />
         {closed
           ? null
-          : rows.map((row) => {
+          : rows.map((row, index) => {
               const was = before.get(row.id);
+              const previous = rows[index - 1];
+              const parts = enrollment && previous && isTuition(previous) && !isTuition(row);
               return (
-                <ChargeRow
-                  charge={row}
-                  chosen={picked.includes(row.id)}
-                  current={target.kind === "charge" && target.id === row.id && picked.length === 0}
-                  account={accountOf(gone.has(row.id) ? saved : view, row)}
-                  gone={gone.has(row.id)}
-                  key={row.id}
-                  place={gone.has(row.id) ? undefined : places[row.id]}
-                  proposing={proposal !== null}
-                  today={today}
-                  was={was}
-                  wasAccount={was && accountOf(saved, was)}
-                />
+                <Fragment key={row.id}>
+                  {parts ? <OthersRow detailed={detailed} /> : null}
+                  <ChargeRow
+                    charge={row}
+                    enrollment={enrollment}
+                    chosen={picked.includes(row.id)}
+                    pickable={pickable.has(row.id)}
+                    detailed={detailed}
+                    current={
+                      target.kind === "charge" && target.id === row.id && picked.length === 0
+                    }
+                    account={accountOf(gone.has(row.id) ? saved : view, row)}
+                    gone={gone.has(row.id)}
+                    place={gone.has(row.id) ? undefined : places[row.id]}
+                    proposing={proposal !== null}
+                    today={today}
+                    was={was}
+                    wasAccount={was && accountOf(saved, was)}
+                  />
+                </Fragment>
               );
             })}
-        {!closed && rows.length === 0 ? (
-          <TableRow interactive={false}>
-            <TableCell />
-            <TableCell colSpan={COLUMNS - 1}>
-              <span className={styles.none}>
-                {filter === "all" ? copyPt.ledgerNoCharge : copyPt.ledgerNoneOfKind}
-              </span>
-            </TableCell>
-          </TableRow>
-        ) : null}
+        {!closed && rows.length === 0 ? <NoneRow {...{ detailed, filter }} /> : null}
       </Fragment>
     );
   });
@@ -364,7 +426,7 @@ function LastNegotiation({
         }}
         size="sm"
         type="button"
-        variant="link"
+        variant="secondary"
       >
         <Undo2 aria-hidden="true" /> {copyPt.undo}
       </Button>
@@ -388,7 +450,7 @@ function LastChange({ last }: { last: Ledger["changes"][number] | undefined }): 
             onClick={() => revert(last)}
             size="sm"
             type="button"
-            variant="link"
+            variant="secondary"
           >
             <Undo2 aria-hidden="true" /> {copyPt.undo}
           </Button>
@@ -408,7 +470,7 @@ function SeeChanges(): ReactElement {
       onClick={() => open({ kind: "log" })}
       size="sm"
       type="button"
-      variant="link"
+      variant="secondary"
     >
       {copyPt.ledgerSeeChanges}
     </Button>

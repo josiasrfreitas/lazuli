@@ -153,7 +153,7 @@ export function RiskFlag({
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger render={<Button size="sm" variant="ghost" />}>
-        {copyPt.signalRisk}
+        {copyPt.signalExitRisk}
       </PopoverTrigger>
       <RiskReasons
         busy={risk.busy}

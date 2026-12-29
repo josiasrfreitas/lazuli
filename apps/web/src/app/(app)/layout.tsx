@@ -8,6 +8,7 @@ import { auth, getStaffIdentity } from "@lazuli/auth/server";
 import { createServiceLogger, requestIdFromHeaders, withCheckpoint } from "@lazuli/logging";
 
 import { AppShell } from "~/components/app-shell/app-shell";
+import { signInHref } from "~/lib/sign-in-return";
 
 const logger = createServiceLogger("web");
 
@@ -60,7 +61,7 @@ export default async function AppLayout({ children }: { children: ReactNode }): 
 
   if (identity === null) {
     const session = await auth.getSession({ headers: requestHeaders });
-    redirect(session === null ? "/login" : "/403");
+    redirect(session === null ? signInHref(requestHeaders.get("x-lazuli-page-url")) : "/403");
   }
 
   return (

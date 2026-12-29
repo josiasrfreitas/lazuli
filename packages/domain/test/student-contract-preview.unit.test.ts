@@ -77,14 +77,14 @@ void test("expõe divergências de juros e pontualidade sem mudar as regras do c
     financialRules: {
       interestPctMonthly: 2,
       cancellationFeePct: 20,
-      discountIncludesDueDate: true,
+      discountIncludesDueDate: false,
       lateFeePct: 2,
       correctionIndex: "IPC",
     },
   });
   assert.deepEqual(preview.clauseReview, [
     "Conferir juros de 1% ao mês.",
-    "Conferir desconto antes do vencimento e no próprio dia.",
+    "Conferir se o desconto vale no dia do vencimento.",
   ]);
 });
 
@@ -191,7 +191,7 @@ void test("the clause of a fixed discount says what who pays late loses", () => 
   const agreed = { nominalMonthlyCents: 30_000, fixedDiscountCents: 1_000 };
   assert.equal(
     clauseOf({ ...agreed, onTimeMonthlyCents: 27_550 }),
-    `§3º - O valor mensal do curso é de R$ 300,00, com desconto fixo de R$ 10,00, ficando em R$ 290,00. Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados antes da data do vencimento, reduzindo o valor da mensalidade para R$ 275,50. Em caso de atraso, além da perda do desconto de pontualidade, ${LATE}`,
+    `§3º - O valor mensal do curso é de R$ 300,00, com desconto fixo de R$ 10,00, ficando em R$ 290,00. Contudo, será concedido desconto de pontualidade, de caráter condicional, aos pagamentos efetuados até a data do vencimento, reduzindo o valor da mensalidade para R$ 275,50. Em caso de atraso, além da perda do desconto de pontualidade, ${LATE}`,
   );
   assert.equal(
     clauseOf({ ...agreed, onTimeMonthlyCents: 29_000 }),

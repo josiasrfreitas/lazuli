@@ -133,6 +133,11 @@ export function type(selector: string, value: string): void {
   field.dispatchEvent(new window.Event("input", { bubbles: true }));
 }
 
+/** What a field that loses the focus tells. */
+export function blur(field: Element): void {
+  field.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true }));
+}
+
 export async function waitFor(what: string, ready: () => boolean): Promise<void> {
   let cause: Error | undefined;
   for (let attempt = 0; attempt < 50; attempt++) {

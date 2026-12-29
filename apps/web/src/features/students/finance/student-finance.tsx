@@ -3,8 +3,8 @@ import { useEffect, type ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import type { LedgerEnrollment, LedgerFacts } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
-import { ContractWindow } from "./enrollment-ways";
 import { FinanceHeader } from "./finance-header";
+import { InPlace } from "./header-place";
 import { READ_ONLY, useStudentLedger } from "./logic";
 import { useMaterialLink, usePlaceLink } from "./material-link";
 import { AddPanel } from "./panel-add";
@@ -43,10 +43,8 @@ export function StudentFinance({
 }
 
 function Workspace(): ReactElement {
-  const { ledger, sheet, target, picked } = useStore();
+  const { ledger, sheet } = useStore();
   const ready = ledger !== undefined;
-  const chosen = target.kind !== "home" || picked.length > 0;
-  const start = ledger?.enrollments.length === 0;
   useMaterialLink();
   usePlaceLink();
   useEffect(() => {
@@ -56,23 +54,39 @@ function Workspace(): ReactElement {
   }, [ready]);
   return (
     <div className={styles.page}>
-      <FinanceHeader />
+      <InPlace>
+        <FinanceHeader />
+      </InPlace>
       <PendingLinks />
-      <div className={styles.halves}>
+      <Halves />
+      {ready && sheet ? <SheetFrame target={sheet} /> : null}
+    </div>
+  );
+}
+
+/** The list and, beside it, what is open; closed, the list has all of the room. */
+function Halves(): ReactElement {
+  const { ledger, target, picked } = useStore();
+  const some = picked.length > 0;
+  if (target.kind === "closed" && !some)
+    return (
+      <div className={styles.halves} data-alone>
         <Statement />
-        <aside
-          aria-label={copyPt.ledgerTask}
-          className={styles.side}
-          data-chosen={chosen || undefined}
-          data-start={(start && !chosen) || undefined}
-        >
-          <Side />
-        </aside>
       </div>
-      {ready ? <ContractWindow /> : null}
-      {ready && sheet ? (
-        <SheetFrame key={`${sheet.mode}:${sheet.enrollmentId ?? ""}`} target={sheet} />
-      ) : null}
+    );
+  const chosen = some || target.kind !== "home";
+  const start = !chosen && ledger?.enrollments.length === 0;
+  return (
+    <div className={styles.halves}>
+      <Statement />
+      <aside
+        aria-label={copyPt.ledgerTask}
+        className={styles.side}
+        data-chosen={chosen || undefined}
+        data-start={start || undefined}
+      >
+        <Side />
+      </aside>
     </div>
   );
 }
@@ -119,13 +133,7 @@ function enrollmentPanel(
     enrollments.findLast(({ endedOn, start }) => !endedOn && start <= today) ??
     enrollments.at(-1);
   if (!enrollment) return <StartPanel />;
-  return (
-    <EnrollmentPanel
-      closable={chosen !== undefined && (enrollments.length > 1 || "narrow")}
-      enrollment={enrollment}
-      key={`${enrollment.id}:${version}`}
-    />
-  );
+  return <EnrollmentPanel enrollment={enrollment} key={`${enrollment.id}:${version}`} />;
 }
 
 /** Whatever is chosen on the left is answered here; with nothing chosen, the one in course. */

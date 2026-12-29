@@ -41,7 +41,7 @@ function endedElsewhere(
 export function ledgerDetails(
   rows: LedgerRows,
   enrollmentOf: ReadonlyMap<string, string>,
-): Details {
+): Omit<Details, "semesters"> {
   const newest = rows.contracts.toSorted((left, right) =>
     (right.startsOn ?? right.createdOn).localeCompare(left.startsOn ?? left.createdOn),
   )[0];

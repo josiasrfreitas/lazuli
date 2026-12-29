@@ -6,10 +6,12 @@ import { ledgerSummary, yearOf, type LedgerSummary } from "@lazuli/domain/studen
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { FinanceMore } from "./finance-more";
+import { ReceiveRoom } from "./header-place";
 import { useWarmTerms } from "./school-terms";
-import { preloadSheet } from "./sheet-frame";
 import { forgetSheet } from "./sheet-draft";
+import { nextSheet } from "./sheet-start";
 import { useStore } from "./store";
+import { useWarmRenewal } from "./warm-renewal";
 import styles from "./student-finance.module.css";
 
 const lateLabel = (facts: LedgerSummary | null): string =>
@@ -44,10 +46,8 @@ function LeftOpen(): ReactElement | null {
 
 /** What is owed, what comes next and what came in; it follows the change being typed. */
 export function FinanceHeader(): ReactElement {
-  const { ledger, proposal, open, openSheet, today } = useStore();
-  const warmTerms = useWarmTerms();
+  const { ledger, proposal, today } = useStore();
   const facts = ledger ? ledgerSummary(proposal ?? ledger, today) : null;
-  const oldest = ledger ? ledgerSummary(ledger, today).oldest : null;
   return (
     <header className={styles.header}>
       <dl>
@@ -62,35 +62,49 @@ export function FinanceHeader(): ReactElement {
           {facts && money(facts.received)}
         </Figure>
       </dl>
-      <div className={styles.actions}>
-        <LeftOpen />
-        <Button
-          disabled={!ledger}
-          onClick={() => openSheet({ mode: "new", enrollmentId: null })}
-          onFocus={warmTerms}
-          onPointerEnter={() => {
-            preloadSheet();
-            warmTerms();
-          }}
-          size="sm"
-          variant="secondary"
-        >
-          {copyPt.ledgerNewEnrollment}
-        </Button>
-        {oldest ? (
-          <Button onClick={() => open({ kind: "charge", id: oldest.id })} size="sm">
-            {copyPt.receive}
-          </Button>
-        ) : null}
-        <FinanceMore />
-      </div>
+      <HeaderActions />
     </header>
   );
 }
 
-function headingOfNext({ next, nextCents, allAhead }: LedgerSummary): string {
+/** What is done from here: an enrollment, the oldest one to receive, and the rest in a menu. */
+function HeaderActions(): ReactElement {
+  const { ledger, open, openSheet, today } = useStore();
+  const warmTerms = useWarmTerms();
+  const warmRenewal = useWarmRenewal();
+  const warm = (): void => {
+    warmTerms();
+    warmRenewal();
+  };
+  const oldest = ledger ? ledgerSummary(ledger, today).oldest : null;
+  return (
+    <div className={styles.actions}>
+      <LeftOpen />
+      <Button
+        disabled={!ledger}
+        onClick={() => ledger && openSheet(nextSheet(ledger))}
+        onFocus={warm}
+        onPointerEnter={warm}
+        size="sm"
+        variant="secondary"
+      >
+        {copyPt.ledgerNewEnrollment}
+      </Button>
+      {ledger ? null : <ReceiveRoom />}
+      {oldest ? (
+        <Button onClick={() => open({ kind: "charge", id: oldest.id })} size="sm">
+          {copyPt.receive}
+        </Button>
+      ) : null}
+      <FinanceMore />
+    </div>
+  );
+}
+
+function headingOfNext({ next, nextCents, allAhead, late }: LedgerSummary): string {
   if (next) return money(nextCents);
-  return allAhead ? copyPt.ledgerAllAhead : copyPt.none2;
+  // Nothing to come with something overdue is not everything paid.
+  return allAhead && late === 0 ? copyPt.ledgerAllAhead : copyPt.none2;
 }
 
 function Figure({

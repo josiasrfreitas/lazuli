@@ -202,6 +202,72 @@ void test("a wrong record leaves with its charges; a class only attended keeps i
   assert.equal(removeEnrollment(now, { enrollmentId: ENROLLMENT }).enrollments.length, 0);
 });
 
+/** Two contracts at once, with the attended class put by hand in the one that is wrong. */
+function twice(patch: object = {}): StudentLedger {
+  const now = enrolled([]);
+  now.enrollments.push({
+    ...now.enrollments[0]!,
+    id: OTHER,
+    contractId: OTHER,
+    end: "2027-02-10",
+    classes: [],
+    ...patch,
+  });
+  now.details.semesters[OTHER] = ["2026.2 certa"];
+  now.classes = [{ id: STAY, name: "Turma inventada", semesterId: chargeId(90) }];
+  now.semesters = [
+    { id: chargeId(90), name: "2026.2", start: "2026-08-01", end: "2026-12-31" },
+  ] as never;
+  return now;
+}
+const stays = [stay(STAY, { name: "Turma inventada", from: "2026-08-10" })] as never;
+const HISTORY =
+  /O aluno já teve presença na turma Turma inventada, então ela continua no cadastro, sem contrato\./u;
+const SOMEWHERE =
+  /A turma Turma inventada tem presença e continua no histórico do aluno, na matrícula que coincide com as datas\./u;
+for (const [name, ledger, expected] of [
+  [
+    "moves to the only one of those dates",
+    () => twice(),
+    /A turma Turma inventada tem presença e passa para a matrícula 2026\.2 certa\./u,
+  ],
+  [
+    "stays in the one that already has it",
+    () => twice({ classes: stays }),
+    /A turma Turma inventada tem presença e continua na matrícula 2026\.2 certa\./u,
+  ],
+  ["names none while its last day is unknown", () => ({ ...twice(), classes: [] }), SOMEWHERE],
+  [
+    "names none when the other has no contract",
+    () => twice({ contractId: null, agreed: false }),
+    SOMEWHERE,
+  ],
+  [
+    "is only history when no other has those dates",
+    () => twice({ start: "2027-02-10", end: "2027-08-10" }),
+    HISTORY,
+  ],
+  [
+    "says no presence of a class already left",
+    () => {
+      const now = twice();
+      now.details.openStays = {};
+      return now;
+    },
+    /O aluno já saiu da turma Turma inventada, então ela fica no histórico\./u,
+  ],
+] as const)
+  void test(`an attended class of a wrong record ${name}`, async () => {
+    const now = ledger();
+    await openPage(() => now);
+    await settle(() => press("Matrícula 2026.2Turma inventada"));
+    await start();
+    assert.doesNotMatch(said(panel()), /Turma inventada tem presença/u);
+    await settle(() => press("Cadastro errado"));
+    assert.match(said(panel()), expected);
+    assert.equal(submit().disabled, false);
+  });
+
 void test("undoing says the situation the student goes back to, and an old ending is there too", async () => {
   const now = enrolled();
   const ending = {

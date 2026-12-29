@@ -10,7 +10,7 @@ import {
   type InterestCorrection,
 } from "./restructure-interest.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
-import { isPunctualityDiscount } from "./settlement-history.js";
+import { fixedOf, nominalCents } from "./restructure-total.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Clock = { today: string; now: Date };
@@ -25,6 +25,8 @@ export type Move = {
   resultingDueDate: string;
   /** Open principal; interest and fines are always reported apart, in `chargesCents`. */
   amountCents: number;
+  /** Under this change, and out of both amounts; only when there is one. */
+  fixedDiscountCents?: number;
   /** Payments are applied again from the new date, so this may change with the date alone. */
   resultingAmountCents: number;
   /** What the agreed amount itself changes; zero when only the date moves. */
@@ -113,7 +115,9 @@ export function moveLine(
     );
   const postedInterest = interestCorrection(corrected);
   const after = amounts(withInterest(corrected, { correction: postedInterest, now }), clock);
+  const fixedDiscountCents = fixedOf(item);
   return {
+    ...(fixedDiscountCents > 0 && { fixedDiscountCents }),
     installmentId: item.id,
     sequenceNumber: item.sequenceNumber,
     resultingSequenceNumber: item.sequenceNumber,
@@ -157,15 +161,6 @@ export async function saveMove(
     });
 }
 
-function nominalCents(item: SettlementItem): number {
-  return (
-    adjustedPrincipalCents(item) -
-    item.adjustments
-      .filter((row) => isPunctualityDiscount(row) && !row.chargeOnly)
-      .reduce((sum, row) => sum + row.amountCents, 0)
-  );
-}
-
 type RestructureSchedule = {
   rows: RestructureRow[];
   orderId: string | null;
@@ -173,6 +168,8 @@ type RestructureSchedule = {
   endsOn: string | null;
   /** Taken off every installment on any day, so an open one is worth the monthly amount less it. */
   fixedDiscountCents: number;
+  /** Priced by its total: each installment has its own amount, and the terms are in reais. */
+  byTotal?: true;
 };
 
 /** Tuition as the restructure sees it: open principal, with charges and payments apart. */
@@ -185,6 +182,7 @@ export async function restructureSchedule(
     select: {
       endsOn: true,
       fixedDiscountCents: true,
+      pricedByTotal: true,
       orders: {
         where: { kind: "TUITION", deletedAt: null, cancelledAt: null },
         orderBy: { createdAt: "desc" },
@@ -224,6 +222,7 @@ export async function restructureSchedule(
     dueDay: contract.orders[0]?.dueDay ?? null,
     endsOn: contract.endsOn && toDateOnlyString(contract.endsOn),
     fixedDiscountCents: contract.fixedDiscountCents ?? 0,
+    ...(contract.pricedByTotal && { byTotal: true }),
     rows: rows.toSorted(
       (left, right) =>
         left.dueDate.localeCompare(right.dueDate) || left.sequenceNumber - right.sequenceNumber,

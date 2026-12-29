@@ -25,6 +25,8 @@ export type ScheduleSource = {
   endsOn: string | null;
   /** Taken off every installment on any day; the monthly amount of the contract is before it. */
   fixedDiscountCents: number;
+  /** Priced by its total: the amounts are in the installments, and the terms in reais of each. */
+  byTotal?: true | undefined;
 };
 type Agreed = Pick<ScheduleSource, "dueDay">;
 
@@ -39,6 +41,10 @@ const MOST_MONTHS = 60;
 export function isDateOnly(row: ScheduleRow): boolean {
   return row.waived || row.paidCents > 0 || row.openPrincipalCents === 0;
 }
+
+/** Without an amount, except where it is a fact: a discount of all of it leaves zero to pay. */
+export const lacksAmount = ({ before, cents }: ScheduleLine): boolean =>
+  !cents && !(before && isDateOnly(before));
 
 function isOpen({ before }: ScheduleLine): boolean {
   return !before || (!before.waived && before.openPrincipalCents > 0);

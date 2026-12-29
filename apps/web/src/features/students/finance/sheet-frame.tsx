@@ -1,24 +1,28 @@
 "use client";
 import { useRef, type ReactElement } from "react";
 import dynamic from "next/dynamic";
-import { Dialog, DialogBackdrop, DialogPortal, DialogTitle, InlineSkeleton } from "@lazuli/ui";
+import { Dialog, DialogBackdrop, DialogPortal } from "@lazuli/ui";
 import copyPt from "../../../i18n/pt";
 import { EnrollmentSurface } from "../new-student/modal/enrollment-surface";
+import { SheetLoading } from "./sheet-loading";
 import { useStore, type SheetTarget } from "./store";
-import styles from "./sheet.module.css";
 
-const LINES = 10;
 const load = (): Promise<typeof import("./sheet")> => import("./sheet");
 /** Asked for when the page is idle or the pointer reaches a button that opens it. */
 export function preloadSheet(): void {
   void load();
 }
-const EnrollmentSheet = dynamic(load, { loading: SheetLoading });
+const EnrollmentSheet = dynamic(load, { loading: () => <SheetLoading /> });
+const ContractSheet = dynamic(() => import("./sheet-contract"), {
+  loading: () => <SheetLoading title={copyPt.editContract} />,
+});
 
 /** Opens at once, whatever is still on its way to go inside it. */
 export function SheetFrame({ target }: { target: SheetTarget }): ReactElement {
   const { openSheet, saving } = useStore();
   const closer = useRef<() => void>(() => openSheet(null));
+  // Another way to fill the same sheet: the one of a contract that already exists.
+  const Sheet = target.mode === "fix" ? ContractSheet : EnrollmentSheet;
   const surface = useRef<HTMLDivElement>(null);
   return (
     <Dialog
@@ -36,33 +40,13 @@ export function SheetFrame({ target }: { target: SheetTarget }): ReactElement {
           ref={surface}
           size="sheet"
         >
-          <EnrollmentSheet closer={closer} target={target} />
+          <Sheet
+            closer={closer}
+            key={`${target.mode}:${target.enrollmentId ?? ""}`}
+            target={target}
+          />
         </EnrollmentSurface>
       </DialogPortal>
     </Dialog>
-  );
-}
-
-function SheetLoading(): ReactElement {
-  return (
-    <div aria-busy className={styles.sheet}>
-      <div className={styles.rail}>
-        <header>
-          <DialogTitle>{copyPt.enrollment}</DialogTitle>
-        </header>
-        <div className={styles.conditions}>
-          {Array.from({ length: LINES / 2 }, (_item, index) => (
-            <InlineSkeleton className="h-8 w-full" key={index} shape="block" />
-          ))}
-        </div>
-      </div>
-      <div className={styles.stage}>
-        <div className="grid flex-1 content-start gap-3 p-4">
-          {Array.from({ length: LINES }, (_item, index) => (
-            <InlineSkeleton className="h-6 w-full" key={index} shape="block" />
-          ))}
-        </div>
-      </div>
-    </div>
   );
 }

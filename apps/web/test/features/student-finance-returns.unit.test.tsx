@@ -106,7 +106,7 @@ void test("the statement keeps the amount of each Pix, with what went back besid
   await openCharge("10/02/2027");
   assert.match(
     text(),
-    /25\/12\/2026, Pix\s*− R\$ 100,00\s*Devolvido em 26\/12\/2026\s*\+ R\$ 100,00\s*26\/12\/2026, Pix\s*Corrigir\s*− R\$ 125,00\s*Em aberto hoje\s*R\$ 100,00/u,
+    /25\/12\/2026, Pix\s*− R\$ 100,00\s*Devolvido em 26\/12\/2026\s*\+ R\$ 100,00\s*26\/12\/2026, Pix\s*− R\$ 125,00\s*Corrigir\s*Em aberto hoje\s*R\$ 100,00/u,
   );
 });
 
@@ -380,6 +380,9 @@ void test("one refund among others is undone by itself, from its own line", asyn
         [receipt.id]: {
           id: receipt.id,
           reference: null,
+          payerName: "Mãe Inventada",
+          registeredBy: null,
+          registeredOn: YESTERDAY,
           proofs: [],
           ...now.details.payments[receipt.id],
           returned: [back(chargeId(91), 2500), back(chargeId(92), 3000), back(chargeId(93), 1000)],

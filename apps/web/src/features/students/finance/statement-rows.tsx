@@ -1,19 +1,14 @@
 "use client";
-import { memo, useEffect, useRef, type ReactElement, type ReactNode, type RefObject } from "react";
-import { Badge, Checkbox, InlineSkeleton, TableCell, TableRow } from "@lazuli/ui";
+import { memo, useEffect, useRef, type ReactElement, type RefObject } from "react";
+import { Badge, Checkbox, InlineSkeleton, TableCell, TableHead, TableRow } from "@lazuli/ui";
 import { ChevronRight } from "lucide-react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   accountOf,
-  baseOf,
   chargeStatus,
   classNow,
   expectedOn,
-  owedToday,
-  creditOf,
-  receivedOf,
   sameFacts,
-  termOf,
   type Account,
   type Charge,
   type LedgerEnrollment,
@@ -22,21 +17,16 @@ import {
 } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { useActions } from "./store";
+import { useActions, useLedger } from "./store";
 import { chargeLabel, enrollmentTitle, feesWords, nameOf, pendingParts, plural } from "./texts";
+import { Apart, BesidePrice, Ink, Total } from "./statement-amounts";
 import styles from "./statement.module.css";
 
-export const COLUMNS = 6;
+/** After the one that picks the line. */
+const COLUMNS = 5;
+const COLUMNS_DETAILED = 8;
+export const columnsOf = (detailed: boolean): number => (detailed ? COLUMNS_DETAILED : COLUMNS);
 const WAITING_ROWS = 7;
-
-/** A value that is only proposed is written in pencil until someone saves it. */
-function Ink({ pencil, children }: { pencil: boolean; children: ReactNode }): ReactElement {
-  return (
-    <span className={styles.ink} data-pencil={pencil || undefined}>
-      {children}
-    </span>
-  );
-}
 
 /** The element that scrolls the list where the panel lies over its end. */
 function scrollerOf(element: Element): Element {
@@ -72,7 +62,22 @@ function useInSight(current: boolean): RefObject<HTMLTableRowElement | null> {
   return row;
 }
 
-function situation(account: Account, today: string): { text: string; detail?: string } {
+type Situation = { text: string; detail?: string };
+/** Closed without all of the money: a one-off discount, or what an ended enrollment let go. */
+function paidWords(forgiven: number, ended: boolean): Situation {
+  if (forgiven <= 0) return { text: copyPt.paidFeminine };
+  const amount = money(forgiven);
+  return ended
+    ? { text: copyPt.ledgerPartial, detail: formatMessage(copyPt.ledgerForgivenRest, amount) }
+    : { text: copyPt.paidFeminine, detail: formatMessage(copyPt.ledgerWithOneOff, amount) };
+}
+
+const hasEnded = (enrollment: LedgerEnrollment | null): boolean => Boolean(enrollment?.endedOn);
+
+function situation(
+  account: Account,
+  { today, ended }: { today: string; ended: boolean },
+): Situation {
   switch (chargeStatus(account, today)) {
     case "canceled": {
       return { text: copyPt.cancelledFeminine };
@@ -92,21 +97,11 @@ function situation(account: Account, today: string): { text: string; detail?: st
       };
     }
     case "paid": {
-      // Closed without all of the money: what was let go is part of how it ended.
-      const forgiven = account.charge.settled?.forgiven ?? 0;
-      return forgiven > 0
-        ? {
-            text: copyPt.ledgerPartial,
-            detail: formatMessage(copyPt.ledgerForgivenRest, money(forgiven)),
-          }
-        : { text: copyPt.paidFeminine };
+      return paidWords(account.charge.settled?.forgiven ?? 0, ended);
     }
     case "late": {
       const { daysLate } = expectedOn(account, today);
-      return {
-        text: plural(daysLate, [copyPt.ledgerDueDaysOne, copyPt.ledgerDueDaysMany]),
-        detail: formatMessage(copyPt.ledgerOwesToday, money(owedToday(account, today))),
-      };
+      return { text: plural(daysLate, [copyPt.ledgerDueDaysOne, copyPt.ledgerDueDaysMany]) };
     }
     default: {
       return { text: copyPt.upcoming };
@@ -116,6 +111,8 @@ function situation(account: Account, today: string): { text: string; detail?: st
 
 export type ChargeRowProps = {
   charge: Charge;
+  /** Says whether it is a month or an installment of a total. */
+  enrollment: LedgerEnrollment | null;
   was: Charge | undefined;
   account: Account;
   wasAccount: Account | undefined;
@@ -127,6 +124,10 @@ export type ChargeRowProps = {
   today: string;
   current: boolean;
   chosen: boolean;
+  /** False for one only in sight because the open panel changes it. */
+  pickable: boolean;
+  /** With all of the room: what makes the price more or less has columns of its own. */
+  detailed: boolean;
 };
 
 type Pencils = Record<"due" | "cents" | "receipts" | "status", boolean>;
@@ -137,35 +138,14 @@ function pencilsOf(props: ChargeRowProps): Pencils {
     const fresh = !gone && proposing;
     return { due: fresh, cents: fresh, receipts: fresh, status: fresh };
   }
-  const wasText = wasAccount ? situation(wasAccount, today).text : "";
+  const ended = hasEnded(props.enrollment);
+  const wasText = wasAccount ? situation(wasAccount, { today, ended }).text : "";
   return {
     due: !sameFacts(was.due, charge.due),
     cents: !sameFacts(was.cents, charge.cents),
     receipts: !sameFacts(was.receipts, charge.receipts),
-    status: wasText !== situation(account, today).text,
+    status: wasText !== situation(account, { today, ended }).text,
   };
-}
-
-/** What comes off the price, and what is left of it to pay. */
-function Cuts({ account }: { account: Account }): ReactElement | null {
-  const { charge, enrollment } = account;
-  const cuts = [
-    [copyPt.ledgerLessDiscount, termOf({ charge, enrollment }, "discount") ?? 0] as const,
-    [copyPt.ledgerLessCredit, creditOf(charge)] as const,
-  ].filter(([, cents]) => cents > 0);
-  if (cuts.length === 0) return null;
-  return (
-    <>
-      {cuts.map(([words, cents]) => (
-        <small className={styles.under} key={words}>
-          {formatMessage(words, money(cents))}
-        </small>
-      ))}
-      <small className={styles.under}>
-        {formatMessage(copyPt.ledgerLeftToPay, money(baseOf(charge, enrollment)))}
-      </small>
-    </>
-  );
 }
 
 function PlaceOf({ place }: { place: Place | undefined }): ReactElement | null {
@@ -173,23 +153,74 @@ function PlaceOf({ place }: { place: Place | undefined }): ReactElement | null {
   return <small>{formatMessage(copyPt.formatOf3, place.at, place.of)}</small>;
 }
 
-function Received({ charge, pencil }: { charge: Charge; pencil: boolean }): ReactElement | null {
-  const last = charge.receipts.findLast(({ cents }) => cents > 0);
-  if (!last) return null;
+export function HeadRow({ detailed }: { detailed: boolean }): ReactElement {
   return (
-    <Ink pencil={pencil}>
-      {money(receivedOf(charge))}{" "}
-      <small className={styles.whole}>{formatMessage(copyPt.formatIn2, date(last.on))}</small>
-    </Ink>
+    <TableRow interactive={false}>
+      <TableHead className="w-10" />
+      <TableHead>{copyPt.charge}</TableHead>
+      <TableHead className="w-28">{copyPt.dueDate}</TableHead>
+      <TableHead className="w-44 text-right">{copyPt.amount}</TableHead>
+      {detailed ? (
+        <>
+          <TableHead>{copyPt.ledgerDiscountRow}</TableHead>
+          <TableHead>{copyPt.payLateFee}</TableHead>
+          <TableHead>{copyPt.interestCharges}</TableHead>
+        </>
+      ) : null}
+      <TableHead data-col="total">{copyPt.ledgerOwedOrReceived}</TableHead>
+      <TableHead data-col="status">{copyPt.status}</TableHead>
+    </TableRow>
   );
 }
+
+type AmountsProps = Pick<ChargeRowProps, "account" | "detailed" | "today"> & { pencils: Pencils };
+/** The price, what makes it more or less, and what it comes to. */
+function Amounts({ account, detailed, pencils, today }: AmountsProps): ReactElement {
+  return (
+    <>
+      <TableCell className="text-right">
+        <span className={styles.price}>
+          <Ink pencil={pencils.cents}>{money(account.charge.cents)}</Ink>
+          {detailed ? null : <BesidePrice account={account} today={today} />}
+        </span>
+      </TableCell>
+      {detailed ? (
+        <>
+          <TableCell>
+            <Apart account={account} side="less" today={today} />
+          </TableCell>
+          <TableCell>
+            <Apart account={account} side="lateFee" today={today} />
+          </TableCell>
+          <TableCell>
+            <Apart account={account} side="interest" today={today} />
+          </TableCell>
+        </>
+      ) : null}
+      <TableCell data-col="total">
+        <Total
+          account={account}
+          pencil={pencils.receipts || pencils.cents || pencils.status}
+          today={today}
+        />
+      </TableCell>
+    </>
+  );
+}
+
+const toldBy = (enrollment: LedgerEnrollment | null): { enrollments: LedgerEnrollment[] } => ({
+  enrollments: enrollment ? [enrollment] : [],
+});
 
 /** Redraws only when something of its own changes, whatever is being typed beside it. */
 export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactElement {
   const { charge, was, account, gone, proposing, place, today, current, chosen } = props;
+  const { detailed, enrollment, pickable } = props;
   const { open, toggle } = useActions();
+  const names = toldBy(enrollment);
   const row = useInSight(current);
-  const { text, detail } = situation(account, today);
+  const ended = hasEnded(enrollment);
+  const { text, detail } = situation(account, { today, ended });
   const fresh = !was && proposing;
   const pencils = pencilsOf(props);
   const idle = fresh || gone;
@@ -211,29 +242,23 @@ export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactEl
     >
       <TableCell>
         <Checkbox
-          aria-label={formatMessage(copyPt.formatSelect, chargeLabel(charge))}
+          aria-label={formatMessage(copyPt.formatSelect, chargeLabel(charge, names))}
           checked={chosen}
-          disabled={idle}
+          disabled={idle || !pickable}
           onCheckedChange={() => toggle([charge.id], !chosen)}
         />
       </TableCell>
       <TableCell>
         <button className={styles.name} disabled={idle} onClick={show} type="button">
-          {nameOf(charge)}
+          <span title={nameOf(charge, names)}>{nameOf(charge, names)}</span>
           <PlaceOf place={place} />
         </button>
       </TableCell>
       <TableCell>
         <Ink pencil={pencils.due}>{date(charge.due)}</Ink>
       </TableCell>
-      <TableCell className="text-right">
-        <Ink pencil={pencils.cents}>{money(charge.cents)}</Ink>
-        <Cuts account={account} />
-      </TableCell>
-      <TableCell>
-        <Received charge={charge} pencil={pencils.receipts} />
-      </TableCell>
-      <TableCell>
+      <Amounts {...{ account, detailed, pencils, today }} />
+      <TableCell data-col="status">
         <Ink pencil={pencils.status}>
           <span className={styles.status}>{gone ? copyPt.ledgerLeaves : text}</span>
           {detail && !gone ? <small className={styles.today}> {detail}</small> : null}
@@ -262,8 +287,11 @@ export type GroupRowProps = {
   folded: boolean;
   current: boolean;
   picked: readonly string[];
+  /** The ones of the group that its box picks: what the filter shows, also while folded. */
+  pickable: readonly string[];
   today: string;
   onFold: () => void;
+  detailed: boolean;
 };
 export function GroupRow({
   enrollment,
@@ -273,14 +301,16 @@ export function GroupRow({
   folded,
   current,
   picked,
+  pickable: ids,
   today,
   onFold,
+  detailed,
 }: GroupRowProps): ReactElement {
   const { open, toggle } = useActions();
+  const ledger = useLedger();
   const row = useInSight(current);
-  const ids = rows.map(({ id }) => id);
   const all = ids.length > 0 && ids.every((id) => picked.includes(id));
-  const name = enrollment ? enrollmentTitle(enrollment) : copyPt.ledgerNoEnrollment;
+  const name = enrollment ? enrollmentTitle(enrollment, ledger) : copyPt.ledgerNoEnrollment;
   return (
     <TableRow data-group interactive={false} ref={row} selected={current}>
       <TableCell>
@@ -292,7 +322,7 @@ export function GroupRow({
           onCheckedChange={() => toggle(ids, !all)}
         />
       </TableCell>
-      <TableCell colSpan={COLUMNS - 1}>
+      <TableCell colSpan={columnsOf(detailed)}>
         <div>
           <button
             aria-expanded={!folded}
@@ -364,6 +394,16 @@ function GroupFacts({
         {formatMessage(copyPt.inicioAnswerMonths, date(enrollment.start), date(enrollment.end))}
       </Ink>
     </>
+  );
+}
+
+/** Where the tuition of an enrollment ends, said as quietly as possible. */
+export function OthersRow({ detailed }: { detailed: boolean }): ReactElement {
+  return (
+    <TableRow data-others interactive={false}>
+      <TableCell />
+      <TableCell colSpan={columnsOf(detailed)}>{copyPt.otherCharges}</TableCell>
+    </TableRow>
   );
 }
 

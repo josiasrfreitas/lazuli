@@ -1,5 +1,5 @@
 import { Prisma } from "@lazuli/db/prisma";
-import { REGISTRATION_FACTS } from "@lazuli/db/registration-sync";
+import { REGISTRATION_FACTS, SEMESTERS } from "@lazuli/db/registration-sync";
 import type { RegistrationFacts } from "@lazuli/domain/registration-links";
 import type { LedgerCharge, SignedPlanNow, StudentLedger } from "@lazuli/validators";
 import { leftoverSql, matchesImportSql } from "./canceled-leftovers.js";
@@ -17,6 +17,8 @@ export type RegistrationRow = {
   endedOn: string | null;
   createdOn: string;
   risk: boolean;
+  /** Names, oldest first. */
+  semesters: string[];
 };
 export type ContractRow = {
   id: string;
@@ -29,6 +31,7 @@ export type ContractRow = {
   termination: Prisma.JsonValue;
   createdOn: string;
   monthlyCents: number | null;
+  byTotal: boolean;
   interestPct: number | null;
   punctualityPct: number | null;
   lateFeeCents: number | null;
@@ -46,6 +49,7 @@ export type StayRow = {
   name: string;
   from: string;
   to: string | null;
+  semesterId: string;
   /** Last day of the class's Period, for a stay without an exit. */
   periodEnd: string;
   registrationIds: string[];
@@ -129,7 +133,8 @@ export type LedgerRows = {
   soldBooks: Details["soldBooks"];
   /** Of the newest charge without a contract. */
   lastPayer: Payer | null;
-  classes: { id: string; name: string }[];
+  classes: StudentLedger["classes"];
+  semesters: StudentLedger["semesters"];
   methods: StudentLedger["methods"];
   cardRates: { byTimes: Prisma.JsonValue; pct: number } | null;
 };
@@ -220,6 +225,9 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
       'registrations', (select coalesce(json_agg(json_build_object(
         'id', id, 'startsOn', starts_on, 'endsOn', ends_on, 'endsOfDay', ends_of_day,
         'endedOn', ended_on, 'risk', risk,
+        'semesters', (select coalesce(json_agg(period.name order by period.start_date), '[]')
+          from registration_semesters link join "Semester" period on period.id = link.semester_id
+          where link.registration_id = registration.id),
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date
       ) order by id), '[]') from registration),
       'contracts', (select coalesce(json_agg(json_build_object(
@@ -233,6 +241,7 @@ const agreementsJson = (): Prisma.Sql => Prisma.sql`
         'termination', termination_snapshot,
         'createdOn', (created_at at time zone 'America/Sao_Paulo')::date,
         'monthlyCents', monthly_amount_cents,
+        'byTotal', priced_by_total,
         'interestPct', interest_rate_pct_monthly,
         'punctualityPct', punctuality_discount_pct,
         'lateFeeCents', fixed_late_fee_cents,
@@ -279,6 +288,7 @@ const staysJson = (input: Reader): Prisma.Sql => Prisma.sql`
         'name', class.portal_class_name,
         'from', stay.entry_date,
         'to', stay.exit_date,
+        'semesterId', period.id,
         'periodEnd', greatest(period.end_date, stay.entry_date),
         'registrationIds', (select coalesce(json_agg(link.registration_id order by link.registration_id), '[]')
           from registration_enrollments link where link.enrollment_id = stay.id
@@ -306,6 +316,9 @@ const receiptsJson = Prisma.sql`
           'payment', json_build_object(
             'id', receipt.payment_id,
             'thirdPartyName', receipt.third_party_name,
+            'payerName', receipt.payer_name,
+            'registeredBy', receipt.registered_by,
+            'registeredOn', (receipt.created_at at time zone 'America/Sao_Paulo')::date,
             'cardFeeCents', receipt.card_fee_cents,
             'shared', exists (
               select 1 from "PaymentAllocation" part
@@ -357,6 +370,7 @@ const receiptsJson = Prisma.sql`
             ) as id, payment.created_at, payment.date, payment.method,
             payment.id as payment_id, coalesce(payment.group_id, payment.id) as group_id,
             payment.third_party_name, payment.card_fee_cents,
+            payer.name as payer_name, staff.name as registered_by,
             min(allocation.id::text) filter (where allocation.credit_from_id is null) as own_id,
             coalesce(sum(allocation.net) filter (where allocation.credit_from_id is null), 0) as own,
             sum(allocation.net) as net,
@@ -364,8 +378,10 @@ const receiptsJson = Prisma.sql`
               as left_out
           from standing allocation
           join "PaymentEntry" payment on payment.id = allocation.payment_entry_id
+          join "Payer" payer on payer.id = payment.payer_id
+          left join "User" staff on staff.id = payment.created_by_id
           where allocation.source_id = installment.id
-          group by payment.id
+          group by payment.id, payer.id, staff.id
         ) found) receipt where receipt.place = 1)
 `;
 
@@ -531,12 +547,13 @@ const optionsJson = (input: Pick<Reader, "today">): Prisma.Sql => Prisma.sql`
         join "Payer" payer on payer.id = "order".payer_id and payer.deleted_at is null
         order by "order".created_at desc, "order".id limit 1),
       'classes', (select coalesce(json_agg(json_build_object(
-        'id', class.id, 'name', class.portal_class_name
+        'id', class.id, 'name', class.portal_class_name, 'semesterId', class.semester_id
       ) order by class.portal_class_name, class.id), '[]')
         from "Class" class
         join "Semester" period on period.id = class.semester_id
         where class.deleted_at is null and class.status = 'ACTIVE'
           and period.end_date >= ${input.today}::date),
+      'semesters', ${Prisma.raw(SEMESTERS)},
       'methods', (select coalesce(json_agg(json_build_object(
         'code', code, 'name', name, 'credit', allows_external_installments
       ) order by sort_order, name), '[]') from payment_methods where active and deleted_at is null),

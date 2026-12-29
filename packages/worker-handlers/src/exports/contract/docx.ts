@@ -48,6 +48,7 @@ const LETTERHEAD_COLUMNS = Object.values({ logo: 2370, title: 7480 });
 const COURSE_COLUMNS = Object.values({ stages: 4800, classLabel: 5050 });
 const VALUE_COLUMNS = Object.values({ enrollment: 2450, tuition: 3700, material: 3700 });
 const NOTES_COLUMNS = Object.values({ label: 2120, text: 7730 });
+const SCHEDULE_COLUMNS = Object.values({ place: 1600, amount: 2400, due: 2400 });
 const SIGNATURE_COLUMNS = Object.values({ student: 4925, school: 4925 });
 
 /** A4 in twentieths of a point. */
@@ -109,7 +110,8 @@ function table(
     rows,
     borders = true,
     labels = "side",
-  }: { rows: Cell[][]; borders?: boolean; labels?: TableLabels },
+    headed = false,
+  }: { rows: Cell[][]; borders?: boolean; labels?: TableLabels; headed?: boolean },
 ): Table {
   const verticalPadding = borders ? CELL_PADDING.bordered : CELL_PADDING.plain;
   return new Table({
@@ -121,6 +123,7 @@ function table(
     rows: rows.map(
       (row, rowIndex) =>
         new TableRow({
+          ...(headed && { cantSplit: true, tableHeader: rowIndex === 0 }),
           children: row.map(
             (value, index) =>
               new TableCell({
@@ -135,6 +138,14 @@ function table(
         }),
     ),
   });
+}
+
+/** Its header comes again on the next page, and no line is cut in two. */
+function scheduleTable(rows: string[][]): (Table | Paragraph)[] {
+  return [
+    table(SCHEDULE_COLUMNS, { rows, labels: "top", headed: true }),
+    new Paragraph({ spacing: { after: 0, line: 120, lineRule: LineRuleType.EXACT } }),
+  ];
 }
 
 function letterhead(logo: Buffer): Table {
@@ -235,7 +246,9 @@ export async function studentContractDocx(preview: Preview, requestId: string): 
     observations(fields),
     ...fields.clauses.flatMap((clause) => [
       heading(clause.heading, true),
-      ...clause.paragraphs.map(prose),
+      ...clause.paragraphs.flatMap((block) =>
+        typeof block === "string" ? [prose(block)] : scheduleTable(block.schedule),
+      ),
     ]),
     ...signatures(fields),
   ];

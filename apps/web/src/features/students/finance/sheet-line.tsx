@@ -13,6 +13,7 @@ import {
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { DateBox, Money } from "./inputs";
+import { namesIn } from "./sheet-price";
 import { leftOf, onDueReceipt, patched, type SheetState } from "./sheet-state";
 import { chargeLabel } from "./texts";
 import styles from "./sheet-rows.module.css";
@@ -75,7 +76,7 @@ export function LineCells({
   /** Still without its amount, which it needs. */
   open?: boolean;
 }): ReactElement {
-  const name = chargeLabel(row);
+  const name = chargeLabel(row, namesIn(state));
   return (
     <>
       <td>

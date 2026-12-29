@@ -53,8 +53,18 @@ export function MethodField({
   );
 }
 
-function NewMethod({ onAdded }: { onAdded: (code: string | null) => void }): ReactElement {
-  const { studentId } = useLedger();
+/** Writing a name the school already has takes that one. */
+type AddedMethod = { code: string; name: string; existed: boolean };
+type NewMethod = {
+  name: string;
+  write: (name: string) => void;
+  error: string | null;
+  pending: boolean;
+  add: () => void;
+};
+/** One more method of the school, which every form of this page then offers. */
+export function useNewMethod(onAdded: (method: AddedMethod) => void): NewMethod {
+  const { methods, studentId } = useLedger();
   const utils = trpc.useUtils();
   const create = trpc.finance.createPaymentMethod.useMutation();
   const [name, setName] = useState("");
@@ -74,16 +84,25 @@ function NewMethod({ onAdded }: { onAdded: (code: string | null) => void }): Rea
             : now,
         );
         void utils.finance.paymentMethods.invalidate();
-        onAdded(code);
+        onAdded({ code, name: written, existed: methods.some((row) => row.code === code) });
       },
       onError: (cause) => setError(cause.message),
     });
   };
+  const write = (next: string): void => {
+    setName(capitalizePaymentMethodName(next));
+    setError(null);
+  };
+  return { name, write, error, pending: create.isPending, add };
+}
+
+function NewMethod({ onAdded }: { onAdded: (code: string | null) => void }): ReactElement {
+  const { name, write, error, pending, add } = useNewMethod(({ code }) => onAdded(code));
   return (
     <Field
       hint={
         <span className={styles.choices}>
-          <button className={styles.link} disabled={create.isPending} onClick={add} type="button">
+          <button className={styles.link} disabled={pending} onClick={add} type="button">
             {copyPt.add}
           </button>
           <button className={styles.link} onClick={() => onAdded(null)} type="button">
@@ -101,10 +120,7 @@ function NewMethod({ onAdded }: { onAdded: (code: string | null) => void }): Rea
           id={id}
           invalid={error !== null}
           maxLength={MAX_PAYMENT_METHOD_NAME_LENGTH}
-          onChange={(event) => {
-            setName(capitalizePaymentMethodName(event.target.value));
-            setError(null);
-          }}
+          onChange={(event) => write(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
