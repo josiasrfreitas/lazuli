@@ -9220,6 +9220,8 @@
   "ledgerWillBePaidWithDiscount": "The installment will be paid, with a one-off discount of {0}.",
   "ledgerWithOneOff": "one-off discount of {0}",
   "ledgerDiscountNeedsReason": "The reason for the discount is missing.",
+  "ledgerOwnDiscount": "One-off discount of {0}. {1}",
+  "ledgerDiscountUnexplained": "No reason on record.",
   "ledgerDiscountBecause": "Reason for the discount: {0}",
   "ledgerForgivenRest": "{0} let go",
   "ledgerDidChooseClass": "{0} in class {1}, since {2}",

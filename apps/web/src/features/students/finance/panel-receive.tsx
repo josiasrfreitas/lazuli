@@ -16,7 +16,7 @@ import type { ReceiptRefusal } from "@lazuli/domain";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { DISCOUNT_REASON, ReasonAsked, reasonGiven, withReason } from "./reason";
+import { DISCOUNT_REASON, OwnDiscount, ReasonAsked, reasonGiven, withReason } from "./reason";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
@@ -177,6 +177,7 @@ export function ReceivePanel({
         <>
           {formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
           <Resumed form={form} />
+          <OwnDiscount charge={saved} />
         </>
       }
       busy={copyPt.registeringEllipsis}

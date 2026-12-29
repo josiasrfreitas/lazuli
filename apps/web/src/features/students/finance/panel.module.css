@@ -525,7 +525,8 @@ button.link:disabled {
   overflow-wrap: anywhere;
 }
 
-.resumed {
+.resumed,
+.own {
   display: block;
 }
 

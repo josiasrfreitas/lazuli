@@ -1,10 +1,12 @@
 import { useEffect, useRef, type ReactElement } from "react";
 import { Input } from "@lazuli/ui";
-import type { Charge, LedgerFacts } from "@lazuli/domain/student-ledger";
+import { enrollmentOf, termOf, type Charge, type LedgerFacts } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Field } from "./inputs";
 import type { Ledger } from "./use-ledger-saving";
+import { formatBRLFromCents as money } from "~/lib/format";
+import { useLedger } from "./store";
 import styles from "./panel.module.css";
 
 export type Deed = "cents" | "cancel" | "remove" | "undo";
@@ -54,6 +56,27 @@ export function discountReason(
   const [start = ""] = mark.split("{1}");
   const at = given?.text.indexOf(start) ?? -1;
   return given && at >= 0 ? given.text.slice(at + start.length) : null;
+}
+
+/** A discount only this charge has, and why; one that nobody explained says so. */
+export function OwnDiscount({ charge }: { charge: Charge }): ReactElement | null {
+  const ledger = useLedger();
+  const enrollment = enrollmentOf(charge, ledger.enrollments);
+  const given = termOf({ charge, enrollment }, "discount") ?? 0;
+  const agreed = termOf({ charge: { ...charge, own: {} }, enrollment }, "discount") ?? 0;
+  if (given <= agreed) return null;
+  const reason = discountReason(ledger, charge.id);
+  return (
+    <span className={styles.own}>
+      {formatMessage(
+        copyPt.ledgerOwnDiscount,
+        money(given),
+        reason
+          ? formatMessage(copyPt.ledgerDiscountBecause, reason)
+          : copyPt.ledgerDiscountUnexplained,
+      )}
+    </span>
+  );
 }
 
 /** Asked for by what was just chosen: brought into sight, without taking what is being typed. */

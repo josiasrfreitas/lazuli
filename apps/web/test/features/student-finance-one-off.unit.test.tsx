@@ -48,6 +48,34 @@ void test("a discount typed on one charge asks why, and taking it off does not",
   assert.doesNotMatch(said(panel()), /Motivo do desconto/u);
 });
 
+void test("a charge still to be paid tells its own discount and why it has it", async () => {
+  const before = { ...tuition(1, { due: "2027-01-10" }), extended: null };
+  const after = { ...before, own: { discount: 3000 } };
+  await openPage(() =>
+    studentLedger([after, tuition(2, { due: "2027-02-10", own: { discount: 3000 } })], {
+      changes: [
+        {
+          id: "00000000-0000-4000-8000-0000000000c2",
+          at: "2026-12-20T12:00:00.000Z",
+          text: "Mensalidade de 10/01/2027 mudou. Motivo: Indicação de aluno",
+          undone: false,
+          newPayer: null,
+          enrollments: [],
+          charges: [{ id: before.id, before, after }],
+          others: [],
+        },
+      ],
+    }),
+  );
+  await openCharge("10/01/2027");
+  assert.match(
+    said(panel()),
+    /Desconto avulso de R\$ 30,00\. Motivo do desconto: Indicação de aluno/u,
+  );
+  await openCharge("10/02/2027");
+  assert.match(said(panel()), /Desconto avulso de R\$ 30,00\. Sem motivo registrado\./u);
+});
+
 void test("the reason stays in sight on the charge it was given to", async () => {
   const before = { ...tuition(1, { due: "2027-01-10" }), extended: null };
   const { receipts, settled } = paid(1, { due: "2027-01-10" });

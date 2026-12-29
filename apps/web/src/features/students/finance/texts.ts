@@ -199,7 +199,10 @@ function chargeFields(charge: Charge, told: Told): Fields {
     [copyPt.received]: receivedWords(charge),
     [copyPt.waived]: money(charge.settled?.forgiven ?? 0),
     ...Object.fromEntries(
-      TERM_NAMES.map((name) => [TERM_LABEL[name], termWords(charge.own[name])]),
+      TERM_NAMES.map((name) => [
+        name === "discount" ? copyPt.ledgerOneOffDiscount : TERM_LABEL[name],
+        termWords(charge.own[name]),
+      ]),
     ),
     [copyPt.ledgerCredit]: money(creditOf(charge)),
     [copyPt.status]: charge.canceled ? copyPt.cancelledFeminine : copyPt.activeFeminine,
