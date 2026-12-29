@@ -79,6 +79,16 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 UNIT
+wait_for_port() {
+  local pid
+  for _ in {1..60}; do
+    pid=$(systemctl show -p MainPID --value "$1")
+    if ss -Hltnp 'sport = :443' | grep -q "pid=$pid,"; then return; fi
+    sleep 1
+  done
+  echo "$1 did not open port 443" >&2
+  return 1
+}
 # Caddy shares its ports between processes. A second one answers while the main one restarts.
 handover=lazuli-direct-handover.service
 cp /etc/systemd/system/lazuli-direct.service "/run/systemd/system/$handover"
@@ -88,15 +98,12 @@ if systemctl is-active --quiet lazuli-direct.service; then
   # Connections still in the queue of the closing process go to the other one.
   sysctl -q -w net.ipv4.tcp_migrate_req=1
   systemctl start "$handover"
-  trap 'docker rm "$container" >/dev/null; systemctl stop "$handover"' EXIT
-  pid=$(systemctl show -p MainPID --value "$handover")
-  for _ in {1..30}; do
-    if ss -Hltnp 'sport = :443' | grep -q "pid=$pid,"; then break; fi
-    sleep 1
-  done
-  ss -Hltnp 'sport = :443' | grep -q "pid=$pid,"
+  wait_for_port "$handover"
 fi
 systemctl restart lazuli-direct.service
+# If this one does not open its port, the script stops here and the other keeps answering.
+wait_for_port lazuli-direct.service
+systemctl stop "$handover"
 test "$(curl -o /dev/null -w '%{http_code}' --retry 60 --retry-connrefused --retry-delay 1 --max-time 3 -fsS -H "Host: $domain" http://127.0.0.1/healthz)" = 200
 
 if [[ $stage == prod ]]; then
