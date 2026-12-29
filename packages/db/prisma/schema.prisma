@@ -1343,6 +1343,8 @@ model InstallmentAdjustment {
   installmentId String                    @map("installment_id") @db.Uuid
   type          InstallmentAdjustmentType
   amountCents   Int                       @map("amount_cents")
+  /// What staff call a one-off discount; null for the ones given before it was asked.
+  title         String?
   reason        String?
   createdById   String?                   @map("created_by_id") @db.Uuid
   updatedById   String?                   @map("updated_by_id") @db.Uuid

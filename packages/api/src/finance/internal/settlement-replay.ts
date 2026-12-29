@@ -384,6 +384,7 @@ function newAdjustment(
     type: entry.type,
     role: entry.role,
     amountCents: entry.amountCents,
+    title: null,
     reason: entry.reason,
     chargeOnly: entry.chargeOnly ?? false,
     effectiveDate: entry.effectiveDate,
