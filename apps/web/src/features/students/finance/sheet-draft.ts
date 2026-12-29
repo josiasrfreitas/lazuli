@@ -1,4 +1,4 @@
-import { forgetTyped, keepTyped, lastTyped, typedDraft } from "~/lib/typed-drafts";
+import { forgetTyped, keepTyped, lastTyped, openTyped, typedDraft } from "~/lib/typed-drafts";
 import type { SheetDraft } from "./sheet-state";
 import type { SheetTarget } from "./store";
 
@@ -19,5 +19,8 @@ export function keepSheet(studentId: string, { target, ...typed }: SheetDraft): 
     { seen: null, value: { target: here, ...typed }, inMemory: true },
   );
 }
+/** While the sheet is on the screen. */
+export const openedSheet = (studentId: string, target: SheetTarget): (() => void) =>
+  openTyped(studentId, keyOf(target));
 export const forgetSheet = (studentId: string, target: SheetTarget): void =>
   forgetTyped(studentId, keyOf(target));

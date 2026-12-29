@@ -1,7 +1,7 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { sameFacts } from "@lazuli/domain/student-ledger";
-import { forgetTyped, keepTyped, typedDraft, type TypedValue } from "~/lib/typed-drafts";
+import { forgetTyped, keepTyped, openTyped, typedDraft, type TypedValue } from "~/lib/typed-drafts";
 
 type Visit = { on: string; method: string | null };
 let visit: (Visit & { studentId: string }) | null = null;
@@ -54,6 +54,7 @@ export function useKept<T extends Record<string, TypedValue>>(
 } {
   const [value, setValue] = useState<T>(() => ({ ...first, ...typedDraft(owner, key)?.value }));
   const [resumed, setResumed] = useState(() => typedDraft(owner, key) !== null);
+  useEffect(() => openTyped(owner, key), [owner, key]);
   const latest = useRef(value);
   const write = (next: T): void => {
     latest.current = next;

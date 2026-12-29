@@ -25,6 +25,7 @@ import {
   forgetSheet,
   keepSheet,
   lastSheetDraft,
+  openedSheet,
   sheetDraft,
 } from "../../src/features/students/finance/sheet-draft.js";
 import { payerExtras, payerLacks } from "../../src/features/students/finance/payer.js";
@@ -347,9 +348,13 @@ void test("what is typed in the sheet stays in the tab and never in the browser'
   assert.deepEqual(lastSheetDraft(STAY)?.target, NEW);
   assert.equal(sheetDraft(STAY, RENEW), null);
   assert.equal(stored.size, 0);
+  // Only with the sheet on the screen.
+  assert.equal(asks, false);
+  const leave = openedSheet(STAY, NEW);
   assert.equal(asks, true);
   forgetSheet(STAY, NEW);
   assert.equal(asks, false);
+  leave();
   assert.equal(lastSheetDraft(STAY), null);
 });
 
