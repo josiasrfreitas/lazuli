@@ -16,7 +16,8 @@ import type { ReceiptRefusal } from "@lazuli/domain";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { DISCOUNT_REASON, OwnDiscount, ReasonAsked, reasonGiven, withReason } from "./reason";
+import { DiscountWhy } from "./discount-title";
+import { OwnDiscount, saidWhy, withDiscountReason } from "./reason";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
@@ -133,8 +134,11 @@ function didWords(form: ReceiptForm, told: Told): string {
   const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
   const did = formatMessage(text, money(cents), date(on), label);
   if (form.oneOff === 0) return did;
-  return withReason(
-    formatMessage(copyPt.ledgerDidWithDiscount, did, money(form.oneOff)),
+  const title = form.title.trim();
+  return withDiscountReason(
+    title
+      ? formatMessage(copyPt.ledgerDidWithTitled, did, money(form.oneOff), title)
+      : formatMessage(copyPt.ledgerDidWithDiscount, did, money(form.oneOff)),
     form.reason,
   );
 }
@@ -166,7 +170,11 @@ export function ReceivePanel({
     save(next, {
       text: didWords(form, ledger),
       after: onDone,
-      extras: { ...form.extras, saved: after },
+      extras: {
+        ...form.extras,
+        ...(form.oneOff > 0 && saidWhy(form.reason)),
+        saved: after,
+      },
     });
   };
   return (
@@ -181,7 +189,7 @@ export function ReceivePanel({
       }
       busy={copyPt.registeringEllipsis}
       onSubmit={submit}
-      ready={next !== null && !undecided && !form.noFee && !lacksReason(form)}
+      ready={next !== null && !undecided && !form.noFee && !form.lacksTitle}
       saves
       sentence={next || undecided ? <Outcome form={form} /> : null}
       title={editing ? copyPt.ledgerCorrectReceipt : copyPt.ledgerWhatCameIn}
@@ -196,9 +204,6 @@ export function ReceivePanel({
     </Panel>
   );
 }
-
-const lacksReason = ({ oneOff, reason }: ReceiptForm): boolean =>
-  oneOff > 0 && !reasonGiven(reason, DISCOUNT_REASON);
 
 /** The amount, the day, the method and what else changes the account of that day. */
 function CameIn({ form }: { form: ReceiptForm }): ReactElement {
@@ -432,7 +437,7 @@ function Outcome({ form }: { form: ReceiptForm }): ReactElement {
   if (form.destinations) return <>{form.destinations}</>;
   if (form.oneOff > 0) {
     const paid = formatMessage(copyPt.ledgerWillBePaidWithDiscount, money(form.oneOff));
-    return <>{lacksReason(form) ? `${paid} ${copyPt.ledgerDiscountNeedsReason}` : paid}</>;
+    return <>{form.lacksTitle ? `${paid} ${copyPt.ledgerDiscountNeedsTitle}` : paid}</>;
   }
   const left = leftIn(form, today);
   if (!left || left.total <= 0) return <>{copyPt.ledgerWillBePaid}</>;
@@ -531,16 +536,10 @@ function Spreading({ form }: { form: ReceiptForm }): ReactElement {
   );
 }
 
-/** What did not come in was let go as a discount, and a discount says why. */
+/** What did not come in was let go as a discount, and a discount has a name. */
 function WhyLess({ form }: { form: ReceiptForm }): ReactElement | null {
   if (form.oneOff <= 0) return null;
-  return (
-    <ReasonAsked
-      label={copyPt.ledgerDiscountReason}
-      onChange={form.setReason}
-      value={form.reason}
-    />
-  );
+  return <DiscountWhy onChange={form.setWhy} value={form} />;
 }
 
 function Question({ form }: { form: ReceiptForm }): ReactElement | null {

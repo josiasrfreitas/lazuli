@@ -86,8 +86,10 @@ export function commaSlip(
   const most = Math.max(base, base + lateFee + interest);
   const least = Math.min(base, total);
   if (received <= 0 || [base, total, most].includes(received)) return null;
-  if (least > 0 && received > most && received >= least * TENFOLD)
-    return { above: true, of: TIMES.some((times) => least * times === received) ? least : base };
+  if (least > 0 && received > most && received >= least * TENFOLD) {
+    const isLeast = received < base * TENFOLD || TIMES.some((times) => least * times === received);
+    return { above: true, of: isLeast ? least : base };
+  }
   return received * TENFOLD <= most ? { above: false, of: most } : null;
 }
 
@@ -195,8 +197,13 @@ export function agreeableInterest(
 }
 
 /** By day, with a new one after those of the same day. */
-const inOrder = (known: readonly Receipt[], { id, on, cents, method }: Receipt): Receipt[] =>
-  [...known, { id, on, cents, method }].toSorted((left, right) => left.on.localeCompare(right.on));
+const inOrder = (
+  known: readonly Receipt[],
+  { id, on, cents, method, forgivenTitle }: Receipt,
+): Receipt[] =>
+  [...known, { id, on, cents, method, ...(forgivenTitle && { forgivenTitle }) }].toSorted(
+    (left, right) => left.on.localeCompare(right.on),
+  );
 
 type Posted = { history: SettlementHistory; settled: Settled };
 

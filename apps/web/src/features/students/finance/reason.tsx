@@ -1,6 +1,13 @@
-import { useEffect, useRef, type ReactElement } from "react";
+import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { Input } from "@lazuli/ui";
-import { enrollmentOf, termOf, type Charge, type LedgerFacts } from "@lazuli/domain/student-ledger";
+import {
+  enrollmentOf,
+  termOf,
+  type Account,
+  type Charge,
+  type LedgerFacts,
+} from "@lazuli/domain/student-ledger";
+import { MAX_LEDGER_SENTENCE } from "@lazuli/validators";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Field } from "./inputs";
@@ -11,8 +18,6 @@ import styles from "./panel.module.css";
 
 export type Deed = "cents" | "cancel" | "remove" | "undo";
 const SHORT = 3;
-/** A discount of one charge alone always says why. */
-export const DISCOUNT_REASON = SHORT;
 const CONTRACT_AMOUNT = 5;
 const MAX = 300;
 
@@ -37,61 +42,97 @@ export function withReason(text: string, reason: string): string {
   return said ? formatMessage(copyPt.ledgerWithReason, text, said) : text;
 }
 
-const discountOf = (charge: Charge | null): number =>
-  (charge?.own.discount ?? 0) + (charge?.settled?.forgiven ?? 0);
-/** What was written when the discount this charge has now was given. */
-export function discountReason(
-  { changes, charges }: Pick<Ledger, "changes" | "charges">,
-  chargeId: string,
-): string | null {
-  if (discountOf(charges.find(({ id }) => id === chargeId) ?? null) === 0) return null;
-  const given = changes.findLast(
-    ({ undone, charges: pairs }) =>
-      !undone &&
-      pairs.some(
-        ({ id, before, after }) => id === chargeId && discountOf(after) > discountOf(before),
-      ),
-  );
-  const [, mark = ""] = copyPt.ledgerWithReason.split("{0}");
-  const [start = ""] = mark.split("{1}");
-  const at = given?.text.indexOf(start) ?? -1;
-  return given && at >= 0 ? given.text.slice(at + start.length) : null;
+/** For a reason saved whole beside it by `saidWhy`: the sentence is cut to what the history takes. */
+export function withDiscountReason(text: string, reason: string): string {
+  const sentence = withReason(text, reason);
+  return sentence.length > MAX_LEDGER_SENTENCE
+    ? `${sentence.slice(0, MAX_LEDGER_SENTENCE - 1)}…`
+    : sentence;
 }
 
-/** A discount only this charge has, and why; one that nobody explained says so. */
+/** The same reason, by itself, for the discount that the save gives. */
+export function saidWhy(reason: string): { discountReason?: string } {
+  const said = reason.trim();
+  return said ? { discountReason: said } : {};
+}
+
+type Given = "own" | "forgiven";
+/** What is agreed for the charge, or what its receipts let go: each one has its own reason. */
+const discountOf = (charge: Charge | null, given: Given): number =>
+  (given === "own" ? charge?.own.discount : charge?.settled?.forgiven) ?? 0;
+/**
+ * Why the discount this charge has now was given, or what somebody said when correcting it. Before
+ * the reason had its own place it was only in the sentence of the history, which is then told whole:
+ * taken apart, a name could be read as a reason.
+ */
+export function discountReason(
+  { changes, charges }: Pick<Ledger, "changes" | "charges">,
+  { chargeId, given }: { chargeId: string; given: Given },
+): string | null {
+  if (discountOf(charges.find(({ id }) => id === chargeId) ?? null, given) === 0) return null;
+  const own = changes.flatMap(({ undone, charges: pairs, ...change }) => {
+    const pair = undone ? undefined : pairs.find(({ id }) => id === chargeId);
+    return pair ? [{ ...change, ...pair }] : [];
+  });
+  type Step = Pick<(typeof own)[number], "before" | "after">;
+  const grew = ({ before, after }: Step, of: Given): boolean =>
+    discountOf(after, of) > discountOf(before, of);
+  const at = own.findLastIndex((change) => grew(change, given));
+  const first = own[at];
+  if (!first) return null;
+  const other = given === "own" ? "forgiven" : "own";
+  const said = own
+    .slice(at)
+    .findLast((change) => change.discountReason && (change === first || !grew(change, other)));
+  if (said?.discountReason) return formatMessage(copyPt.ledgerDiscountBecause, said.discountReason);
+  return isTitled(first.after, given)
+    ? null
+    : formatMessage(copyPt.ledgerDiscountRecorded, first.text);
+}
+const isTitled = (charge: Charge | null, given: Given): boolean =>
+  given === "own"
+    ? Boolean(charge?.discountTitle)
+    : Boolean(charge?.receipts.some((row) => row.forgivenTitle));
+
+export type Priced = Pick<Account, "charge" | "enrollment">;
+/** More than what was agreed for all of the enrollment: a discount of this charge alone. */
+export function hasOwnDiscount({ charge, enrollment }: Priced): boolean {
+  const agreed = termOf({ charge: { ...charge, own: {} }, enrollment }, "discount") ?? 0;
+  return (termOf({ charge, enrollment }, "discount") ?? 0) > agreed;
+}
+
+/** A discount only this charge has, with its name and why; one that nobody explained says so. */
 export function OwnDiscount({ charge }: { charge: Charge }): ReactElement | null {
   const ledger = useLedger();
   const enrollment = enrollmentOf(charge, ledger.enrollments);
+  const { discountTitle } = charge;
+  if (!discountTitle && !hasOwnDiscount({ charge, enrollment })) return null;
   const given = termOf({ charge, enrollment }, "discount") ?? 0;
-  const agreed = termOf({ charge: { ...charge, own: {} }, enrollment }, "discount") ?? 0;
-  if (given <= agreed) return null;
-  const reason = discountReason(ledger, charge.id);
+  const why = discountReason(ledger, { chargeId: charge.id, given: "own" });
   return (
     <span className={styles.own}>
-      {formatMessage(
-        copyPt.ledgerOwnDiscount,
-        money(given),
-        reason
-          ? formatMessage(copyPt.ledgerDiscountBecause, reason)
-          : copyPt.ledgerDiscountUnexplained,
-      )}
+      {discountTitle
+        ? [formatMessage(copyPt.ledgerTitledDiscount, money(given), discountTitle), why]
+            .filter(Boolean)
+            .join(" ")
+        : formatMessage(
+            copyPt.ledgerOwnDiscount,
+            money(given),
+            why ?? copyPt.ledgerDiscountUnexplained,
+          )}
     </span>
   );
 }
 
 /** Asked for by what was just chosen: brought into sight, without taking what is being typed. */
-export function ReasonAsked(props: {
-  value: string;
-  onChange: (reason: string) => void;
-  label?: string;
-}): ReactElement {
+export function Asked({ children }: { children: ReactNode }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.scrollIntoView({ block: "nearest" });
   }, []);
   return (
     <div className={styles.enter} ref={box}>
-      <ReasonField {...props} />
+      {children}
     </div>
   );
 }

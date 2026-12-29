@@ -122,7 +122,7 @@ for (const pct of [2, 1.37, 2.4999])
       await page.receive({ id: late, on: PARTIAL_ON, cents: 3_000, answer: "open" });
       await page.receive({ id: early, on: "2025-11-28", cents: 3_000, answer: "open" });
       await page.receive({ id: spare, on: PARTIAL_ON, cents: 10, answer: "open" });
-      await page.change(fixed, { own: { discount: 500 } });
+      await page.change(fixed, { own: { discount: 500 }, discountTitle: "Acerto" });
       await page.change(own, { own: { interest: 301, punctuality: 502 } });
       const { interest } = expectedOn(accountOf(page.ledger, page.charge(longer)), "2026-01-30");
       const due = "2026-02-20";

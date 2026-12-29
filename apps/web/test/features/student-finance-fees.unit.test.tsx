@@ -9,6 +9,7 @@ import {
   openCharge,
   openPage,
   panel,
+  rowOf,
   said,
   submit,
 } from "../support/student-finance-page.js";
@@ -62,6 +63,9 @@ void test("without late fee or interest the two fields stay, and the rest is for
   assert.deepEqual(figures(), ["R$ 250,00", "R$ 0,00", "R$ 0,00"]);
   assert.match(text(), /Ficam perdoados/u);
   assert.equal(submit().disabled, false);
+  // Waived fees are no one-off discount: no title is asked, and the list does not tell one.
+  assert.doesNotMatch(text(), /Título do desconto/u);
+  assert.doesNotMatch(said(rowOf(LATE)), /avulso/iu);
 });
 
 void test("what was typed stays when the day changes, with the new suggestion beside", async () => {
@@ -173,6 +177,19 @@ void test("a receipt already recorded with another discount is corrected without
   assert.deepEqual(chosen(), [LOWER]);
   assert.equal(submit().disabled, false);
   await fill(AMOUNT, "24000");
+  assert.deepEqual(chosen(), []);
+  assert.equal(submit().disabled, true);
+});
+
+void test("a part paid late whose day is corrected is asked about, and settles nothing by itself", async () => {
+  const known = paid(4, { due: "2026-10-26" });
+  const receipts = known.receipts.map((row) => ({ ...row, on: "2026-11-10", cents: 23_500 }));
+  const settled = { ...known.settled!, punctual: 0 };
+  await openPage(() => studentLedger([...OPEN, { ...known, receipts, settled }]));
+  await openCharge("26/10/2026");
+  await choose("Corrigir");
+  await fill("Dia em que entrou", "26/10/2026");
+  assert.match(text(), QUESTION);
   assert.deepEqual(chosen(), []);
   assert.equal(submit().disabled, true);
 });

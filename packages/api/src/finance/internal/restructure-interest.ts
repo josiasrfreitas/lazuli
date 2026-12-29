@@ -113,6 +113,7 @@ function withEntries(
     ...columns(entry),
     id: "",
     installmentId: item.id,
+    title: null,
     renegotiationId: null,
     ratePct: null,
     rateMonthlyPct: null,

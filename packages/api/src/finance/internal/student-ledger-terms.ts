@@ -44,25 +44,32 @@ export function termsProblem({
 /** The discount for any day lowers the charge itself, before every other term. */
 async function writeDiscount(
   { database, actor, now, text }: LedgerContext,
-  input: { charge: LedgerCharge; change: number },
+  input: { charge: LedgerCharge; change: number; before: Priced | null },
 ): Promise<void> {
-  const { charge, change } = input;
+  const { charge, change, before } = input;
+  const title = charge.discountTitle ?? null;
+  const where = {
+    installmentId: charge.id,
+    OR: [
+      { role: "FIXED_DISCOUNT" },
+      // Read as a discount of the charge, whoever wrote it: older screens and the import.
+      {
+        role: null,
+        paymentAllocationId: null,
+        chargeOnly: false,
+        type: { in: ["DISCOUNT", "CORRECTION"] },
+        amountCents: { lt: 0 },
+      },
+    ],
+  } satisfies Prisma.InstallmentAdjustmentWhereInput;
+  if (before && before.charge.discountTitle !== charge.discountTitle)
+    await database.installmentAdjustment.updateMany({
+      where,
+      data: { title, updatedById: actor.id },
+    });
   if (change === 0) return;
   const found = await database.installmentAdjustment.findMany({
-    where: {
-      installmentId: charge.id,
-      OR: [
-        { role: "FIXED_DISCOUNT" },
-        // Read as a discount of the charge, whoever wrote it: older screens and the import.
-        {
-          role: null,
-          paymentAllocationId: null,
-          chargeOnly: false,
-          type: { in: ["DISCOUNT", "CORRECTION"] },
-          amountCents: { lt: 0 },
-        },
-      ],
-    },
+    where,
     select: { id: true, amountCents: true, role: true },
   });
   const fixed = found.filter(({ role }) => role !== null);
@@ -81,6 +88,7 @@ async function writeDiscount(
       type: "DISCOUNT",
       role: "FIXED_DISCOUNT",
       amountCents,
+      title,
       reason: text,
       createdById: actor.id,
       updatedById: actor.id,
@@ -140,7 +148,11 @@ export async function writeTerms(
   const before =
     discounted &&
     termOf({ charge: discounted.charge, enrollment: discounted.enrollment }, "discount");
-  await writeDiscount(context, { charge, change: discount - (before ?? 0) });
+  await writeDiscount(context, {
+    charge,
+    change: discount - (before ?? 0),
+    before: discounted,
+  });
   const contract = await contractTerms(context, { charge, enrollment });
   if (!contract) {
     if (wanted.lateFee || wanted.interest || wanted.punctuality)

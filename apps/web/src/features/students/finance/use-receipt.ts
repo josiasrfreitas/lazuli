@@ -11,11 +11,13 @@ import {
 import { destinationWords } from "./destinations";
 import { lastOfVisit, receiptKey, useKept } from "./kept";
 import { NO_FACTS, type FactsTyped, type ProofRead } from "./payment-facts";
+import { titleGiven, type Titled } from "./discount-title";
 import { usePayerCharges } from "./payer-charges";
 import type { PanelAnswer } from "./reading";
 import {
   USUAL_METHOD,
   isLooking,
+  isOneOff,
   nextReachedBy,
   workOf,
   type Named,
@@ -54,9 +56,18 @@ function dayFirst({ ledger, saved, today }: Opening, last: Start["last"]): strin
   const returned = accountOf(ledger, saved).history.refunds.length > 0;
   return (returned ? null : lastOfVisit(ledger.studentId)?.on) ?? today;
 }
+/** Corrected, it keeps the discount it gave, and its name, unless the person says otherwise. */
+const discountFirst = ({
+  last,
+  gave,
+}: Pick<Start, "last" | "gave">): Pick<Typed, "picked" | "title"> => ({
+  picked: gave > 0 ? "forgive" : null,
+  title: last?.forgivenTitle ?? "",
+});
+const forgivenOf = (charge: Charge | undefined): number => charge?.settled?.forgiven ?? 0;
 function firstOf(
   opening: Opening,
-  { last, had, usual }: Pick<Start, "last" | "had" | "usual">,
+  { last, had, gave, usual }: Pick<Start, "last" | "had" | "gave" | "usual">,
 ): Typed {
   const { editing, ledger } = opening;
   return {
@@ -67,7 +78,7 @@ function firstOf(
     ...(had ?? { fee: null, interest: null }),
     split: null,
     fees: had !== null,
-    picked: null,
+    ...discountFirst({ last, gave }),
     reason: "",
     elsewhere: null,
     withoutFees: false,
@@ -88,7 +99,10 @@ function startOf(opening: Opening): Start {
       ledger.methods.some((row) => row.code === code),
     ) ?? null;
   const had = editing ? feesOf(read, saved) : null;
-  return { ...opening, read, last, had, usual, first: firstOf(opening, { last, had, usual }) };
+  // Nothing when it is a new one: what is read is what is saved.
+  const gave = forgivenOf(saved) - forgivenOf(read.charges.find(({ id }) => id === saved.id));
+  const known = { last, had, gave, usual };
+  return { ...opening, read, ...known, first: firstOf(opening, known) };
 }
 
 type Shown = {
@@ -101,6 +115,8 @@ type Shown = {
   ownCents: number;
   /** A discount given now, only on this charge; nothing when it is another answer. */
   oneOff: number;
+  /** It still has to be told what that discount is called. */
+  lacksTitle: boolean;
   /** The other charges that the surplus pays. */
   elsewhere: string[];
   /** Said by the person, or just what is late: an unusual amount that is no slip. */
@@ -118,6 +134,7 @@ function shownOf(work: Work): Shown {
   const { base, charge, today, expected, reading, over, answer } = work;
   const nextReached = nextReachedBy(work);
   const beyond = beyondOf(work);
+  const oneOff = oneOffOf(work);
   return {
     overdue: chargeStatus(accountOf(base, charge), today) === "late",
     needs: over && answer === "fee" ? expected.base + over.cents : null,
@@ -127,7 +144,8 @@ function shownOf(work: Work): Shown {
       ...(over && { [over.of]: over.cents }),
     },
     ownCents: (work.cents ?? 0) - beyond,
-    oneOff: oneOffOf(work),
+    oneOff,
+    lacksTitle: oneOff > 0 && !titleGiven(work.value.title, needsTitle(work, oneOff)),
     elsewhere: work.taking.map(({ id }) => id),
     explained: isExplained(work),
     nextTaking: takingFrom(charge.id, work.next),
@@ -135,12 +153,14 @@ function shownOf(work: Work): Shown {
     creditStays: answer === "next" && work.enrollment !== undefined && nextReached === 0,
   };
 }
-/** What did not come in and is let go; keeping the discount for paying in time is another thing. */
-const oneOffOf = ({ reading, answer, charge, next }: Work): number =>
-  reading.case === "short" && answer === "forgive"
-    ? (next?.charges.find(({ id }) => id === charge.id)?.settled?.forgiven ?? 0) -
-      (charge.settled?.forgiven ?? 0)
+const oneOffOf = (work: Work): number =>
+  isOneOff(work)
+    ? (work.next?.charges.find(({ id }) => id === work.charge.id)?.settled?.forgiven ?? 0) -
+      (work.charge.settled?.forgiven ?? 0)
     : 0;
+/** Correcting a receipt from before titles does not ask for one, unless it lets go of more. */
+const needsTitle = ({ last, gave }: Work, oneOff: number): boolean =>
+  last?.forgivenTitle !== undefined || oneOff > gave;
 const isExplained = ({ value, spread }: Work): boolean =>
   value.picked === "elsewhere" || value.elsewhere !== null || spread?.left === 0;
 const takingFrom = (chargeId: string, next: LedgerFacts | null): number =>
@@ -176,7 +196,7 @@ type Setters = {
   /** The amount becomes what the fees typed over it ask for. */
   receiveNeeded: () => void;
   setPicked: (id: PanelAnswer | null) => void;
-  setReason: (reason: string) => void;
+  setWhy: (patch: Partial<Titled>) => void;
   setOnTime: (yes: boolean) => void;
   setAmount: (amount: number | null) => void;
   choose: (name: Named) => void;
@@ -216,7 +236,7 @@ function settersOf(set: Kept["set"], { value, first, byCard, follows, charged }:
         interest: split?.of === "interest" ? split.cents : 0,
       }),
     setPicked: (id) => set({ picked: id }),
-    setReason: (reason) => set({ reason }),
+    setWhy: (patch) => set(patch),
     setOnTime: (yes) => set({ onTime: yes, split: null }),
     setAmount: (amount) => set({ touched: true, amount, split: null }),
     choose: ({ id, cents: amount }) =>
@@ -238,13 +258,15 @@ function settersOf(set: Kept["set"], { value, first, byCard, follows, charged }:
 /** A file does not survive the page: after a reload only the rest of what was typed is back. */
 const withFile = (stored: Typed): Typed => ({
   ...stored,
+  // Kept by the page from before there were titles.
+  title: stored.title ?? "",
   proof: stored.proof?.file instanceof File || stored.proof?.error ? stored.proof : null,
 });
 
 export type ReceiptForm = Work &
   Shown &
   Setters &
-  Pick<Typed, "on" | "method" | "onTime" | "reason"> &
+  Pick<Typed, "on" | "method" | "onTime" | "title" | "reason"> &
   Pick<Kept, "resumed" | "changed" | "restart" | "forget"> & {
     dayPending: boolean;
     setDayPending: (pending: boolean) => void;
@@ -279,7 +301,7 @@ export function useReceipt(saved: Charge, editing: boolean): ReceiptForm {
   useProposal(isLooking(work) || work.undecided ? null : work.next);
   const studentOf: StudentOf = (chargeId) =>
     payer.rows.find((row) => row.charge.id === chargeId)?.studentName ?? null;
-  const { on, method, onTime, reason, times, pct, bearer, thirdParty, proof } = value;
+  const { on, method, onTime, title, reason, times, pct, bearer, thirdParty, proof } = value;
   return {
     ...work,
     ...shownOf(work),
@@ -288,6 +310,7 @@ export function useReceipt(saved: Charge, editing: boolean): ReceiptForm {
     on,
     method,
     onTime,
+    title,
     reason,
     dayPending,
     setDayPending,

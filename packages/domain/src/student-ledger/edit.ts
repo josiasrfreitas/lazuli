@@ -76,7 +76,10 @@ function workedOut<T extends LedgerFacts>(sides: Sides<T>, clock: Clock): Worked
 }
 
 export type ChargeFields = Partial<
-  Pick<Charge, "cents" | "due" | "ofDay" | "kind" | "description" | "enrollmentId" | "own">
+  Pick<
+    Charge,
+    "cents" | "due" | "ofDay" | "kind" | "description" | "enrollmentId" | "own" | "discountTitle"
+  >
 >;
 export type Edited<T> = Worked<T> & {
   /** The new dates and period, when a date changed; null for anything but a tuition. */
