@@ -18,8 +18,8 @@ const columnLists = ["by", "columns"],
 class Names {
   private readonly aliases = new Map<string, string>();
   private readonly present: Set<string>;
-  /** Short names said to be the left ones: the join does not ask about them again. */
-  readonly chosen = new Set<string>();
+  private qualified = new Set<string>();
+  private plain = new Set<string>();
   constructor(private readonly tables: Result[]) {
     const [first] = tables;
     this.present = new Set(first?.columns.map(({ name }) => name));
@@ -27,8 +27,11 @@ class Names {
   }
   private name(value: string): string {
     const target = this.present.has(value) ? undefined : this.aliases.get(value);
-    if (target === undefined) return value;
-    this.chosen.add(target);
+    if (target === undefined) {
+      this.plain.add(value);
+      return value;
+    }
+    this.qualified.add(target);
     return target;
   }
   private metric(spec: JsonValue): JsonValue {
@@ -36,6 +39,8 @@ class Names {
     return op && column ? op + ":" + this.name(column) : spec;
   }
   rewrite(step: Input): Input {
+    this.qualified = new Set();
+    this.plain = new Set();
     const next = { ...step };
     for (const field of columnLists) {
       const list = step[field];
@@ -55,6 +60,10 @@ class Names {
         Object.entries(step.metrics).map(([name, spec]) => [name, this.metric(spec)]),
       );
     return next;
+  }
+  /** Short names the last step said to be the left ones, and never left without a source. */
+  chosen(): ReadonlySet<string> {
+    return new Set([...this.qualified].filter((name) => !this.plain.has(name)));
   }
   /** `step` already says the columns by the names they have. */
   after(step: Input): void {
@@ -92,16 +101,21 @@ class Names {
   }
 }
 
+/** By step: what one of them says about a name does not answer for the others. */
+export type ChosenNames = ReadonlyMap<object, ReadonlySet<string>>;
+
 export function qualifyColumns(
   list: JsonValue[],
   tables: Result[],
-): { list: JsonValue[]; chosen: ReadonlySet<string> } {
+): { list: JsonValue[]; chosen: ChosenNames } {
   const names = new Names(tables);
+  const chosen = new Map<object, ReadonlySet<string>>();
   const steps = list.map((step) => {
     if (!object(step) || step.op === "totals") return step;
     const named = names.rewrite(step);
+    chosen.set(named, names.chosen());
     names.after(named);
     return named;
   });
-  return { list: steps, chosen: names.chosen };
+  return { list: steps, chosen };
 }

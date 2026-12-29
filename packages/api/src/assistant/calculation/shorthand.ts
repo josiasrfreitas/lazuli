@@ -116,9 +116,10 @@ export function normalizeSteps(raw: JsonValue | undefined, tables: Result[]): Js
   const first = list[0];
   const join = object(first) && first.op === "join" && first.right === tables[1]?.name;
   const steps = list.flatMap((item, index) => expand(singleValue(item, tables), index));
-  // Later steps may name a column of their own that way, so only filters right after the join count.
+  // Later steps may name a column of their own that way, so only filters right after the join
+  // count. A sort between them keeps the columns as they are.
   const later = steps.findIndex(
-    (step, index) => index > 0 && !(object(step) && step.op === "filter"),
+    (step, index) => index > 0 && !(object(step) && (step.op === "filter" || step.op === "sort")),
   );
   const last = later === -1 ? steps.length : later;
   const expanded = steps.map((step, index) =>

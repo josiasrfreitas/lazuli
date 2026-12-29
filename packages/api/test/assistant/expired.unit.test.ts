@@ -15,12 +15,14 @@ void it("reads once more after an expired transaction, and only then", async () 
   const once = { reads: 0, failures: 1 };
   assert.equal(await againIfExpired(failing("P2028", once), signal), "lido");
   const twice = { reads: 0, failures: 2 };
-  await assert.rejects(againIfExpired(failing("P2028", twice), signal));
+  await assert.rejects(againIfExpired(failing("P2028", twice), signal), /database/u);
   assert.equal(twice.reads, 2);
   const other = { reads: 0, failures: 1 };
-  await assert.rejects(againIfExpired(failing("P2002", other), signal));
+  await assert.rejects(againIfExpired(failing("P2002", other), signal), /database/u);
   assert.equal(other.reads, 1);
   const cancelled = { reads: 0, failures: 1 };
-  await assert.rejects(againIfExpired(failing("P2028", cancelled), AbortSignal.abort()));
+  await assert.rejects(againIfExpired(failing("P2028", cancelled), AbortSignal.abort()), {
+    name: "AbortError",
+  });
   assert.equal(cancelled.reads, 1);
 });

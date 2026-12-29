@@ -194,9 +194,27 @@ void it("reads a column named after the list it came from, on either side of a j
   ]);
   assert.deepEqual(right.rows, [{ total: 6 }]);
 });
+void it("keeps the right-side shorthand after a sort", async () => {
+  const result = await run(classes(), [
+    cross,
+    { op: "sort", column: "turma" },
+    { op: "filter", column: "situacao_right", test: "eq", value: "aberta" },
+    { op: "group", by: [], metrics: { linhas: "count" } },
+  ]);
+  assert.deepEqual(result.rows, [{ linhas: 1 }]);
+});
 void it("still asks which side a repeated column is when nothing says it", async () => {
   await assert.rejects(
     run(classes(), [cross, { op: "filter", column: "situacao", test: "eq", value: "dada" }]),
+    /r2_situacao.*r1_situacao/u,
+  );
+  // A source said in one step answers for that step only.
+  await assert.rejects(
+    run(classes(), [
+      cross,
+      { op: "filter", column: "situacao", test: "eq", value: "aberta" },
+      { op: "sort", column: "r1_situacao" },
+    ]),
     /r2_situacao.*r1_situacao/u,
   );
   // After the group the source's own column is gone: the name cannot mean the new metric.

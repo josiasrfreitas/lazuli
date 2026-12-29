@@ -1,5 +1,6 @@
 import { CalculationError } from "../codes.js";
 import { rejectAmbiguous } from "./ambiguous-column.js";
+import type { ChosenNames } from "./qualified.js";
 import { UnusedResults } from "./unused-results.js";
 import { civilDate } from "./dates.js";
 import type { JsonValue } from "../../catalog/definition.js";
@@ -78,7 +79,7 @@ export function steps(
     tables: Result[];
     signal: AbortSignal | undefined;
     groupFilters: ReadonlySet<object>;
-    chosen: ReadonlySet<string>;
+    chosen: ChosenNames;
   },
 ): Output {
   const runner = new StepRunner(tables, { signal, chosen });
@@ -101,7 +102,8 @@ function additiveMetric(spec: string, additive: readonly string[]): boolean {
 }
 class StepRunner {
   private readonly signal: AbortSignal | undefined;
-  private readonly chosen: ReadonlySet<string>;
+  private readonly choices: ChosenNames;
+  private chosen: ReadonlySet<string> | undefined;
   private readonly used = new Set<string>();
   readonly groupColumns = new Set<string>();
   private readonly descriptions = new Map<string, string>();
@@ -120,10 +122,10 @@ class StepRunner {
   private excluded = false;
   constructor(
     private readonly tables: Result[],
-    context: { signal: AbortSignal | undefined; chosen: ReadonlySet<string> },
+    context: { signal: AbortSignal | undefined; chosen: ChosenNames },
   ) {
     this.signal = context.signal;
-    this.chosen = context.chosen;
+    this.choices = context.chosen;
     this.partial = tables.some((table) => table.partial);
     this.limited = tables.some((table) => table.limited);
     const first = tables[0]!;
@@ -178,13 +180,14 @@ class StepRunner {
     rejectAmbiguous(cols, {
       names: available,
       rows: right?.rows ?? this.rows,
-      chosen: this.chosen,
+      ...(this.chosen && { chosen: this.chosen }),
     });
     return cols;
   }
 
   apply(step: Step, index: number): void {
     validate(step, index);
+    this.chosen = this.choices.get(step);
     if (this.partial) this.noteSubset(step);
     if (this.tracking && ["group", "pivot", "totals"].includes(step.op)) {
       this.included = installments(this.rows);
