@@ -24,6 +24,9 @@ const run = (body: (page: LedgerPage, scene: Scene) => Promise<void>): Promise<v
   scenario(contract, async (scene) => body(await ledgerPage(scene), scene));
 const lastChange = ({ ledger }: LedgerPage): string => ledger.changes.at(-1)!.id;
 const titleOf = ({ receipts }: LedgerCharge): string | undefined => receipts.at(-1)?.forgivenTitle;
+const parse = (discountTitle: string): boolean =>
+  ledgerChargeSchema.safeParse({ ...newCharge({ own: { discount: 1_000 } }), discountTitle })
+    .success;
 /** Undone, the charge is as it was; redone, as it had been saved. */
 async function assertUndoes(page: LedgerPage, before: LedgerCharge): Promise<void> {
   const saved = page.charge(before.id);
@@ -87,6 +90,61 @@ void test("a discount typed on the charge needs a title, also to grow, and keeps
     assert.equal(page.charge(id).discountTitle, "Irmãos");
     await page.change(id, { cents: 30_000, own: before.own });
     assert.deepEqual(page.charge(id), before);
+  });
+});
+
+void test("below what was agreed for everybody, the title stays with the discount", async () => {
+  await run(async (page, scene) => {
+    const terms = { fixedDiscountCents: 2_000 };
+    await scene.confirm([{ type: "SET_TERMS", scope: "ALL", terms }]);
+    await page.reload();
+    const id = scene.ids[2]!;
+    const { own } = page.charge(id);
+    await page.change(id, { own: { ...own, discount: 3_000 }, discountTitle: TITLE });
+    const before = page.charge(id);
+    const less = { ...own, discount: 1_000 };
+    await assert.rejects(page.change(id, { own: less, discountTitle: undefined }), REFUSED);
+    await page.change(id, { own: less });
+    assert.equal(page.charge(id).own.discount, 1_000);
+    assert.equal(page.charge(id).discountTitle, TITLE);
+    await assertUndoes(page, before);
+    // The same as agreed is no discount of this charge alone, so there is nothing to name.
+    await page.change(id, { own: { ...own, discount: 2_000 }, discountTitle: undefined });
+    assert.equal(page.charge(id).own.discount, undefined);
+    assert.equal(page.charge(id).discountTitle, undefined);
+  });
+});
+
+void test("the title of a paid charge is corrected alone", async () => {
+  await run(async (page, scene) => {
+    const id = scene.ids[2]!;
+    const own = { ...page.charge(id).own, discount: 5_000 };
+    await page.change(id, { own, discountTitle: TITLE });
+    await page.receive({ id, on: TODAY, cents: page.ledger.balances[id]! });
+    const before = page.charge(id);
+    assert.ok(before.settled);
+    await page.change(id, { discountTitle: "Irmãos" });
+    assert.deepEqual(page.charge(id), { ...before, discountTitle: "Irmãos" });
+    await assertUndoes(page, before);
+  });
+});
+
+void test("the reason is kept by itself, apart from the title and the sentence", async () => {
+  await run(async (page, scene) => {
+    const id = scene.ids[2]!;
+    const { enrollments, charges } = page.ledger;
+    const own = { ...page.charge(id).own, discount: 5_000 };
+    const discountTitle = "Bolsa. Motivo: mérito";
+    const wanted = charges.map((row) => (row.id === id ? { ...row, own, discountTitle } : row));
+    await page.save({ enrollments, charges: wanted }, { discountReason: "Boas notas" });
+    const said = (): string | null | undefined => page.ledger.changes.at(-1)?.discountReason;
+    assert.equal(said(), "Boas notas");
+    await page.revert(lastChange(page));
+    await page.revert(lastChange(page));
+    assert.equal(said(), "Boas notas");
+    assert.equal(page.charge(id).discountTitle, discountTitle);
+    await page.change(id, { description: "Outra nota" });
+    assert.equal(said(), null);
   });
 });
 
@@ -181,11 +239,6 @@ void test("rearranging the contract keeps the title with its discount", async ()
 });
 
 void test("a title has from 3 to 30 characters, without the spaces around it", () => {
-  const parse = (discountTitle: string): boolean =>
-    ledgerChargeSchema.safeParse({
-      ...newCharge({ own: { discount: 1_000 } }),
-      discountTitle,
-    }).success;
   assert.deepEqual(
     ["ab", "  ab  ", "abc", "a".repeat(30), "a".repeat(31)].map((title) => parse(title)),
     [false, false, true, true, false],

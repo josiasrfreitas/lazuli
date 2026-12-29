@@ -216,11 +216,7 @@ export function ChargeStatement({
       ))}
       {extra > 0 ? <Entry label={copyPt.ledgerExcess}>{signed(extra)}</Entry> : null}
       {plain.filter(({ kind }) => !FIRST.has(kind)).map((row) => line(row))}
-      {reason ? (
-        <small className={styles.quiet}>
-          {formatMessage(copyPt.ledgerDiscountBecause, reason)}
-        </small>
-      ) : null}
+      {reason ? <small className={styles.quiet}>{reason}</small> : null}
       <Entry label={total} strong>
         {money(left)}
       </Entry>

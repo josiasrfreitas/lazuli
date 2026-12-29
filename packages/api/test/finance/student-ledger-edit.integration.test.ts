@@ -36,6 +36,9 @@ const run = (work: (page: LedgerPage, scene: Scene) => Promise<void>): Promise<v
   scenario(contract, async (scene) => work(await ledgerPage(scene), scene));
 const idsOf = ({ ids }: Scene): [string, string, string] => ids as [string, string, string];
 
+const titled = (row: LedgerCharge): LedgerCharge =>
+  row.own.discount ? { ...row, discountTitle: "Para todas" } : row;
+
 void test("one installment changes alone, or takes the next ones and the period with it", async () => {
   await run(async (page, scene) => {
     const [, soon, last] = idsOf(scene);
@@ -305,8 +308,6 @@ void test("several charges change, are canceled, come back and leave together", 
       { do: "forgive" },
     ] as const) {
       const { ledger } = many(deed);
-      const titled = (row: LedgerCharge): LedgerCharge =>
-        row.own.discount ? { ...row, discountTitle: "Para todas" } : row;
       await assertSaves(page, { ...ledger, charges: ledger.charges.map((row) => titled(row)) });
       await page.revert(page.ledger.changes.at(-1)!.id);
     }

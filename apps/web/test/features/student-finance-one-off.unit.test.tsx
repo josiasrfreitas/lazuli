@@ -77,7 +77,7 @@ void test("a charge still to be paid tells its own discount and why it has it", 
   await openCharge("10/01/2027");
   assert.match(
     said(panel()),
-    /Desconto avulso de R\$ 30,00\. Motivo do desconto: Indicação de aluno/u,
+    /Desconto avulso de R\$ 30,00\. Registro do desconto: Mensalidade de 10\/01\/2027 mudou\. Motivo: Indicação de aluno/u,
   );
   await openCharge("10/02/2027");
   assert.match(said(panel()), /Desconto avulso de R\$ 30,00\. Sem motivo registrado\./u);
@@ -109,7 +109,10 @@ void test("the reason stays in sight on the charge it was given to", async () =>
   );
   assert.match(said(rowOf("10/01/2027")), /avulso.*Desconto avulso −100,00.*Paga$/u);
   await openCharge("10/01/2027");
-  assert.match(said(panel()), /Motivo do desconto: Combinado com a família/u);
+  assert.match(
+    said(panel()),
+    /Registro do desconto: Recebimento, com desconto avulso de R\$ 100,00\. Motivo: Combinado com a família/u,
+  );
 });
 
 void test("the title takes the place of the usual words, in the list and in the panel", async () => {
@@ -140,4 +143,91 @@ void test("a discount from before titles is left as it is until it grows", async
   await fill("Desconto avulso", "4000");
   assert.match(said(panel()), /Falta o título do desconto\./u);
   assert.equal(submit().disabled, true);
+});
+
+/** With R$ 20,00 off agreed for the whole enrollment. */
+function agreedLedger(charge: Charge): ReturnType<typeof studentLedger> {
+  const base = studentLedger([charge]);
+  const [enrollment] = base.enrollments;
+  const [rule] = enrollment!.rules;
+  const rules = [{ ...rule!, terms: { ...rule!.terms, discount: 2000 } }];
+  return { ...base, enrollments: [{ ...enrollment!, rules }] };
+}
+const titleField = (): HTMLInputElement | undefined => {
+  const label = [...document.querySelectorAll("label")].find((row) =>
+    said(row).startsWith("Título do desconto"),
+  );
+  return label && document.querySelector<HTMLInputElement>(`#${CSS.escape(label.htmlFor)}`)!;
+};
+
+void test("below what was agreed, a named discount keeps its title in the form and in the list", async () => {
+  const titled = { due: "2027-01-10", own: { discount: 3000 }, discountTitle: "Campanha" };
+  await openPage(() => agreedLedger(tuition(1, titled)));
+  await openCharge("10/01/2027", "Mudar a cobrança");
+  await fill("Desconto fixo", "1000");
+  assert.equal(titleField()?.value, "Campanha");
+  assert.match(said(rowOf("10/01/2027")), /Campanha −10,00/u);
+  await fill("Título do desconto", "");
+  assert.equal(submit().disabled, true);
+  await fill("Título do desconto", "Irmãos");
+  assert.match(said(rowOf("10/01/2027")), /Irmãos −10,00/u);
+  // The same as everybody's, or none at all, is no discount of this charge alone to be named.
+  for (const none of ["2000", "0"]) {
+    await fill("Desconto fixo", none);
+    assert.equal(titleField(), undefined);
+    assert.doesNotMatch(said(rowOf("10/01/2027")), /Irmãos|Campanha/u);
+  }
+});
+
+void test("a title typed for a discount that did not stay is not shown nor kept", async () => {
+  await openPage(() => agreedLedger(tuition(1, { due: "2027-01-10" })));
+  await openCharge("10/01/2027", "Mudar a cobrança");
+  await settle(() => press("Mudar só nesta"));
+  await fill("Desconto fixo", "3000");
+  await fill("Título do desconto", "Campanha");
+  await fill("Desconto fixo", "1000");
+  assert.equal(titleField(), undefined);
+  assert.doesNotMatch(said(rowOf("10/01/2027")), /Campanha/u);
+});
+
+void test("the title of a paid charge can still be seen and changed", async () => {
+  const { receipts, settled } = paid(1, { due: "2026-12-10" });
+  const titled = { due: "2026-12-10", own: { discount: 3000 }, discountTitle: "Campanha" };
+  const cents = 19_500;
+  await openPage(() =>
+    studentLedger([
+      {
+        ...tuition(1, titled),
+        receipts: receipts.map((row) => ({ ...row, cents })),
+        settled: settled!,
+      },
+    ]),
+  );
+  await openCharge("10/12/2026", "Mudar a cobrança");
+  assert.equal(titleField()?.value, "Campanha");
+  await fill("Título do desconto", "Irmãos");
+  assert.equal(submit().disabled, false);
+});
+
+void test("a title that looks like a reason is not read as one", async () => {
+  const before = { ...tuition(1, { due: "2027-01-10" }), extended: null };
+  const after = { ...before, own: { discount: 3000 }, discountTitle: "Bolsa. Motivo: mérito" };
+  const change = {
+    id: "00000000-0000-4000-8000-0000000000c3",
+    at: "2026-12-20T12:00:00.000Z",
+    text: "Mensalidade de 10/01/2027 mudou, com desconto “Bolsa. Motivo: mérito”",
+    undone: false,
+    newPayer: null,
+    enrollments: [],
+    charges: [{ id: before.id, before, after }],
+    others: [],
+  };
+  await openPage(() => studentLedger([after], { changes: [change] }));
+  await openCharge("10/01/2027");
+  assert.doesNotMatch(said(panel()), /Motivo do desconto: /u);
+  await closePage();
+  const discountReason = "Boas notas. Motivo: prova";
+  await openPage(() => studentLedger([after], { changes: [{ ...change, discountReason }] }));
+  await openCharge("10/01/2027");
+  assert.match(said(panel()), /Motivo do desconto: Boas notas\. Motivo: prova/u);
 });

@@ -51,6 +51,7 @@ import {
   hasOwnDiscount,
   reasonGiven,
   reasonLength,
+  saidWhy,
   withReason,
 } from "./reason";
 import { Resumed } from "./resumed";
@@ -103,9 +104,23 @@ const changesOf = (
   dateChanged: due !== "" && due !== charge.due,
   amountChanged: cents !== null && cents !== charge.cents,
 });
-const factsOf = (charge: Charge, { fields, day, title }: Typed): ChargeFields => ({
+/** What the form asks a name for, which is also all that the name is given to. */
+function isNamed(
+  { enrollments }: LedgerFacts,
+  { charge, own }: { charge: Charge; own: Charge["own"] },
+): boolean {
+  const enrollment = enrollmentOf(charge, enrollments);
+  if (hasOwnDiscount({ charge: { ...charge, own }, enrollment })) return true;
+  const agreed = termOf({ charge: { ...charge, own: {} }, enrollment }, "discount") ?? 0;
+  // Named once, it keeps the name below what was agreed; the same as agreed is not its own.
+  return Boolean(charge.discountTitle && own.discount && own.discount !== agreed);
+}
+const factsOf = (
+  ledger: LedgerFacts,
+  { charge, typed: { fields, day, title } }: { charge: Charge; typed: Typed },
+): ChargeFields => ({
   ...fields,
-  discountTitle: (fields.own.discount && title.trim()) || undefined,
+  discountTitle: (isNamed(ledger, { charge, own: fields.own }) && title.trim()) || undefined,
   due: fields.due || charge.due,
   cents: fields.cents ?? 0,
   ofDay: day,
@@ -123,7 +138,7 @@ function workOf(
   const edit = (isWide: boolean, reading: DateReading): Edited<LedgerFacts> =>
     editCharge<LedgerFacts>(ledger, {
       id: charge.id,
-      fields: factsOf(charge, typed),
+      fields: factsOf(ledger, { charge, typed }),
       reach: isWide ? "next" : "one",
       reading,
       today,
@@ -243,14 +258,14 @@ type Discount = {
   lacksTitle: boolean;
 };
 function discountOf(
-  { enrollments }: LedgerFacts,
+  ledger: LedgerFacts,
   { charge, typed: { fields, title } }: { charge: Charge; typed: Typed },
 ): Discount {
-  const enrollment = enrollmentOf(charge, enrollments);
+  const enrollment = enrollmentOf(charge, ledger.enrollments);
   const after = { charge: { ...charge, own: fields.own }, enrollment };
   const isMore =
     (termOf(after, "discount") ?? 0) > (termOf({ charge, enrollment }, "discount") ?? 0);
-  const isOwn = !isPaid(charge) && hasOwnDiscount(after);
+  const isOwn = isNamed(ledger, { charge, own: fields.own });
   // One from before titles stays without a name until it grows.
   const isNeeded = isMore || charge.discountTitle !== undefined;
   return {
@@ -284,12 +299,12 @@ function didWords(form: Form, label: string): string {
     label,
   );
   const { discount, title } = form;
-  const isNamed = title.trim() !== "" && discount.isOwn && (discount.isMore || discount.isRenamed);
+  const hasName = title.trim() !== "" && discount.isOwn && (discount.isMore || discount.isRenamed);
   const why = form.asked.length > 0 ? WHY_LABEL[form.why] : "";
   // What was written for something that is no longer there is not a reason.
   const reason = form.length > 0 || discount.isMore ? form.reason.trim() : "";
   return withReason(
-    isNamed ? formatMessage(copyPt.ledgerDidTitled, text, title.trim()) : text,
+    hasName ? formatMessage(copyPt.ledgerDidTitled, text, title.trim()) : text,
     [why, reason].filter(Boolean).join("; "),
   );
 }
@@ -355,7 +370,7 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
         save(next, {
           text: didWords(form, chargeLabel(charge, ledger)),
           after: () => open({ kind: "charge", id: charge.id, tab: "edit" }),
-          extras: { saved: typing.forget },
+          extras: { ...(form.discount.isMore && saidWhy(form.reason)), saved: typing.forget },
         })
       }
       onTyping={setWriting}
@@ -374,7 +389,10 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
       <MoneyIn charge={charge} form={form} />
       <Words charge={charge} fields={fields} set={set} />
       <Identity charge={charge} fields={fields} set={set} />
-      {isPaid(charge) ? null : (
+      {isPaid(charge) ? (
+        // The terms are settled, and only a name can still be another.
+        charge.discountTitle && <DiscountName form={form} />
+      ) : (
         <OwnTerms
           base={fields.cents}
           charge={{ ...charge, own: fields.own }}
@@ -382,17 +400,23 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           onChange={(own) => set({ own })}
           unfit={isOf(charge, unfit)}
         >
-          {form.discount.isOwn ? (
-            <DiscountWhy
-              asksReason={form.discount.isMore && form.length === 0}
-              onChange={typing.set}
-              value={form}
-            />
-          ) : null}
+          <DiscountName form={form} />
         </OwnTerms>
       )}
       <Deeds charge={charge} onDeed={setDeed} />
     </Panel>
+  );
+}
+
+/** What the discount of this charge alone is called, while there is one. */
+function DiscountName({ form }: { form: Form }): ReactElement | null {
+  if (!form.discount.isOwn) return null;
+  return (
+    <DiscountWhy
+      asksReason={form.discount.isMore && form.length === 0}
+      onChange={form.typing.set}
+      value={form}
+    />
   );
 }
 

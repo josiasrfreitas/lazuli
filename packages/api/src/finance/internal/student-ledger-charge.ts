@@ -96,19 +96,24 @@ function extendedOf(row: ChargeRow, charges: AdjustmentRow[]): LedgerCharge["ext
   };
 }
 
+const lastTitle = (rows: AdjustmentRow[]): string | undefined =>
+  rows.findLast(({ title }) => title !== null)?.title ?? undefined;
 /** The names of the one-off discounts: the one of the charge itself and the ones of its receipts. */
-function titlesOf({ adjustments }: ChargeRow): {
+function titlesOf(
+  { adjustments }: ChargeRow,
+  { discount }: LedgerCharge["own"],
+): {
   own: string | undefined;
   ofReceipt: (ownId: string | null) => string | undefined;
 } {
-  const last = (rows: AdjustmentRow[]): string | undefined =>
-    rows.findLast(({ title }) => title !== null)?.title ?? undefined;
   return {
-    own: last(adjustments.filter((entry) => isFixedDiscount(entry) || changesAmount(entry))),
+    own: discount
+      ? lastTitle(adjustments.filter((entry) => isFixedDiscount(entry) || changesAmount(entry)))
+      : undefined,
     ofReceipt: (ownId) =>
       ownId === null
         ? undefined
-        : last(adjustments.filter((entry) => isWriteOff(entry) && entry.receiptId === ownId)),
+        : lastTitle(adjustments.filter((entry) => isWriteOff(entry) && entry.receiptId === ownId)),
   };
 }
 
@@ -137,7 +142,7 @@ export function ledgerCharge(
   const received = row.receipts.length > 0;
   const canceled = isCanceled(row);
   const own = ownTerms(row, { contract, cents, discount });
-  const titles = titlesOf(row);
+  const titles = titlesOf(row, own);
   return {
     charge: {
       id: row.id,
@@ -149,7 +154,7 @@ export function ledgerCharge(
       ...(row.ofDay !== null && holdsBack(row.due, row.ofDay) && { ofDay: row.ofDay }),
       cents,
       own,
-      ...(own.discount && titles.own && { discountTitle: titles.own }),
+      ...(titles.own && { discountTitle: titles.own }),
       credits: row.credits,
       receipts: row.receipts.map((receipt) => {
         const forgivenTitle = titles.ofReceipt(receipt.ownId);

@@ -199,6 +199,10 @@ function receivedFor(facts: Facts, other: Other): { before: LedgerCharge; after:
   return { before, after: { ...before, receipts, settled: other.settled } };
 }
 
+function assertReceivable(before: StudentLedger, after: Facts): void {
+  assertStillOwed(before, after);
+  assertTitled(before, after);
+}
 /** Other students' charges, already held, refused when they are not the ones seen. */
 async function otherGoals(
   request: Request<SaveStudentLedgerInput>,
@@ -228,10 +232,8 @@ async function otherGoals(
     goals.set(studentId, { studentId, wanted });
     changes.push({ studentId, id: before.id, before, after });
   }
-  for (const { studentId, wanted } of goals.values()) {
-    assertStillOwed(ledgers.get(studentId)!, wanted);
-    assertTitled(ledgers.get(studentId)!, wanted);
-  }
+  for (const { studentId, wanted } of goals.values())
+    assertReceivable(ledgers.get(studentId)!, wanted);
   return { goals: [...goals.values()], changes };
 }
 
@@ -348,6 +350,7 @@ export async function saveStudentLedger(
       createdAt: now,
       studentId,
       text,
+      discountReason: values.discountReason ?? null,
       actorId: actor.id,
       enrollments: json(change.enrollments),
       charges: json(change.charges),

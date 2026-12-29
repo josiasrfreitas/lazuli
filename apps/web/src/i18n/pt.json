@@ -9237,6 +9237,7 @@
   "ledgerDidTitled": "{0}, com desconto “{1}”",
   "ledgerOwnDiscount": "Desconto avulso de {0}. {1}",
   "ledgerDiscountUnexplained": "Sem motivo registrado.",
+  "ledgerDiscountRecorded": "Registro do desconto: {0}",
   "ledgerDiscountBecause": "Motivo do desconto: {0}",
   "ledgerDidChooseClass": "{0} na turma {1}, desde {2}",
   "ledgerTwoNames": "{0} e {1}",

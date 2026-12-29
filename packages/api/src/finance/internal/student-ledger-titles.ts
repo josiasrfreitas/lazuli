@@ -17,27 +17,31 @@ function discountIn({ charge, facts }: Priced): { given: number; agreed: number 
 function lacksOwnTitle(before: Priced | null, after: Priced): boolean {
   if (!after.charge.own.discount || after.charge.discountTitle) return false;
   const { given, agreed } = discountIn(after);
-  if (given <= agreed) return false;
+  if (given === agreed) return false;
   if (before?.charge.discountTitle) return true;
+  if (given < agreed) return false;
   return given > (before ? discountIn(before).given : agreed);
 }
 
-/** The same for what a receipt that is new or was corrected leaves missing and nobody will ask. */
-function lacksReceiptTitle(before: LedgerCharge | null, after: LedgerCharge): boolean {
-  const forgiven = after.settled?.forgiven ?? 0;
-  if (forgiven === 0) return false;
+const forgivenOf = (charge: LedgerCharge | null): number => charge?.settled?.forgiven ?? 0;
+/** The receipts that are new or had their money or day corrected. */
+function enteredIn(before: LedgerCharge | null, after: LedgerCharge): LedgerCharge["receipts"] {
   const known = new Map(before?.receipts.map((row) => [row.id, row]));
-  const lost = after.receipts.some(
-    ({ id, forgivenTitle }) => !forgivenTitle && known.get(id)?.forgivenTitle,
-  );
-  if (lost) return true;
-  const entered = after.receipts.filter((row) => {
+  return after.receipts.filter((row) => {
     const was = known.get(row.id);
     return !was || was.cents !== row.cents || was.on !== row.on;
   });
+}
+/** The same for what a receipt that is new or was corrected leaves missing and nobody will ask. */
+function lacksReceiptTitle(before: LedgerCharge | null, after: LedgerCharge): boolean {
+  const forgiven = forgivenOf(after);
+  if (forgiven === 0) return false;
+  const named = new Set(before?.receipts.flatMap((row) => (row.forgivenTitle ? row.id : [])));
+  if (after.receipts.some((row) => !row.forgivenTitle && named.has(row.id))) return true;
+  const entered = enteredIn(before, after);
   return (
     entered.length > 0 &&
-    forgiven > (before?.settled?.forgiven ?? 0) &&
+    forgiven > forgivenOf(before) &&
     entered.every(({ forgivenTitle }) => !forgivenTitle)
   );
 }

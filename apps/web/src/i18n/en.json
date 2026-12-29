@@ -9237,6 +9237,7 @@
   "ledgerDidTitled": "{0}, with the discount “{1}”",
   "ledgerOwnDiscount": "One-off discount of {0}. {1}",
   "ledgerDiscountUnexplained": "No reason on record.",
+  "ledgerDiscountRecorded": "Record of the discount: {0}",
   "ledgerDiscountBecause": "Reason for the discount: {0}",
   "ledgerDidChooseClass": "{0} in class {1}, since {2}",
   "ledgerTwoNames": "{0} and {1}",

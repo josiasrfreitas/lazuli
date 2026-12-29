@@ -58,7 +58,8 @@ function partsOf({ account, today, ended }: Facts & { ended: boolean }): Part[] 
   if (account.charge.canceled) return [];
   const { rows } = statementOf(account, today);
   return KINDS.flatMap((kind): Part[] => {
-    const cents = rows.reduce((sum, row) => (row.kind === kind ? sum + row.cents : sum), 0);
+    let cents = 0;
+    for (const row of rows) if (row.kind === kind) cents += row.cents;
     return cents === 0 ? [] : [{ kind, cents, ...nameOf(kind, { account, ended }) }];
   });
 }

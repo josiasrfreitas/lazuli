@@ -56,6 +56,15 @@ function dayFirst({ ledger, saved, today }: Opening, last: Start["last"]): strin
   const returned = accountOf(ledger, saved).history.refunds.length > 0;
   return (returned ? null : lastOfVisit(ledger.studentId)?.on) ?? today;
 }
+/** Corrected, it keeps the discount it gave, and its name, unless the person says otherwise. */
+const discountFirst = ({
+  last,
+  gave,
+}: Pick<Start, "last" | "gave">): Pick<Typed, "picked" | "title"> => ({
+  picked: gave > 0 ? "forgive" : null,
+  title: last?.forgivenTitle ?? "",
+});
+const forgivenOf = (charge: Charge | undefined): number => charge?.settled?.forgiven ?? 0;
 function firstOf(
   opening: Opening,
   { last, had, gave, usual }: Pick<Start, "last" | "had" | "gave" | "usual">,
@@ -69,9 +78,7 @@ function firstOf(
     ...(had ?? { fee: null, interest: null }),
     split: null,
     fees: had !== null,
-    // Corrected, it keeps the discount it gave unless the person says otherwise.
-    picked: gave > 0 ? "forgive" : null,
-    title: last?.forgivenTitle ?? "",
+    ...discountFirst({ last, gave }),
     reason: "",
     elsewhere: null,
     withoutFees: false,
@@ -92,8 +99,8 @@ function startOf(opening: Opening): Start {
       ledger.methods.some((row) => row.code === code),
     ) ?? null;
   const had = editing ? feesOf(read, saved) : null;
-  const before = read.charges.find(({ id }) => id === saved.id)?.settled?.forgiven ?? 0;
-  const gave = editing ? (saved.settled?.forgiven ?? 0) - before : 0;
+  // Nothing when it is a new one: what is read is what is saved.
+  const gave = forgivenOf(saved) - forgivenOf(read.charges.find(({ id }) => id === saved.id));
   const known = { last, had, gave, usual };
   return { ...opening, read, ...known, first: firstOf(opening, known) };
 }

@@ -44,9 +44,9 @@ export function termsProblem({
 /** The discount for any day lowers the charge itself, before every other term. */
 async function writeDiscount(
   { database, actor, now, text }: LedgerContext,
-  input: { charge: LedgerCharge; change: number; renamed: boolean },
+  input: { charge: LedgerCharge; change: number; before: Priced | null },
 ): Promise<void> {
-  const { charge, change, renamed } = input;
+  const { charge, change, before } = input;
   const title = charge.discountTitle ?? null;
   const where = {
     installmentId: charge.id,
@@ -62,7 +62,7 @@ async function writeDiscount(
       },
     ],
   } satisfies Prisma.InstallmentAdjustmentWhereInput;
-  if (renamed)
+  if (before && before.charge.discountTitle !== charge.discountTitle)
     await database.installmentAdjustment.updateMany({
       where,
       data: { title, updatedById: actor.id },
@@ -151,7 +151,7 @@ export async function writeTerms(
   await writeDiscount(context, {
     charge,
     change: discount - (before ?? 0),
-    renamed: discounted !== null && discounted.charge.discountTitle !== charge.discountTitle,
+    before: discounted,
   });
   const contract = await contractTerms(context, { charge, enrollment });
   if (!contract) {

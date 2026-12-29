@@ -171,6 +171,8 @@ const ledgerChangeSchema = z
     id,
     at: z.string().datetime(),
     text: z.string(),
+    /** Why its one-off discount was given, when somebody said it. */
+    discountReason: z.string().nullable().optional(),
     undone: z.boolean(),
     /** The payer it put on record, who stays there when it is undone. */
     newPayer: z.string().nullable().optional(),
@@ -709,6 +711,8 @@ export const saveStudentLedgerInputSchema = z
     version: z.string().min(1),
     /** The sentence kept in the history of changes. */
     text: z.string().trim().min(1).max(MAX_SENTENCE),
+    /** Why the one-off discount given here was given. */
+    discountReason: z.string().trim().min(1).max(MAX_SENTENCE).optional(),
     enrollments: z
       .object({
         put: z.array(ledgerEnrollmentSchema).max(MAX_ENROLLMENTS),

@@ -13,6 +13,7 @@ export type Ledger = StudentLedger;
 /** What a save does besides the money itself. */
 export type LedgerExtras = Pick<
   SaveStudentLedgerInput,
+  | "discountReason"
   | "others"
   | "payments"
   | "refunds"

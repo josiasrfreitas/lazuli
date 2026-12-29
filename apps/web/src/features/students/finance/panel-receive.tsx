@@ -17,7 +17,7 @@ import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { DiscountWhy } from "./discount-title";
-import { OwnDiscount, withReason } from "./reason";
+import { OwnDiscount, saidWhy, withReason } from "./reason";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
@@ -171,7 +171,11 @@ export function ReceivePanel({
     save(next, {
       text: didWords(form, ledger),
       after: onDone,
-      extras: { ...form.extras, saved: after },
+      extras: {
+        ...form.extras,
+        ...(form.oneOff > 0 && saidWhy(form.reason)),
+        saved: after,
+      },
     });
   };
   return (

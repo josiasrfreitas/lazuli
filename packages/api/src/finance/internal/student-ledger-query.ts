@@ -483,6 +483,7 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         'id', id,
         'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'text', text,
+        'discountReason', discount_reason,
         'undone', undone,
         'newPayer', (select payer.name from "Payer" payer
           where payer.created_by_id = actor_id and payer.deleted_at is null
