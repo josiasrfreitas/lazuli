@@ -247,8 +247,9 @@ async function assertUnsupportedOperations(fixture: Fixture): Promise<void> {
   await assert.rejects(
     api.addInstallmentAdjustment({
       installmentId: fixture.installmentId,
-      type: "CORRECTION",
-      amountCents: 1,
+      type: "DISCOUNT",
+      amountCents: -1,
+      reason: "teste",
     }),
     /contratual ainda indisponivel/,
   );

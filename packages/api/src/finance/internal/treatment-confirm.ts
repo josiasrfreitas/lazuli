@@ -112,7 +112,7 @@ async function treatmentAdjustments(
       reason: "Juros apurados na tratativa",
     },
     // The late fee is charged once: entered and taken back, no later receipt suggests it again.
-    ...(["LATE_FEE", "CORRECTION"] as const).map((type) => ({
+    ...(["LATE_FEE", "DISCOUNT"] as const).map((type) => ({
       type,
       role: "AGREEMENT_FORGIVENESS" as const,
       amountCents: type === "LATE_FEE" ? line.lateFeeCents : -line.lateFeeCents,
@@ -120,7 +120,7 @@ async function treatmentAdjustments(
       reason: CLEARED_LATE_FEE,
     })),
     {
-      type: "CORRECTION" as const,
+      type: "DISCOUNT" as const,
       role: "AGREEMENT_FORGIVENESS" as const,
       amountCents: line.lateFeeCents - line.reductionCents,
       chargeOnly: true,

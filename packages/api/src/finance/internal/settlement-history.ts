@@ -16,6 +16,10 @@ export const CORRECTION_REASONS = {
   BACKDATED_FORGIVENESS: "Perdão de encargos recalculado pela ordem real dos recebimentos",
 } as const;
 
+/** What is waived has no type of its own: it is a discount or interest that only touches charges. */
+export const chargeEntryType = (amountCents: number): "DISCOUNT" | "INTEREST" =>
+  amountCents < 0 ? "DISCOUNT" : "INTEREST";
+
 export const PUNCTUALITY_REASONS = {
   onTime: "Pontualidade contratual",
   granted: "Desconto de pontualidade concedido fora do prazo",
