@@ -9,6 +9,7 @@ import {
   openCharge,
   openPage,
   panel,
+  rowOf,
   said,
   submit,
 } from "../support/student-finance-page.js";
@@ -62,6 +63,9 @@ void test("without late fee or interest the two fields stay, and the rest is for
   assert.deepEqual(figures(), ["R$ 250,00", "R$ 0,00", "R$ 0,00"]);
   assert.match(text(), /Ficam perdoados/u);
   assert.equal(submit().disabled, false);
+  // Waived fees are no one-off discount: no title is asked, and the list does not tell one.
+  assert.doesNotMatch(text(), /Título do desconto/u);
+  assert.doesNotMatch(said(rowOf(LATE)), /avulso/iu);
 });
 
 void test("what was typed stays when the day changes, with the new suggestion beside", async () => {
