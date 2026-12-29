@@ -85,12 +85,13 @@ void test("where there is little room, the closed panel changes nothing in the l
   assert.deepEqual(amounts(), LINES);
 });
 
+const cents = (text: string): number =>
+  Number(/(−?)\+?(\d+),(\d\d)/u.exec(text)!.slice(1).join("").replace("−", "-"));
+
 void test("a late charge with a one-off discount tells both, and they add up to what it owes", async () => {
   await openPage(() => studentLedger([tuition(1, { due: "2026-11-26", own: { discount: 6000 } })]));
   const [line] = amounts();
   assert.match(line![1]!, /^−\d+,\d\d fixo \+ multa \+ juros/u);
-  const cents = (text: string): number =>
-    Number(/(−?)\+?(\d+),(\d\d)/u.exec(text)!.slice(1).join("").replace("−", "-"));
   assert.equal(cents(line![0]!) + cents(line![1]!), cents(line![2]!));
 });
 

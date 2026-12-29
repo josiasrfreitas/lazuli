@@ -37,6 +37,9 @@ const SHORT: Record<Kind, string> = {
 const signed = (cents: number): string =>
   `${cents < 0 ? "−" : "+"}${money(Math.abs(cents)).replace(/^R\$\s*/u, "")}`;
 
+const netOf = (rows: readonly { cents: number }[]): number =>
+  rows.reduce((sum, { cents }) => sum + cents, 0);
+
 type Facts = { account: Account; today: string };
 type Part = { kind: Kind; cents: number; label: string; short: string };
 /** All that sets what the charge comes to apart from its price, as its panel adds it up. */
@@ -46,7 +49,7 @@ function partsOf({ account, today, ended }: Facts & { ended: boolean }): Part[] 
   const letGo = ended && (account.charge.settled?.forgiven ?? 0) > 0;
   const { rows } = statementOf(account, today);
   return KINDS.flatMap((kind): Part[] => {
-    const cents = rows.reduce((sum, row) => (row.kind === kind ? sum + row.cents : sum), 0);
+    const cents = netOf(rows.filter((row) => row.kind === kind));
     if (cents === 0) return [];
     if (kind !== "forgiven") return [{ kind, cents, label: ROW_LABEL[kind], short: SHORT[kind] }];
     return letGo
@@ -56,7 +59,7 @@ function partsOf({ account, today, ended }: Facts & { ended: boolean }): Part[] 
 }
 
 function Sum({ price, parts }: { price: number; parts: readonly Part[] }): ReactElement {
-  const net = parts.reduce((sum, { cents }) => sum + cents, 0);
+  const net = netOf(parts);
   return (
     <span className={styles.sum}>
       <span>{copyPt.amount}</span>
@@ -99,7 +102,7 @@ type DifferenceProps = Facts & { ended: boolean; roomy: boolean };
  */
 export function Difference({ roomy, ...facts }: DifferenceProps): ReactNode {
   const parts = partsOf(facts);
-  const net = parts.reduce((sum, { cents }) => sum + cents, 0);
+  const net = netOf(parts);
   if (roomy && parts.length > 0) return <InFull parts={parts} />;
   if (net === 0) return null;
   return (
