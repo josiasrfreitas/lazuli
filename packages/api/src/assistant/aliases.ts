@@ -537,7 +537,7 @@ function searchMatches(
 /** "A turma do Marcos" usually names who teaches it, but may also name a student. */
 function classOwner(before: string, kinds: ReadonlySet<Entry["kind"] | undefined>): string {
   return /\bturmas? d[oa]$/u.test(before) && !kinds.has("PROFESSOR")
-    ? " [Nenhum docente com esse nome entre os professores disponíveis.]"
+    ? " [Nenhum docente com esse nome entre os professores disponíveis. Diga isso primeiro, antes de oferecer as opções.]"
     : "";
 }
 
