@@ -208,7 +208,10 @@ void test("what cannot be agreed is not offered, and another choice clears the a
   await fill(INTEREST, "10000");
   assert.doesNotMatch(text(), AGREE);
   await fill(FEE, "800");
-  assert.match(text(), /Os juros delas não mudam: R\$ 100,00 em 30 dias seria muito para um mês/u);
+  assert.match(
+    text(),
+    /Os juros das próximas não mudam: R\$ 100,00 em 30 dias seria muito para um mês/u,
+  );
   await settle(() => agreeBox()!.click());
   assert.equal(isChecked(), "true");
   await choose("Sem encargos");

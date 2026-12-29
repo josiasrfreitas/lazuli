@@ -9316,7 +9316,7 @@
   "ledgerFeesNextReachMany": "Mudam {0} parcelas a vencer, até {1}.",
   "ledgerFeesNextEffect": "Com 30 dias de atraso, a de {0} passa de {1} para {2}.",
   "ledgerFeesNextOthersStay": "As vencidas, as diferentes desta e o contrato não mudam.",
-  "ledgerFeesNextInterestKept": "Os juros delas não mudam: {1} em {0} seria muito para um mês.",
+  "ledgerFeesNextInterestKept": "Os juros das próximas não mudam: {1} em {0} seria muito para um mês.",
   "ledgerDidAgreeFees": "{0}. Combinado {1} {2}",
   "ledgerFeesNextInOne": "na próxima parcela",
   "ledgerFeesNextInMany": "nas próximas {0} parcelas",

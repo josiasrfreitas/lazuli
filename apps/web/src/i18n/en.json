@@ -9316,7 +9316,7 @@
   "ledgerFeesNextReachMany": "{0} installments still to come change, up to {1}.",
   "ledgerFeesNextEffect": "30 days late, the one of {0} goes from {1} to {2}.",
   "ledgerFeesNextOthersStay": "Overdue ones, those unlike this one, and the contract do not change.",
-  "ledgerFeesNextInterestKept": "Their interest does not change: {1} in {0} would be too much for a month.",
+  "ledgerFeesNextInterestKept": "The interest of the next ones does not change: {1} in {0} would be too much for a month.",
   "ledgerDidAgreeFees": "{0}. Agreed {1} {2}",
   "ledgerFeesNextInOne": "for the next installment",
   "ledgerFeesNextInMany": "for the next {0} installments",
