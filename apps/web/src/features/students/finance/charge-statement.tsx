@@ -188,7 +188,8 @@ export function ChargeStatement({
   const { details } = ledger;
   const { charge } = account;
   const ended = Boolean(enrollmentOf(charge, ledger.enrollments)?.endedOn);
-  const reason = discountReason(ledger, charge.id);
+  const given = (charge.settled?.forgiven ?? 0) > 0 ? "forgiven" : "own";
+  const reason = discountReason(ledger, { chargeId: charge.id, given });
   const { rows, left } = statementOf(account, today);
   const came = cameIn(account, { rows, payments: details.payments });
   const plain = rows.flatMap(({ kind, cents }) =>

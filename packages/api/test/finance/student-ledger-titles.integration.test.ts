@@ -71,6 +71,25 @@ void test("the title of a receipt is corrected alone, and is not lost in the cor
   });
 });
 
+void test("another title alone leaves the times of the card as they were", async () => {
+  await run(async (page, scene) => {
+    const id = scene.ids[0]!;
+    const given = { answer: "forgive", title: TITLE, method: "CREDIT" } as const;
+    await page.receive({ id, on: TODAY, cents: 25_000, ...given });
+    const where = { allocations: { some: { installmentId: id } } };
+    await scene.tx.paymentEntry.updateMany({ where, data: { externalInstallments: 3 } });
+    await page.reload();
+    const [receipt] = page.charge(id).receipts as [LedgerCharge["receipts"][number]];
+    await page.change(id, { receipts: [{ ...receipt, forgivenTitle: "Irmãos" }] });
+    const entry = await scene.tx.paymentEntry.findFirstOrThrow({
+      where: { ...where, deletedAt: null },
+      orderBy: { createdAt: "desc" },
+    });
+    assert.equal(titleOf(page.charge(id)), "Irmãos");
+    assert.equal(entry.externalInstallments, 3);
+  });
+});
+
 void test("a discount typed on the charge needs a title, also to grow, and keeps it", async () => {
   await run(async (page, scene) => {
     const id = scene.ids[2]!;

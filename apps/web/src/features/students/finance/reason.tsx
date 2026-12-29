@@ -47,8 +47,10 @@ export function saidWhy(reason: string): { discountReason?: string } {
   return said ? { discountReason: said } : {};
 }
 
-const discountOf = (charge: Charge | null): number =>
-  (charge?.own.discount ?? 0) + (charge?.settled?.forgiven ?? 0);
+type Given = "own" | "forgiven";
+/** What is agreed for the charge, or what its receipts let go: each one has its own reason. */
+const discountOf = (charge: Charge | null, given: Given): number =>
+  (given === "own" ? charge?.own.discount : charge?.settled?.forgiven) ?? 0;
 /**
  * Why the discount this charge has now was given, or what somebody said when correcting it. Before
  * the reason had its own place it was only in the sentence of the history, which is then told whole:
@@ -56,22 +58,32 @@ const discountOf = (charge: Charge | null): number =>
  */
 export function discountReason(
   { changes, charges }: Pick<Ledger, "changes" | "charges">,
-  chargeId: string,
+  { chargeId, given }: { chargeId: string; given: Given },
 ): string | null {
-  if (discountOf(charges.find(({ id }) => id === chargeId) ?? null) === 0) return null;
+  if (discountOf(charges.find(({ id }) => id === chargeId) ?? null, given) === 0) return null;
   const own = changes.flatMap(({ undone, charges: pairs, ...change }) => {
     const pair = undone ? undefined : pairs.find(({ id }) => id === chargeId);
     return pair ? [{ ...change, ...pair }] : [];
   });
-  const at = own.findLastIndex(({ before, after }) => discountOf(after) > discountOf(before));
-  const given = own[at];
-  if (!given) return null;
-  const said = own.slice(at).findLast(({ discountReason: reason }) => reason)?.discountReason;
-  if (said) return formatMessage(copyPt.ledgerDiscountBecause, said);
-  return isTitled(given.after) ? null : formatMessage(copyPt.ledgerDiscountRecorded, given.text);
+  type Step = Pick<(typeof own)[number], "before" | "after">;
+  const grew = ({ before, after }: Step, of: Given): boolean =>
+    discountOf(after, of) > discountOf(before, of);
+  const at = own.findLastIndex((change) => grew(change, given));
+  const first = own[at];
+  if (!first) return null;
+  const other = given === "own" ? "forgiven" : "own";
+  const said = own
+    .slice(at)
+    .findLast((change) => change.discountReason && (change === first || !grew(change, other)));
+  if (said?.discountReason) return formatMessage(copyPt.ledgerDiscountBecause, said.discountReason);
+  return isTitled(first.after, given)
+    ? null
+    : formatMessage(copyPt.ledgerDiscountRecorded, first.text);
 }
-const isTitled = (charge: Charge | null): boolean =>
-  Boolean(charge?.discountTitle ?? charge?.receipts.some((row) => row.forgivenTitle));
+const isTitled = (charge: Charge | null, given: Given): boolean =>
+  given === "own"
+    ? Boolean(charge?.discountTitle)
+    : Boolean(charge?.receipts.some((row) => row.forgivenTitle));
 
 export type Priced = Pick<Account, "charge" | "enrollment">;
 /** More than what was agreed for all of the enrollment: a discount of this charge alone. */
@@ -87,7 +99,7 @@ export function OwnDiscount({ charge }: { charge: Charge }): ReactElement | null
   const { discountTitle } = charge;
   if (!discountTitle && !hasOwnDiscount({ charge, enrollment })) return null;
   const given = termOf({ charge, enrollment }, "discount") ?? 0;
-  const why = discountReason(ledger, charge.id);
+  const why = discountReason(ledger, { chargeId: charge.id, given: "own" });
   return (
     <span className={styles.own}>
       {discountTitle

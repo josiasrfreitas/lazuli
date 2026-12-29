@@ -231,3 +231,35 @@ void test("a title that looks like a reason is not read as one", async () => {
   await openCharge("10/01/2027");
   assert.match(said(panel()), /Motivo do desconto: Boas notas\. Motivo: prova/u);
 });
+
+void test("the reason of a discount that left is not told as the one of what stayed", async () => {
+  const start = { ...tuition(1, { due: "2027-01-10" }), extended: null };
+  const fixed = { ...start, own: { discount: 3000 }, discountTitle: "Campanha" };
+  const { receipts, settled } = paid(1, { due: "2027-01-10" });
+  const let10 = {
+    ...fixed,
+    receipts: receipts.map((row) => ({ ...row, cents: 18_500, forgivenTitle: "Irmãos" })),
+    settled: { ...settled!, forgiven: 1000 },
+  };
+  type Step = [before: typeof start, after: typeof start, discountReason?: string];
+  const steps: Step[] = [
+    [start, fixed, "Veio da campanha"],
+    [fixed, let10, "Acerto do recibo"],
+    [let10, fixed],
+  ];
+  const changes = steps.map(([before, after, discountReason], index) => ({
+    id: `00000000-0000-4000-8000-0000000000d${index}`,
+    at: `2026-12-2${index}T12:00:00.000Z`,
+    text: "Mudança",
+    undone: false,
+    newPayer: null,
+    enrollments: [],
+    charges: [{ id: start.id, before, after }],
+    others: [],
+    ...(discountReason && { discountReason }),
+  }));
+  await openPage(() => studentLedger([fixed], { changes }));
+  await openCharge("10/01/2027");
+  assert.match(said(panel()), /Motivo do desconto: Veio da campanha/u);
+  assert.doesNotMatch(said(panel()), /Acerto do recibo/u);
+});

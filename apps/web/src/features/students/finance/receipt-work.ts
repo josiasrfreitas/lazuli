@@ -278,13 +278,12 @@ type Standing = {
   onlyCredit: boolean;
   undecided: boolean;
 };
-/** A correction that changes no money is not a save, so it cannot change these either. */
+/**
+ * A correction that changes no money leaves the card and the Pix as they were. Another title alone
+ * is saved without them, so the times of the card are not asked for nor sent again.
+ */
 const isAnother = ({ editing, last, value, cents }: Typing): boolean =>
-  !editing ||
-  value.on !== last?.on ||
-  value.method !== last.method ||
-  (cents ?? 0) !== last.cents ||
-  value.title.trim() !== (last.forgivenTitle ?? "");
+  !editing || value.on !== last?.on || value.method !== last.method || (cents ?? 0) !== last.cents;
 /** The books keep late fee and interest as one sum, so another division alone would not be saved. */
 const isOnlySplit = ({ editing, had, reading }: Typing): boolean =>
   editing && had !== null && reading.extra > 0 && reading.lateFee !== had.fee;
