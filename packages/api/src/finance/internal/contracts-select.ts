@@ -148,6 +148,7 @@ export const contractSelect = {
               amountCents: true,
               renegotiationId: true,
               role: true,
+              reason: true,
               paymentAllocationId: true,
             },
           },

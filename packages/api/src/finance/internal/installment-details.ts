@@ -32,7 +32,7 @@ export async function installmentDetails(
       order: { select: { contractId: true } },
       adjustments: {
         where: { deletedAt: null, type: "DISCOUNT" },
-        select: { amountCents: true, role: true, paymentAllocationId: true },
+        select: { amountCents: true, role: true, reason: true, paymentAllocationId: true },
       },
       allocations: {
         where: { deletedAt: null, paymentEntry: { deletedAt: null } },

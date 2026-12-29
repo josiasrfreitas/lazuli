@@ -1,6 +1,6 @@
 import type { ReceiptChoice } from "@lazuli/domain";
 import type { TRPCError } from "@trpc/server";
-import { sameFacts } from "@lazuli/domain/student-ledger";
+import { sameFacts, withoutImported } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
@@ -134,10 +134,10 @@ export async function previewStudentLedger(
   const student: Student = {
     studentId,
     now: ledger,
-    wanted: {
-      enrollments: ledger.enrollments,
-      charges: replaced(ledger.charges, values.charges),
-    },
+    wanted: withoutImported(
+      { enrollments: ledger.enrollments, charges: replaced(ledger.charges, values.charges) },
+      ledger,
+    ),
   };
   const plans = plansOf(student);
   for (const plan of plans) assertOnlyReceipts(plan);

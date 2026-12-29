@@ -19,6 +19,7 @@ import {
   type Expected,
 } from "./charges.js";
 import { creditsGiven, withoutCreditsFrom } from "./credits.js";
+import { sameFacts } from "./same-facts.js";
 import { withTermFrom } from "./terms.js";
 import {
   type Charge,
@@ -454,6 +455,34 @@ export function withoutLastReceipt<T extends LedgerFacts>(ledger: T, chargeId: s
     charges: clean.charges.map((row) => (row === charge ? { ...before, settled } : row)),
   };
   return withOlderCredit(after, { before: ledger, charge, on: receipts.at(-1)?.on ?? "" });
+}
+
+type Unmatched = Readonly<Record<string, Pick<Charge, "cents" | "own">>>;
+/** What charges that lost all their receipts are worth, by what the ledger says of them. */
+export function withoutImported<T extends { charges: Charge[] }>(
+  facts: T,
+  before: { charges: readonly Charge[]; details: { unmatched?: Unmatched | undefined } },
+): T {
+  const { unmatched } = before.details;
+  if (!unmatched) return facts;
+  const known = new Map(before.charges.map((row) => [row.id, row]));
+  const lostAll = (row: Charge): boolean => {
+    const was = known.get(row.id);
+    return (
+      was !== undefined &&
+      was.receipts.length > 0 &&
+      row.receipts.length === 0 &&
+      was.cents === row.cents &&
+      sameFacts(was.own, row.own)
+    );
+  };
+  return {
+    ...facts,
+    charges: facts.charges.map((row) => {
+      const plain = unmatched[row.id];
+      return plain && lostAll(row) ? { ...row, ...plain } : row;
+    }),
+  };
 }
 
 /** What an older receipt had above the charge goes back to where it was. */

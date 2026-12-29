@@ -343,6 +343,8 @@ const ledgerDetailsSchema = z
         })
         .strict(),
     ),
+    /** Charges the import priced by the money received, as they are once that receipt is gone. */
+    unmatched: z.record(id, ledgerChargeSchema.pick({ cents: true, own: true })).optional(),
     /** Contracts edited outside the list of changes, oldest first. */
     contractEdits: z
       .array(
