@@ -107,13 +107,23 @@ Warnings remain non-blocking while calibrated. There is deliberately no `max-ass
   every test tier and migration/drift checks. It uses a new Postgres instance.
   Static checks, build, unit/scripts/styles, and infrastructure start independently. Component size
   belongs to static checks. Independent steps and Turbo tasks continue after failures; consumers of
-  failed dependencies are prevented. Integration and transport share Postgres and run sequentially,
-  with transport still running after integration fails when preparation succeeded.
+  failed dependencies are prevented. In each part of the infrastructure tests, transport runs after
+  integration, and still runs when integration fails after a successful preparation.
   `Quality gates` requires static checks, build, unit/scripts/styles, and infrastructure jobs.
   On a main push, CI reuses a successful merged PR run only when its tested merge tree matches
   the pushed tree. Otherwise all checks run. The deploy still requires a successful main run.
   Turbo caches are isolated by job and restored from that job's latest snapshot, so concurrent
   jobs cannot overwrite each other's cache.
+- Test files share tables, so two of them may only run at the same time on different databases. CI
+  splits the integration and transport files into parts (`LAZULI_TEST_SHARD`, every nth file), each
+  a job with its own Postgres. In a part, each test process holds one of the copies of the migrated
+  database (`LAZULI_TEST_DATABASES`, see `scripts/lib/test-database-lease.mjs`). Without these
+  variables, as in local runs, files run one at a time on `DATABASE_URL`.
+  `Testes de integração e transporte` joins the JUnit and LCOV reports of the parts and fails when
+  a part fails or when any test file of the repository did not run exactly once.
+  One file never runs in parallel with itself: split a file that takes minutes, moving what the
+  halves share to `test/support/`.
+- The Postgres of CI logs queries over one second and waits for locks; a failed part prints them.
 - CI runs full tiers and root unit checks without Turbo cache for its reporting pass. JUnit and LCOV are written per
   package/tier, alongside the native `spec` reporter in stdout (case, file, and failure message).
   Artifacts have distinct names per job and are uploaded even on failure when available. Job
