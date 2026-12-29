@@ -5,6 +5,7 @@ import kyselyExtension from "prisma-extension-kysely";
 import { Prisma, PrismaClient } from "./generated/prisma/client.js";
 import type { DB } from "./generated/kysely/types.js";
 import { getDatabasePoolMax, getDatabaseUrl } from "./config.js";
+import { keptPlanName } from "./kept-plan.js";
 import { softDeleteExtension } from "./soft-delete.js";
 
 /** Creates a PostgreSQL-backed Prisma client. Prefer the exported singleton. */
@@ -25,12 +26,15 @@ export type DatabaseClient = Omit<PrismaClient, "$transaction"> &
   } & Pick<PrismaClient, "$transaction">;
 
 export function createDbClient(databaseUrl = getDatabaseUrl()): DatabaseClient {
-  const adapter = new PrismaPg({
-    connectionString: databaseUrl,
-    max: getDatabasePoolMax(),
-    // Compiling a list's query took longer than running it: hundreds of ms on every read.
-    options: "-c jit=off",
-  });
+  const adapter = new PrismaPg(
+    {
+      connectionString: databaseUrl,
+      max: getDatabasePoolMax(),
+      // Compiling a list's query took longer than running it: hundreds of ms on every read.
+      options: "-c jit=off",
+    },
+    { statementNameGenerator: keptPlanName },
+  );
   const client = new PrismaClient({ adapter });
 
   const extendedClient = client.$extends(softDeleteExtension as never).$extends(

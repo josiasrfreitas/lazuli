@@ -1,4 +1,5 @@
 import { Prisma } from "@lazuli/db/prisma";
+import { KEEP_PLAN } from "@lazuli/db/kept-plan";
 import { REGISTRATION_FACTS, SEMESTERS } from "@lazuli/db/registration-sync";
 import type { RegistrationFacts } from "@lazuli/domain/registration-links";
 import type { LedgerCharge, SignedPlanNow, StudentLedger } from "@lazuli/validators";
@@ -585,7 +586,10 @@ export async function loadLedgerRows(
   database: Pick<FinanceDatabase, "$queryRaw">,
   input: { studentId: string; today: string },
 ): Promise<LedgerRows | null> {
-  const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>(ledgerSql(input));
+  const [row] = await database.$queryRaw<{ ledger: LedgerRows }[]>(
+    // Planning it takes longer than running it, and a save reads it several times.
+    Prisma.sql`${Prisma.raw(KEEP_PLAN)} ${ledgerSql(input)}`,
+  );
   return row?.ledger ?? null;
 }
 
