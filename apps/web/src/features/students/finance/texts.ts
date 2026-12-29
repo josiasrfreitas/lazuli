@@ -59,6 +59,15 @@ export function nameOf({ kind, description, enrollmentId }: Known, told: Told): 
     kind === "TUITION" && isByTotal(enrollmentId, told) ? copyPt.installment : KIND_LABEL[kind];
   return description ? `${name} ${description}` : name;
 }
+const THIS: Record<LedgerKind, string> = {
+  TUITION: copyPt.ledgerThisTuition,
+  ENROLLMENT_FEE: copyPt.ledgerThisFee,
+  MATERIAL: copyPt.ledgerThisBookCharge,
+  OTHER: copyPt.ledgerThisCharge,
+};
+/** Heads what acts on the whole charge. */
+export const thisCharge = ({ kind, enrollmentId }: Charge, told: Told): string =>
+  kind === "TUITION" && isByTotal(enrollmentId, told) ? copyPt.ledgerThisInstallment : THIS[kind];
 export function chargeLabel(charge: Charge, told: Told): string {
   return formatMessage(copyPt.formatOf3, nameOf(charge, told), date(charge.due));
 }
