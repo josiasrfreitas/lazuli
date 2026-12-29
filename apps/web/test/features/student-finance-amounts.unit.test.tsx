@@ -48,10 +48,10 @@ const open = (): Promise<void> =>
   );
 const HEADERS = ["Valor", "Diferença", "A pagar / recebido", "Situação"];
 const LINES = [
-  ["R$ 250,00", "−40,00 avulsoDesconto avulso −40,00", "R$ 210,00 em 10/10/2026", "Paga"],
+  ["R$ 250,00", "−40,00 desc. avulsoDesconto avulso −40,00", "R$ 210,00 em 10/10/2026", "Paga"],
   [
     "R$ 250,00",
-    "+7,50 multa + jurosMulta +5,00, Juros +2,50",
+    "+5,00 multa+2,50 jurosMulta +5,00, Juros +2,50",
     "R$ 257,50 hoje",
     "Venceu há 30 dias",
   ],
@@ -85,14 +85,11 @@ void test("where there is little room, the closed panel changes nothing in the l
   assert.deepEqual(amounts(), LINES);
 });
 
-const cents = (text: string): number =>
-  Number(/(−?)\+?(\d+),(\d\d)/u.exec(text)!.slice(1).join("").replace("−", "-"));
-
-void test("a late charge with a one-off discount tells both, and they add up to what it owes", async () => {
-  await openPage(() => studentLedger([tuition(1, { due: "2026-11-26", own: { discount: 6000 } })]));
+void test("a discount and what the delay added are both told, also when they cancel out", async () => {
+  // Thirty days late: a late fee of 5,00 and 2,50 of interest.
+  await openPage(() => studentLedger([tuition(1, { due: "2026-11-26", own: { discount: 750 } })]));
   const [line] = amounts();
-  assert.match(line![1]!, /^−\d+,\d\d fixo \+ multa \+ juros/u);
-  assert.equal(cents(line![0]!) + cents(line![1]!), cents(line![2]!));
+  assert.match(line![1]!, /^−7,50 desconto\+5,00 multa\+\d,\d\d juros/u);
 });
 
 void test("what the end of an enrollment let go is not called a discount", async () => {

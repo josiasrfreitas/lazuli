@@ -85,50 +85,22 @@ tr[data-status="open"] .due {
   padding-left: 1.5rem;
 }
 
-.parts {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: 1.25rem;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
-
+/* Each part has a line of its own where they do not fit in one. */
 .parts > [aria-hidden] {
   display: flex;
   flex-wrap: wrap;
   column-gap: 1.25rem;
-}
-
-/* The price recedes where the eye looks for what is paid; only what it comes to is in full ink. */
-.price,
-.difference {
   color: var(--muted-foreground);
+  line-height: 1.25;
 }
 
-.difference {
-  cursor: help;
-}
-
-/* Where both do not fit in one line, the words go whole to the next. */
-.difference small {
-  display: inline-block;
+.parts > [aria-hidden] > span {
   white-space: nowrap;
 }
 
-.sum {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 0.125rem 1.25rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.sum > :nth-child(even) {
-  text-align: right;
-}
-
-.sum > strong {
-  font-weight: 600;
+/* The price recedes where the eye looks for what is paid; only what it comes to is in full ink. */
+.price {
+  color: var(--muted-foreground);
 }
 
 /* Clear of the edge also where the scrollbar takes no room. */
@@ -430,7 +402,7 @@ tr[data-pencil] .name {
   }
 
   .scroll:not([data-roomy="true"]) th[data-col="difference"] {
-    width: 7rem;
+    width: 9rem;
   }
 
   .scroll:not([data-roomy="true"]) th[data-col="status"] {

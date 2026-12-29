@@ -102,16 +102,16 @@ const line = async (discount: number | null, own: Charge["own"]): Promise<string
 void test("the line takes off the discount in force, as the panel does, whoever agreed it", async () => {
   assert.match(
     await line(1000, {}),
-    /300,00−30,00 fixo \+ créditoDesconto −10,00, Crédito de pagamento a mais −20,00/u,
+    /300,00−10,00 desconto−20,00 créditoDesconto −10,00, Crédito de pagamento a mais −20,00/u,
   );
   assert.match(
     await line(null, { discount: 1500 }),
-    /300,00−35,00 fixo \+ créditoDesconto −15,00, Crédito de pagamento a mais −20,00/u,
+    /300,00−15,00 desconto−20,00 créditoDesconto −15,00, Crédito de pagamento a mais −20,00/u,
   );
   // The one of the installment takes the place of the one in the contract.
   assert.match(
     await line(1000, { discount: 1500 }),
-    /300,00−35,00 fixo \+ créditoDesconto −15,00, Crédito de pagamento a mais −20,00/u,
+    /300,00−15,00 desconto−20,00 créditoDesconto −15,00, Crédito de pagamento a mais −20,00/u,
   );
   assert.match(
     await line(1000, { discount: 0 }),
@@ -122,7 +122,7 @@ void test("the line takes off the discount in force, as the panel does, whoever 
 void test("what was let go of a charge paid in part is said beside it and in the history", async () => {
   const closed = { ...partly, settled: { ...NOTHING_SETTLED, forgiven: 15_000 } };
   await openPage(() => studentLedger([closed]));
-  assert.match(said(rowOf("10/12/2026")), /−150,00 avulso.*Paga$/u);
+  assert.match(said(rowOf("10/12/2026")), /−150,00 desc\. avulso.*Paga$/u);
   const lines = changeLines(
     {
       enrollments: [],

@@ -1,5 +1,4 @@
-import { Fragment, type ReactElement, type ReactNode } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@lazuli/ui";
+import type { ReactElement, ReactNode } from "react";
 import {
   chargeStatus,
   expectedOn,
@@ -37,9 +36,6 @@ const SHORT: Record<Kind, string> = {
 const signed = (cents: number): string =>
   `${cents < 0 ? "−" : "+"}${money(Math.abs(cents)).replace(/^R\$\s*/u, "")}`;
 
-const netOf = (rows: readonly { cents: number }[]): number =>
-  rows.reduce((sum, { cents }) => sum + cents, 0);
-
 type Facts = { account: Account; today: string };
 type Part = { kind: Kind; cents: number; label: string; short: string };
 /** All that sets what the charge comes to apart from its price, as its panel adds it up. */
@@ -49,7 +45,7 @@ function partsOf({ account, today, ended }: Facts & { ended: boolean }): Part[] 
   const letGo = ended && (account.charge.settled?.forgiven ?? 0) > 0;
   const { rows } = statementOf(account, today);
   return KINDS.flatMap((kind): Part[] => {
-    const cents = netOf(rows.filter((row) => row.kind === kind));
+    const cents = rows.find((row) => row.kind === kind)?.cents ?? 0;
     if (cents === 0) return [];
     if (kind !== "forgiven") return [{ kind, cents, label: ROW_LABEL[kind], short: SHORT[kind] }];
     return letGo
@@ -58,65 +54,27 @@ function partsOf({ account, today, ended }: Facts & { ended: boolean }): Part[] 
   });
 }
 
-function Sum({ price, parts }: { price: number; parts: readonly Part[] }): ReactElement {
-  const net = netOf(parts);
-  return (
-    <span className={styles.sum}>
-      <span>{copyPt.amount}</span>
-      <span>{money(price)}</span>
-      {parts.map(({ kind, cents, label }) => (
-        <Fragment key={kind}>
-          <span>{label}</span>
-          <span>{signed(cents)}</span>
-        </Fragment>
-      ))}
-      <strong>{copyPt.total}</strong>
-      <strong>{money(price + net)}</strong>
-    </span>
-  );
-}
-
-const said = (parts: readonly Part[]): string =>
-  parts.map(({ label, cents }) => `${label} ${signed(cents)}`).join(", ");
-
-/** With the panel closed there is room to write each part out; why it was given is in the panel. */
-function InFull({ parts }: { parts: readonly Part[] }): ReactElement {
-  return (
-    <span className={styles.parts}>
-      <span aria-hidden="true">
-        {parts.map(({ kind, cents, label }) => (
-          <span key={kind}>
-            {signed(cents)} <small>{label.toLowerCase()}</small>
-          </span>
-        ))}
-      </span>
-      <span className="sr-only">{said(parts)}</span>
-    </span>
-  );
-}
-
 type DifferenceProps = Facts & { ended: boolean; roomy: boolean };
 /**
- * Between the price and what it comes to: how much one is apart from the other, and why. In little
- * room the whole sum opens over it; it is also in the panel, for whoever has no pointer.
+ * Between the price and what it comes to: each thing that sets one apart from the other, by name.
+ * They are never netted, so none hides another. With the panel closed the names are written out.
  */
 export function Difference({ roomy, ...facts }: DifferenceProps): ReactNode {
   const parts = partsOf(facts);
-  const net = netOf(parts);
-  if (roomy && parts.length > 0) return <InFull parts={parts} />;
-  if (net === 0) return null;
+  if (parts.length === 0) return null;
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span className={styles.difference} />}>
-        <span aria-hidden="true">
-          {signed(net)} <small>{parts.map(({ short }) => short).join(" + ")}</small>
-        </span>
-        <span className="sr-only">{said(parts)}</span>
-      </TooltipTrigger>
-      <TooltipContent>
-        <Sum parts={parts} price={facts.account.charge.cents} />
-      </TooltipContent>
-    </Tooltip>
+    <span className={styles.parts}>
+      <span aria-hidden="true">
+        {parts.map(({ kind, cents, label, short }) => (
+          <span key={kind}>
+            {signed(cents)} <small>{roomy ? label.toLowerCase() : short}</small>
+          </span>
+        ))}
+      </span>
+      <span className="sr-only">
+        {parts.map(({ label, cents }) => `${label} ${signed(cents)}`).join(", ")}
+      </span>
+    </span>
   );
 }
 
