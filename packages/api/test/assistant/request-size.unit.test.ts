@@ -80,7 +80,7 @@ void it("answers after a dashboard whose reads would not fit in one request", as
   assert.equal(bodies.length, 1);
   assert.match(bodies[0]!, /Linhas omitidas para caber/u);
 });
-void it("reduces the oldest results first and never the ones not yet seen", () => {
+void it("reduces the oldest results first and keeps the ones not yet seen", () => {
   const messages = [...dashboard(), { role: "user" as const, content: "E agora?" }];
   const latest = read("r6", large);
   const result = JSON.stringify(fitted([...messages, ...latest]));
@@ -88,6 +88,18 @@ void it("reduces the oldest results first and never the ones not yet seen", () =
   assert.deepEqual(whole, ["r5", "r6"]);
   assert.ok(result.includes('"id":"r1"'));
   assert.ok(Buffer.byteLength(result) <= conversationLimit);
+});
+void it("reduces even the ones not yet seen when many reads at once fill the request", () => {
+  const reads = ["r1", "r2", "r3", "r4", "r5"].map((id) => read(id, large));
+  const messages: ModelMessage[] = [
+    { role: "user", content: "Lista quem deve, com a frequência de cada um" },
+    { role: "assistant", content: reads.flatMap(([call]) => call!.content as []) },
+    { role: "tool", content: reads.flatMap(([, result]) => result!.content as []) },
+  ];
+  const result = JSON.stringify(fitted(messages));
+  assert.ok(Buffer.byteLength(result) <= conversationLimit);
+  assert.ok(result.includes("r5xxx"));
+  assert.ok(!result.includes("r1xxx"));
 });
 void it("leaves a conversation that fits as it is", () => {
   const messages = read("r1", 100);

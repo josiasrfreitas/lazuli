@@ -1,4 +1,4 @@
-import type { ModelMessage } from "ai";
+import type { ModelMessage, ToolModelMessage } from "ai";
 import type { JsonValue } from "../catalog/definition.js";
 import { toolHint, withoutInvalidCalls } from "./tool-feedback.js";
 
@@ -12,10 +12,11 @@ const notice =
   "Linhas omitidas para caber no pedido. Para usá-las de novo, chame calcular com este id.";
 
 type Value = Record<string, JsonValue>;
+type Piece = ToolModelMessage["content"][number];
 const kept = ["id", "nome", "colunas", "total", "filtros", "corte"] as const;
 
 /** Results travel as text inside the request, so their quotes are escaped once more. */
-function sizeOf(message: ModelMessage): number {
+function sizeOf(message: ModelMessage | Piece): number {
   const body = JSON.stringify(message, (key, value: JsonValue) => {
     // Sealed reasoning has a limit of its own.
     if (key === "reasoningEncryptedContent") return "";
@@ -29,32 +30,29 @@ function outline(value: Value): Value {
     aviso: notice,
   };
 }
-function shrunk(message: ModelMessage): ModelMessage {
-  if (message.role !== "tool") return message;
-  const content = message.content.map((piece) => {
-    if (piece.type !== "tool-result" || piece.output.type !== "json") return piece;
-    const value = piece.output.value as Value | null;
-    if (typeof value?.id !== "string" || JSON.stringify(value).length < worthShrinking)
-      return piece;
-    return { ...piece, output: { ...piece.output, value: outline(value) } };
-  });
-  return { ...message, content };
+function shrunk(piece: Piece): Piece {
+  if (piece.type !== "tool-result" || piece.output.type !== "json") return piece;
+  const value = piece.output.value as Value | null;
+  if (typeof value?.id !== "string" || JSON.stringify(value).length < worthShrinking) return piece;
+  return { ...piece, output: { ...piece.output, value: outline(value) } };
 }
 /**
  * The same conversation, with the oldest results reduced to what they are until it fits. The rows
- * stay saved: a calculation over the same id still reads them. The last results are kept whole,
- * because the model has not seen them yet.
+ * stay saved: a calculation over the same id still reads them. The last results, which the model
+ * has not seen yet, are the last to go: many reads at once can fill a request by themselves.
  */
 export function fitted(messages: ModelMessage[], limit = conversationLimit): ModelMessage[] {
-  const sizes = messages.map((message) => sizeOf(message));
-  let total = sizes.reduce((sum, size) => sum + size, 0);
+  let total = messages.reduce((sum, message) => sum + sizeOf(message), 0);
   if (total <= limit) return messages;
-  const unseen = messages.findLastIndex((message) => message.role !== "tool");
-  return messages.map((message, index) => {
-    if (total <= limit || index > unseen || message.role !== "tool") return message;
-    const smaller = shrunk(message);
-    total -= sizes[index]! - sizeOf(smaller);
-    return smaller;
+  return messages.map((message) => {
+    if (total <= limit || message.role !== "tool") return message;
+    const content = message.content.map((piece) => {
+      if (total <= limit) return piece;
+      const smaller = shrunk(piece);
+      total -= sizeOf(piece) - sizeOf(smaller);
+      return smaller;
+    });
+    return { ...message, content };
   });
 }
 
