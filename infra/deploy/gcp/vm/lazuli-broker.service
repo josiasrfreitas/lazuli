@@ -1,0 +1,11 @@
+[Unit]
+After=docker.service
+Requires=docker.service
+[Service]
+WorkingDirectory=/opt/lazuli-broker
+ExecStart=/usr/bin/python3 -B broker.py
+DynamicUser=yes
+NoNewPrivileges=true
+ProtectSystem=strict
+Restart=always
+RestartSec=5

@@ -1,16 +1,17 @@
 import {
+  creditOf,
   enrollmentOf,
   hasReceipt,
   monthlyInterest,
   openTuition,
   type Expected,
 } from "./charges.js";
-import { termsMovedSince, type RecordedLedger } from "./changes.js";
+import { termsMovedSince, type LedgerChange, type RecordedLedger } from "./changes.js";
 import { sameFacts } from "./same-facts.js";
 import { termOf } from "./terms.js";
-import type { Charge, LedgerFacts } from "./types.js";
+import type { Charge, LedgerEnrollment, LedgerFacts, TermName } from "./types.js";
 
-const UNUSUAL_MONTH = 0.2;
+const UNUSUAL_MONTH = 0.1;
 /** A few days can turn into an absurd month; then only the late fee is offered as an agreement. */
 export function agreeableInterest(
   base: number,
@@ -30,33 +31,33 @@ export type AgreedFees = {
   interest: number;
   /** The interest typed says nothing sensible about a month, so it stays as it was agreed. */
   interestKept: boolean;
-  /** Only what is another now; the rest of each installment is not even written again. */
-  own: Partial<Fees>;
-  /** The installments still to come that take them. */
+  /** The installments still to come that take them, already with them; the rest of each is as it was. */
   rows: Charge[];
 };
 
-/**
- * The late fee and the interest of a payment as what is agreed for the unpaid tuitions due from a
- * date on. Null when that says nothing new. It reaches only those with the price and the fees this
- * one had: another price or other fees were agreed apart. So was one negotiated or with money in.
- */
-export function feesToAgree(
-  ledger: LedgerFacts,
-  {
-    charge,
-    reading,
-    expected,
-    from,
-  }: { charge: Charge; reading: Fees; expected: Expected; from: string },
-): AgreedFees | null {
-  const enrollment = enrollmentOf(charge, ledger.enrollments);
-  if (charge.kind !== "TUITION" || !enrollment?.agreed) return null;
-  const agreedOf = (row: Charge): Fees => ({
-    lateFee: termOf({ charge: row, enrollment }, "lateFee") ?? 0,
-    interest: termOf({ charge: row, enrollment }, "interest") ?? 0,
-  });
-  const agreed = agreedOf(charge);
+/** Whether what was typed is over the whole price: not over what credit or other money left of it. */
+const isWhole = (charge: Charge): boolean =>
+  !charge.extended && !hasReceipt(charge) && creditOf(charge) === 0;
+
+const termsIn = (
+  charge: Charge,
+  enrollment: LedgerEnrollment,
+): Fees & Record<"discount" | "punctuality", number> => {
+  const centsOf = (name: TermName): number => termOf({ charge, enrollment }, name) ?? 0;
+  return {
+    lateFee: centsOf("lateFee"),
+    interest: centsOf("interest"),
+    discount: centsOf("discount"),
+    punctuality: centsOf("punctuality"),
+  };
+};
+
+type Payment = { charge: Charge; reading: Fees; expected: Expected };
+/** What was typed, by the month; null when it is what was agreed, or lets go of both this time. */
+function askedBy(
+  { charge, reading, expected }: Payment,
+  agreed: Fees,
+): (Fees & { interestKept: boolean }) | null {
   // What came in as it was expected is the agreement itself, whatever the days round it to.
   const lateFee = reading.lateFee === expected.lateFee ? agreed.lateFee : reading.lateFee;
   const monthly =
@@ -64,35 +65,54 @@ export function feesToAgree(
       ? agreed.interest
       : agreeableInterest(charge.cents, { interest: reading.interest, days: expected.days });
   const interest = monthly ?? agreed.interest;
-  if (lateFee === agreed.lateFee && interest === agreed.interest) return null;
-  // Nothing of both is letting go this time, not an agreement.
-  if (lateFee + interest === 0) return null;
-  const rows = openTuition(ledger.charges, enrollment.id).filter(
-    (row) =>
-      row.id !== charge.id &&
-      row.due >= from &&
-      !row.extended &&
-      !hasReceipt(row) &&
-      row.cents === charge.cents &&
-      sameFacts(agreedOf(row), agreed),
-  );
-  if (rows.length === 0) return null;
-  const own = {
+  const isAgreed = lateFee === agreed.lateFee && interest === agreed.interest;
+  if (isAgreed || lateFee + interest === 0) return null;
+  return { lateFee, interest, interestKept: monthly === null };
+}
+
+/**
+ * The late fee and the interest of a payment as what is agreed for the unpaid tuitions due from a
+ * date on. Null when that says nothing new. It reaches only those with the price and the terms this
+ * one had: another price or other terms were agreed apart. So was one negotiated or with money in.
+ */
+export function feesToAgree(
+  ledger: LedgerFacts,
+  { from, ...payment }: Payment & { from: string },
+): AgreedFees | null {
+  const { charge, expected } = payment;
+  const enrollment = enrollmentOf(charge, ledger.enrollments);
+  if (charge.kind !== "TUITION" || !enrollment?.agreed) return null;
+  // In time there is no delay to agree on, even with late fee or interest written by hand.
+  if (!expected.late || !isWhole(charge)) return null;
+  const agreed = termsIn(charge, enrollment);
+  const asked = askedBy(payment, agreed);
+  if (!asked) return null;
+  const { lateFee, interest } = asked;
+  const fees = {
     ...(lateFee !== agreed.lateFee && { lateFee }),
     ...(interest !== agreed.interest && { interest }),
   };
-  return { lateFee, interest, interestKept: monthly === null, own, rows };
+  const isAlike = (row: Charge): boolean =>
+    row.cents === charge.cents && sameFacts(termsIn(row, enrollment), agreed);
+  const rows = openTuition(ledger.charges, enrollment.id)
+    .filter((row) => row.id !== charge.id && row.due >= from)
+    .filter((row) => !row.extended && !hasReceipt(row) && isAlike(row))
+    .map((row) => ({ ...row, own: { ...row.own, ...fees } }));
+  return rows.length === 0 ? null : { ...asked, rows };
 }
 
 /** Written on each installment: the contract itself, and what is already late, stay as they are. */
-export function withAgreedFees(charges: readonly Charge[], { rows, own }: AgreedFees): Charge[] {
-  return charges.map((row) =>
-    rows.some(({ id }) => id === row.id) ? { ...row, own: { ...row.own, ...own } } : row,
-  );
+export function withAgreedFees(charges: readonly Charge[], { rows }: AgreedFees): Charge[] {
+  const own = new Map(rows.map((row) => [row.id, row.own]));
+  return charges.map((row) => (own.has(row.id) ? { ...row, own: own.get(row.id)! } : row));
 }
 
 const hasFees = (one: Charge, other: Charge): boolean =>
   one.own.lateFee === other.own.lateFee && one.own.interest === other.own.interest;
+
+/** Whether that change gave it other fees, and they were not taken back since then. */
+const stillHas = (now: Charge, { before, after }: { before: Charge; after: Charge }): boolean =>
+  !now.canceled && !hasFees(before, after) && !hasFees(before, now);
 
 export type StandingFees = {
   /** Still exactly as the receipt left them, with what they had of their own before it. */
@@ -100,29 +120,36 @@ export type StandingFees = {
   /** Changed since then, so nobody can tell what they would be without it. */
   kept: Charge[];
 };
+/** A correction keeps the receipt, so what was agreed with it is in the change that brought it. */
+function changeWith(
+  { changes }: RecordedLedger,
+  { chargeId, receiptId }: { chargeId: string; receiptId: string | undefined },
+): LedgerChange | undefined {
+  const holds = (row: Charge | null): boolean =>
+    row?.receipts.some(({ id }) => id === receiptId) ?? false;
+  return changes.findLast(
+    ({ undone, charges }) =>
+      !undone &&
+      charges.some(({ id, before, after }) => id === chargeId && !holds(before) && holds(after)),
+  );
+}
 /** What the installments to come still have of the agreement made with a receipt. */
 export function feesAgreedWith(
   ledger: RecordedLedger,
   { chargeId, receiptId }: { chargeId: string; receiptId: string | undefined },
 ): StandingFees {
-  const holds = (row: Charge | null): boolean =>
-    row?.receipts.some(({ id }) => id === receiptId) ?? false;
-  // A correction keeps the receipt, so the agreement is in the change that brought it.
-  const change = ledger.changes.findLast(
-    ({ undone, charges }) =>
-      !undone &&
-      charges.some(({ id, before, after }) => id === chargeId && !holds(before) && holds(after)),
-  );
+  const change = changeWith(ledger, { chargeId, receiptId });
   const standing: StandingFees = { back: [], kept: [] };
-  for (const { id, before, after } of change?.charges ?? []) {
+  if (!change) return standing;
+  const others = change.charges.filter(({ id }) => id !== chargeId);
+  for (const { id, before, after } of others) {
     const now = ledger.charges.find((row) => row.id === id);
-    if (id === chargeId || !before || !after || !now || now.canceled) continue;
-    if (hasFees(before, after) || hasFees(before, now)) continue;
-    const hasMoved =
-      !sameFacts(now, after) ||
-      termsMovedSince(ledger, { change: change!, enrollmentId: now.enrollmentId ?? "" });
-    if (hasMoved) standing.kept.push(now);
-    else standing.back.push({ id, own: before.own });
+    if (!before || !after || !now || !stillHas(now, { before, after })) continue;
+    const isAsLeft =
+      sameFacts(now, after) &&
+      !termsMovedSince(ledger, { change, enrollmentId: now.enrollmentId ?? "" });
+    if (isAsLeft) standing.back.push({ id, own: before.own });
+    else standing.kept.push(now);
   }
   return standing;
 }

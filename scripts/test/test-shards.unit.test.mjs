@@ -53,7 +53,7 @@ function runTier(directory, shard) {
 function merge(directory) {
   return spawnSync(
     process.execPath,
-    [path.join(root, "scripts/ci/merge-test-reports.mjs"), "parts"],
+    [path.join(root, "scripts/ci/merge-test-reports.mjs"), "parts", "integration"],
     { cwd: directory, encoding: "utf8", env: { ...process.env, GITHUB_STEP_SUMMARY: "" } },
   );
 }
@@ -88,7 +88,7 @@ it("gives every file to exactly one shard and refuses a shard that does not exis
 it("runs files at the same time, never two of them on one database", async (context) => {
   const directory = await repository(context);
   await writeTests(directory, ["a", "b", "c", "d", "e", "f"]);
-  const result = runTier(directory);
+  const result = runTier(directory, "1/1");
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const lines = await readFile(path.join(directory, PACKAGE, "uses.jsonl"), "utf8");
   const uses = lines

@@ -27,6 +27,7 @@ const planned = (installmentId: string, discountCents: number): Adjustment => {
     type: "DISCOUNT",
     role: "FIXED_DISCOUNT",
     amountCents: -discountCents,
+    title: null,
     reason: REASON,
     chargeOnly: false,
     renegotiationId: null,

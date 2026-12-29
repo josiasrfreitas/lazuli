@@ -871,7 +871,11 @@ void it("turns Lápis on for one saved person at a time and goes back when not s
       };
       const press = async (expected: RegExp): Promise<void> => {
         await act(() => Promise.resolve(lapis("Ângela Exemplo").click()));
-        for (let check = 0; check < 100 && !expected.test(host.textContent ?? ""); check++)
+        // The message comes a moment before the list tells the switch, so it waits for both.
+        const settled = (): boolean =>
+          expected.test(host.textContent ?? "") &&
+          lapis("Ângela Exemplo").getAttribute("aria-checked") === "true";
+        for (let check = 0; check < 100 && !settled(); check++)
           await act(() => new Promise<void>((resolve) => setTimeout(resolve, 10)));
         assert.match(host.textContent ?? "", expected);
       };

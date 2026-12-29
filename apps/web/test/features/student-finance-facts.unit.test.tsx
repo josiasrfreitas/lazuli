@@ -223,3 +223,29 @@ void test("a receipt registered with another student says where, one press away"
   const link = [...panel().querySelectorAll("a")].find((item) => said(item) === "Irmão Inventado");
   assert.equal(link?.getAttribute("href"), `/alunos/${chargeId(81)}?secao=financeiro`);
 });
+
+void test("another title alone does not send the times of the card again", async () => {
+  const { receipts, settled } = paid(1, { due: "2026-12-10" });
+  const charge = {
+    ...tuition(1, { due: "2026-12-10" }),
+    receipts: receipts.map((row) => ({
+      ...row,
+      cents: 15_000,
+      method: "CARD" as never,
+      forgivenTitle: "Campanha",
+    })),
+    settled: { ...settled!, forgiven: 7500 },
+  };
+  const books = studentLedger([charge], { methods: [CARD] });
+  const { sent, answer } = saving(books);
+  await openPage(() => books, { onWrite: answer });
+  await openCharge("10/12/2026");
+  await settle(() => press("Corrigir"));
+  assert.doesNotMatch(said(panel()), /No cartão/u);
+  await fill("Título do desconto", "Irmãos");
+  assert.doesNotMatch(said(panel()), /No cartão/u);
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length === 1);
+  assert.equal(sent[0]!.charges.put[0]?.receipts[0]?.forgivenTitle, "Irmãos");
+  assert.equal(sent[0]!.payments, undefined);
+});

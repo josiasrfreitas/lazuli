@@ -125,6 +125,27 @@ function extendedOf(row: ChargeRow, charges: AdjustmentRow[]): LedgerCharge["ext
   };
 }
 
+const lastTitle = (rows: AdjustmentRow[]): string | undefined =>
+  rows.findLast(({ title }) => title !== null)?.title ?? undefined;
+/** The names of the one-off discounts: the one of the charge itself and the ones of its receipts. */
+function titlesOf(
+  { adjustments }: ChargeRow,
+  { discount }: LedgerCharge["own"],
+): {
+  own: string | undefined;
+  ofReceipt: (ownId: string | null) => string | undefined;
+} {
+  return {
+    own: discount
+      ? lastTitle(adjustments.filter((entry) => isFixedDiscount(entry) || changesAmount(entry)))
+      : undefined,
+    ofReceipt: (ownId) =>
+      ownId === null
+        ? undefined
+        : lastTitle(adjustments.filter((entry) => isWriteOff(entry) && entry.receiptId === ownId)),
+  };
+}
+
 /** A receipt that was all given back stays listed, and holds nothing. */
 const isCanceled = ({ canceled, waived, receipts }: ChargeRow): boolean =>
   canceled || (waived && receipts.every(({ cents }) => cents === 0));
@@ -143,12 +164,14 @@ export function ledgerCharge(
   const entries = row.adjustments.filter(
     (entry) => !changesAmount(entry) && !isFixedDiscount(entry),
   );
-  const own = row.receipts.reduce((total, receipt) => total + receipt.own, 0);
-  const owed = row.cents + sum(row.adjustments) - own - sum(row.credits);
+  const paid = row.receipts.reduce((total, receipt) => total + receipt.own, 0);
+  const owed = row.cents + sum(row.adjustments) - paid - sum(row.credits);
   const cents = row.cents + Math.max(0, changed);
   const discount = Math.max(0, -changed) - fixed;
   const received = row.receipts.length > 0;
   const canceled = isCanceled(row);
+  const own = ownTerms(row, { contract, cents, discount, fixed: -fixed });
+  const titles = titlesOf(row, own);
   return {
     charge: {
       id: row.id,
@@ -159,15 +182,20 @@ export function ledgerCharge(
       // Another screen may have changed the date without knowing about the day.
       ...(row.ofDay !== null && holdsBack(row.due, row.ofDay) && { ofDay: row.ofDay }),
       cents,
-      own: ownTerms(row, { contract, cents, discount, fixed: -fixed }),
+      own,
+      ...(titles.own && { discountTitle: titles.own }),
       credits: row.credits,
-      receipts: row.receipts.map((receipt) => ({
-        id: receipt.id,
-        on: receipt.on,
-        cents: receipt.cents,
-        method: receipt.method,
-        ...(receipt.uncounted > 0 && { uncounted: receipt.uncounted }),
-      })),
+      receipts: row.receipts.map((receipt) => {
+        const forgivenTitle = titles.ofReceipt(receipt.ownId);
+        return {
+          id: receipt.id,
+          on: receipt.on,
+          cents: receipt.cents,
+          method: receipt.method,
+          ...(receipt.uncounted > 0 && { uncounted: receipt.uncounted }),
+          ...(forgivenTitle && { forgivenTitle }),
+        };
+      }),
       settled: received ? settledFrom(timeline, row.receipts) : null,
       extended: extendedOf(
         row,

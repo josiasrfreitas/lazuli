@@ -26,6 +26,7 @@ const FIELDS: Partial<Record<keyof LedgerCharge, string>> = {
   ofDay: "dia do vencimento",
   cents: "valor",
   own: "condições",
+  discountTitle: "título do desconto",
   credits: "crédito",
   receipts: "recebimentos",
   settled: "divisão do recebido",
@@ -94,19 +95,35 @@ function plainSettled({ settled, receipts }: LedgerCharge): Settled | null {
   return { ...rest, lateFee: 0, interest: lateFee + interest };
 }
 
+/**
+ * A title stands only while something is let go. Receipts entered together leave what they forgive
+ * to the last one, so the title is compared there.
+ */
+function plainReceipts({ receipts, settled }: LedgerCharge): LedgerCharge["receipts"] {
+  const rows = receipts.toSorted(
+    (left, right) => byText(left.on, right.on) || byText(left.id, right.id),
+  );
+  const title = settled?.forgiven
+    ? rows.findLast(({ forgivenTitle }) => forgivenTitle)?.forgivenTitle
+    : undefined;
+  return rows.map(({ forgivenTitle: _title, ...row }, index) =>
+    title && index === rows.length - 1 ? { ...row, forgivenTitle: title } : row,
+  );
+}
+
 function plainCharge(
-  { bookKept, ...charge }: LedgerCharge,
+  { bookKept, discountTitle, ...charge }: LedgerCharge,
   enrollment?: LedgerEnrollment,
 ): LedgerCharge {
+  const own = plainOwn(charge, enrollment);
   return {
     ...charge,
     // Only a canceled book can be kept.
     ...(bookKept && charge.canceled && charge.kind === "MATERIAL" && { bookKept }),
-    own: plainOwn(charge, enrollment),
+    own,
+    ...(own.discount && discountTitle && { discountTitle }),
     credits: plainCredits(charge.credits),
-    receipts: charge.receipts.toSorted(
-      (left, right) => byText(left.on, right.on) || byText(left.id, right.id),
-    ),
+    receipts: plainReceipts(charge),
     settled: plainSettled(charge),
   };
 }

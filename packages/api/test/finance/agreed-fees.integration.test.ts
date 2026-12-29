@@ -13,7 +13,7 @@ import {
   withoutImported,
   withoutLastReceipt,
 } from "@lazuli/domain/student-ledger";
-import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
+import type { StudentLedger } from "@lazuli/validators";
 import { pricesOf } from "../support/ledger-saves.js";
 import { ledgerPage, type LedgerPage } from "../support/ledger-scenario.js";
 import { now, scenario, type Scene } from "../support/restructure-scenario.js";
@@ -70,11 +70,14 @@ function agreed(
     charges: wanted.charges.map((row) => ({ ...row, extended: row.extended ?? null })),
   };
 }
-const feesOf = ({ ledger, charge }: LedgerPage, id: string, on: string): number[] => {
+const feesOf = (
+  { ledger, charge }: LedgerPage,
+  ...[id, on]: [id: string, on: string]
+): number[] => {
   const { lateFee, interest } = expectedOn(accountOf(ledger, charge(id)), on);
   return [lateFee, interest];
 };
-const loose = (scene: Scene, installmentId: string): Promise<unknown> =>
+const loose = (scene: Scene, installmentId: string): Promise<{ id: string }> =>
   scene.tx.installmentAdjustment.create({
     data: {
       installmentId,
@@ -209,6 +212,50 @@ void test("the rate of the interest stays exact when only the late fee is agreed
     });
   }));
 
+void test("back to the fees of the contract, those with fees of their own follow it again", () =>
+  scenario(contract, async (scene) => {
+    await scene.tx.contract.update({
+      where: { id: scene.contractId },
+      data: { monthlyAmountCents: 25_000 },
+    });
+    const page = await ledgerPage(scene);
+    const [paid, , next] = scene.ids as [string, string, string];
+    const own = { lateFee: 500, interest: INTEREST };
+    for (const id of [paid, next]) await page.change(id, { own });
+    await page.save(agreed(page, { id: paid, from: TODAY, lateFee: 0, interest: 250 }));
+    assert.deepEqual(page.charge(next).own, {});
+    assert.deepEqual(feesOf(page, next, "2026-03-12"), [0, 250]);
+    await page.save(wrongReceipt(page, paid));
+    assert.deepEqual(page.charge(next).own, own);
+  }));
+
+void test("what is agreed is no entry on the installments, neither correction nor discount", () =>
+  scenario(contract, async (scene) => {
+    const page = await ledgerPage(scene);
+    const [paid, , ...next] = scene.ids as [string, string, ...string[]];
+    await page.save(agreed(page, { id: paid, from: TODAY }));
+    const where = { installmentId: { in: next } };
+    assert.equal(await scene.tx.installmentAdjustment.count({ where }), 0);
+    // The receipt has its own entry, for the interest of the contract that the typed one replaced.
+    const own = await scene.tx.installmentAdjustment.findMany({
+      where: { installmentId: { in: scene.ids }, type: { in: ["CORRECTION", "DISCOUNT"] } },
+      select: { installmentId: true, role: true },
+    });
+    assert.deepEqual(own, [{ installmentId: paid, role: "RECEIPT_REPLACED_INTEREST" }]);
+  }));
+
+void test("agreed from a page that is no longer the last one, nothing is saved", () =>
+  scenario(contract, async (scene) => {
+    const [first, second] = [await ledgerPage(scene), await ledgerPage(scene)];
+    const [paid, , next] = scene.ids as [string, string, string];
+    await first.change(next, { due: "2026-02-20" });
+    const moved = first.charge(next);
+    await assert.rejects(second.save(agreed(second, { id: paid, from: TODAY })));
+    await first.reload();
+    assert.deepEqual(first.charge(next), moved);
+    assert.deepEqual(first.charge(paid).receipts, []);
+  }));
+
 /** What the page saves for a receipt that was a mistake. */
 function wrongReceipt(
   { ledger, charge }: LedgerPage,
@@ -219,7 +266,7 @@ function wrongReceipt(
     withoutImported(withoutLastReceipt(ledger, id), ledger),
     feesAgreedWith(ledger, { chargeId: id, receiptId }),
   );
-  return { enrollments, charges: charges as LedgerCharge[] };
+  return { enrollments, charges };
 }
 
 void test("a receipt that was a mistake takes its agreement with it, and undoing brings both", () =>

@@ -819,7 +819,7 @@ void test("the printed contract asks for the same amounts as the sheet", async (
     assert.deepEqual(terms.materialInstallmentsCents, [20_000, 15_000]);
     await page.change(tuitions[2]!.id, { canceled: true });
     await page.change(fees[1]!.id, { canceled: true });
-    await page.change(tuitions[1]!.id, { own: { discount: 5_000 } });
+    await page.change(tuitions[1]!.id, { own: { discount: 5_000 }, discountTitle: "Acerto" });
     const changed = await printed();
     assert.deepEqual(changed.tuitionInstallmentsCents, [29_000, 25_000]);
     assert.equal(changed.enrollmentFeeCents, 12_000);

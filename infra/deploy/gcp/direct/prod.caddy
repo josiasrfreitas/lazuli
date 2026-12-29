@@ -1,4 +1,9 @@
-reverse_proxy 127.0.0.1:8181 {
+# Read on every request. activate-vm.sh rewrites it to move the traffic between two running websites.
+reverse_proxy {file./opt/lazuli-direct/upstream}:8181 {
+	transport http {
+		# The old website stops only after its last connection closes.
+		keepalive 10s
+	}
 	header_up -Forwarded
 	header_up -X-Real-IP
 	header_up X-Forwarded-For {remote_host}

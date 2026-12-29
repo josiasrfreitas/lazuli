@@ -1046,6 +1046,8 @@ model StudentLedgerChange {
   createdAt   DateTime @map("created_at") @db.Timestamptz
   studentId   String   @map("student_id") @db.Uuid
   text        String
+  /// Why its one-off discount was given, as typed; the sentence says it too.
+  discountReason String? @map("discount_reason")
   undone      Boolean  @default(false)
   enrollments Json
   charges     Json
@@ -1343,6 +1345,8 @@ model InstallmentAdjustment {
   installmentId String                    @map("installment_id") @db.Uuid
   type          InstallmentAdjustmentType
   amountCents   Int                       @map("amount_cents")
+  /// What staff call a one-off discount; null for the ones given before it was asked.
+  title         String?
   reason        String?
   createdById   String?                   @map("created_by_id") @db.Uuid
   updatedById   String?                   @map("updated_by_id") @db.Uuid

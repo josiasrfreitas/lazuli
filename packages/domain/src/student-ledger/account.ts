@@ -7,6 +7,7 @@ import {
   type Charge,
   type LedgerEnrollment,
   type LedgerFacts,
+  type LedgerTerms,
   type TermName,
 } from "./types.js";
 
@@ -329,31 +330,49 @@ function historyNow(source: Source, charges: readonly Charge[]): SettlementHisto
   );
 }
 
+/** The terms that are the agreed ones once the discount is the agreed one too. */
+function onlyFromDiscount(
+  { charge, history }: Account,
+  { enrollment, terms }: { enrollment: LedgerEnrollment; terms: LedgerTerms },
+): ("interest" | "punctuality")[] {
+  if (charge.cents !== enrollment.monthly) return [];
+  const base = charge.cents - (terms.discount ?? 0);
+  const { monthlyPct, discountPct } = history.terms;
+  const interest = Math.round((base * monthlyPct) / PERCENT);
+  const punctuality = base - priceAfterDiscountCents(base, discountPct);
+  return [
+    ...(interest === (terms.interest ?? 0) ? (["interest"] as const) : []),
+    ...(punctuality === (terms.punctuality ?? 0) ? (["punctuality"] as const) : []),
+  ];
+}
+
 /**
  * The terms of the charge itself after one of them is typed. A discount changes what the agreed
- * percentages are worth, so once it is the agreed one again, what only came from it follows again.
+ * percentages are worth, so while it is the agreed one, what only came from it follows again. A
+ * field cleared to type another amount passes through there, so moving on brings them back.
  */
 export function withOwnTerm(
-  { charge, enrollment, history }: Account,
+  account: Account,
   { own: typed, name, cents }: { own: Charge["own"]; name: TermName; cents: number | null },
 ): Charge["own"] {
-  const own = { ...typed };
-  if (cents === null) delete own[name];
-  else own[name] = cents;
+  const { charge, enrollment } = account;
+  const rest = Object.entries(typed).filter(([key]) => key !== name);
+  const own: Charge["own"] = Object.fromEntries(cents === null ? rest : [...rest, [name, cents]]);
   if (name !== "discount" || charge.kind !== "TUITION" || !enrollment) return own;
   const terms = termsAt(enrollment, charge.due);
-  const agreed = terms.discount ?? 0;
-  if ((own.discount ?? agreed) !== agreed || charge.cents !== enrollment.monthly) return own;
-  const base = charge.cents - agreed;
-  const { monthlyPct, discountPct } = history.terms;
-  const inAgreement = {
-    interest: Math.round((base * monthlyPct) / PERCENT),
-    punctuality: base - priceAfterDiscountCents(base, discountPct),
-  };
-  for (const term of ["interest", "punctuality"] as const)
-    if (own[term] === charge.own[term] && inAgreement[term] === (terms[term] ?? 0))
-      delete own[term];
-  return own;
+  const isAgreed = ({ discount = terms.discount }: Charge["own"]): boolean =>
+    (discount ?? 0) === (terms.discount ?? 0);
+  const following = onlyFromDiscount(account, { enrollment, terms });
+  const saved = Object.entries(charge.own).filter(([key]) =>
+    following.some((term) => term === key),
+  );
+  if (isAgreed(own))
+    return Object.fromEntries(
+      Object.entries(own).filter(
+        ([key, value]) => !saved.some(([term, was]) => term === key && was === value),
+      ),
+    );
+  return isAgreed(typed) ? { ...Object.fromEntries(saved), ...own } : own;
 }
 
 type Kept = Source & { account: Account };

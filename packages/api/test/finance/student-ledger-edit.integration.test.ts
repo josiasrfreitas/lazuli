@@ -36,6 +36,9 @@ const run = (work: (page: LedgerPage, scene: Scene) => Promise<void>): Promise<v
   scenario(contract, async (scene) => work(await ledgerPage(scene), scene));
 const idsOf = ({ ids }: Scene): [string, string, string] => ids as [string, string, string];
 
+const titled = (row: LedgerCharge): LedgerCharge =>
+  row.own.discount ? { ...row, discountTitle: "Para todas" } : row;
+
 void test("one installment changes alone, or takes the next ones and the period with it", async () => {
   await run(async (page, scene) => {
     const [, soon, last] = idsOf(scene);
@@ -105,7 +108,12 @@ void test("more time over a new amount and new terms charges what the preview sa
     for (const reading of ["more", "wrong"] as const) {
       const edited = editCharge(page.ledger, {
         id: late,
-        fields: { due: "2026-02-15", cents: 24_000, own: { interest: 1_200, discount: 1_000 } },
+        fields: {
+          due: "2026-02-15",
+          cents: 24_000,
+          own: { interest: 1_200, discount: 1_000 },
+          discountTitle: "Atraso combinado",
+        },
         reading,
         today: TODAY,
       });
@@ -299,7 +307,8 @@ void test("several charges change, are canceled, come back and leave together", 
       { do: "own", own: { lateFee: 0, interest: 0, punctuality: 0, discount: 0 } },
       { do: "forgive" },
     ] as const) {
-      await assertSaves(page, many(deed).ledger);
+      const { ledger } = many(deed);
+      await assertSaves(page, { ...ledger, charges: ledger.charges.map((row) => titled(row)) });
       await page.revert(page.ledger.changes.at(-1)!.id);
     }
     await page.receive({ id: soon, on: TODAY, cents: 27_000 });
@@ -565,7 +574,7 @@ void test("terms that pass what the charge is worth are refused saying what to c
       const { own } = page.charge(later);
       // The contract of the fixture asks for another tuition: these are what 10% of R$ 300 is.
       const terms = { ...own, punctuality: 3_000, ...change.own };
-      await assert.rejects(page.change(later, { ...change, own: terms }), {
+      await assert.rejects(page.change(later, { ...change, own: terms, discountTitle: "Acerto" }), {
         code: "BAD_REQUEST",
         message: why,
       });
@@ -576,14 +585,17 @@ void test("a discount of the whole charge is saved, undone, and leaves the other
   await run(async (page, scene) => {
     const later = idsOf(scene)[2];
     const before = page.charge(later);
-    await page.change(later, { own: { ...before.own, discount: before.cents } });
+    await page.change(later, {
+      own: { ...before.own, discount: before.cents },
+      discountTitle: "Cortesia",
+    });
     assert.equal(page.ledger.balances[later], 0);
     const changeId = page.ledger.changes.at(-1)!.id;
     await page.revert(changeId);
     assert.deepEqual(page.charge(later), before);
     await page.revert(changeId);
     // Taken off by hand it is the same charge again.
-    await page.change(later, { own: before.own });
+    await page.change(later, { own: before.own, discountTitle: undefined });
     assert.deepEqual(page.charge(later), before);
     assert.equal(page.ledger.balances[later], 30_000);
   });

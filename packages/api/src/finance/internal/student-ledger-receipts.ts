@@ -153,6 +153,7 @@ async function writeOff(
       type: "DISCOUNT",
       role: "RECEIPT_WRITE_OFF",
       amountCents: -forgiven,
+      title: receipt.forgivenTitle ?? null,
       reason: "Diferença perdoada no recebimento",
       effectiveDate: toDateOnly(receipt.on),
       createdById: actor.id,

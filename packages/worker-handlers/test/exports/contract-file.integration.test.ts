@@ -186,7 +186,13 @@ void test("a discount of its own in one installment keeps the clause of the draf
       terms: { ...TERMS, punctuality: null },
       charges: (own) => [
         ...tuitions(own).slice(1),
-        own({ kind: "TUITION", due: "2026-02-10", cents: 30_000, own: { discount: 5_000 } }),
+        own({
+          kind: "TUITION",
+          due: "2026-02-10",
+          cents: 30_000,
+          own: { discount: 5_000 },
+          discountTitle: "Acerto",
+        }),
       ],
     },
     async (file) => {

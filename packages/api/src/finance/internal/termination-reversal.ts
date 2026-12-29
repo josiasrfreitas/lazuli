@@ -12,22 +12,6 @@ type Input = {
   now: Date;
 };
 
-/** Holds the contracts, so that a termination in progress finishes before the money goes back. */
-export async function lockReversedContracts({
-  database,
-  values,
-}: Pick<Input, "database" | "values">): Promise<void> {
-  const contracts = await database.contract.findMany({
-    where: {
-      orders: { some: { installments: { some: { allocations: { some: reversed(values) } } } } },
-    },
-    select: { id: true },
-    orderBy: { id: "asc" },
-  });
-  for (const { id } of contracts)
-    await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${id}::uuid FOR UPDATE`;
-}
-
 const tuitionSelect = {
   id: true,
   dueDate: true,

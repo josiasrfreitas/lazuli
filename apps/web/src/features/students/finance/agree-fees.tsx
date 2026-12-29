@@ -11,7 +11,6 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Check } from "./check";
-import { interestLabel } from "./reading";
 import styles from "./panel.module.css";
 import { plural, shareText } from "./texts";
 import type { ReceiptForm } from "./use-receipt";
@@ -53,7 +52,7 @@ function effectWords({ base, next }: ReceiptForm, { rows }: AgreedFees): string 
     money(askedIn(base)),
     money(askedIn(next)),
   );
-  return [effect, which, copyPt.ledgerFeesNextOthersStay].join(" ");
+  return [which, effect, copyPt.ledgerFeesNextOthersStay].join(" ");
 }
 
 /**
@@ -73,7 +72,7 @@ export function AgreeFees({ form }: { form: ReceiptForm }): ReactElement | null 
         {agreeable.interestKept
           ? ` ${formatMessage(
               copyPt.ledgerFeesNextInterestKept,
-              interestLabel(expected.days),
+              plural(expected.days, [copyPt.formatPayDay, copyPt.formatDays]),
               money(reading.interest),
             )}`
           : null}
@@ -109,6 +108,10 @@ export function undoneWords({ back, kept }: StandingFees): string | null {
       : []),
   ];
   return words.join(" ") || null;
+}
+export function FeesUndone({ fees }: { fees: StandingFees }): ReactElement | null {
+  const words = undoneWords(fees);
+  return words ? <p className={styles.quiet}>{words}</p> : null;
 }
 /** The same in the history, only for what really goes back. */
 export const didUndoWords = ({ back }: StandingFees, did: string): string =>

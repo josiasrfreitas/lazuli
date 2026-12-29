@@ -258,7 +258,9 @@ export async function verifyWeb(image, { read, resolvePlatform }) {
 export async function verifyPair(stack, image, inspect = onVm) {
   const staging = stack.environment === "staging";
   const roles = staging ? ["worker"] : ["worker", "web"];
-  const containers = roles.map((role) => "lazuli-" + role + "-1").join(" ");
+  // Finds two websites, and refuses, if a deployment stopped in the middle of the exchange.
+  const web = "$(sudo -n docker ps -aq --filter label=com.docker.compose.service=web)";
+  const containers = staging ? "lazuli-worker-1" : "lazuli-worker-1 " + web;
   const command = `sudo -n docker inspect --format '{{.Config.Image}} {{.State.Status}} {{.State.Health.Status}}' ${containers}`;
   const rows = inspect(stack, command, { encoding: "utf8" }).trim().split("\n");
   if (rows.length !== roles.length || rows.some((row) => row !== image + " running healthy"))
@@ -294,9 +296,11 @@ async function deploy() {
 
   // Pin both the remote command and runtime files to the same revision.
   const revision = run("git", ["rev-parse", "--verify", "HEAD"]);
-  const archive = rollback
-    ? Buffer.alloc(0)
-    : execFileSync("git", ["archive", "--format=tar", `${revision}:infra/deploy/gcp/vm`], { cwd });
+  const archive = execFileSync(
+    "git",
+    ["archive", "--format=tar", `${revision}:infra/deploy/gcp/vm`],
+    { cwd },
+  );
   const activate = execFileSync("git", ["show", `${revision}:infra/deploy/gcp/activate-vm.sh`], {
     cwd,
   }).toString("base64");

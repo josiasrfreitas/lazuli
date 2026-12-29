@@ -6,6 +6,7 @@ import {
   enrollmentOf,
   feesToAgree,
   hasReceipt,
+  isPartial,
   isWeekendDelay,
   overdueReached,
   readReceipt,
@@ -53,7 +54,8 @@ export type Typed = {
   /** The amount with fees was chosen, so there is something to preview. */
   fees: boolean;
   picked: PanelAnswer | null;
-  /** Why part of it is never charged. */
+  /** What the discount of what did not come in is called, and why it was given. */
+  title: string;
   reason: string;
   /** Null while the person leaves it to the overdue ones. */
   elsewhere: readonly string[] | null;
@@ -119,6 +121,8 @@ export type Start = {
   last: Receipt | undefined;
   /** The late fee and the interest that came with it. */
   had: Pick<Typed, Part> | null;
+  /** The one-off discount that it gave. */
+  gave: number;
   usual: string | null;
   first: Typed;
 };
@@ -207,7 +211,8 @@ function amountOf({ expected, charge }: Books, value: Typed): Amount {
   const typedFee = follows ? fee : splitFee;
   const reading = readReceipt({ expected, received, typedFee, withoutFees });
   const matched = follows || names.some((name) => name.cents === cents);
-  const isBeyond = !follows && reading.extra > 0;
+  // Below the price it is no surplus for other charges, only a doubt about the discount.
+  const isBeyond = !follows && reading.extra > 0 && reading.case !== "between";
   const surplus = isBeyond ? surplusOf(expected, { cents: received, withoutFees }) : 0;
   return { ...fees, over, names, follows, cents, withoutFees, reading, matched, surplus };
 }
@@ -246,6 +251,23 @@ function answersOf({ answers }: ReceiptReading, { targets, late }: Reached): Pan
   return targets.length > 0 ? [...answers, "elsewhere"] : [...answers];
 }
 
+/**
+ * Corrected with the same amount, a receipt keeps the answer it was registered with. One that left
+ * something open answered neither, as a part paid late whose day was wrong, so it is asked.
+ */
+function answeredBefore({
+  editing,
+  ledger,
+  last,
+  saved,
+  cents,
+  reading,
+}: Typing): PanelAnswer | null {
+  if (!editing || reading.case !== "between" || cents !== last?.cents) return null;
+  if ((saved.settled?.excess ?? 0) > 0) return "next";
+  return isPartial(accountOf(ledger, saved)) ? null : "lower";
+}
+
 type Answering = Pick<Reached, "targets"> & {
   answers: PanelAnswer[];
   answer: PanelAnswer | null;
@@ -263,7 +285,7 @@ function answeringOf(typing: Typing): Answering {
   const chosen =
     reading.case === "late-agreed" ? undefined : answers.find((id) => id === value.picked);
   const asks = reading.ask && !follows;
-  const usual = asks && late.length === 0 ? null : (answers[0] ?? null);
+  const usual = asks && late.length === 0 ? answeredBefore(typing) : (answers[0] ?? null);
   const answer = follows && reading.extra > 0 ? "fee" : (chosen ?? usual);
   const wanted = value.elsewhere ?? late;
   const taking = byDate(targets.map((target) => target.charge)).filter(({ id }) =>
@@ -279,7 +301,10 @@ type Standing = {
   onlyCredit: boolean;
   undecided: boolean;
 };
-/** A correction that changes no money is not a save, so it cannot change these either. */
+/**
+ * A correction that changes no money leaves the card and the Pix as they were. Another title alone
+ * is saved without them, so the times of the card are not asked for nor sent again.
+ */
 const isAnother = ({ editing, last, value, cents }: Typing): boolean =>
   !editing || value.on !== last?.on || value.method !== last.method || (cents ?? 0) !== last.cents;
 /** The books keep late fee and interest as one sum, so another division alone would not be saved. */
@@ -317,11 +342,15 @@ function agreeableOf({
   today,
   editing,
 }: Typing & Answering): AgreedFees | null {
-  const typed = value.split ?? value.fee ?? value.interest;
+  // An amount written by hand rules: what was typed before it no longer says anything.
+  const typed = value.touched ? value.split : (value.fee ?? value.interest);
   if (editing || typed === null || answer !== "fee") return null;
   return feesToAgree(base, { charge, reading, expected, from: today });
 }
 
+/** What did not come in is let go; keeping the discount for paying in time is another thing. */
+export const isOneOff = ({ reading, answer }: Pick<Decided, "reading" | "answer">): boolean =>
+  reading.case === "short" && answer === "forgive";
 type Decided = Typing &
   Answering &
   Standing & {
@@ -330,12 +359,13 @@ type Decided = Typing &
     newId: (index: number) => string;
   };
 type Money = Omit<Parameters<typeof withReceipt>[1], "charge" | "reading" | "answer" | "agreeFrom">;
-const moneyOf = ({ last, newId, value, cents, expected, charge }: Decided): Money => ({
+const moneyOf = ({ last, newId, value, cents, expected, charge, ...read }: Decided): Money => ({
   // A corrected receipt is still the same one, with its proofs and its history.
   id: last?.id ?? newId(0),
   on: value.on,
   cents: cents ?? 0,
   method: value.method,
+  ...(isOneOff(read) && value.title.trim() && { forgivenTitle: value.title.trim() }),
   expected,
   apart: { id: newId(1), description: formatMessage(copyPt.ledgerFeesOf, date(charge.due)) },
 });
