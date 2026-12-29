@@ -1,7 +1,7 @@
 import { priceAfterDiscountCents } from "../monthly-contract.js";
 import type { SettlementPayment } from "../payment-settlement.js";
 import type { SettlementHistory } from "../settlement-corrections.js";
-import { termOf } from "./terms.js";
+import { termOf, termsAt } from "./terms.js";
 import {
   NOTHING_SETTLED,
   type Charge,
@@ -272,24 +272,36 @@ function rateFor(
   return percentOf(cents, bases[0]) ?? 0;
 }
 
+/** Written on the charge by itself, with no receipt or negotiation behind it. */
+const isLoose = ({ sourceId, mark }: SettlementPayment): boolean => !sourceId && !mark;
+/** Once the discount is less than the loose entries add up to, one fixed discount replaces them. */
+function withoutReplaced(history: SettlementHistory, discount: number): SettlementHistory {
+  const loose = history.principalAdjustments.filter((row) => isLoose(row));
+  if (loose.some(({ amountCents }) => amountCents > 0) || discount >= -sumOf(loose)) return history;
+  return {
+    ...history,
+    principalAdjustments: history.principalAdjustments.filter((row) => !isLoose(row)),
+  };
+}
+
 /** The amount and the terms as they are on the charge now, over the facts already recorded. */
-function withTermsNow(
-  { charge, enrollment }: Source,
-  history: SettlementHistory,
-): SettlementHistory {
+function withTermsNow({ charge, enrollment }: Source, read: SettlementHistory): SettlementHistory {
   // Terms that follow an enrollment nobody gave here are the ones recorded.
-  if (charge.kind === "TUITION" && charge.enrollmentId && !enrollment) return history;
+  if (charge.kind === "TUITION" && charge.enrollmentId && !enrollment) return read;
   const { settled } = charge;
+  const term = (name: TermName): number | null => termOf({ charge, enrollment }, name);
+  const history = withoutReplaced(read, term("discount") ?? 0);
   const base = netOf(charge, enrollment);
   const recorded = history.nominalCents + sumOf(history.principalAdjustments);
   const change = base - recorded - (settled?.punctual ?? 0) - (settled?.forgiven ?? 0);
-  const term = (name: TermName): number | null => termOf({ charge, enrollment }, name);
   const { monthlyPct, discountPct } = history.terms;
   const bases =
     change === 0 ? ([base, history.nominalCents, charge.cents] as const) : ([base] as const);
+  // The discount for paying on time is over the agreed amount, which loose entries never lower.
+  const nominalCents = history.nominalCents + change;
   return {
     ...history,
-    nominalCents: history.nominalCents + change,
+    nominalCents,
     terms: {
       ...history.terms,
       monthlyPct: rateFor(term("interest"), {
@@ -299,7 +311,7 @@ function withTermsNow(
       }),
       discountPct: rateFor(term("punctuality"), {
         known: discountPct,
-        bases,
+        bases: [nominalCents, ...bases],
         inMoney: (cents, pct) => cents - priceAfterDiscountCents(cents, pct),
       }),
     },
@@ -315,6 +327,33 @@ function historyNow(source: Source, charges: readonly Charge[]): SettlementHisto
     source,
     withExtension(received, { due: charge.due, extended: charge.extended, receiptIds }),
   );
+}
+
+/**
+ * The terms of the charge itself after one of them is typed. A discount changes what the agreed
+ * percentages are worth, so once it is the agreed one again, what only came from it follows again.
+ */
+export function withOwnTerm(
+  { charge, enrollment, history }: Account,
+  { own: typed, name, cents }: { own: Charge["own"]; name: TermName; cents: number | null },
+): Charge["own"] {
+  const own = { ...typed };
+  if (cents === null) delete own[name];
+  else own[name] = cents;
+  if (name !== "discount" || charge.kind !== "TUITION" || !enrollment) return own;
+  const terms = termsAt(enrollment, charge.due);
+  const agreed = terms.discount ?? 0;
+  if ((own.discount ?? agreed) !== agreed || charge.cents !== enrollment.monthly) return own;
+  const base = charge.cents - agreed;
+  const { monthlyPct, discountPct } = history.terms;
+  const inAgreement = {
+    interest: Math.round((base * monthlyPct) / PERCENT),
+    punctuality: base - priceAfterDiscountCents(base, discountPct),
+  };
+  for (const term of ["interest", "punctuality"] as const)
+    if (own[term] === charge.own[term] && inAgreement[term] === (terms[term] ?? 0))
+      delete own[term];
+  return own;
 }
 
 type Kept = Source & { account: Account };

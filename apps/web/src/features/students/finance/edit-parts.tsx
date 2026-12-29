@@ -305,6 +305,7 @@ export function OwnTerms({
   base,
   unfit,
   onChange,
+  onTerm,
 }: {
   charge: Charge;
   enrollment: LedgerEnrollment | undefined;
@@ -312,15 +313,12 @@ export function OwnTerms({
   /** The one that does not fit in the amount, always in sight. */
   unfit: UnfitCharge | null;
   onChange: (own: Charge["own"]) => void;
+  onTerm: (name: TermName, cents: number | null) => void;
 }): ReactElement {
   const has = Object.values(charge.own).some((value) => value !== undefined);
   const [open, setOpen] = useState(has);
   const values = TERM_NAMES.map((name) => ({ name, value: termOf({ charge, enrollment }, name) }));
   const active = values.some(({ value }) => (value ?? 0) > 0);
-  const set = (name: TermName, cents: number | null): void => {
-    const rest = Object.entries(charge.own).filter(([key]) => key !== name);
-    onChange(Object.fromEntries(cents === null ? rest : [...rest, [name, cents]]));
-  };
   // It stays open while the amount is typed again.
   if (unfit && !open) setOpen(true);
   if (!open && !unfit)
@@ -346,7 +344,7 @@ export function OwnTerms({
                 id={id}
                 invalid={unfit?.term === name}
                 of={base}
-                onChange={(cents) => set(name, cents)}
+                onChange={(cents) => onTerm(name, cents)}
                 placeholder={copyPt.ledgerNotAgreed}
                 value={value}
               />

@@ -3,7 +3,7 @@ import { Prisma } from "@lazuli/db/prisma";
 import type { LedgerCharge, LedgerEnrollment } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { keptTerms, type InstallmentTerms } from "./installment-terms.js";
-import { termsBase, termsOn } from "./student-ledger-charge.js";
+import { chargedTerms, termsBase } from "./student-ledger-charge.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
 import { moneyBRL } from "./shared.js";
@@ -122,6 +122,27 @@ async function contractTerms(
   );
 }
 
+/** The amount and the fixed discount as they were just written, without any loose entry. */
+async function nominalOf(
+  { database }: LedgerContext,
+  installmentId: string,
+): Promise<{ cents: number; discountCents: number }> {
+  const { amountCents, adjustments } = await database.installment.findUniqueOrThrow({
+    where: { id: installmentId },
+    select: {
+      amountCents: true,
+      adjustments: {
+        where: { deletedAt: null, role: "FIXED_DISCOUNT" },
+        select: { amountCents: true },
+      },
+    },
+  });
+  return {
+    cents: amountCents,
+    discountCents: -adjustments.reduce((sum, row) => sum + row.amountCents, 0),
+  };
+}
+
 const sameLateTerms = (left: LateTerms, right: LateTerms): boolean =>
   left.lateFee === right.lateFee &&
   left.interest === right.interest &&
@@ -149,14 +170,17 @@ export async function writeTerms(
       );
     return;
   }
+  const nominal = await nominalOf(context, charge.id);
   const follows = sameLateTerms(
-    termsOn(charge.cents, { ...contract, discountCents: discount }),
+    chargedTerms({ cents: charge.cents, discountCents: discount, nominal }, contract),
     wanted,
   );
-  const baseCents = termsBase(charge.cents, discount);
   const agreed: InstallmentTerms = {
-    interestRatePctMonthly: percentOf(wanted.interest, baseCents),
-    punctualityDiscountPct: percentOf(wanted.punctuality, baseCents),
+    interestRatePctMonthly: percentOf(wanted.interest, termsBase(charge.cents, discount)),
+    punctualityDiscountPct: percentOf(
+      wanted.punctuality,
+      termsBase(nominal.cents, nominal.discountCents),
+    ),
     fixedLateFeeCents: wanted.lateFee,
   };
   await database.installment.update({
