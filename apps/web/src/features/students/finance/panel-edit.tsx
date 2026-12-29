@@ -25,6 +25,7 @@ import {
   type Kept,
   type LedgerFacts,
   termOf,
+  withOwnTerm,
 } from "@lazuli/domain/student-ledger";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -400,6 +401,9 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           charge={{ ...charge, own: fields.own }}
           enrollment={enrollmentOf(charge, enrollments)}
           onChange={(own) => set({ own })}
+          onTerm={(name, cents) =>
+            set({ own: withOwnTerm(accountOf(ledger, charge), { own: fields.own, name, cents }) })
+          }
           unfit={isOf(charge, unfit)}
         >
           <DiscountName form={form} />

@@ -3,7 +3,7 @@ import { Prisma } from "@lazuli/db/prisma";
 import type { LedgerCharge, LedgerEnrollment } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { keptTerms, type InstallmentTerms } from "./installment-terms.js";
-import { termsBase, termsOn } from "./student-ledger-charge.js";
+import { chargedTerms, termsBase } from "./student-ledger-charge.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
 import { moneyBRL } from "./shared.js";
@@ -41,12 +41,50 @@ export function termsProblem({
   return null;
 }
 
+/**
+ * Undoing brings back the entries that one fixed discount took the place of: over a fixed one the
+ * discount for paying on time would count as well, and less would be owed than before the change.
+ */
+async function returnDiscount(
+  { database, actor, now, reverting }: LedgerContext,
+  { cents, title, where }: { cents: number; title: string | null; where: DiscountRows },
+): Promise<boolean> {
+  if (!reverting) return false;
+  const gone = await database.installmentAdjustment.findMany({
+    where: { ...where, deletedAt: { not: null } },
+    select: { id: true, amountCents: true, role: true, title: true, updatedAt: true },
+    orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+  });
+  // What one save replaced was taken out at the same instant, and nothing writes on it after that.
+  const found = [...new Set(gone.map(({ updatedAt }) => updatedAt.getTime()))]
+    .map((at) => gone.filter(({ updatedAt }) => updatedAt.getTime() === at))
+    .find(
+      (rows) =>
+        rows.reduce((sum, row) => sum - row.amountCents, 0) === cents &&
+        (rows.findLast((row) => row.title !== null)?.title ?? null) === title,
+    );
+  if (!found?.some(({ role }) => role === null)) return false;
+  await database.installmentAdjustment.updateMany({
+    where: { ...where, deletedAt: null },
+    data: { deletedAt: now, updatedById: actor.id },
+  });
+  await database.installmentAdjustment.updateMany({
+    where: { id: { in: found.map(({ id }) => id) }, deletedAt: { not: null } },
+    data: { deletedAt: null, updatedById: actor.id },
+  });
+  return true;
+}
+
+const discountOf = (priced: Priced | null): number => (priced && termOf(priced, "discount")) ?? 0;
+type DiscountRows = Prisma.InstallmentAdjustmentWhereInput;
 /** The discount for any day lowers the charge itself, before every other term. */
 async function writeDiscount(
-  { database, actor, now, text }: LedgerContext,
-  input: { charge: LedgerCharge; change: number; before: Priced | null },
+  context: LedgerContext,
+  input: { charge: LedgerCharge; discount: number; before: Priced | null },
 ): Promise<void> {
-  const { charge, change, before } = input;
+  const { database, actor } = context;
+  const { charge, discount, before } = input;
+  const change = discount - discountOf(before);
   const title = charge.discountTitle ?? null;
   const where = {
     installmentId: charge.id,
@@ -61,13 +99,21 @@ async function writeDiscount(
         amountCents: { lt: 0 },
       },
     ],
-  } satisfies Prisma.InstallmentAdjustmentWhereInput;
+  } satisfies DiscountRows;
+  if (change > 0 && (await returnDiscount(context, { cents: discount, title, where }))) return;
+  if (change !== 0) await replaceDiscount(context, { charge, change, where });
+  // Only on what is still there: what was taken out keeps the name it had.
   if (before && before.charge.discountTitle !== charge.discountTitle)
     await database.installmentAdjustment.updateMany({
-      where,
+      where: { ...where, deletedAt: null },
       data: { title, updatedById: actor.id },
     });
-  if (change === 0) return;
+}
+
+async function replaceDiscount(
+  { database, actor, now, text }: LedgerContext,
+  { charge, change, where }: { charge: LedgerCharge; change: number; where: DiscountRows },
+): Promise<void> {
   const found = await database.installmentAdjustment.findMany({
     where,
     select: { id: true, amountCents: true, role: true },
@@ -88,7 +134,7 @@ async function writeDiscount(
       type: "DISCOUNT",
       role: "FIXED_DISCOUNT",
       amountCents,
-      title,
+      title: charge.discountTitle ?? null,
       reason: text,
       createdById: actor.id,
       updatedById: actor.id,
@@ -130,6 +176,27 @@ async function contractTerms(
   );
 }
 
+/** The amount and the fixed discount as they were just written, without any loose entry. */
+async function nominalOf(
+  { database }: LedgerContext,
+  installmentId: string,
+): Promise<{ cents: number; discountCents: number }> {
+  const { amountCents, adjustments } = await database.installment.findUniqueOrThrow({
+    where: { id: installmentId },
+    select: {
+      amountCents: true,
+      adjustments: {
+        where: { deletedAt: null, role: "FIXED_DISCOUNT" },
+        select: { amountCents: true },
+      },
+    },
+  });
+  return {
+    cents: amountCents,
+    discountCents: -adjustments.reduce((sum, row) => sum + row.amountCents, 0),
+  };
+}
+
 const sameLateTerms = (left: LateTerms, right: LateTerms): boolean =>
   left.lateFee === right.lateFee &&
   left.interest === right.interest &&
@@ -145,14 +212,7 @@ export async function writeTerms(
   const discount = termOf({ charge, enrollment }, "discount") ?? 0;
   const problem = termsProblem({ cents: charge.cents, terms: { ...wanted, discount } });
   if (problem) throw badRequest(`${chargeTitle(charge)}: ${problem}`);
-  const before =
-    discounted &&
-    termOf({ charge: discounted.charge, enrollment: discounted.enrollment }, "discount");
-  await writeDiscount(context, {
-    charge,
-    change: discount - (before ?? 0),
-    before: discounted,
-  });
+  await writeDiscount(context, { charge, discount, before: discounted });
   const contract = await contractTerms(context, { charge, enrollment });
   if (!contract) {
     if (wanted.lateFee || wanted.interest || wanted.punctuality)
@@ -161,14 +221,17 @@ export async function writeTerms(
       );
     return;
   }
+  const nominal = await nominalOf(context, charge.id);
   const follows = sameLateTerms(
-    termsOn(charge.cents, { ...contract, discountCents: discount }),
+    chargedTerms({ cents: charge.cents, discountCents: discount, nominal }, contract),
     wanted,
   );
-  const baseCents = termsBase(charge.cents, discount);
   const agreed: InstallmentTerms = {
-    interestRatePctMonthly: percentOf(wanted.interest, baseCents),
-    punctualityDiscountPct: percentOf(wanted.punctuality, baseCents),
+    interestRatePctMonthly: percentOf(wanted.interest, termsBase(charge.cents, discount)),
+    punctualityDiscountPct: percentOf(
+      wanted.punctuality,
+      termsBase(nominal.cents, nominal.discountCents),
+    ),
     fixedLateFeeCents: wanted.lateFee,
   };
   await database.installment.update({

@@ -33,6 +33,29 @@ export function termsOn(amountCents: number | null, rates: Rates): Terms {
   };
 }
 
+type ChargePrice = {
+  cents: number;
+  /** Everything let go for any day, loose entries too. */
+  discountCents: number;
+  /** The amount written on the installment, and the discount written there as fixed. */
+  nominal: { cents: number; discountCents: number };
+};
+/**
+ * The terms as the settlement charges them. Interest runs over what is owed, so any discount lowers
+ * it; the discount for paying on time is over the agreed amount, which a loose entry never changed.
+ */
+export function chargedTerms(
+  { cents, discountCents, nominal }: ChargePrice,
+  rates: Omit<Rates, "discountCents">,
+): Omit<Terms, "discount"> {
+  const { lateFee, interest } = termsOn(cents, { ...rates, discountCents });
+  const { punctuality } = termsOn(nominal.cents, {
+    ...rates,
+    discountCents: nominal.discountCents,
+  });
+  return { lateFee, interest, punctuality };
+}
+
 const sum = (rows: readonly { cents: number }[]): number =>
   rows.reduce((total, row) => total + row.cents, 0);
 /** A discount or a correction staff made on the charge itself, not on one of its receipts. */
@@ -59,22 +82,28 @@ function unpaidCharges(charges: AdjustmentRow[], { receipts, agreements }: Charg
 
 function ownTerms(
   row: ChargeRow,
-  { contract, ...input }: { contract: ContractRow | undefined; cents: number; discount: number },
+  {
+    contract,
+    ...input
+  }: { contract: ContractRow | undefined; cents: number; discount: number; fixed: number },
 ): LedgerCharge["own"] {
-  const { cents, discount } = input;
+  const { cents, discount, fixed } = input;
   if (row.kind !== "TUITION" || !contract) return discount > 0 ? { discount } : {};
   const agreed = row.agreedTerms === null ? null : storedJsonSchema.parse(row.agreedTerms);
   const followed = termsOn(contract.monthlyCents, contract);
-  const terms = termsOn(cents, {
-    ...contract,
-    ...(agreed && {
-      interestPct: agreed.interestRatePctMonthly,
-      punctualityPct: agreed.punctualityDiscountPct,
-      lateFeeCents: agreed.fixedLateFeeCents,
-    }),
+  const rates = agreed
+    ? {
+        interestPct: agreed.interestRatePctMonthly,
+        punctualityPct: agreed.punctualityDiscountPct,
+        lateFeeCents: agreed.fixedLateFeeCents,
+      }
+    : contract;
+  const nominal = { cents: row.cents, discountCents: fixed };
+  const terms: Terms = {
+    ...chargedTerms({ cents, discountCents: discount, nominal }, rates),
     // None at all and a discount of zero are the same charge.
-    discountCents: discount === (contract.discountCents ?? 0) ? contract.discountCents : discount,
-  });
+    discount: discount === (contract.discountCents ?? 0) ? contract.discountCents : discount,
+  };
   return Object.fromEntries(
     TERM_NAMES.filter((name) => terms[name] !== followed[name]).map((name) => [name, terms[name]]),
   );
@@ -141,7 +170,7 @@ export function ledgerCharge(
   const discount = Math.max(0, -changed) - fixed;
   const received = row.receipts.length > 0;
   const canceled = isCanceled(row);
-  const own = ownTerms(row, { contract, cents, discount });
+  const own = ownTerms(row, { contract, cents, discount, fixed: -fixed });
   const titles = titlesOf(row, own);
   return {
     charge: {
