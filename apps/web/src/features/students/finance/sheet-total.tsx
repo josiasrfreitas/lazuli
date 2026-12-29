@@ -121,7 +121,13 @@ export function Total(props: { totals: SheetTotals; before: SheetTotals | null }
   );
 }
 
-function Lines({ totals, className }: { totals: Summary; className?: string }): ReactElement {
+function Lines({
+  totals,
+  className,
+}: {
+  totals: Summary;
+  className?: string | undefined;
+}): ReactElement {
   return (
     <dl className={className}>
       {linesOf(totals).map(([label, value], index) => (
@@ -142,7 +148,7 @@ function Sum({
 }: {
   totals: Summary;
   before: SheetTotals | null;
-  className?: string;
+  className?: string | undefined;
 }): ReactElement {
   const partial = totals.extras.some(({ open }) => open);
   return (
