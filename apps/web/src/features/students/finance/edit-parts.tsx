@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { Input } from "@lazuli/ui";
 import {
   TERM_NAMES,
@@ -306,6 +306,7 @@ export function OwnTerms({
   unfit,
   onChange,
   onTerm,
+  children,
 }: {
   charge: Charge;
   enrollment: LedgerEnrollment | undefined;
@@ -314,6 +315,8 @@ export function OwnTerms({
   unfit: UnfitCharge | null;
   onChange: (own: Charge["own"]) => void;
   onTerm: (name: TermName, cents: number | null) => void;
+  /** What the discount asks, right under it: it is the last of the terms. */
+  children?: ReactNode;
 }): ReactElement {
   const has = Object.values(charge.own).some((value) => value !== undefined);
   const [open, setOpen] = useState(has);
@@ -357,6 +360,7 @@ export function OwnTerms({
           {unfitWords(unfit)}
         </p>
       ) : null}
+      {children}
       {active ? (
         <button
           className={styles.link}

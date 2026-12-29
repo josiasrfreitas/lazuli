@@ -10,6 +10,8 @@ import {
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { forgivenTitle } from "./discount-title";
+import { hasOwnDiscount } from "./reason";
 import { ROW_LABEL } from "./texts";
 import styles from "./statement.module.css";
 
@@ -22,74 +24,71 @@ export function Ink({ pencil, children }: { pencil: boolean; children: ReactNode
   );
 }
 
-type Kind = "discount" | "punctual" | "credit" | "lateFee" | "interest" | "forgiven";
-/** What comes off the price, and what the delay added to it. */
-const SIDES = {
-  less: ["discount", "punctual", "credit"],
-  more: ["lateFee", "interest", "forgiven"],
-  lateFee: ["lateFee"],
-  interest: ["interest", "forgiven"],
-} as const satisfies Record<string, readonly Kind[]>;
-type Side = keyof typeof SIDES;
-/** Which discount it is, in the column that already says it is one. */
-const SHORT: Partial<Record<Kind, string>> = {
-  punctual: copyPt.upToDate2,
+const KINDS = ["discount", "punctual", "credit", "forgiven", "lateFee", "interest"] as const;
+type Kind = (typeof KINDS)[number];
+/** In the line, one word for each; its whole name is in the sum. */
+const SHORT: Record<Kind, string> = {
   discount: copyPt.ledgerFixedShort,
+  punctual: copyPt.upToDate2,
   credit: copyPt.ledgerCreditShort,
+  forgiven: copyPt.ledgerLetGoShort,
+  lateFee: copyPt.payLateFee.toLowerCase(),
+  interest: copyPt.interestCharges.toLowerCase(),
 };
 const signed = (cents: number): string =>
   `${cents < 0 ? "−" : "+"}${money(Math.abs(cents)).replace(/^R\$\s*/u, "")}`;
 
-type Difference = { cents: number; words: string; short: string };
-/** What the charge costs apart from its price, by the same sum that its panel shows. */
-function differenceOf({ account, today }: Facts, side: Side): Difference | null {
-  if (account.charge.canceled) return null;
-  const own = statementOf(account, today).rows.flatMap(({ kind, cents }) => {
-    const known = SIDES[side].find((name) => name === kind);
-    return known && cents !== 0 ? [{ kind: known, cents }] : [];
-  });
-  const cents = own.reduce((sum, row) => sum + row.cents, 0);
-  // What was let go is part of how it ended, and is told there.
-  if (side === "less" ? cents >= 0 : cents <= 0) return null;
-  return {
-    cents,
-    words: own.map((row) => `${ROW_LABEL[row.kind]} ${signed(row.cents)}`).join(", "),
-    short: own.flatMap(({ kind }) => SHORT[kind] ?? []).join(" + "),
-  };
-}
-
 type Facts = { account: Account; today: string };
-/** One difference, which says what it is made of to who asks. */
-function Signed({ cents, words }: Difference): ReactElement {
-  return (
-    <span data-less={cents < 0 || undefined} title={words}>
-      <span aria-hidden="true">{signed(cents)}</span>
-      <span className="sr-only">{words}</span>
-    </span>
-  );
+type Part = { kind: Kind; cents: number; label: string; short: string; isTitle?: true };
+type Name = Pick<Part, "label" | "short" | "isTitle">;
+const ONE_OFF: Name = { label: copyPt.ledgerOneOffDiscount, short: copyPt.ledgerOneOffShort };
+/** A discount goes by the name staff gave it; one from before titles keeps the usual words. */
+function nameOf(kind: Kind, { account, ended }: Pick<Facts, "account"> & { ended: boolean }): Name {
+  const { charge } = account;
+  const usual = { label: ROW_LABEL[kind], short: SHORT[kind] };
+  if (kind !== "forgiven" && kind !== "discount") return usual;
+  const title = kind === "forgiven" ? forgivenTitle(charge) : charge.discountTitle;
+  if (title) return { label: title, short: title, isTitle: true };
+  if (kind === "discount") return hasOwnDiscount(account) ? ONE_OFF : usual;
+  // What the end of the enrollment let go is no discount that somebody gave.
+  return ended ? usual : ONE_OFF;
+}
+/** All that sets what the charge comes to apart from its price, as its panel adds it up. */
+function partsOf({ account, today, ended }: Facts & { ended: boolean }): Part[] {
+  if (account.charge.canceled) return [];
+  const { rows } = statementOf(account, today);
+  return KINDS.flatMap((kind): Part[] => {
+    let cents = 0;
+    for (const row of rows) if (row.kind === kind) cents += row.cents;
+    return cents === 0 ? [] : [{ kind, cents, ...nameOf(kind, { account, ended }) }];
+  });
 }
 
-/** Beside the price, in the same line: in green what comes off it, then what the delay added. */
-export function BesidePrice(facts: Facts): ReactElement {
-  const less = differenceOf(facts, "less");
-  const more = differenceOf(facts, "more");
+type DifferenceProps = Facts & { ended: boolean; roomy: boolean };
+/**
+ * Between the price and what it comes to: each thing that sets one apart from the other, by name.
+ * They are never netted, so none hides another. With the panel closed the names are written out.
+ */
+export function Difference({ roomy, ...facts }: DifferenceProps): ReactNode {
+  const parts = partsOf(facts);
+  if (parts.length === 0) return null;
   return (
-    <span className={styles.differences}>
-      {less ? <Signed {...less} /> : null}
-      {more ? <Signed {...more} /> : null}
+    <span className={styles.parts}>
+      <span aria-hidden="true">
+        {parts.map(({ kind, cents, label, short, isTitle }) => (
+          <span key={kind}>
+            {signed(cents)}{" "}
+            <small data-titled={isTitle || undefined}>
+              {roomy && !isTitle ? label.toLowerCase() : short}
+            </small>
+          </span>
+        ))}
+      </span>
+      <span className="sr-only">
+        {parts.map(({ label, cents }) => `${label} ${signed(cents)}`).join(", ")}
+      </span>
     </span>
   );
-}
-
-/** The same, with a column for each. */
-export function Apart({ side, ...facts }: Facts & { side: Exclude<Side, "more"> }): ReactNode {
-  const row = differenceOf(facts, side);
-  return row ? (
-    <span className={styles.apart}>
-      <Signed {...row} />
-      {row.short ? <small aria-hidden="true">{row.short}</small> : null}
-    </span>
-  ) : null;
 }
 
 /** What the charge comes to: what came in or, before that, what it takes to pay it today. */

@@ -1,6 +1,6 @@
-// Joins what the parallel parts of the infrastructure tests reported, in the same places where a
+// Joins what the parallel parts of the tests of some tiers reported, in the same places where a
 // single run would have written it, and fails unless every test file of the repository ran once.
-// Usage: node scripts/ci/merge-test-reports.mjs <directory with one subdirectory per part>
+// Usage: node scripts/ci/merge-test-reports.mjs <directory with one subdirectory per part> <tier>...
 import {
   appendFileSync,
   existsSync,
@@ -13,10 +13,11 @@ import path from "node:path";
 
 import { listTestFiles } from "../lib/test-files.mjs";
 
-const TIERS = ["integration", "transport"];
-const input = process.argv[2];
-if (!input || !existsSync(input)) {
-  process.stderr.write("Usage: node scripts/ci/merge-test-reports.mjs <directory of the parts>\n");
+const [input, ...tiers] = process.argv.slice(2);
+if (!input || !existsSync(input) || tiers.length === 0) {
+  process.stderr.write(
+    "Usage: node scripts/ci/merge-test-reports.mjs <directory of the parts> <tier>...\n",
+  );
   process.exit(2);
 }
 
@@ -33,7 +34,7 @@ const summary = [
   "| --- | --- | ---: | ---: | ---: | ---: |",
 ];
 for (const directory of packages)
-  for (const tier of TIERS) {
+  for (const tier of tiers) {
     const expected = listTestFiles(directory, tier).map((file) => file.split(path.sep).join("/"));
     if (expected.length === 0) continue;
     const reports = readParts(directory, tier);

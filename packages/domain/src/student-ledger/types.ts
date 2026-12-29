@@ -12,6 +12,8 @@ export type Receipt = {
   method: string | null;
   /** Given back before the due date was corrected: the charge is as if it had never come in. */
   uncounted?: number | undefined;
+  /** What staff call the discount of what this money left missing. */
+  forgivenTitle?: string | undefined;
 };
 export type Credit = { from: string; cents: number };
 
@@ -52,6 +54,8 @@ export type Charge = {
   cents: number;
   /** What this charge has of its own. Absent follows the enrollment; `null` is without it. */
   own: { [name in TermName]?: number | null | undefined };
+  /** What staff call the discount in `own`; one given before titles has none. */
+  discountTitle?: string | undefined;
   credits: Credit[];
   receipts: Receipt[];
   settled: Settled | null;

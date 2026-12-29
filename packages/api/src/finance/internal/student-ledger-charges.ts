@@ -304,6 +304,7 @@ const sameTerms = (
   right: { charge: LedgerCharge; enrollment: LedgerEnrollment | undefined },
 ): boolean =>
   left.charge.cents === right.charge.cents &&
+  left.charge.discountTitle === right.charge.discountTitle &&
   TERMS.every(
     (name) =>
       termOf({ charge: left.charge, enrollment: left.enrollment }, name) ===

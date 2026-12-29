@@ -10,6 +10,8 @@ export type LedgerChange = {
   id: string;
   at: string;
   text: string;
+  /** Why its one-off discount was given, when somebody said it. */
+  discountReason?: string | null | undefined;
   undone: boolean;
   enrollments: Pair<LedgerEnrollment>[];
   charges: Pair<Charge>[];

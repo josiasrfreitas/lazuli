@@ -148,6 +148,8 @@ void test("not charging and deleting say what each leaves, before anything is wr
   const { sent, read, answer } = saving(studentLedger());
   await openPage(read, { onWrite: answer });
   await openCharge("10/02/2027", "Mudar a cobrança");
+  // Under a name of their own, so they are not taken for part of the form above.
+  assert.match(said(panel()), /Esta mensalidade\s*Não cobrar\s*Excluir/u);
   await settle(() => press("Excluir"));
   assert.equal(sent.length, 0);
   assert.match(said(panel()), /Sai da lista.*Fica só no histórico/u);
@@ -188,6 +190,7 @@ void test("the installments of one sale leave together, and the book is asked ab
   const { sent, read, answer } = saving(books);
   await openPage(read, { onWrite: answer });
   await openCharge("11/01/2027", "Mudar a cobrança");
+  assert.match(said(panel()), /Esta cobrança do livro\s*Não cobrar\s*Excluir/u);
   await settle(() => press("Não cobrar"));
   assert.doesNotMatch(said(panel()), /O aluno fica com o livro/u);
   await settle(() => press("A venda inteira, 2 parcelas"));

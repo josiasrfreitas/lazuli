@@ -1,7 +1,8 @@
 #!/bin/bash
 # Ubuntu 24.04 with docker.io, docker-compose-v2, iptables and python3.
+# Prepares the host while the current release serves. Nothing here may stop it.
 set -euo pipefail
-cd /opt/lazuli
+cd "$(dirname "$0")"
 image=$(python3 -B prepare.py image)
 # On the 1 GiB staging VM, compress cold pages in RAM, never on the boot disk.
 if jq -e '.environment == "staging"' config.json >/dev/null; then
@@ -21,6 +22,13 @@ UNIT
   systemctl daemon-reload
   systemctl enable --now lazuli-zram.service
 fi
+# Each image takes about 3.5 GB of a 30 GB disk. Keep the current and the rollback ones.
+keep=$(jq -r .image config.json /opt/lazuli/config.json /opt/lazuli-releases/previous/config.json 2>/dev/null || true)
+docker image ls --digests --format '{{.Repository}}@{{.Digest}}' "${image%%@*}" | sort -u |
+  while read -r stored; do
+    grep -qxF "$stored" <<<"$keep" || docker image rm "$stored" >/dev/null || true
+  done
+
 export DOCKER_CONFIG
 DOCKER_CONFIG=$(mktemp -d /run/lazuli-pull.XXXXXX)
 trap 'rm -rf "$DOCKER_CONFIG"' EXIT
@@ -40,41 +48,8 @@ for index in 0 1; do
   test "$(docker network inspect -f '{{.EnableIPv6}}' "$name")" = false
 done
 
-cat >/etc/systemd/system/lazuli-broker.service <<'UNIT'
-[Unit]
-After=docker.service
-Requires=docker.service
-[Service]
-WorkingDirectory=/opt/lazuli
-ExecStart=/usr/bin/python3 -B broker.py
-DynamicUser=yes
-NoNewPrivileges=true
-ProtectSystem=strict
-Restart=always
-RestartSec=5
-UNIT
-cat >/etc/systemd/system/lazuli.service <<'UNIT'
-[Unit]
-After=network-online.target docker.service lazuli-broker.service
-Wants=network-online.target lazuli-broker.service
-Requires=docker.service
-PartOf=docker.service
-[Service]
-Type=notify
-NotifyAccess=all
-WorkingDirectory=/opt/lazuli
-RuntimeDirectory=lazuli
-RuntimeDirectoryMode=0700
-ExecStart=/bin/bash runtime.sh start
-ExecStopPost=/bin/bash runtime.sh stop
-TimeoutStartSec=300
-TimeoutStopSec=390
-Restart=on-failure
-RestartSec=20
-[Install]
-WantedBy=multi-user.target
-UNIT
+if jq -e '.environment != "staging"' config.json >/dev/null; then
+  install -m 0644 lazuli-web@.service /etc/systemd/system/
+fi
 systemctl daemon-reload
-systemctl enable lazuli.service
-systemctl restart lazuli-broker.service
-systemctl restart lazuli.service
+bash broker.sh "$1"

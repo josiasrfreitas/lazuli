@@ -199,6 +199,7 @@ for (const isOut of [true, false])
         const paid = isOut ? 0 : 22_000;
         await page.change(id, {
           own: discount === 0 ? {} : { ...page.charge(id).own, discount },
+          ...(discount > 3_000 && { discountTitle: "Acerto" }),
           ...(!isOut && { settled: { ...page.charge(id).settled!, pending: 0 } }),
         });
         assert.equal(page.charge(id).own.discount ?? 0, discount);

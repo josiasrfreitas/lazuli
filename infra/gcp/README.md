@@ -241,7 +241,7 @@ Revisar o plano antes da aplicação autorizada. Conferir as saídas
 `productionVmName` e `productionVmZone`. Aguardar `/var/lib/lazuli/host-ready`
 via SSH por IAP. Instalar o isolamento de metadados antes de iniciar contêineres.
 Conferir as regras efetivas. Só aceitar TCP 22 do IAP e TCP 80 e 443 da internet.
-A porta 8181 deve escutar somente em loopback no host.
+A web não publica portas no host. Só o Caddy da frente a alcança, pela rede `lazuli-web`.
 
 Com `monitorProductionVmLogin=true` em `prod`, uma verificação HTTPS acompanha a
 rota pública da VM a cada cinco minutos e alerta se pelo menos duas de três
@@ -263,7 +263,8 @@ Conferir com `systemctl list-timers apt-daily.timer apt-daily-upgrade.timer` em 
 ## HTTPS direto nas VMs
 
 Cada ambiente mantém seu próprio IP regional e seu serviço `lazuli-direct`,
-independente do Compose. Produção encaminha para 127.0.0.1:8181. Em staging,
+independente do Compose. Produção encaminha para a web indicada em
+`/opt/lazuli-direct/upstream`, trocada a cada [publicação](../deploy/gcp/README.md). Em staging,
 o proxy da e2-micro usa os VIPs privados do Google com TLS e o nome do serviço
 Cloud Run. Conferir esse nome ao recriar o serviço. Manter o ingresso restrito e
 mínimo zero. O worker da VM continua ativo em ambos os ambientes.
@@ -272,7 +273,8 @@ Após reconstrução do host ou atualização de Caddy, ativar primeiro o runtim
 da aplicação na revisão aprovada conforme o [guia de deploy](../deploy/gcp/README.md).
 Executar `bash infra/deploy/gcp/direct/deploy.sh staging` ou
 `bash infra/deploy/gcp/direct/deploy.sh prod`. O serviço usa o binário da imagem
-implantada e guarda as chaves em diretório privado persistente. Testar a cadeia
+implantada e guarda as chaves em diretório privado persistente. Na reinstalação, um segundo
+Caddy atende nas mesmas portas enquanto o principal reinicia. Testar a cadeia
 de proxies com `bash infra/deploy/gcp/direct/test-http.sh`. Validar a origem,
 IP do cliente, redirecionamento, certificado, login HTTPS e consumidor Hatchet.
 
@@ -297,6 +299,6 @@ independente desse serviço.
    Rever e aplicar `edge` antes de `prod`. Preservar as autorizações DNS e as VMs.
    A liberação do endereço global impede o rollback por simples troca de DNS.
 4. Na janela de manutenção, reativar o runtime de produção com o mesmo digest
-   após drenar o worker. Conferir o vínculo local da porta 8181, o novo alerta,
+   após drenar o worker. Conferir `/opt/lazuli-direct/upstream`, o novo alerta,
    a verificação pública, a fila e os previews sem diferenças. Em falha, recuperar
    a aplicação no IP regional preservado. Não usar o IP global liberado.

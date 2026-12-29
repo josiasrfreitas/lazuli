@@ -9,7 +9,7 @@ import {
   withoutLastReceipt,
   type LedgerFacts,
 } from "@lazuli/domain/student-ledger";
-import { installmentDetails } from "../../src/finance/internal/installment-details.js";
+import { installmentDetails } from "../../src/finance/index.js";
 import { pricesOf } from "../support/ledger-saves.js";
 import { ledgerPage, type LedgerPage } from "../support/ledger-scenario.js";
 import {
@@ -76,7 +76,10 @@ async function told(scene: Scene, page: LedgerPage): Promise<object> {
       const account = accountOf(ledger, charge);
       const { settled, extended, own, cents } = charge;
       return {
-        ...{ settled, extended, own, cents },
+        settled,
+        extended,
+        own,
+        cents,
         balance: ledger.balances[id],
         discountCents: details.get(id)?.discountCents,
         prices: pricesOf({ ...ledger, charges: [charge] }).map((row) => ({
@@ -100,10 +103,10 @@ async function told(scene: Scene, page: LedgerPage): Promise<object> {
 
 type Step = () => Promise<void>;
 type Case = (scene: Scene, input: { page: LedgerPage; step: Step }) => Promise<void>;
-/** Runs the case with new rows, with old ones and with old ones converted between the steps. */
+/** Runs the case with new rows, old ones, old ones under new ones, and old ones converted. */
 function sameWithOldRows(name: string, work: Case): void {
   void test(name, async () => {
-    const run = async (kind: "new" | "old" | "converted"): Promise<object[]> => {
+    const run = async (kind: "new" | "old" | "mixed" | "converted"): Promise<object[]> => {
       const seen: object[] = [];
       let old = 0;
       await scenario(contract, async (scene) => {
@@ -124,7 +127,7 @@ function sameWithOldRows(name: string, work: Case): void {
               }),
               0,
             );
-          else old += await writeAsBefore(scene);
+          else if (kind !== "mixed" || seen.length === 0) old += await writeAsBefore(scene);
           if (kind === "converted") await convert(scene);
           seen.push(await told(scene, page));
         };
@@ -135,6 +138,7 @@ function sameWithOldRows(name: string, work: Case): void {
     };
     const current = await run("new");
     assert.deepEqual(await run("old"), current);
+    assert.deepEqual(await run("mixed"), current);
     assert.deepEqual(await run("converted"), current);
   });
 }
@@ -243,10 +247,10 @@ async function negotiate(
   );
 }
 /** Undone only after the page said what would be owed. */
-async function undoNegotiation(scene: Scene, id: string): Promise<number> {
+async function undoNegotiation(scene: Scene, id: string): Promise<number | null> {
   const options = await scene.service.treatmentUndoOptions(id);
   assert.equal(options?.blocker, null);
-  assert.ok(options.balanceAfterCents !== null);
+  assert.notEqual(options.balanceAfterCents, null);
   await scene.service.undoTreatment({ agreementId: options.id, reason }, actor);
   return options.balanceAfterCents;
 }
@@ -344,8 +348,10 @@ sameWithOldRows("a new deadline after a collective reduction", async (scene, { s
 void test("the discount of an installment leaves out what was waived of its charges", async () => {
   await scenario(contract, async (scene) => {
     const [late, soon] = scene.ids as [string, string];
-    const discountOf = async (id: string): Promise<number | undefined> =>
-      (await installmentDetails(scene.tx, [id])).get(id)?.discountCents;
+    const discountOf = async (id: string): Promise<number | undefined> => {
+      const found = await installmentDetails(scene.tx, [id]);
+      return found.get(id)?.discountCents;
+    };
     await receive(scene, {
       id: late,
       date: "2026-01-20",

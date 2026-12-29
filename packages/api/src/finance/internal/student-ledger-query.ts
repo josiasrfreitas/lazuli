@@ -65,6 +65,8 @@ export type AdjustmentRow = Pick<SettlementItem["adjustments"][number], "type" |
   /** The day it counts from. */
   on: string;
   cents: number;
+  /** What staff call it, when it is a one-off discount. */
+  title: string | null;
 };
 type ReceiptRow = Omit<LedgerCharge["receipts"][number], "uncounted"> & {
   uncounted: number;
@@ -413,7 +415,8 @@ const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Pr
           'on', coalesce(
             entry.effective_date, (entry.created_at at time zone 'America/Sao_Paulo')::date
           ),
-          'cents', entry.amount_cents
+          'cents', entry.amount_cents,
+          'title', entry.title
         ) order by entry.id), '[]') from "InstallmentAdjustment" entry
           where entry.installment_id = installment.id and entry.deleted_at is null
             and not ${Prisma.raw(leftoverSql("entry"))}),
@@ -480,6 +483,7 @@ const moneyKeptJson = (input: Pick<Reader, "studentId">): Prisma.Sql => Prisma.s
         'id', id,
         'at', to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'text', text,
+        'discountReason', discount_reason,
         'undone', undone,
         'newPayer', (select payer.name from "Payer" payer
           where payer.created_by_id = actor_id and payer.deleted_at is null

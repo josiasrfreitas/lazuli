@@ -16,7 +16,7 @@ import {
 import copyPt from "../../../i18n/pt";
 import { Choice, Pick } from "./inputs";
 import {
-  columnsOf,
+  COLUMNS,
   ChargeRow,
   GroupRow,
   HeadRow,
@@ -235,9 +235,9 @@ function NotLoaded({ retry }: { retry: () => void }): ReactElement {
   );
 }
 
-/** Below this, even with the panel closed, the discount and the interest stay beside the price. */
+/** Below this, even with the panel closed, the columns stay close together. */
 const COMPACT = 1279;
-function useDetailed(): boolean {
+function useRoomy(): boolean {
   const { target, picked } = useStore();
   const compact = useAtMost(COMPACT);
   return target.kind === "closed" && picked.length === 0 && !compact;
@@ -246,7 +246,7 @@ function useDetailed(): boolean {
 /** Everything that was charged and everything that came in. It is also the preview of any change. */
 export function Statement(): ReactElement {
   const { ledger, proposal, today, load } = useStore();
-  const detailed = useDetailed();
+  const roomy = useRoomy();
   const [chosen, setFilter] = useState<Filter>("all");
   const saved = ledger ?? EMPTY;
   const filters = filtersFor(saved);
@@ -261,13 +261,13 @@ export function Statement(): ReactElement {
   return (
     <section aria-label={copyPt.collectionsAndReceipts} className={styles.card}>
       <Toolbar filter={filter} filters={filters} onChange={setFilter} />
-      <div className={styles.scroll} data-detailed={detailed}>
+      <div className={styles.scroll} data-roomy={roomy}>
         <Table aria-busy={!ledger} aria-label={copyPt.charges} density="dense">
           <TableHeader sticky>
-            <HeadRow detailed={detailed} />
+            <HeadRow />
           </TableHeader>
           <TableBody>
-            {ledger ? <Groups {...list} {...{ detailed, filter, pickable, saved }} /> : null}
+            {ledger ? <Groups {...list} {...{ filter, pickable, roomy, saved }} /> : null}
             {ledger || load.failed ? null : <WaitingRows />}
           </TableBody>
         </Table>
@@ -279,11 +279,11 @@ export function Statement(): ReactElement {
   );
 }
 
-function NoneRow({ detailed, filter }: { detailed: boolean; filter: Filter }): ReactElement {
+function NoneRow({ filter }: { filter: Filter }): ReactElement {
   return (
     <TableRow interactive={false}>
       <TableCell />
-      <TableCell colSpan={columnsOf(detailed)}>
+      <TableCell colSpan={COLUMNS}>
         <span className={styles.none}>
           {filter === "all" ? copyPt.ledgerNoCharge : copyPt.ledgerNoneOfKind}
         </span>
@@ -298,13 +298,13 @@ function Groups({
   before,
   filter,
   saved,
-  detailed,
   pickable,
+  roomy,
 }: ReturnType<typeof groupsOf> & {
   filter: Filter;
   pickable: ReadonlySet<string>;
   saved: LedgerFacts;
-  detailed: boolean;
+  roomy: boolean;
 }): ReactElement[] {
   const { proposal, target, picked, today } = useStore();
   const { folded, leaving, fold } = useFolds(groups);
@@ -319,7 +319,6 @@ function Groups({
     return (
       <Fragment key={key}>
         <GroupRow
-          detailed={detailed}
           current={target.kind === "enrollment" && target.id === enrollment?.id}
           enrollment={enrollment}
           folded={closed || leaving === key}
@@ -339,19 +338,19 @@ function Groups({
               const parts = enrollment && previous && isTuition(previous) && !isTuition(row);
               return (
                 <Fragment key={row.id}>
-                  {parts ? <OthersRow detailed={detailed} /> : null}
+                  {parts ? <OthersRow /> : null}
                   <ChargeRow
                     charge={row}
                     enrollment={enrollment}
                     chosen={picked.includes(row.id)}
                     pickable={pickable.has(row.id)}
-                    detailed={detailed}
                     current={
                       target.kind === "charge" && target.id === row.id && picked.length === 0
                     }
                     account={accountOf(gone.has(row.id) ? saved : view, row)}
                     gone={gone.has(row.id)}
                     place={gone.has(row.id) ? undefined : places[row.id]}
+                    roomy={roomy}
                     proposing={proposal !== null}
                     today={today}
                     was={was}
@@ -360,7 +359,7 @@ function Groups({
                 </Fragment>
               );
             })}
-        {!closed && rows.length === 0 ? <NoneRow {...{ detailed, filter }} /> : null}
+        {!closed && rows.length === 0 ? <NoneRow filter={filter} /> : null}
       </Fragment>
     );
   });

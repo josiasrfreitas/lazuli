@@ -40,6 +40,9 @@ function suggested(expected: Expected, { fee, interest }: Money): number {
   if (fee === undefined && interest === undefined) return expected.total;
   return expected.base + (fee ?? 0) + (interest ?? 0);
 }
+/** As the page asks it: only what is let go of the charge itself has a name. */
+const named = (isShort: boolean, answer: ReceiptAnswer | null): { forgivenTitle?: string } =>
+  isShort && answer === "forgive" ? { forgivenTitle: "Acerto de teste" } : {};
 /** The panel for receiving, over the ledger or over what a correction starts from. */
 export function received(from: Next, input: Money & { id: string; receiptId?: string }): Next {
   const { id, on, fee, interest, withoutFees = false } = input;
@@ -57,6 +60,7 @@ export function received(from: Next, input: Money & { id: string; receiptId?: st
     on,
     cents,
     method: "PIX",
+    ...named(reading.case === "short", answer),
     reading,
     expected,
     answer,

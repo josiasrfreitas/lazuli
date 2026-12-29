@@ -76,7 +76,8 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "env": ["LAZULI_TEST_SHARD"]
     },
     "test:integration": {
       "dependsOn": ["^build"],
