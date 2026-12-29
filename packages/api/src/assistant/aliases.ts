@@ -14,6 +14,7 @@ import {
   prefixContext,
   siblingAhead,
   surnameAfter,
+  withoutBrackets,
 } from "./name-context.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
@@ -495,7 +496,7 @@ export class Aliases implements References {
   }
   deliver(text: string): Revealed {
     const missing = new Set<string>();
-    const translated = text.replaceAll(
+    const translated = withoutBrackets(text).replaceAll(
       new RegExp(String.raw`\b${aliasPattern.source}\b`, "giu"),
       (value) => {
         const token = value.toUpperCase();

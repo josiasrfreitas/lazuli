@@ -308,3 +308,9 @@ void it("searches the name behind a nickname that does not open it, in lower cas
   assert.equal(people.deliver(marker).text, "bia");
   assert.equal(people.mask("a sala bela e o bel"), "a sala bela e o bel");
 });
+
+void it("shows a name without the brackets the model copied from the notes", () => {
+  const people = new Aliases(createAliasBook(), family);
+  const token = people.mask("Bruno Moura");
+  assert.equal(people.deliver("Com [" + token + "].").text, "Com Bruno Moura.");
+});

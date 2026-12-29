@@ -1,5 +1,5 @@
 import { components } from "./name-parts.js";
-import { normalize } from "./sources/contract.js";
+import { aliasPattern, normalize } from "./sources/contract.js";
 
 /** "O irmão dela, o Bruno": the name that follows is a sibling of somebody already in the talk. */
 export function siblingAhead(before: string): boolean {
@@ -72,4 +72,9 @@ export function ordinaryWord({ before, literal }: { before: string; literal: str
     (literal === "vitória" && /\buma$/u.test(before)) ||
     (literal === "rosa" && /\bquadro$/u.test(before))
   );
+}
+
+/** The notes beside a masked name use brackets, and the model sometimes copies them. */
+export function withoutBrackets(text: string): string {
+  return text.replaceAll(new RegExp(String.raw`\[(${aliasPattern.source})\](?!\()`, "giu"), "$1");
 }
