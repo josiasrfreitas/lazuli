@@ -320,7 +320,7 @@ async function recordTargets(context: LedgerContext, plans: ChargePlan[]): Promi
 }
 
 /** Orders keep their total, their numbering and their first date in step with the charges. */
-async function refreshOrders(context: LedgerContext, orderIds: Set<string>): Promise<void> {
+export async function refreshOrders(context: LedgerContext, orderIds: Set<string>): Promise<void> {
   const { database, actor, now } = context;
   for (const orderId of [...orderIds].toSorted()) {
     const order = await database.order.findUniqueOrThrow({

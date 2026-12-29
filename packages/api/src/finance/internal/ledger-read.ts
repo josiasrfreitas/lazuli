@@ -8,7 +8,9 @@ import {
 } from "@lazuli/domain";
 
 import { sql } from "kysely";
+import { withoutLeftovers } from "./canceled-leftovers.js";
 import { forecastQuery, forecastBalance } from "./installments-query.js";
+import { remainingAllocationCents } from "./payment-net.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type LoadedReceivablesInstallment = {
@@ -243,7 +245,13 @@ async function loadInstallmentEntries<Row extends { id: string }>(
   const installmentIds = installments.map((installment) => installment.id);
   const adjustments = await database.installmentAdjustment.findMany({
     where: { installmentId: { in: installmentIds }, deletedAt: null },
-    select: { installmentId: true, amountCents: true },
+    select: {
+      installmentId: true,
+      amountCents: true,
+      role: true,
+      reason: true,
+      paymentAllocationId: true,
+    },
   });
   const allocations = await database.paymentAllocation.findMany({
     where: {
@@ -252,28 +260,28 @@ async function loadInstallmentEntries<Row extends { id: string }>(
       paymentEntry: { deletedAt: null },
     },
     select: {
+      id: true,
       installmentId: true,
       amountCents: true,
       reversals: {
         where: { deletedAt: null, reversal: { deletedAt: null } },
-        select: { amountCents: true },
+        select: { amountCents: true, reversal: { select: { kind: true } } },
       },
     },
   });
   const adjustmentsByInstallment = groupByInstallment(adjustments);
-  const allocationsByInstallment = groupByInstallment(
-    allocations.map((allocation) => ({
-      installmentId: allocation.installmentId,
-      amountCents:
-        allocation.amountCents -
-        allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
-    })),
-  );
+  const allocationsByInstallment = groupByInstallment(allocations);
 
   return installments.map((installment) => ({
     ...installment,
-    adjustments: adjustmentsByInstallment.get(installment.id) ?? [],
-    allocations: allocationsByInstallment.get(installment.id) ?? [],
+    adjustments: withoutLeftovers(
+      adjustmentsByInstallment.get(installment.id) ?? [],
+      allocationsByInstallment.get(installment.id) ?? [],
+    ),
+    allocations: (allocationsByInstallment.get(installment.id) ?? []).map((allocation) => ({
+      installmentId: installment.id,
+      amountCents: remainingAllocationCents(allocation),
+    })),
   }));
 }
 

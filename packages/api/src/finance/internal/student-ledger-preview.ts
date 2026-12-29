@@ -1,6 +1,6 @@
 import type { ReceiptChoice } from "@lazuli/domain";
 import type { TRPCError } from "@trpc/server";
-import { sameFacts } from "@lazuli/domain/student-ledger";
+import { sameFacts, withoutImported } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, SaveStudentLedgerInput, StudentLedger } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
@@ -118,6 +118,12 @@ async function assertFits(
     );
 }
 
+function receiptPlans(student: Student): ChargePlan[] {
+  const plans = plansOf(student);
+  for (const plan of plans) assertOnlyReceipts(plan);
+  return plans;
+}
+
 /**
  * What correcting, removing or refunding a receipt leaves behind when something came after it. It
  * writes what the save would, so it only runs in a transaction that is thrown away.
@@ -139,8 +145,8 @@ export async function previewStudentLedger(
       charges: replaced(ledger.charges, values.charges),
     },
   };
-  const plans = plansOf(student);
-  for (const plan of plans) assertOnlyReceipts(plan);
+  const plans = receiptPlans(student);
+  student.wanted = withoutImported(student.wanted, ledger);
   const ids = plans.map(({ id }) => id);
   const before = await loadSettlementItems(database, ids);
   const decisions = new Map(before.flatMap((item) => decisionsOf(item)));
