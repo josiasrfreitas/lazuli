@@ -1,0 +1,20 @@
+[Unit]
+Description=Lazuli website at 172.30.0.%i
+After=network-online.target docker.service lazuli-broker.service
+Wants=network-online.target lazuli-broker.service
+Requires=docker.service
+PartOf=docker.service
+[Service]
+Type=notify
+NotifyAccess=all
+WorkingDirectory=/opt/lazuli-web/%i
+RuntimeDirectory=lazuli-web-%i
+RuntimeDirectoryMode=0700
+ExecStart=/bin/bash runtime.sh start web %i
+ExecStopPost=/bin/bash runtime.sh stop web %i
+TimeoutStartSec=300
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=20
+[Install]
+WantedBy=multi-user.target

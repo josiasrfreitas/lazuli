@@ -35,18 +35,23 @@ class Runtime(unittest.TestCase):
     @patch.object(prepare, 'request', return_value={'payload': {'data': base64.b64encode(b'fake')}})
     @patch.object(prepare, 'delegated', return_value=('fake', 3600))
     def test_web_only_by_default(self, delegated, request):
-        prepare.prepare(config())
+        prepare.prepare(config(), 'web', '3')
         delegated.assert_called_once_with(config()['webAccount'])
         self.assertFalse((self.root / 'worker.json').exists())
-        self.assertNotIn('worker', (self.root / 'compose.env').read_text())
+        self.assertIn('WEB_ADDRESS=172.30.0.3\n', (self.root / 'compose.env').read_text())
+        for role, host in [('worker', '2'), ('web', '4'), ('other', '2')]:
+            with self.assertRaises(ValueError):
+                prepare.prepare(config(), role, host)
         self.assertNotIn('172.30.1.2', broker.endpoints(config()))
         self.assertIn('trusted_proxies static 172.30.0.1/32\n', (self.root / 'Caddyfile').read_text())
 
     @patch.object(prepare, 'request', return_value={'payload': {'data': base64.b64encode(b'fake')}})
     @patch.object(prepare, 'delegated', return_value=('fake', 3600))
     def test_secret_boundaries(self, delegated, request):
-        prepare.prepare(config() | {'enableWorker': True})
-        self.assertIn('COMPOSE_PROFILES=worker', (self.root / 'compose.env').read_text())
+        for role in ('web', 'worker'):
+            # systemd gives each process an empty directory of its own.
+            (self.root / 'server-ca.pem').unlink(missing_ok=True)
+            prepare.prepare(config() | {'enableWorker': True}, role)
         web = json.loads((self.root / 'web.json').read_text())
         worker = json.loads((self.root / 'worker.json').read_text())
         self.assertIn('SENTRY_WORKER_DSN', worker)
@@ -64,7 +69,9 @@ class Runtime(unittest.TestCase):
         c.update(environment='staging', enableWorker=True, domain='staging.' + c['domain'])
         for key in ('image', 'bucket', 'workerAccount'):
             c[key] = c[key].replace('lazuli-prod', 'lazuli-staging')
-        prepare.prepare(c)
+        with self.assertRaises(ValueError):
+            prepare.prepare(c, 'web')
+        prepare.prepare(c, 'worker')
         delegated.assert_called_once_with(c['workerAccount'])
         self.assertEqual(list(broker.endpoints(c)), ['172.30.1.2'])
         self.assertFalse((self.root / 'web.json').exists())
@@ -106,14 +113,15 @@ class Runtime(unittest.TestCase):
                 server=SimpleNamespace(accounts=accounts), client_address=(ip, 1),
                 path=path, headers={'Metadata-Flavor': flavor}))
 
-        for ip, role in [('172.30.0.2', 'web'), ('172.30.1.2', 'worker')]:
+        for ip, role in [('172.30.0.2', 'web'), ('172.30.0.3', 'web'), ('172.30.1.2', 'worker')]:
             status, body = resolve(ip, token + '?scopes=ignored')
             self.assertEqual(status, 200)
             self.assertEqual(json.loads(body)['access_token'], config()[role + 'Account'])
             self.assertEqual(resolve(ip, flavor='')[0], 403)
             self.assertEqual(resolve(ip, token.replace('default', 'migration'))[0], 404)
             self.assertEqual(resolve(ip, token.replace('token', 'identity'))[0], 404)
-        self.assertEqual(resolve('172.30.1.3')[0], 403)
+        for ip in ('172.30.0.4', '172.30.1.3'):
+            self.assertEqual(resolve(ip)[0], 403)
         self.assertEqual(delegated.call_count, 2)
 
     @patch.object(broker.time, 'time', return_value=1000)
