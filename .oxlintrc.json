@@ -115,6 +115,7 @@
         "scripts/run-test-tier.mjs",
         "scripts/ci/merge-test-reports.mjs",
         "scripts/lib/test-database-lease.mjs",
+        "scripts/lib/test-file-record.mjs",
         "scripts/test-affected.mjs",
         "scripts/lib/affected-checks.mjs",
         "scripts/lib/check-scope.mjs",

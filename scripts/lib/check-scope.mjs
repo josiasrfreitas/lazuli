@@ -32,6 +32,7 @@ const REPORTING_SCRIPTS = new Set([
   "scripts/lib/affected-checks.mjs",
   "scripts/lib/check-scope.mjs",
   "scripts/lib/test-database-lease.mjs",
+  "scripts/lib/test-file-record.mjs",
   "scripts/lib/test-files.mjs",
   "scripts/lib/ephemeral-test-database.mjs",
   "scripts/config.mjs",
