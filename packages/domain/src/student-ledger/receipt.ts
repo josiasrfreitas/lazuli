@@ -31,11 +31,12 @@ import {
 } from "./types.js";
 
 /** What to do with the part of the money that the agreement does not explain. */
-export type ReceiptAnswer = "open" | "forgive" | "later" | "fee" | "next" | "keep";
+export type ReceiptAnswer = "lower" | "open" | "forgive" | "later" | "fee" | "next" | "keep";
 /** The case the amount falls into; the screen has one sentence for each. */
 export type ReadingCase =
   | "exact"
   | "early"
+  | "between"
   | "full"
   | "late-agreed"
   | "late-above"
@@ -142,13 +143,18 @@ export function readReceipt(input: ReadingInput): ReceiptReading {
       answers: ["next", "keep"],
       ask: isUnusual(expected, received),
     };
-  if (received >= total) {
-    const used = base - received;
-    let found: ReadingCase = "exact";
-    if (used > 0) found = "early";
-    else if (punctual > 0) found = "full";
-    return { ...EMPTY, case: found, punctual: used, answers: [] };
-  }
+  if (received === base) return { ...EMPTY, case: punctual > 0 ? "full" : "exact", answers: [] };
+  if (received === total) return { ...EMPTY, case: "early", punctual, answers: [] };
+  // Neither the price nor what was agreed for paying on time: only the person knows what it is.
+  if (received > total)
+    return {
+      ...EMPTY,
+      case: "between",
+      punctual,
+      extra: received - total,
+      answers: ["lower", "next"],
+      ask: true,
+    };
   return {
     ...EMPTY,
     case: "short",
@@ -205,11 +211,21 @@ function choiceOf(
   };
 }
 
+/** With a lower discount in this charge alone, nothing is above it. */
+function lowered(receipt: NewReceipt): NewReceipt {
+  const { answer, reading } = receipt;
+  if (answer !== "lower") return receipt;
+  return { ...receipt, reading: { ...reading, punctual: lowerDiscount(reading), extra: 0 } };
+}
+/** The discount that explains an amount between the one agreed for paying on time and the price. */
+export const lowerDiscount = ({ punctual, extra }: ReceiptReading): number => punctual - extra;
+
 /** The books after this receipt, by the same functions that record it on the server. */
 function posted(
   account: Account,
-  receipt: NewReceipt,
+  asked: NewReceipt,
 ): (Posted & { refusal: null }) | { refusal: ReceiptRefusal } {
+  const receipt = lowered(asked);
   const { id, on, cents, reading, answer, expected } = receipt;
   const { charge } = account;
   const recordedAt = nextRecordedAt(account.history);

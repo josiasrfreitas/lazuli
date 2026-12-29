@@ -144,3 +144,63 @@ void test("credit fills one tuition after the other, and what is left stays with
   const covered = accountOf(paid, paid.charges[1]!);
   assert.deepEqual([chargeStatus(covered, "2027-03-01"), takesMoney(covered)], ["paid", false]);
 });
+
+/** R$ 80,00 off for paying on time, agreed for the enrollment. */
+function onTime(own: Charge["own"] = {}, punctuality = 8_000): LedgerFacts {
+  const [enrollment] = start.enrollments;
+  const rules = [{ from: null, terms: { ...NO_TERMS, interest: 500, punctuality } }];
+  const next = { ...chargeIn(start), id: "dec", due: "2026-12-10", own: {} };
+  return {
+    enrollments: [{ ...enrollment!, rules }],
+    charges: [{ ...chargeIn(start), own }, next],
+  };
+}
+const DAY = "2026-11-09";
+const readOf = (ledger: LedgerFacts, cents: number): ReceiptReading =>
+  draft(ledger, { id: "a", on: DAY, cents }).reading;
+
+void test("on time, only the price and what was agreed for the installment match", () => {
+  const agreed = onTime();
+  const casesOf = (ledger: LedgerFacts, amounts: number[]): string[] =>
+    amounts.map((cents) => readOf(ledger, cents).case);
+  assert.deepEqual(casesOf(agreed, [16_999, 17_000, 17_001, 18_700, 19_000, 24_999, 25_000]), [
+    "short",
+    "early",
+    "between",
+    "between",
+    "between",
+    "between",
+    "full",
+  ]);
+  const { punctual, extra, answers, ask } = readOf(agreed, 19_000);
+  assert.deepEqual([punctual, extra, answers, ask], [8_000, 2_000, ["lower", "next"], true]);
+  // The terms of the installment itself come before the ones of the contract.
+  assert.deepEqual(casesOf(onTime({ punctuality: 6_000 }), [17_000, 19_000, 21_000]), [
+    "short",
+    "early",
+    "between",
+  ]);
+  assert.deepEqual(casesOf(onTime({ discount: 1_000 }), [16_000, 17_000, 24_000]), [
+    "early",
+    "between",
+    "full",
+  ]);
+  assert.deepEqual(casesOf(onTime({}, 0), [19_000, 25_000]), ["short", "exact"]);
+});
+
+void test("between the two, the discount is lower in this one alone, or the rest is credit", () => {
+  const agreed = onTime();
+  const money = { id: "a", on: DAY, cents: 19_000 };
+  const lower = receive(agreed, { ...money, answer: "lower" });
+  const { punctual, excess, pending, forgiven } = chargeIn(lower).settled!;
+  assert.deepEqual([punctual, excess, pending, forgiven], [6_000, 0, 0, 0]);
+  assert.equal(chargeStatus(accountIn(lower), DAY), "paid");
+  assert.deepEqual([lower.charges[1], lower.enrollments], [agreed.charges[1], agreed.enrollments]);
+  const kept = receive(agreed, { ...money, answer: "next" });
+  assert.deepEqual(
+    [chargeIn(kept).settled?.punctual, chargeIn(kept).settled?.excess],
+    [8_000, 2_000],
+  );
+  assert.deepEqual(kept.charges[1]?.credits, [{ from: ID, cents: 2_000 }]);
+  assert.equal(chargeStatus(accountIn(kept), DAY), "paid");
+});
