@@ -18,8 +18,6 @@ import {
   enrollmentFrom,
   firstDayIn,
   outsideRoom,
-  sheetTotals,
-  tuitionIn,
   unfinished,
   withAgreement,
   withOffer,
@@ -27,6 +25,7 @@ import {
   type SheetDraft,
   type SheetState,
 } from "./sheet-state";
+import { sheetTotals } from "./sheet-totals";
 import { initialSheet } from "./sheet-initial";
 import { payerLacks } from "./payer";
 import { forgetSheet, keepSheet, sheetDraft } from "./sheet-draft";
@@ -34,16 +33,16 @@ import { useSchoolTerms } from "./school-terms";
 import { resaleLacks } from "./sheet-resale";
 import { blockedBy, chargesSomeone, savingOf, type Blocked } from "./sheet-save";
 import { useLedger, useStore, type SheetMode, type SheetTarget } from "./store";
-import { enrollmentName, plural, tooMuchWords, type Naming } from "./texts";
+import { enrollmentName, tooMuchWords, type Naming } from "./texts";
 import styles from "./sheet.module.css";
 
-const ACTION = {
+const ACTION: Record<SheetMode, string> = {
   new: copyPt.ledgerCreateEnrollment,
-  fix: copyPt.ledgerSaveEnrollment,
+  fix: copyPt.scheduleSave,
   renew: copyPt.ledgerCreateEnrollment,
 };
 
-type Change = (change: (now: SheetState) => SheetState) => void;
+export type Change = (change: (now: SheetState) => SheetState) => void;
 type Opened = { initial: SheetState; state: SheetState; setState: Change };
 /** The sheet as it opened, and as it is now: from the draft of the last time, if there is one. */
 function useSheet(target: SheetTarget): Opened {
@@ -89,14 +88,14 @@ function useOffer(
 }
 
 /** Kept as it is typed: leaving the page by any way finds it here, and the browser asks first. */
-function useKept({ target, state }: SheetDraft, dirty: boolean): () => void {
+export function useKept({ target, state, from }: SheetDraft, dirty: boolean): () => void {
   const { studentId } = useLedger();
   const recorded = useRef(false);
   useEffect(() => {
     if (recorded.current) return;
-    if (dirty) keepSheet(studentId, { target, state });
+    if (dirty) keepSheet(studentId, { target, state, ...(from && { from }) });
     else forgetSheet(studentId, target);
-  }, [dirty, state, studentId, target]);
+  }, [dirty, from, state, studentId, target]);
   return () => {
     recorded.current = true;
     forgetSheet(studentId, target);
@@ -104,7 +103,7 @@ function useKept({ target, state }: SheetDraft, dirty: boolean): () => void {
 }
 
 /** The first time, this arrives after the frame, which then had no field to begin at. */
-function useFirstField(): RefObject<HTMLFormElement | null> {
+export function useFirstField(): RefObject<HTMLFormElement | null> {
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (!form.current?.contains(document.activeElement))
@@ -173,7 +172,6 @@ export default function EnrollmentSheet({
   const opened = useSheet(target);
   const { initial, state, setState } = opened;
   const [known] = useState(() => new Set(initial.rows.map(({ id }) => id)));
-  const fixing = mode === "fix";
   useRefusal(state);
   const dirty =
     JSON.stringify(typed(state)) !== JSON.stringify(typed(withOffer(initial, state.offer)));
@@ -192,7 +190,6 @@ export default function EnrollmentSheet({
   const form = useFirstField();
   const lacks = lacksOf(state, {
     initial,
-    fixing,
     sold: ledger.details.soldBooks,
     paid: Boolean(ledger.details.payer ?? contractId),
   });
@@ -210,19 +207,16 @@ export default function EnrollmentSheet({
     >
       <Rail {...opened} offer={offer} source={source} target={target} />
       <div className={styles.stage}>
-        <SheetRows fixing={fixing} setState={setState} state={state}>
+        <SheetRows setState={setState} state={state}>
           <ExtraRows
             contractId={contractId}
-            fixing={fixing}
             known={known}
             renewing={mode === "renew"}
             setState={setState}
             state={state}
           />
         </SheetRows>
-        <Foot
-          {...{ blocked: blocked || (fixing && !dirty), close, dirty, lacks, mode, state, submit }}
-        />
+        <Foot {...{ blocked, close, dirty, lacks, mode, state, submit }} />
       </div>
     </form>
   );
@@ -232,19 +226,18 @@ function titleWords(
   state: SheetState,
   { mode, ledger }: { mode: SheetMode; ledger: Naming },
 ): string {
-  if (mode === "fix") return copyPt.enrollment;
+  if (mode === "fix") return copyPt.editContract;
   if (!state.known) return copyPt.ledgerNewEnrollment;
   return formatMessage(copyPt.ledgerAgreeTitle, enrollmentName(enrollmentFrom(state), ledger));
 }
 /** Whose it is, its parts, and what they add up to. */
 function Rail({
-  initial,
   state,
   setState,
   target,
   source,
   offer,
-}: Opened & {
+}: Omit<Opened, "initial"> & {
   target: SheetTarget;
   source: LedgerEnrollment | undefined;
   offer: ReturnType<typeof useSchoolTerms>;
@@ -270,7 +263,7 @@ function Rail({
         />
         {mode === "renew" ? <Continuity setState={setState} state={state} target={target} /> : null}
       </div>
-      <Total before={mode === "fix" ? sheetTotals(initial) : null} totals={sheetTotals(state)} />
+      <Total before={null} totals={sheetTotals(state)} />
     </div>
   );
 }
@@ -293,31 +286,18 @@ function Foot({
   close: () => void;
   submit: (sent: SheetState) => void;
 }): ReactElement {
-  const { saving, readOnly: closed } = useStore();
-  const fixing = mode === "fix";
-  // A new and a renewed enrollment are saved; a corrected one still only shows.
-  const readOnly = fixing && closed;
-  const without = (): void => submit(withAgreement(state, { agreed: false, fixing: false }));
+  const { saving } = useStore();
+  const without = (): void => submit(withAgreement(state, false));
   return (
     <footer>
-      {readOnly && !missing ? (
-        <p>{copyPt.ledgerReadOnly}</p>
-      ) : (
-        <FootNote
-          fixing={fixing}
-          line={line}
-          missing={missing}
-          onWithout={uncontracted ? without : null}
-          state={state}
-        />
-      )}
+      <FootNote line={line} missing={missing} onWithout={uncontracted ? without : null} />
       <small className={styles.kept} data-on={dirty || undefined}>
         {copyPt.ledgerDraftLasts}
       </small>
       <Button disabled={saving} onClick={close} size="sm" type="button" variant="ghost">
         {dirty ? copyPt.ledgerKeepDraft : copyPt.close}
       </Button>
-      <Button disabled={readOnly || blocked} loading={saving} size="sm" type="submit">
+      <Button disabled={blocked} loading={saving} size="sm" type="submit">
         {state.known ? copyPt.ledgerAgreeAction : ACTION[mode]}
       </Button>
     </footer>
@@ -341,18 +321,13 @@ const UNCONTRACTED = new Set<Blocked | null>([
 ]);
 function lacksOf(
   state: SheetState,
-  {
-    initial,
-    fixing,
-    sold,
-    paid,
-  }: { initial: SheetState; fixing: boolean; sold: SoldBooks; paid: boolean },
+  { initial, sold, paid }: { initial: SheetState; sold: SoldBooks; paid: boolean },
 ): Lacks {
   const half = unfinished(state, initial);
   if (half) return { missing: missingWords(half), line: half.id, uncontracted: false };
-  const resale = fixing ? null : resaleLacks(state, sold);
+  const resale = resaleLacks(state, sold);
   if (resale) return { ...resale, uncontracted: false };
-  const problem = fixing ? null : blockedBy(state);
+  const problem = blockedBy(state);
   const uncontracted = !state.known && UNCONTRACTED.has(problem);
   if (problem) return { missing: problemWords(state, problem), line: null, uncontracted };
   const payer = chargesSomeone(state) && !paid ? payerLacks(state.payer) : null;
@@ -385,25 +360,11 @@ function missingWords({ kind, what, name }: Missing): string {
   return kind === "OTHER" ? copyPt.ledgerMissingLooseAmount : copyPt.ledgerMissingFeeAmount;
 }
 
-/** With nothing missing, what saving does to the payments. */
-function restWords({ loose, rows, monthly }: SheetState, fixing: boolean): string {
-  if (loose.length > 0)
-    return plural(loose.length, [copyPt.ledgerLooseGoesOne, copyPt.ledgerLooseGoesMany]);
-  if (!fixing) return "";
-  return tuitionIn(rows).length > 0 && !monthly
-    ? copyPt.ledgerNoAmountYet
-    : copyPt.ledgerReceiptsFollow;
-}
-
 function FootNote({
-  state,
-  fixing,
   missing,
   line,
   onWithout,
 }: {
-  state: SheetState;
-  fixing: boolean;
   missing: string | null;
   /** The line it is missing from. */
   line: string | null;
@@ -427,7 +388,7 @@ function FootNote({
         </button>
       </p>
     );
-  if (!missing || !line) return <p>{missing ?? restWords(state, fixing)}</p>;
+  if (!missing || !line) return <p>{missing}</p>;
   return (
     <p>
       <button

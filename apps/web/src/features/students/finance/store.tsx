@@ -11,7 +11,6 @@ import {
   type ReactNode,
 } from "react";
 import type { LedgerChange, LedgerFacts } from "@lazuli/domain/student-ledger";
-import type { ContractTab } from "../profile/contract-editor-dialog";
 import { lastSheetDraft } from "./sheet-draft";
 import type { SheetDraft } from "./sheet-state";
 import type { Ledger, LedgerExtras, LedgerSaving } from "./use-ledger-saving";
@@ -26,8 +25,6 @@ export type Target =
   | { kind: "close"; id: string }
   | { kind: "class"; id: string }
   | { kind: "log" };
-/** A part of the contract of an enrollment, open over the page to be changed. */
-export type ContractTarget = { enrollmentId: string; tab: ContractTab };
 export type SheetMode = "new" | "fix" | "renew";
 export type SheetTarget = {
   mode: SheetMode;
@@ -57,9 +54,6 @@ type Store = Actions & {
   propose: (next: LedgerFacts | null) => void;
   target: Target;
   picked: readonly string[];
-  /** It opens without touching the panel, where something may still be waiting to be saved. */
-  contract: ContractTarget | null;
-  openContract: (contract: ContractTarget | null) => void;
   sheet: SheetTarget | null;
   openSheet: (sheet: SheetTarget | null) => void;
   draft: SheetDraft | null;
@@ -104,13 +98,12 @@ export function useLedger(): Ledger {
 
 const HOME: Target = { kind: "home" };
 
-type Place = Pick<Store, "target" | "picked" | "contract" | "openContract" | "sheet" | "openSheet">;
+type Place = Pick<Store, "target" | "picked" | "sheet" | "openSheet">;
 /** What is open and what is picked; moving on leaves behind what was being done. */
 function usePlace(start: Target, move: () => void): { actions: Actions; place: Place } {
   const [target, setTarget] = useState<Target>(start);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
-  const [contract, openContract] = useState<ContractTarget | null>(null);
   const actions = useMemo<Actions>(
     () => ({
       open: (next) => {
@@ -133,15 +126,13 @@ function usePlace(start: Target, move: () => void): { actions: Actions; place: P
     () => ({
       target,
       picked,
-      contract,
-      openContract,
       sheet,
       openSheet: (next) => {
         move();
         setSheet(next);
       },
     }),
-    [target, picked, contract, sheet, move],
+    [target, picked, sheet, move],
   );
   return { actions, place };
 }

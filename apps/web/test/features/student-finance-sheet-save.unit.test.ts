@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
+import { sheetTotals } from "../../src/features/students/finance/sheet-totals.js";
+import { fullMonthly } from "../../src/features/students/finance/scholarship.js";
 import { test } from "node:test";
 
 import type { Charge, LedgerEnrollment } from "@lazuli/domain/student-ledger";
 import { ledgerSheetSchema, type StudentLedger } from "@lazuli/validators";
-import {
-  blockedBy,
-  fullMonthly,
-  savingOf,
-} from "../../src/features/students/finance/sheet-save.js";
+import { blockedBy, savingOf } from "../../src/features/students/finance/sheet-save.js";
 import {
   addedExtra,
   asFree,
@@ -16,7 +14,6 @@ import {
   patched,
   rearranged,
   replan,
-  sheetTotals,
   tuitionIn,
   withAgreement,
   withAmount,
@@ -43,13 +40,7 @@ const TERMS = { lateFee: 500, interest: 250, punctuality: 2500, discount: null }
 const opened = (ledger: StudentLedger, target: SheetTarget): SheetState =>
   initialSheet(ledger, { target, today: TODAY });
 const written = (first: string, count: number): SheetState =>
-  withTerms(
-    withAmount(replan(opened(studentLedger(), NEW), { first, count, fixing: false }), {
-      monthly: 25_000,
-      fixing: false,
-    }),
-    TERMS,
-  );
+  withTerms(withAmount(replan(opened(studentLedger(), NEW), { first, count }), 25_000), TERMS);
 type Mine = ReturnType<typeof savingOf> & { row: LedgerEnrollment; charges: Charge[] };
 const mine = (
   state: SheetState,
@@ -99,7 +90,7 @@ void test("marks of who paid on time follow the terms; a coming one came in toda
 void test("without a tuition the contract waits, and the rest is saved without it", () => {
   const state = addedExtra(opened(studentLedger(), NEW), "ENROLLMENT_FEE");
   assert.equal(blockedBy(state), "monthly");
-  const without = withAgreement(state, { agreed: false, fixing: false });
+  const without = withAgreement(state, false);
   assert.equal(blockedBy(without), null);
   const { row, charges } = mine(without);
   assert.deepEqual([row.agreed, row.contractId, row.monthly, row.rules], [false, null, null, []]);
@@ -110,13 +101,13 @@ void test("without a tuition the contract waits, and the rest is saved without i
 });
 
 void test("a full scholarship is chosen, and no installments alone is only something missing", () => {
-  const none = replan(written("2027-01-10", 3), { first: "2027-01-10", count: 0, fixing: false });
+  const none = replan(written("2027-01-10", 3), { first: "2027-01-10", count: 0 });
   assert.equal(blockedBy(none), "no-installments");
   let state = asFree(written("2027-01-10", 3));
   assert.equal(blockedBy({ ...state, monthly: null }), "free-monthly");
   state = { ...state, scholarship: { pct: 100, agreement: " Filha de professora " } };
   assert.equal(sheetTotals(state).total, 0);
-  const charged = replan(state, { first: "2027-01-10", count: 2, fixing: false });
+  const charged = replan(state, { first: "2027-01-10", count: 2 });
   assert.equal(charged.scholarship, null);
   assert.equal(mine(charged).extras.sheet?.scholarship, undefined);
   assert.equal(mine(charged).row.monthly, 25_000);
@@ -326,7 +317,7 @@ void test("only a scholarship on record is renewed as one; the rest is charged a
     const ledger = before(was);
     const sheet = opened(ledger, RENEW);
     assert.equal(tuitionIn(sheet.rows).length, count, name);
-    const state = withAmount(sheet, { monthly: 30_000, fixing: false });
+    const state = withAmount(sheet, 30_000);
     const { row, extras, charges } = mine(state, { target: RENEW, ledger });
     assert.equal(extras.sheet?.scholarship?.pct ?? null, pct, name);
     assert.equal(row.monthly, pct === 100 ? null : 30_000, name);
@@ -363,7 +354,7 @@ void test("what is typed in the sheet stays in the tab and never in the browser'
 });
 
 void test("discounts never take the total below nothing, and are pointed out", () => {
-  const state = withAmount(written("2027-01-10", 4), { monthly: 30_000, fixing: false });
+  const state = withAmount(written("2027-01-10", 4), 30_000);
   const more = { ...state, terms: { ...state.terms, discount: 40_000, punctuality: 1450 } };
   assert.equal(sheetTotals(more).total, 0);
   assert.equal(sheetTotals(more).onTime, 0);
@@ -385,7 +376,7 @@ const AGREE: SheetTarget = { mode: "new", enrollmentId: ENROLLMENT, combine: tru
 void test("the first contract is written in the enrollment that was there, as it was", () => {
   const ledger = before({ others: ["MATERIAL"] });
   const [known] = ledger.enrollments;
-  let state = withAmount(opened(ledger, AGREE), { monthly: 30_000, fixing: false });
+  let state = withAmount(opened(ledger, AGREE), 30_000);
   assert.equal(tuitionIn(state.rows).length, 6);
   const { next, extras } = savingOf(ledger, { state, target: AGREE });
   const [row, ...more] = next.enrollments;
@@ -398,7 +389,7 @@ void test("the first contract is written in the enrollment that was there, as it
   state = { ...state, start: "2026-09-10", first: "2026-09-10" };
   if (known!.classes.length > 0) assert.equal(blockedBy(state), "class-outside");
   Object.assign(known!, { end: known!.start });
-  state = withAmount(opened(ledger, AGREE), { monthly: 30_000, fixing: false });
+  state = withAmount(opened(ledger, AGREE), 30_000);
   assert.equal(blockedBy(state), "no-installments");
-  assert.equal(blockedBy(replan(state, { first: state.first, count: 4, fixing: false })), null);
+  assert.equal(blockedBy(replan(state, { first: state.first, count: 4 })), null);
 });

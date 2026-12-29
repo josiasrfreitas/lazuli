@@ -67,13 +67,11 @@ export function EvenedNote({ back }: Pick<Evening, "back">): ReactElement {
 export function PriceField({
   state,
   setState,
-  fixing,
   free,
   write,
 }: Pick<Evening, "write"> & {
   state: SheetState;
   setState: (change: (now: SheetState) => SheetState) => void;
-  fixing: boolean;
   free: boolean;
 }): ReactElement {
   const { byTotal } = state;
@@ -81,10 +79,10 @@ export function PriceField({
   const [short, setShort] = useState<number | null>(null);
   const charge = (cents: number | null): void => {
     if (!byTotal) {
-      setState((now) => withAmount(now, { monthly: cents, fixing }));
+      setState((now) => withAmount(now, cents));
       return;
     }
-    const next = withTotal(state, { total: cents ?? 0, fixing });
+    const next = withTotal(state, cents ?? 0);
     setShort(next ? null : (cents ?? 0));
     if (next) write(next);
   };
@@ -94,9 +92,7 @@ export function PriceField({
     <div className={styles.price} data-by-total={byTotal || undefined}>
       <Field
         hint={
-          short === null
-            ? undefined
-            : formatMessage(copyPt.sheetTotalShort, money(keptIn(state, { fixing })))
+          short === null ? undefined : formatMessage(copyPt.sheetTotalShort, money(keptIn(state)))
         }
         id="mensalidade"
         label={free ? copyPt.ledgerWholeMonthly : label}
@@ -117,7 +113,7 @@ export function PriceField({
           aria-label={other}
           onClick={() => {
             setShort(null);
-            write(byTotal ? toMonthly(state, { fixing }) : toTotal(state));
+            write(byTotal ? toMonthly(state) : toTotal(state));
           }}
           title={other}
           type="button"

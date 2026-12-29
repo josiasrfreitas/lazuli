@@ -27,6 +27,10 @@ const termsPatch = z
     monthlyAmountCents: cents,
     scholarshipPct: percentage,
     scholarshipAgreement: z.string().trim().min(1).max(MAX_AGREEMENT).nullable(),
+    /** Taken off every installment on any day; zero leaves the contract without it. */
+    fixedDiscountCents: cents.or(z.literal(0)),
+    /** The tuition is told by the total of the course, and the monthly amount is the average. */
+    pricedByTotal: z.boolean(),
   })
   .partial()
   .strict()
@@ -45,11 +49,23 @@ const operation = z.discriminatedUnion("type", [
       scope: z.enum(["UPCOMING", "ALL"], {
         required_error: "Escolha se as condições valem daqui para a frente ou no contrato todo.",
       }),
+      /**
+       * The terms were written in reais: an installment with a term agreed only for it keeps that
+       * one, and takes just the terms whose reais changed in the contract.
+       */
+      keepOwn: z.literal(true).optional(),
     })
     .strict(),
   z.object({ type: z.literal("REMOVE"), installmentId: id }).strict(),
+  // `amountCents` is what it asks for, already without the fixed discount it takes, if any.
   z
-    .object({ type: z.literal("ADD"), orderId: id, dueDate: civilDateSchema, amountCents: cents })
+    .object({
+      type: z.literal("ADD"),
+      orderId: id,
+      dueDate: civilDateSchema,
+      amountCents: cents,
+      fixedDiscountCents: cents.optional(),
+    })
     .strict(),
   // Keeps the installment, of tuition or of a book. Send what changes: `amountCents` is its new open principal.
   z

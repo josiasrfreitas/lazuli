@@ -10,12 +10,16 @@ import { percentOf, termsProblem } from "./student-ledger-terms.js";
 export type TotalReference = { cents: number } | null;
 type Terms = ReturnType<typeof termsOn>;
 
-export function totalReference(
-  contract: { pricedByTotal: boolean; fixedDiscountCents: number | null },
-  monthlyCents: number | null,
-): TotalReference {
-  if (!contract.pricedByTotal || !monthlyCents) return null;
-  return { cents: termsBase(monthlyCents, contract.fixedDiscountCents) };
+type Priced = {
+  pricedByTotal: boolean;
+  fixedDiscountCents: number | null;
+  monthlyAmountCents: number | null;
+};
+const baseOf = ({ monthlyAmountCents, fixedDiscountCents }: Priced): number =>
+  termsBase(monthlyAmountCents ?? 0, fixedDiscountCents);
+export function totalReference(contract: Priced): TotalReference {
+  if (!contract.pricedByTotal || !contract.monthlyAmountCents) return null;
+  return { cents: baseOf(contract) };
 }
 
 /** What the terms are over: the amount before the discount a payment on time earned. */
@@ -58,6 +62,25 @@ export const sharedTerms = (
   contract: InstallmentTerms,
   { reference, baseCents }: { reference: { cents: number }; baseCents: number },
 ): InstallmentTerms | null => restated(moneyOf(contract, reference.cents), { contract, baseCents });
+
+type Side = Priced & InstallmentTerms;
+/**
+ * New terms of the contract over what was agreed only for this installment: in reais, it takes the
+ * terms that changed and that it had as in the contract, and keeps the ones of its own.
+ */
+export function mergedTerms(
+  own: InstallmentTerms,
+  input: { before: Side; after: Side; ownBaseCents: number; baseCents: number },
+): InstallmentTerms | null {
+  const { before, after, ownBaseCents, baseCents } = input;
+  const mine = moneyOf(own, ownBaseCents);
+  const was = moneyOf(before, baseOf(before));
+  const is = moneyOf(after, baseOf(after));
+  const next = { ...mine };
+  for (const name of ["interest", "punctuality", "lateFee"] as const)
+    if (mine[name] === was[name]) next[name] = is[name];
+  return restated(next, { contract: after, baseCents });
+}
 
 /** What the installment had agreed, in the same reais over the amount it now has. */
 export function carriedTerms(

@@ -36,7 +36,7 @@ import {
   scopedPatch,
   termForm,
   termsPatch,
-  type ContractTerms,
+  type RecordedTerms,
   type TermErrors,
   type TermForm,
   type TermsScope,
@@ -102,7 +102,7 @@ export function ContractEditorDialog(props: Props): ReactElement {
   );
 }
 
-type Base = { source: ScheduleSource; terms: ContractTerms };
+type Base = { source: ScheduleSource; terms: RecordedTerms };
 type EditorProps = Props & { base: Base };
 
 /** What is being typed, from how the contract was when it opened. */

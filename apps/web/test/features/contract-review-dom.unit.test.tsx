@@ -44,6 +44,8 @@ const terms = {
   maximumDiscountPct: 20,
   standardPunctualityDiscountPct: 0,
   scholarshipAgreement: null,
+  fixedDiscountCents: null,
+  pricedByTotal: false,
 };
 const EMPTY_SCHEDULE = {
   orderId: null,
@@ -482,6 +484,7 @@ void it("names every installment whose number follows a move", async () => {
         endsOn: null,
         resultingEndsOn: null,
         resultingDurationMonths: 12,
+        changes: "",
         terms: { before: terms, after: terms },
         termsReach: null,
         warnings: [

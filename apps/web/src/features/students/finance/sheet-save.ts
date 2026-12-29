@@ -1,4 +1,3 @@
-import { priceAfterDiscountCents } from "@lazuli/domain";
 import {
   byDate,
   hasReceipt,
@@ -18,28 +17,15 @@ import {
   isFree,
   lacksStage,
   tuitionIn,
+  WHOLE,
   type SheetState,
 } from "./sheet-state";
+import { fullMonthly } from "./scholarship";
 import { payerExtras } from "./payer";
 import { confirmedSales } from "./sheet-resale";
 import type { SheetTarget } from "./store";
 import type { Ledger, LedgerExtras } from "./use-ledger-saving";
 
-const WHOLE = 100;
-const FARTHEST = 2;
-/** Rounding hides a few cents of the amount before the scholarship. */
-const NEAR = [0, 1, -1, FARTHEST, -FARTHEST];
-
-/** The monthly amount before the scholarship that leaves exactly this one, or null. */
-export function fullMonthly(monthly: number | null, pct: number): number | null {
-  if (!monthly || pct >= WHOLE) return null;
-  const about = Math.round(monthly / (1 - pct / WHOLE));
-  return (
-    NEAR.map((step) => about + step).find(
-      (cents) => priceAfterDiscountCents(cents, pct) === monthly,
-    ) ?? null
-  );
-}
 function scholarshipOf(state: SheetState): LedgerSheet["scholarship"] {
   if (!state.agreed) return undefined;
   const free = isFree(state);

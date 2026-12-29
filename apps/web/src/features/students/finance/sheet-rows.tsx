@@ -7,16 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Button } from "@lazuli/ui";
-import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
-import {
-  byDate,
-  hasReceipt,
-  monthOf,
-  receivedOf,
-  yearOf,
-  type Charge,
-} from "@lazuli/domain/student-ledger";
+import { byDate, hasReceipt, monthOf, yearOf, type Charge } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { Pick } from "./inputs";
@@ -29,7 +20,6 @@ import {
   moved,
   paidUntil,
   patched,
-  putBack,
   removed,
   reordered,
   runPaid,
@@ -43,38 +33,54 @@ const MONTH_NAMES = copyPt.ledgerMonthNames.split(" ");
 type Props = {
   state: SheetState;
   setState: (change: (now: SheetState) => SheetState) => void;
-  fixing: boolean;
   /** The other list: books, fee and loose charges. */
   children: ReactNode;
 };
 /** The last date that took others along, with the way back to moving only that one. */
 type Trail = { id: string; count: number; alone: SheetState; together: SheetState };
 
-export function SheetRows({ state, setState, fixing, children }: Props): ReactElement {
+/** Another date for one installment, with the ones after it, and the way back to only that one. */
+export function useRedate(
+  state: SheetState,
+  setState: Props["setState"],
+): {
+  offer: { id: string; count: number; onAlone: () => void } | null;
+  redate: (id: string, due: string) => void;
+} {
   const [trail, setTrail] = useState<Trail | null>(null);
+  // Any other edit makes the offer to go back stale.
+  const live = trail && trail.together === state ? trail : null;
+  return {
+    offer: live && {
+      id: live.id,
+      count: live.count,
+      onAlone: () => {
+        setState(() => live.alone);
+        setTrail(null);
+      },
+    },
+    redate: (id, due) => {
+      if (!due) return;
+      const next = moved(state, { id, due });
+      setState(() => next.state);
+      setTrail(
+        next.count > 0 ? { id, count: next.count, alone: next.alone, together: next.state } : null,
+      );
+    },
+  };
+}
+
+export function SheetRows({ state, setState, children }: Props): ReactElement {
+  const { offer, redate } = useRedate(state, setState);
   const drag = useDrag((move) => setState((now) => reordered(now, move)));
   const list = useRef<HTMLDivElement>(null);
   const seen = useSeen(list);
   const rows = byDate(state.rows.filter(({ kind }) => kind === "TUITION"));
   const tuition = tuitionIn(state.rows);
   const order = new Map(tuition.map(({ id }, index) => [id, index]));
-  const redate = (id: string, due: string): void => {
-    if (!due) return;
-    const next = moved(state, { id, due, fixing });
-    setState(() => next.state);
-    setTrail(
-      next.count > 0 ? { id, count: next.count, alone: next.alone, together: next.state } : null,
-    );
-  };
-  // Any other edit makes the offer to go back stale.
-  const offer = trail && trail.together === state ? trail : null;
-  const alone = ({ alone: before }: Trail): void => {
-    setState(() => before);
-    setTrail(null);
-  };
   return (
     <section aria-label={copyPt.installments} className={styles.rows}>
-      <Past fixing={fixing} setState={setState} state={state} tuition={tuition} />
+      <Past setState={setState} state={state} tuition={tuition} />
       <div className={styles.scroll} ref={list}>
         <table>
           {rows.length > 0 ? <LineHead first={copyPt.charge} /> : null}
@@ -84,14 +90,13 @@ export function SheetRows({ state, setState, fixing, children }: Props): ReactEl
                 key={row.id}
                 offer={
                   offer?.id === row.id ? (
-                    <WentAlong count={offer.count} onAlone={() => alone(offer)} />
+                    <WentAlong count={offer.count} onAlone={offer.onAlone} />
                   ) : null
                 }
               >
                 <TuitionRow
                   count={tuition.length}
                   drag={drag}
-                  fixing={fixing}
                   index={order.get(row.id)}
                   onDue={(iso) => redate(row.id, iso)}
                   row={row}
@@ -108,7 +113,6 @@ export function SheetRows({ state, setState, fixing, children }: Props): ReactEl
             onAdd={() => setState((now) => followingRows(addedInstallment(now)))}
           />
         </div>
-        {state.loose.length > 0 ? <Loose setState={setState} state={state} /> : null}
       </div>
       {seen ? (
         <p className={styles.seen}>
@@ -124,7 +128,6 @@ export function SheetRows({ state, setState, fixing, children }: Props): ReactEl
 function Past({
   state,
   setState,
-  fixing,
   tuition,
 }: Omit<Props, "children"> & { tuition: Charge[] }): ReactElement {
   const past = tuition.filter(({ due }) => due < state.today);
@@ -161,7 +164,7 @@ function Past({
         <div className={styles.until}>
           <Pick
             label={copyPt.ledgerPaidUntil}
-            onChange={(next) => setState((now) => paidUntil(now, { until: next, fixing }))}
+            onChange={(next) => setState((now) => paidUntil(now, next))}
             options={options.filter(
               ({ id }, index) => options.findIndex((item) => item.id === id) === index,
             )}
@@ -187,7 +190,13 @@ function NothingPast({ agreed, count }: { agreed: boolean; count: number }): Rea
 }
 
 /** The way back to moving only the one that was moved. */
-function WentAlong({ count, onAlone }: { count: number; onAlone: () => void }): ReactElement {
+export function WentAlong({
+  count,
+  onAlone,
+}: {
+  count: number;
+  onAlone: () => void;
+}): ReactElement {
   return (
     <tr className={styles.offer}>
       <td />
@@ -208,7 +217,6 @@ function TuitionRow({
   drag,
   state,
   setState,
-  fixing,
   onDue,
 }: Omit<Props, "children"> & {
   row: Charge;
@@ -249,44 +257,12 @@ function TuitionRow({
           setState((now) => followingRows(patched(now, { id: row.id, cents: cents ?? 0 })))
         }
         onDue={onDue}
-        onRemove={() => setState((now) => followingRows(removed(now, { id: row.id, fixing })))}
+        onRemove={() => setState((now) => followingRows(removed(now, row.id)))}
         row={row}
         setState={setState}
         state={state}
       />
     </tr>
-  );
-}
-
-/** Payments whose installment is gone, with the way to put each back. */
-function Loose({ state, setState }: Pick<Props, "state" | "setState">): ReactElement {
-  return (
-    <div className={styles.loose} role="status">
-      <p>
-        <strong>
-          {plural(state.loose.length, [copyPt.ledgerLooseOne, copyPt.ledgerLooseReceipts])}
-        </strong>
-      </p>
-      {state.loose.map((row) => (
-        <div key={row.id}>
-          <span>
-            {formatMessage(
-              copyPt.ledgerReceivedOn,
-              money(receivedOf(row)),
-              date(row.receipts.at(-1)?.on),
-            )}
-          </span>
-          <Button
-            onClick={() => setState((now) => putBack(now, row.id))}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            {formatMessage(copyPt.ledgerPutBack, date(row.due))}
-          </Button>
-        </div>
-      ))}
-    </div>
   );
 }
 

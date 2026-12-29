@@ -9,7 +9,13 @@ import { toDateOnlyString } from "./shared.js";
 
 const MAX_CENTS = 2_147_483_647;
 type Operation = ContractRestructurePreview["operations"][number];
-type Line = { sequenceNumber: number; dueDate: string; amountCents: number };
+type Line = {
+  sequenceNumber: number;
+  dueDate: string;
+  amountCents: number;
+  /** Written on it apart; `amountCents` is already without it. */
+  fixedDiscountCents?: number | undefined;
+};
 type Removal = Line & { installmentId: string; chargesCents: number };
 type Renumbered = { installmentId: string; from: number; to: number };
 /** Limits staff may cross on purpose; the preview names each one before confirmation. */
@@ -87,8 +93,13 @@ function replaceLines(
 }
 
 function append(plan: TuitionChange, line: Omit<Line, "sequenceNumber">): void {
-  const { dueDate, amountCents } = line;
-  plan.added.push({ sequenceNumber: 0, dueDate, amountCents });
+  const { dueDate, amountCents, fixedDiscountCents } = line;
+  plan.added.push({
+    sequenceNumber: 0,
+    dueDate,
+    amountCents,
+    ...(fixedDiscountCents && { fixedDiscountCents }),
+  });
   plan.afterCents += amountCents;
 }
 

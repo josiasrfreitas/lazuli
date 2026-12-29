@@ -27,7 +27,6 @@ import styles from "./sheet-rows.module.css";
 type Props = {
   state: SheetState;
   setState: Change;
-  fixing: boolean;
   renewing: boolean;
   contractId: string | null;
   /** Lines that already existed: their book is a sale, no longer a choice. */
@@ -217,7 +216,6 @@ function ExtraRow({
   index,
   state,
   setState,
-  fixing,
   known,
 }: Props & Named & { drag: Drag; index: number }): ReactElement {
   const free = row.id in state.gifts;
@@ -237,7 +235,7 @@ function ExtraRow({
           onDue={(due) => {
             if (due) setState((now) => patched(now, { id: row.id, due }));
           }}
-          onRemove={() => setState((now) => removed(now, { id: row.id, fixing }))}
+          onRemove={() => setState((now) => removed(now, row.id))}
           row={row}
           setState={setState}
           state={state}

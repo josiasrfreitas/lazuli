@@ -393,12 +393,7 @@ function Agreement({
   const current = endedOn ? null : contractId;
   const action = current ? (
     <>
-      <EditContract
-        enrollment={enrollment}
-        label={copyPt.edit}
-        name={copyPt.editContract}
-        tab="terms"
-      />
+      <EditContract enrollmentId={enrollment.id} label={copyPt.edit} name={copyPt.editContract} />
       <OpenContract contractId={current} />
     </>
   ) : null;

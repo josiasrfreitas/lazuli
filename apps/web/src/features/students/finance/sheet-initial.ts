@@ -33,38 +33,10 @@ export function initialSheet(
   const { mode, enrollmentId, combine } = target;
   const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
   const mine = byDate(ledger.charges.filter((row) => source && row.enrollmentId === source.id));
-  if (mode === "fix" && source) return recorded(source, { mine, today });
   if (combine && source) return firstContract(source, today);
   if (mode !== "renew" || !source) return started(fromNothing(today), today);
   const agreement = ledger.details?.contracts[source.id];
   return started(fromBefore(source, { tuition: tuitionIn(mine), agreement }), today);
-}
-
-/** The enrollment on record, with every charge it has. */
-function recorded(
-  source: LedgerEnrollment,
-  { mine, today }: { mine: Charge[]; today: string },
-): SheetState {
-  const tuition = tuitionIn(mine);
-  const [first, last] = [tuition[0]?.due ?? source.start, tuition.at(-1)?.due ?? source.end];
-  return {
-    id: source.id,
-    contractId: source.contractId ?? crypto.randomUUID(),
-    today,
-    classes: source.classes,
-    agreed: source.agreed,
-    monthly: source.monthly,
-    start: tuition.length > 0 && source.start === first ? "" : source.start,
-    end: tuition.length > 0 && source.end === last ? "" : source.end,
-    first,
-    terms: currentTerms(source),
-    rows: mine,
-    loose: [],
-    previous: "keep",
-    risk: source.risk,
-    ...NOT_ASKED,
-    byTotal: source.byTotal === true,
-  };
 }
 
 /** What a new enrollment starts from. */
@@ -123,7 +95,6 @@ function started({ count, amounts, ...beginning }: Beginning, today: string): Sh
         today,
       }),
     ),
-    loose: [],
     previous: "keep",
     risk: false,
     ...NOT_ASKED,
@@ -148,14 +119,13 @@ function firstContract(source: LedgerEnrollment, today: string): SheetState {
     first: start,
     terms: NO_TERMS,
     rows: [],
-    loose: [],
     previous: "keep",
     risk: source.risk,
     ...NOT_ASKED,
     known: true,
   };
   if (open) return state;
-  return replan(state, { first: start, count: installmentsOf(source, 0), fixing: false });
+  return replan(state, { first: start, count: installmentsOf(source, 0) });
 }
 
 /** As many as before; without any before, one for each month of the period. */

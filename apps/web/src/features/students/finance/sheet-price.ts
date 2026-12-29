@@ -1,9 +1,11 @@
 import { averageInstallment, splitPrincipal } from "@lazuli/domain";
-import { hasReceipt, type Charge, type LedgerEnrollment } from "@lazuli/domain/student-ledger";
+import type { Charge, LedgerEnrollment } from "@lazuli/domain/student-ledger";
+import { isKept } from "./sheet-fix";
 import {
   followingTerms,
   replan,
   reshape,
+  isFree,
   tuitionIn,
   withTerms,
   type SheetState,
@@ -32,6 +34,10 @@ export const namesIn = ({
   enrollments: [{ id, ...(byTotal && { byTotal }) }],
 });
 
+const isApart = (state: SheetState, row: Charge): boolean =>
+  (!state.byTotal || state.wasMonthly !== null) &&
+  (isKept(state, row) || Boolean(state.fix?.apart.includes(row.id)));
+
 /**
  * After an installment changed at the right, came in or went out, the left says the same: with
  * amounts that differ it becomes the total. Back to how it was, the monthly amount is back too.
@@ -39,7 +45,11 @@ export const namesIn = ({
 export function followingRows(state: SheetState): SheetState {
   const { byTotal, monthly } = state;
   const rows = tuitionIn(state.rows);
-  const every = (cents: number): boolean => rows.every((row) => row.cents === cents);
+  // On record, an amount of the past or of its own does not make a total of a monthly contract.
+  if (state.fix && isFree(state)) return state;
+  const told = rows.filter((row) => !isApart(state, row));
+  if (state.fix && !byTotal && told.length === 0) return state;
+  const every = (cents: number): boolean => told.every((row) => row.cents === cents);
   const before = byTotal ? (state.wasMonthly ?? null) : monthly;
   if (rows.length === 0) return { ...state, byTotal: false, monthly: before ?? monthly };
   if ((before !== null || !byTotal) && every(before ?? 0))
@@ -52,22 +62,17 @@ export function followingRows(state: SheetState): SheetState {
   };
 }
 
-type Fixing = { fixing: boolean };
-/** On record and with money in, an installment keeps its amount whatever the total becomes. */
-const isKept = (row: Charge, { fixing }: Fixing): boolean => fixing && hasReceipt(row);
-export const keptIn = (state: SheetState, scope: Fixing): number =>
+/** On record and already due or paid, an installment keeps its amount whatever the total becomes. */
+export const keptIn = (state: SheetState): number =>
   tuitionIn(state.rows)
-    .filter((row) => isKept(row, scope))
+    .filter((row) => isKept(state, row))
     .reduce((sum, { cents }) => sum + cents, 0);
 
 /** Another total, in equal parts and the cents left over in the last. Null when it does not fit. */
-export function withTotal(
-  state: SheetState,
-  { total, fixing }: Fixing & { total: number },
-): SheetState | null {
+export function withTotal(state: SheetState, total: number): SheetState | null {
   const tuition = tuitionIn(state.rows);
-  const open = tuition.filter((row) => !isKept(row, { fixing }));
-  const left = total - keptIn(state, { fixing });
+  const open = tuition.filter((row) => !isKept(state, row));
+  const left = total - keptIn(state);
   if (open.length < tuition.length && left < open.length) return null;
   if (open.length === 0) return left === 0 ? state : null;
   const amounts = splitPrincipal(left, open.length);
@@ -88,14 +93,14 @@ export function withTotal(
 /** Another number of installments: of the same amount by the month, of the same total by it. */
 export function recounted(
   state: SheetState,
-  { count, first, fixing }: Fixing & { count: number; first: string },
+  { count, first }: { count: number; first: string },
 ): SheetState {
-  const next = replan(state, { first, count, fixing });
+  const next = replan(state, { first, count });
   const known = tuitionIn(state.rows).length;
   if (!state.byTotal || known === count) return next;
   // With no installment left, the average is all that is known of the total.
   const total = known > 0 ? totalOf(state) : (state.monthly ?? 0) * count;
-  return count === 0 ? next : (withTotal(next, { total, fixing }) ?? next);
+  return count === 0 ? next : (withTotal(next, total) ?? next);
 }
 
 /** The same installments, told by what they add up to. */
@@ -105,9 +110,9 @@ export function toTotal(state: SheetState): SheetState {
   return { ...state, byTotal: true, wasMonthly: null, monthly };
 }
 /** By the month every installment is the same: the amount from before, or their average. */
-export function toMonthly(state: SheetState, scope: Fixing): SheetState {
+export function toMonthly(state: SheetState): SheetState {
   const monthly = state.wasMonthly ?? state.monthly;
-  const same = new Set(tuitionIn(state.rows).filter((row) => !isKept(row, scope)));
+  const same = new Set(tuitionIn(state.rows).filter((row) => !isKept(state, row)));
   return {
     ...state,
     byTotal: false,

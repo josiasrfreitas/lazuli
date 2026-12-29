@@ -548,10 +548,9 @@ function WrongRecord({
         <div className={styles.enter}>
           <p className={styles.quiet}>{copyPt.ledgerWrongNote}</p>
           <EditContract
-            enrollment={enrollment}
+            enrollmentId={enrollment.id}
             label={copyPt.ledgerFixInstead}
             onOpen={() => open({ kind: "enrollment", id: enrollment.id })}
-            tab="installments"
           />
         </div>
       ) : null}

@@ -8,7 +8,7 @@ import type { ReactElement } from "react";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import type { SheetTotals } from "./sheet-state";
+import type { SheetTotals } from "./sheet-totals";
 import { plural } from "./texts";
 import panel from "./panel.module.css";
 import styles from "./sheet.module.css";

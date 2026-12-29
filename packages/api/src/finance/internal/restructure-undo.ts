@@ -210,6 +210,14 @@ async function restoreInstallment(
     where: { id: { in: added("adjustmentIds") } },
     data: { deletedAt: now, updatedById: staffUserId },
   });
+  // A fixed discount the change replaced is the one that counts again.
+  await database.installmentAdjustment.updateMany({
+    where: {
+      id: { in: before.adjustmentIds.filter((id) => !after.adjustmentIds.includes(id)) },
+      deletedAt: { not: null },
+    },
+    data: { deletedAt: null, updatedById: staffUserId },
+  });
   await database.installmentAgreement.updateMany({
     where: { id: { in: added("agreementIds") }, deletedAt: null },
     data: {

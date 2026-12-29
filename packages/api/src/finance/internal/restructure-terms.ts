@@ -20,6 +20,8 @@ export const termsSelect = {
   interestRatePctMonthly: true,
   cancellationFeePct: true,
   fixedLateFeeCents: true,
+  fixedDiscountCents: true,
+  pricedByTotal: true,
 } satisfies Prisma.ContractSelect;
 
 type Row = Prisma.ContractGetPayload<{ select: typeof termsSelect }>;
@@ -46,6 +48,8 @@ function project(row: Row): Terms {
     interestRatePctMonthly: percent(row.interestRatePctMonthly),
     cancellationFeePct: percent(row.cancellationFeePct),
     fixedLateFeeCents: row.fixedLateFeeCents,
+    fixedDiscountCents: row.fixedDiscountCents,
+    pricedByTotal: row.pricedByTotal,
   };
 }
 
@@ -138,6 +142,12 @@ function clearStandardDiscount(after: Terms, patch: ContractTermsPatch): void {
     after.standardPunctualityDiscountPct = null;
 }
 
+/** None at all and a discount of zero are the same contract. */
+function clearFixedDiscount(after: Terms, before: Terms): void {
+  if (!after.fixedDiscountCents)
+    after.fixedDiscountCents = before.fixedDiscountCents ? null : before.fixedDiscountCents;
+}
+
 function applyTerms(before: Terms, patch: ContractTermsPatch): Terms {
   const after = { ...before };
   for (const [key, value] of Object.entries(patch)) {
@@ -156,5 +166,6 @@ function applyTerms(before: Terms, patch: ContractTermsPatch): Terms {
   )
     reviseScholarship(after, patch);
   clearStandardDiscount(after, patch);
+  clearFixedDiscount(after, before);
   return after;
 }

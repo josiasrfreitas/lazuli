@@ -3,7 +3,6 @@ import { useEffect, type ReactElement } from "react";
 import { InlineSkeleton } from "@lazuli/ui";
 import type { LedgerEnrollment, LedgerFacts } from "@lazuli/domain/student-ledger";
 import copyPt from "../../../i18n/pt";
-import { ContractWindow } from "./enrollment-ways";
 import { FinanceHeader } from "./finance-header";
 import { InPlace } from "./header-place";
 import { READ_ONLY, useStudentLedger } from "./logic";
@@ -60,7 +59,6 @@ function Workspace(): ReactElement {
       </InPlace>
       <PendingLinks />
       <Halves />
-      {ready ? <ContractWindow /> : null}
       {ready && sheet ? <SheetFrame target={sheet} /> : null}
     </div>
   );

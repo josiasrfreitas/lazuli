@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { lockRegistrations } from "@lazuli/db/registrations";
 import { Prisma } from "@lazuli/db/prisma";
+import { fixedDiscountRow } from "./restructure-discount.js";
 import type { InstallmentTerms } from "./installment-terms.js";
 import { lockInstallments } from "./payment-store.js";
 import { saveMove, type SaveContext } from "./restructure-move.js";
@@ -34,7 +36,7 @@ type SaveInput = {
 
 export async function saveTuition(database: FinanceDatabase, input: SaveInput): Promise<void> {
   const {
-    change: { orderId, removed, added, moved },
+    change: { orderId, removed, moved },
     context,
   } = input;
   const { staffUserId, now } = context;
@@ -45,17 +47,7 @@ export async function saveTuition(database: FinanceDatabase, input: SaveInput): 
     });
   for (const move of moved) await saveMove(database, { move, context });
   await saveNumbers(database, { orderId, staffUserId, renumbered: input.change.renumbered });
-  if (added.length > 0)
-    await database.installment.createMany({
-      data: added.map((line) => ({
-        ...line,
-        agreedTerms: input.termsFor(line.amountCents) ?? Prisma.DbNull,
-        orderId,
-        dueDate: toDateOnly(line.dueDate),
-        createdById: staffUserId,
-        updatedById: staffUserId,
-      })),
-    });
+  await saveAdded(database, input);
   const agreed = input.keepsDueDay && (await agreedDueDay(database, orderId));
   await saveOrder(database, {
     orderId,
@@ -64,6 +56,35 @@ export async function saveTuition(database: FinanceDatabase, input: SaveInput): 
   });
   if (input.change.kind === "MATERIAL" && moved.some((row) => row.nominalChangeCents !== 0))
     await saveSaleTotals(database, orderId);
+}
+
+async function saveAdded(
+  database: FinanceDatabase,
+  { change: { orderId, added }, context: { staffUserId }, termsFor }: SaveInput,
+): Promise<void> {
+  if (added.length === 0) return;
+  const rows = added.map(({ fixedDiscountCents = 0, amountCents, dueDate, sequenceNumber }) => ({
+    id: randomUUID(),
+    sequenceNumber,
+    amountCents: amountCents + fixedDiscountCents,
+    fixedDiscountCents,
+    agreedTerms: termsFor(amountCents) ?? Prisma.DbNull,
+    orderId,
+    dueDate: toDateOnly(dueDate),
+    createdById: staffUserId,
+    updatedById: staffUserId,
+  }));
+  await database.installment.createMany({
+    data: rows.map(({ fixedDiscountCents: _apart, ...row }) => row),
+  });
+  const discounted = rows.filter(({ fixedDiscountCents }) => fixedDiscountCents > 0);
+  if (discounted.length > 0)
+    await database.installmentAdjustment.createMany({
+      data: discounted.map((row) => ({
+        ...fixedDiscountRow(row.fixedDiscountCents, staffUserId),
+        installmentId: row.id,
+      })),
+    });
 }
 
 async function agreedDueDay(database: FinanceDatabase, orderId: string): Promise<number> {

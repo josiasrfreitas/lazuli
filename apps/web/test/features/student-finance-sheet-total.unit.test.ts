@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { linesOf } from "~/features/students/finance/sheet-total";
-import type { SheetTotals } from "~/features/students/finance/sheet-state";
+import type { SheetTotals } from "~/features/students/finance/sheet-totals";
 
 type Extra = SheetTotals["extras"][number];
 const extra = ([name, cents]: [string, number], kind: Extra["kind"] = "OTHER"): Extra => ({

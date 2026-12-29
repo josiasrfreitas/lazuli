@@ -12,7 +12,12 @@ const SCHEMA_PROBE_ID = "00000000-0000-4000-8000-000000000000";
 const TERM_PATH_INDEX = 3;
 
 /** The financial terms a contract copied from the school rule when it was signed. */
-export type ContractTerms = RouterOutputs["finance"]["contractTerms"];
+export type RecordedTerms = RouterOutputs["finance"]["contractTerms"];
+export type ContractTerms = Omit<
+  RecordedTerms,
+  // Changed only in the sheet of the contract.
+  "fixedDiscountCents" | "pricedByTotal"
+>;
 export type TermName = keyof ContractTerms;
 type NumericTerm = Exclude<TermName, "scholarshipAgreement">;
 export type TermForm = Record<TermName, string>;

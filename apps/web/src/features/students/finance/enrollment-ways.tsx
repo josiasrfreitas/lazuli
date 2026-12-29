@@ -3,70 +3,42 @@ import { useState, type ReactElement } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQueryState } from "nuqs";
-import type { LedgerEnrollment } from "@lazuli/domain/student-ledger";
-import { formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import type { ContractTab } from "../profile/contract-editor-dialog";
 import { useLedger, useStore } from "./store";
 import styles from "./panel.module.css";
 
-const ContractEditorDialog = dynamic(() =>
-  import("../profile/contract-editor-dialog").then((module) => module.ContractEditorDialog),
-);
 const ContinuityDialog = dynamic(() =>
   import("~/features/continuity/continuity-dialog").then((module) => module.ContinuityDialog),
 );
 
-/** Opens the whole contract, whatever panel this is in. */
+/** The contract in the sheet that creates one, filled with what is on record. */
 export function EditContract({
-  enrollment: { id },
-  tab,
+  enrollmentId,
   label,
   name,
   onOpen,
 }: {
-  enrollment: LedgerEnrollment;
-  tab: ContractTab;
+  enrollmentId: string;
   label: string;
   /** The whole of it, where the title beside the button already says a part. */
   name?: string;
   /** What this panel does before it. */
   onOpen?: () => void;
 }): ReactElement {
-  const { openContract } = useStore();
+  const { openSheet } = useStore();
   return (
     <button
       aria-label={name}
       className={styles.link}
       onClick={() => {
         onOpen?.();
-        openContract({ enrollmentId: id, tab });
+        openSheet({ mode: "fix", enrollmentId });
       }}
       type="button"
     >
       {label}
     </button>
-  );
-}
-
-/**
- * The terms, the dates and the installments of the whole contract, reviewed before they are saved.
- * It is a form of its own, so it stays out of the panels, which are forms too.
- */
-export function ContractWindow(): ReactElement | null {
-  const { contract, openContract, today } = useStore();
-  const { enrollments } = useLedger();
-  const enrollment = enrollments.find((row) => row.id === contract?.enrollmentId);
-  if (!contract || !enrollment?.contractId) return null;
-  return (
-    <ContractEditorDialog
-      contractId={enrollment.contractId}
-      name={formatMessage(copyPt.formatDateRange, date(enrollment.start), date(enrollment.end))}
-      onClose={() => openContract(null)}
-      tab={contract.tab}
-      today={today}
-    />
   );
 }
 
