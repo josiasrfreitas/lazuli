@@ -264,13 +264,13 @@ void test("the parts of a new enrollment can all be missing", async () => {
   assert.match(said(sheet()), /Total da matrícula/iu);
 });
 
+const title = (): string => said(sheet().querySelector("h2"));
 const monthly = (): string =>
   sheet().querySelector<HTMLInputElement>("#mensalidade")!.value.replaceAll("\u00A0", " ");
 void test("a new enrollment goes on from the last one, or starts empty, and each keeps what was typed", async () => {
   await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
   assert.throws(() => press("Renovar"), /No control named/u);
   await settle(() => press("Nova matrícula"));
-  const title = (): string => said(sheet().querySelector("h2"));
   await waitFor("the sheet", () => monthly() !== "");
   assert.equal(title(), "Nova matrícula");
   const before = monthly();
