@@ -202,11 +202,16 @@ jobs:
             tooling/*/coverage/*/lcov.info
           if-no-files-found: ${{ steps.unit.outcome == 'success' && 'error' || 'ignore' }}
 
-  infrastructure:
+  infrastructure-parts:
     needs: [previous, scope]
     if: ${{ !cancelled() && !needs.previous.outputs.run && needs.scope.outputs.app != 'false' }}
-    name: Testes de integração e transporte
+    name: Integração e transporte (parte ${{ matrix.part }} de ${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    strategy:
+      # A failure in one part must not hide what the others would tell.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     services:
       postgres:
         image: postgres:16-alpine
@@ -228,6 +233,9 @@ jobs:
         ports: ["9090:9090"]
     env:
       DATABASE_URL: postgresql://lazuli:lazuli@localhost:5432/lazuli?schema=public
+      # Each part runs every third test file, on four processes with one database for each.
+      LAZULI_TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
+      LAZULI_TEST_DATABASES: 4
     steps:
       - name: Preparar código
         uses: actions/checkout@v4
@@ -242,9 +250,27 @@ jobs:
       - name: Verificar consistência do schema do banco
         id: drift
         run: pnpm prisma:drift
+      - name: Criar um banco para cada processo de teste
+        id: databases
+        env:
+          POSTGRES: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          sql() { docker exec "$POSTGRES" psql -v ON_ERROR_STOP=1 -U lazuli -d postgres -c "$1"; }
+          # The data is thrown away, so nothing waits for the disk of the runner.
+          for setting in fsync synchronous_commit full_page_writes; do
+            sql "ALTER SYSTEM SET $setting = off"
+          done
+          # Tells a slow query and a wait for a lock apart when a transaction expires.
+          sql "ALTER SYSTEM SET log_min_duration_statement = '1s'"
+          sql "ALTER SYSTEM SET log_lock_waits = on"
+          sql "SELECT pg_reload_conf()"
+          for number in $(seq 1 "$LAZULI_TEST_DATABASES"); do
+            sql "CREATE DATABASE lazuli_$number TEMPLATE lazuli"
+          done
       - name: Aguardar serviço de email (Mailpit)
         id: mailpit
-        if: ${{ !cancelled() && steps.migrations.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.databases.outcome == 'success' }}
         run: |
           for i in $(seq 1 30); do
             curl -sf http://localhost:8025/api/v1/info >/dev/null && exit 0
@@ -254,7 +280,7 @@ jobs:
           exit 1
       - name: Aguardar storage local (S3 mock)
         id: s3
-        if: ${{ !cancelled() && steps.migrations.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.databases.outcome == 'success' }}
         run: |
           for i in $(seq 1 30); do
             if (echo > /dev/tcp/127.0.0.1/9090) >/dev/null 2>&1; then exit 0; fi
@@ -264,11 +290,11 @@ jobs:
           exit 1
       - name: Executar testes de integração
         id: integration
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.migrations.outcome == 'success' && steps.drift.outcome == 'success' && steps.mailpit.outcome == 'success' && steps.s3.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.databases.outcome == 'success' && steps.drift.outcome == 'success' && steps.mailpit.outcome == 'success' && steps.s3.outcome == 'success' }}
         run: pnpm exec turbo run test:integration --force --concurrency=1 --continue=dependencies-successful
       - name: Executar testes de transporte
         id: transport
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.migrations.outcome == 'success' && steps.drift.outcome == 'success' && steps.mailpit.outcome == 'success' && steps.s3.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.databases.outcome == 'success' && steps.drift.outcome == 'success' && steps.mailpit.outcome == 'success' && steps.s3.outcome == 'success' }}
         run: pnpm exec turbo run test:transport --force --concurrency=1 --continue=dependencies-successful
       - name: Resumir preparação e execução dos testes
         if: always()
@@ -276,39 +302,68 @@ jobs:
           SETUP: ${{ steps.setup.outcome }}
           MIGRATIONS: ${{ steps.migrations.outcome }}
           DRIFT: ${{ steps.drift.outcome }}
+          DATABASES: ${{ steps.databases.outcome }}
           MAILPIT: ${{ steps.mailpit.outcome }}
           S3: ${{ steps.s3.outcome }}
           INTEGRATION: ${{ steps.integration.outcome }}
           TRANSPORT: ${{ steps.transport.outcome }}
         run: |
-          echo "Preparação: instalação=$SETUP, migrations=$MIGRATIONS, schema=$DRIFT, Mailpit=$MAILPIT, S3=$S3" >> "$GITHUB_STEP_SUMMARY"
+          echo "Preparação: instalação=$SETUP, migrations=$MIGRATIONS, schema=$DRIFT, bancos=$DATABASES, Mailpit=$MAILPIT, S3=$S3" >> "$GITHUB_STEP_SUMMARY"
           echo "Integração: $INTEGRATION; transporte: $TRANSPORT" >> "$GITHUB_STEP_SUMMARY"
           if [ "$INTEGRATION" != success ] || [ "$TRANSPORT" != success ]; then
             echo "Validação incompleta: preparação ou tarefa falhou/foi impedida. Consulte os logs das etapas; os relatórios podem estar parciais." >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Mostrar consultas lentas e esperas por trava
+        if: ${{ failure() }}
+        run: docker logs "${{ job.services.postgres.id }}" 2>&1 | grep -A3 -E "duration:|still waiting|acquired .*Lock|deadlock" | tail -200
+      - name: Guardar os relatórios desta parte
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: infrastructure-part-${{ matrix.part }}-${{ github.run_id }}
+          path: |
+            packages/*/reports/files/*.jsonl
+            packages/*/reports/junit/*.xml
+            packages/*/coverage/*/lcov.info
+          retention-days: 3
+          if-no-files-found: ${{ steps.integration.outcome == 'success' && steps.transport.outcome == 'success' && 'error' || 'ignore' }}
+
+  infrastructure:
+    needs: [previous, scope, infrastructure-parts]
+    if: ${{ !cancelled() && !needs.previous.outputs.run && needs.scope.outputs.app != 'false' }}
+    name: Testes de integração e transporte
+    runs-on: ubuntu-latest
+    steps:
+      - name: Preparar código
+        uses: actions/checkout@v4
+      - name: Baixar os relatórios das partes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: infrastructure-part-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/parts
+      - name: Juntar os relatórios e conferir que cada arquivo rodou uma vez
+        id: merge
+        run: node scripts/ci/merge-test-reports.mjs "$RUNNER_TEMP/parts"
       - name: Identificar testes mais lentos
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && hashFiles('**/reports/junit/*.xml') != '' }}
-        run: pnpm test:durations
+        if: ${{ !cancelled() && hashFiles('**/reports/junit/*.xml') != '' }}
+        run: node scripts/test-durations.mjs
       - name: Publicar resultados dos testes (JUnit)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: junit-${{ github.job }}-${{ github.run_id }}
-          path: |
-            apps/*/reports/junit/*.xml
-            packages/*/reports/junit/*.xml
-            tooling/*/reports/junit/*.xml
-          if-no-files-found: ${{ steps.integration.outcome == 'success' && steps.transport.outcome == 'success' && 'error' || 'ignore' }}
+          path: packages/*/reports/junit/*.xml
+          if-no-files-found: ${{ steps.merge.outcome == 'success' && 'error' || 'ignore' }}
       - name: Publicar cobertura dos testes (LCOV)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lcov-${{ github.job }}-${{ github.run_id }}
-          path: |
-            apps/*/coverage/*/lcov.info
-            packages/*/coverage/*/lcov.info
-            tooling/*/coverage/*/lcov.info
-          if-no-files-found: ${{ steps.integration.outcome == 'success' && steps.transport.outcome == 'success' && 'error' || 'ignore' }}
+          path: packages/*/coverage/*/lcov.info
+          if-no-files-found: ${{ steps.merge.outcome == 'success' && 'error' || 'ignore' }}
+      - name: Exigir sucesso de todas as partes
+        if: ${{ !cancelled() && needs.infrastructure-parts.result != 'success' }}
+        run: exit 1
 
   quality:
     name: Quality gates
