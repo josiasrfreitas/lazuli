@@ -11,6 +11,7 @@ import {
   said,
   submit,
 } from "../support/student-finance-page.js";
+import { contractOf } from "../support/student-contract.js";
 import { studentLedger, tuition } from "../support/student-ledger.js";
 
 const {
@@ -115,32 +116,12 @@ for (const [name, over] of Object.entries(OVER))
     assert.deepEqual(saved, ["inner", "inner"]);
   });
 
-const CONTRACT = {
-  "finance.contractTerms": {
-    baseMonthlyAmountCents: 25_000,
-    scholarshipPct: 0,
-    monthlyAmountCents: 25_000,
-    punctualityDiscountPct: 0,
-    interestRatePctMonthly: 1,
-    fixedLateFeeCents: 0,
-    cancellationFeePct: 30,
-    tuitionCeilingCents: 25_000,
-    maximumDiscountPct: 20,
-    standardPunctualityDiscountPct: 0,
-    scholarshipAgreement: null,
-  },
-  "finance.contractRestructureSchedule": {
-    orderId: null,
-    dueDay: null,
-    endsOn: "2027-06-30",
-    rows: [],
-  },
-};
 /** The page over a server that only counts what it was asked to write. */
 async function page(read: () => StudentLedger): Promise<SaveStudentLedgerInput[]> {
   const sent: SaveStudentLedgerInput[] = [];
+  const { source, terms } = contractOf(read());
   await openPage(read, {
-    answers: CONTRACT,
+    answers: { "finance.contractRestructureSchedule": source, "finance.contractTerms": terms },
     onWrite: (_path, input) => {
       sent.push(input as SaveStudentLedgerInput);
       return { data: read() };

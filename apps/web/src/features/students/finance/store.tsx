@@ -100,7 +100,10 @@ const HOME: Target = { kind: "home" };
 
 type Place = Pick<Store, "target" | "picked" | "sheet" | "openSheet">;
 /** What is open and what is picked; moving on leaves behind what was being done. */
-function usePlace(start: Target, move: () => void): { actions: Actions; place: Place } {
+function usePlace(
+  start: Target,
+  { move, stay }: { move: () => void; stay: () => void },
+): { actions: Actions; place: Place } {
   const [target, setTarget] = useState<Target>(start);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [sheet, setSheet] = useState<SheetTarget | null>(null);
@@ -127,12 +130,13 @@ function usePlace(start: Target, move: () => void): { actions: Actions; place: P
       target,
       picked,
       sheet,
+      // Over the panel, where something may still be waiting to be saved: it stays in pencil.
       openSheet: (next) => {
-        move();
+        stay();
         setSheet(next);
       },
     }),
-    [target, picked, sheet, move],
+    [target, picked, sheet, stay],
   );
   return { actions, place };
 }
@@ -183,13 +187,16 @@ export function StoreProvider({
   const readDraft = useCallback((): void => setReads((count) => count + 1), []);
   const draft = ledger ? lastSheetDraft(ledger.studentId) : null;
 
-  const move = useCallback((): void => {
+  const stay = useCallback((): void => {
     // A late answer must not touch what the person went on to do.
     leave();
-    propose(null);
     dismiss();
   }, [leave, dismiss]);
-  const { actions, place } = usePlace(start, move);
+  const move = useCallback((): void => {
+    stay();
+    propose(null);
+  }, [stay]);
+  const { actions, place } = usePlace(start, { move, stay });
   const writing = useWriting(send, propose);
 
   const value = useMemo<Store>(
