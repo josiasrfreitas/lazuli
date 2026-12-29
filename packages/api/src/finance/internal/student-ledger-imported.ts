@@ -1,6 +1,7 @@
 import { IMPORT_MATCHES } from "./canceled-leftovers.js";
 import { refreshOrders } from "./student-ledger-charges.js";
-import type { LedgerContext } from "./student-ledger-context.js";
+import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
+import { writeTerms } from "./student-ledger-terms.js";
 
 /** The imported receipt came before any other: only with it does its entry come back. */
 async function withFirstReceipt(
@@ -24,12 +25,10 @@ async function withFirstReceipt(
  * the same price, the entry comes back too instead of an agreement that nobody made, so that taking
  * the receipt out again still takes it. Run after the receipts are in.
  */
-export async function returnImported(
-  context: LedgerContext,
-  charges: { id: string; receipts: { id: string }[] }[],
-): Promise<void> {
-  if (!context.reverting || charges.length === 0) return;
+export async function returnImported(context: LedgerContext, plans: ChargePlan[]): Promise<void> {
+  if (!context.reverting || plans.length === 0) return;
   const { database, actor } = context;
+  const charges = plans.map(({ id, wanted }) => ({ id, receipts: wanted?.receipts ?? [] }));
   const installmentIds = await withFirstReceipt(database, charges);
   const rows = await database.installmentAdjustment.findMany({
     where: {
@@ -47,6 +46,7 @@ export async function returnImported(
     },
   });
   const orderIds = new Set<string>();
+  const returned = new Set<string>();
   for (const { id, amountCents, installmentId, installment } of rows) {
     const written = { deletedAt: context.now, updatedById: actor.id };
     if (amountCents > 0) {
@@ -67,6 +67,11 @@ export async function returnImported(
       where: { id, deletedAt: { not: null } },
       data: { deletedAt: null, updatedById: actor.id },
     });
+    returned.add(installmentId);
   }
+  // The percentages are over what is agreed, and what came back as an entry no longer is.
+  for (const { id, wanted: charge, enrollment } of plans)
+    if (charge && returned.has(id))
+      await writeTerms(context, { charge, enrollment, discounted: { charge, enrollment } });
   await refreshOrders(context, orderIds);
 }
