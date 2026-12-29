@@ -187,7 +187,7 @@ class StepRunner {
 
   apply(step: Step, index: number): void {
     validate(step, index);
-    this.chosen = this.choices.get(step);
+    this.chosen = this.choices[index];
     if (this.partial) this.noteSubset(step);
     if (this.tracking && ["group", "pivot", "totals"].includes(step.op)) {
       this.included = installments(this.rows);

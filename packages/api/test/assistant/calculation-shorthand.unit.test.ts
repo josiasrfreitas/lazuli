@@ -203,6 +203,41 @@ void it("keeps the right-side shorthand after a sort", async () => {
   ]);
   assert.deepEqual(result.rows, [{ linhas: 1 }]);
 });
+function people(name: string, rows: Result["rows"]): Result {
+  return {
+    name,
+    filters: {},
+    cut: false,
+    total: rows.length,
+    columns: [
+      { name: "turma", type: "text" },
+      { name: "aluno", type: "text" },
+    ],
+    rows,
+  };
+}
+void it("keeps the side said in a filter by a group of people", async () => {
+  const results: Results = new Map([
+    ["r1", people("esquerda", [{ turma: "A", aluno: "ALUNO_1" }])],
+    ["r2", people("direita", [{ turma: "A", aluno: "ALUNO_2" }])],
+  ]);
+  const filtered = (column: string): Promise<Result> =>
+    calculate(
+      {
+        ids: ["r1", "r2"],
+        steps: JSON.stringify([
+          { op: "join", right: "r2", by: ["turma"] },
+          { op: "filter", column, test: "eq", value: "GRUPO_1" },
+          { op: "group", by: [], metrics: { linhas: "count" } },
+        ]),
+        motor: "steps",
+      },
+      { engine: "ladder", results, groups: new Map([["GRUPO_1", new Set(["ALUNO_1"])]]) },
+    );
+  const left = await filtered("r1_aluno");
+  assert.deepEqual(left.rows, [{ linhas: 1 }]);
+  await assert.rejects(filtered("aluno"), /r2_aluno.*r1_aluno/u);
+});
 void it("still asks which side a repeated column is when nothing says it", async () => {
   await assert.rejects(
     run(classes(), [cross, { op: "filter", column: "situacao", test: "eq", value: "dada" }]),

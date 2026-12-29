@@ -101,19 +101,19 @@ class Names {
   }
 }
 
-/** By step: what one of them says about a name does not answer for the others. */
-export type ChosenNames = ReadonlyMap<object, ReadonlySet<string>>;
+/** By the step's place: what one says about a name does not answer for the others. */
+export type ChosenNames = ReadonlyArray<ReadonlySet<string> | undefined>;
 
 export function qualifyColumns(
   list: JsonValue[],
   tables: Result[],
 ): { list: JsonValue[]; chosen: ChosenNames } {
   const names = new Names(tables);
-  const chosen = new Map<object, ReadonlySet<string>>();
-  const steps = list.map((step) => {
+  const chosen: Array<ReadonlySet<string> | undefined> = [];
+  const steps = list.map((step, index) => {
     if (!object(step) || step.op === "totals") return step;
     const named = names.rewrite(step);
-    chosen.set(named, names.chosen());
+    chosen[index] = names.chosen();
     names.after(named);
     return named;
   });
