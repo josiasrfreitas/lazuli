@@ -250,7 +250,9 @@ void test("agreed from a page that is no longer the last one, nothing is saved",
     const [paid, , next] = scene.ids as [string, string, string];
     await first.change(next, { due: "2026-02-20" });
     const moved = first.charge(next);
-    await assert.rejects(second.save(agreed(second, { id: paid, from: TODAY })));
+    await assert.rejects(second.save(agreed(second, { id: paid, from: TODAY })), {
+      code: "CONFLICT",
+    });
     await first.reload();
     assert.deepEqual(first.charge(next), moved);
     assert.deepEqual(first.charge(paid).receipts, []);
