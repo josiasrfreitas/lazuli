@@ -113,11 +113,11 @@ void test("the statement keeps the amount of each Pix, with what went back besid
 void test("the notice of an unusual amount tells the surplus of the answer chosen", async () => {
   await openPage(() => studentLedger([OPEN[1]!, OPEN[2]!]));
   await openCharge("11/01/2027");
-  await fill(AMOUNT, "30000");
+  await fill(AMOUNT, "260000");
   await settle(() => press("Abater da próxima"));
-  assert.match(text(), /R\$ 50,00 acima de R\$ 250,00/u);
-  assert.match(text(), /São R\$ 50,00 além de R\$ 250,00/u);
-  assert.doesNotMatch(text(), /R\$ 75,00/u);
+  assert.match(text(), /R\$ 2.350,00 acima de R\$ 250,00/u);
+  assert.match(text(), /São R\$ 2.350,00 além de R\$ 250,00/u);
+  assert.doesNotMatch(text(), /R\$ 2.375,00/u);
 });
 
 void test("a refund left half filled waits for its own charge, and for no other", async () => {

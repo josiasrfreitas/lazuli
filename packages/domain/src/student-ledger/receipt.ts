@@ -31,11 +31,12 @@ import {
 } from "./types.js";
 
 /** What to do with the part of the money that the agreement does not explain. */
-export type ReceiptAnswer = "open" | "forgive" | "later" | "fee" | "next" | "keep";
+export type ReceiptAnswer = "lower" | "open" | "forgive" | "later" | "fee" | "next" | "keep";
 /** The case the amount falls into; the screen has one sentence for each. */
 export type ReadingCase =
   | "exact"
   | "early"
+  | "between"
   | "full"
   | "late-agreed"
   | "late-above"
@@ -67,9 +68,27 @@ type ReadingInput = {
 };
 
 const UNUSUAL_SHARE = 0.2;
-/** So far above what was agreed that it is a slip, or money for something else: nobody guesses. */
-export function isUnusual({ base, total }: Expected, received: number): boolean {
-  return received - total > base * UNUSUAL_SHARE;
+/**
+ * So far above the charge that it is a slip, or money for something else: nobody guesses. It counts
+ * from the full price with what is owed for the delay, since the price itself is never odd.
+ */
+function isUnusual({ base, lateFee, interest }: Expected, received: number): boolean {
+  return received - (base + lateFee + interest) > base * UNUSUAL_SHARE;
+}
+
+const TENFOLD = 10;
+const TIMES = [TENFOLD, TENFOLD * TENFOLD];
+/** Ten times more or less than what was agreed, as when the comma is in the wrong place. */
+export function commaSlip(
+  { base, lateFee, interest, total }: Expected,
+  received: number,
+): { above: boolean; of: number } | null {
+  const most = Math.max(base, base + lateFee + interest);
+  const least = Math.min(base, total);
+  if (received <= 0 || [base, total, most].includes(received)) return null;
+  if (least > 0 && received > most && received >= least * TENFOLD)
+    return { above: true, of: TIMES.some((times) => least * times === received) ? least : base };
+  return received * TENFOLD <= most ? { above: false, of: most } : null;
 }
 
 const EMPTY = { punctual: 0, lateFee: 0, interest: 0, missing: 0, extra: 0, ask: false };
@@ -142,13 +161,18 @@ export function readReceipt(input: ReadingInput): ReceiptReading {
       answers: ["next", "keep"],
       ask: isUnusual(expected, received),
     };
-  if (received >= total) {
-    const used = base - received;
-    let found: ReadingCase = "exact";
-    if (used > 0) found = "early";
-    else if (punctual > 0) found = "full";
-    return { ...EMPTY, case: found, punctual: used, answers: [] };
-  }
+  if (received === base) return { ...EMPTY, case: punctual > 0 ? "full" : "exact", answers: [] };
+  if (received === total) return { ...EMPTY, case: "early", punctual, answers: [] };
+  // Neither the price nor what was agreed for paying on time: only the person knows what it is.
+  if (received > total)
+    return {
+      ...EMPTY,
+      case: "between",
+      punctual,
+      extra: received - total,
+      answers: ["lower", "next"],
+      ask: true,
+    };
   return {
     ...EMPTY,
     case: "short",
@@ -210,11 +234,21 @@ function choiceOf(
   };
 }
 
+/** With a lower discount in this charge alone, nothing is above it. */
+function lowered(receipt: NewReceipt): NewReceipt {
+  const { answer, reading } = receipt;
+  if (answer !== "lower") return receipt;
+  return { ...receipt, reading: { ...reading, punctual: lowerDiscount(reading), extra: 0 } };
+}
+/** The discount that explains an amount between the one agreed for paying on time and the price. */
+export const lowerDiscount = ({ punctual, extra }: ReceiptReading): number => punctual - extra;
+
 /** The books after this receipt, by the same functions that record it on the server. */
 function posted(
   account: Account,
-  receipt: NewReceipt,
+  asked: NewReceipt,
 ): (Posted & { refusal: null }) | { refusal: ReceiptRefusal } {
+  const receipt = lowered(asked);
   const { id, on, cents, reading, answer, expected } = receipt;
   const { charge } = account;
   const recordedAt = nextRecordedAt(account.history);
