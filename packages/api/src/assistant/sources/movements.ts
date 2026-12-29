@@ -27,7 +27,7 @@ export const movements: Source = {
   subject: "movimentações de matrícula",
   example: "situacao=APPLIED",
   meaning:
-    "Histórico de matrícula por data efetiva, incluindo saídas, pausas e retornos. APPLIED é efetivado. Motivo apenas de fechamento efetivado, sem relato livre. Confira lista_matriculas para saídas sem evento.",
+    "Histórico de matrícula por data efetiva, incluindo saídas, pausas e retornos. APPLIED é efetivado. Motivo apenas de fechamento efetivado, sem relato livre. Quem voltou tem RETURN ou nova ENTRY depois da saída, também antes do primeiro dia de aula. Confira lista_matriculas para saídas sem evento.",
   date: {
     column: "data",
     basis: "event",

@@ -259,3 +259,52 @@ void it("distinguishes a teacher implied by class ownership from students with t
   assert.doesNotMatch(both, /Nenhum docente/u);
   assert.match(people.mask("a turma do aluno Daniel"), /PESSOA_AMBIGUA_/u);
 });
+
+const family = new Map<string, { name: string; kind: "ALUNO" | "PROFESSOR"; guardian?: string }>([
+  ["ana", { name: "Ana Beatriz Moura", kind: "ALUNO", guardian: "mother" }],
+  ["other", { name: "Ana Beatriz Lopes", kind: "ALUNO" }],
+  ["brother", { name: "Bruno Moura", kind: "ALUNO", guardian: "mother" }],
+  ["bruno", { name: "Bruno Rocha Moura", kind: "ALUNO", guardian: "someone" }],
+  ["teacher", { name: "Beatriz Tavares", kind: "PROFESSOR" }],
+  ["student", { name: "Beatriz Nunes", kind: "ALUNO" }],
+]);
+
+void it("finds the sibling by the guardian both have, and asks when nothing links them", () => {
+  const people = new Aliases(createAliasBook(), family);
+  const ana = people.mask("Ana Beatriz Moura");
+  const settled = new Set([ana]);
+  assert.equal(
+    people.mask("e o irmão dela o Bruno?", { settled }),
+    "e o irmão dela o " + people.token("brother") + "?",
+  );
+  assert.match(people.mask("e o Bruno?", { settled }), /PESSOA_AMBIGUA_/u);
+  assert.match(people.mask("e o irmão dela o Bruno?"), /PESSOA_AMBIGUA_/u);
+  assert.equal(people.mask("a turma da Ana Beatriz", { settled }), "a turma da " + ana);
+});
+
+void it("takes a full name as typed and the teacher of a class named by its code", () => {
+  const people = new Aliases(createAliasBook(), family);
+  assert.equal(people.mask("bruno moura veio?"), people.token("brother") + " veio?");
+  assert.equal(people.mask("Na TC1 da Beatriz"), "Na TC1 da " + people.token("teacher"));
+  assert.match(people.mask("a mensalidade da Beatriz"), /PESSOA_AMBIGUA_/u);
+});
+
+void it("says a surname nobody has is missing, in any case, without eating ordinary words", () => {
+  const book = createAliasBook();
+  const people = new Aliases(book, family);
+  for (const name of ["Bruno Alves", "bruno souza", "Bruno Zanetti"])
+    assert.match(people.mask("o " + name + " veio?"), /^o PESSOA_NAO_LOCALIZADA_\d+ veio\?$/u);
+  assert.equal(book.mentions.size, 0);
+  for (const rest of ["Sábado", "faltou", "hoje"])
+    assert.match(people.mask("o Bruno " + rest), new RegExp("AMBIGUA_.*" + rest + "$", "u"));
+});
+
+void it("searches the name behind a nickname that does not open it, in lower case too", () => {
+  const people = new Aliases(createAliasBook(), family);
+  const marker = people.mask("rapidim a prof bia deu qtas horas").match(/BUSCA_\d+/u)?.[0];
+  assert.ok(marker);
+  assert.equal(people.matchesName(people.token("teacher"), marker, true), true);
+  assert.equal(people.matchesName(people.token("bruno"), marker, true), false);
+  assert.equal(people.deliver(marker).text, "bia");
+  assert.equal(people.mask("a sala bela e o bel"), "a sala bela e o bel");
+});

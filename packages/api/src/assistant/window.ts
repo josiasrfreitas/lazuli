@@ -92,6 +92,9 @@ export function page(
     const column = available.get(key);
     if (!column) throw new SourceError("Coluna indisponível.");
     const shown = shownColumn(column, { result, labels });
+    // SQL can only name a crosstab column after the reference it stands for.
+    if (shown.label === undefined && aliasPattern.test(key) && patterns.person.test(key))
+      return { ...shown, label: deliver(key) };
     return shown.label === undefined ? shown : { ...shown, label: deliver(shown.label) };
   });
   const display = projector(result, aliases);

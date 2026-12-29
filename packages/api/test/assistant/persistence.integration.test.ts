@@ -159,7 +159,9 @@ void it("replays a completed turn and refuses its concurrent duplicate before re
   assert.match(first, /"type":"omitted","position":1/);
   await saveClassList(turn);
   // The details belong to the live answer only: nothing stores them to send again.
-  assert.equal(await ask(turn, replica), first.replace(/^\{"type":"details".*\n/mu, ""));
+  // The stored turn keeps the model, not the effort.
+  const stored = first.replace(/^\{"type":"details".*\n/mu, "").replace(',"effort":"medium"', "");
+  assert.equal(await ask(turn, replica), stored);
   assert.doesNotMatch(first, /matriculado_agora/u);
   assert.equal(send.mock.callCount(), 2);
   assert.equal(await db.chatUsage.count({ where: { sessionId: turn } }), 2);

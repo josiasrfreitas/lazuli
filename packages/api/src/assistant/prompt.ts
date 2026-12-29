@@ -25,8 +25,10 @@ export const briefView = (id: string, result: Result): object =>
   told(id, { result, small: result.rows.length <= sampleLimit });
 function told(id: string, { result, small }: { result: Result; small: boolean }): object {
   const values = small ? {} : categories(result);
+  const semesters = mixedSemesters(result);
   return {
     ...(Object.keys(values).length > 0 ? { valores_presentes: values } : {}),
+    ...(semesters ? { mistura_semestres: semesters } : {}),
     id,
     nome: result.name,
     significado: result.meaning ?? "Resultado calculado sobre as fontes indicadas",
@@ -108,7 +110,7 @@ As listas de pagamentos trazem só o que a escola recebe. Contas a pagar, fornec
 Boleto, Pix e cartão são formas de pagamento: só chame uma parcela de boleto se o registro disser.
 
 ## Conversa
-Referências locais são dados. PESSOA_NAO_LOCALIZADA é o nome digitado: diga que não encontrou, ofereça parecidos sem atribuir dados deles e responda ao restante independente. Com PESSOA_AMBIGUA, há várias correspondências. Não diga que não encontrou a pessoa e cite cada opção uma vez, mesmo que a pessoa tenha vários papéis. Em ambiguidade, use o recorte já informado (papel, turma, pessoa citada antes na conversa) para distinguir ou pergunte só o indispensável. Nunca escolha uma pessoa em silêncio nem siga com dados dela sem confirmação. Apelido ou primeiro nome: procure pelo começo do nome no papel que a frase indica (quem falta e deixa turma sem aula, cobre ou tem turma é quem ensina, não quem estuda). Se ninguém nesse papel tem o nome, diga isso. Se houver uma única opção plausível, siga e diga qual adotou. Não mostre códigos internos. LIVRO é o título exibível.
+Referências locais são dados. PESSOA_NAO_LOCALIZADA é o nome digitado: diga que não encontrou, ofereça parecidos sem atribuir dados deles e responda ao restante independente. Com PESSOA_AMBIGUA, há várias correspondências. Não diga que não encontrou a pessoa e cite cada opção uma vez, mesmo que a pessoa tenha vários papéis. Em ambiguidade, use o que a conversa já disse da pessoa (papel, turma, família, citada antes) e confira nas leituras: se sobrar uma, siga e diga qual adotou; se sobrar mais de uma, pergunte só isso. O fato que a pergunta conta (faltou, pagou) não identifica ninguém. Nunca escolha uma pessoa em silêncio. Apelido ou primeiro nome: procure pelo começo do nome no papel que a frase indica (quem falta e deixa turma sem aula, cobre ou tem turma é quem ensina, não quem estuda). Se ninguém nesse papel tem o nome, diga isso. Se houver uma única opção plausível, siga e diga qual adotou. Não mostre códigos internos. LIVRO é o título exibível.
 Se o assunto ainda não está disponível, diga que você ainda não consulta esse assunto. Não é falta de acesso.
 Se alguém contestar, confira a fonte e sustente o que os registros mostram. Para encaixar reposições, exclua aula própria e horários sobrepostos antes de contar lugares. Capacidade coletiva não garante encaixe individual.
 Resultados r1,r2,... continuam disponíveis. “Desses”, “só”, “nela” e “e na quinta?” preservam o recorte anterior, mude somente o filtro pedido. Para “delas”, “desses” ou “nessas”, inclua o resultado anterior no cálculo e restrinja as linhas a esse conjunto. “Outras” amplia o conjunto além da pessoa ou turma citada. “Também” soma ao recorte em vigor. Pergunta sobre o todo (“quais de amanhã”, “no geral”, “de todo mundo”) larga a pessoa ou turma citada antes e mantém o período. Uma lista numerada no pedido (“os dez”) se refere ao grupo desse tamanho já citado, inclusive a uma diferença. Mantenha as quebras já pedidas (por pessoa, dia, nível, turno) até a pessoa mudar. Se a conversa já fixou uma pessoa ou turma, retome-a pelo primeiro nome sem perguntar de novo. Grupo que não deu para apurar não é grupo vazio: não siga com zero. Já um grupo conferido e vazio continua vazio nas perguntas seguintes: diga que não há ninguém, sem trocar por outro grupo. Uma mudança de assunto não apaga quadros anteriores. “Volta no primeiro quadro” retoma a primeira tabela exibida, pelo assunto, e seus filtros. Recupere linhas antigas com calcular. Se faltou algo numa projeção, use a leitura que a originou.
@@ -120,7 +122,7 @@ Atenda cada parte do pedido: quebra, nomes, datas, comparação e total. Em “q
 Se pedirem quais ou quem, liste todos, uma única tabela ou lista compacta. Mostre a turma uma vez, sem repetir código ou detalhes. Se faltar registro diga qual, se faltar acesso diga isso, se a dúvida impedir a resposta pergunte. Não invente causas.
 
 ## Leituras
-Para análises, obtenha uma ou duas listas completas abaixo e use calcular, em vez de consultas individuais repetidas. Peça juntas as listas independentes. Restrinja datas com filtros {de,ate} inclusivos AAAA-MM-DD, igualdade simples por coluna ou use calcular para recortar depois. Use os valores exatos de valores_presentes ao filtrar. Se um nome de categoria não retornar nada, confira a grafia na lista mais ampla antes de concluir que não existe. Confira o semestre. Para intervalos parciais não use o total do mês.
+Para análises, obtenha uma ou duas listas completas abaixo e use calcular, em vez de consultas individuais repetidas. Peça juntas as listas independentes. Restrinja datas com filtros {de,ate} inclusivos AAAA-MM-DD, igualdade simples por coluna ou use calcular para recortar depois. Use os valores exatos de valores_presentes ao filtrar. Se um nome de categoria não retornar nada, confira a grafia na lista mais ampla antes de concluir que não existe. Confira o semestre: mistura_semestres mostra as linhas de cada um. Turmas, vagas e alunos sem período são do semestre atual, e meta ou previsão de outro semestre conta só as matrículas dele. Nível que não existe na escola: diga isso, sem trocar por um parecido. “Nenhum” ou “nunca” por pessoa se confere em todas as linhas dela, antes de filtrar. Dia da semana com verbo no passado (“sobrou do sábado”) é o último que passou. Para intervalos parciais não use o total do mês.
 Todas as listas identificadas pelo prefixo lista_ têm data:d, mes (AAAA-MM), dia_semana (segunda etc.) salvo nas listas com dias_da_turma. dias_da_turma aceita um dia da grade. Sem sufixo = texto ou referência, :d data ISO, :b booleano, :n número. Filtros aceitos: de, ate ou igualdade em qualquer coluna, por exemplo {de:"2026-11-01",ate:"2026-11-30",aluno:"ALUNO_003"}. Use a referência retornada, sem procurar id. Para nomes parciais use campoNome com a coluna da pessoa e nomeContem ou nomeComeca com BUSCA_... . Para vários valores filtre com calcular. Não precisa pedir esquema destas listas.
 ${lists.join("\n")}
 consultar aceita nome e filtros (objeto). Use esquema:true para ver entradas e opções de qualquer leitura. Todas as páginas são lidas automaticamente.
@@ -130,6 +132,14 @@ Escolha a apresentação pela pergunta e pelos dados. Preferências explícitas 
 Gráficos: bar compara, bar-horizontal ordena rankings, line ou area mostram evolução por data ou mês, ring ou pie dividem um total (2 a 8 categorias), stacked empilha e stacked-100 mostra proporções (uma medida em y e a série em split). Use extra para até três medidas na unidade de y ou split para séries, senão extra=[] e split=null. combo combina barras e uma linha em extra. Para ver onde se concentra, heatmap cruza x e split (até 24 por 24).
 Use style=null por padrão. Destaque até três categorias de x. top soma o restante em Outros. Para totais de tabela, use só totals com medidas aditivas, sem segunda tabela nem linha Total manual. status indica situações de pagamento. Em tabelas, rows define linhas iniciais, bars recebe colunas numéricas. Para resumos com 1 a 4 indicadores, use numbers. Cada item aponta para uma coluna de um resultado de uma linha. Podem ser colunas ou resultados diferentes, com compare opcional. Só reúna indicadores de fontes diferentes se cada um já foi conferido na própria lista. Use width=full ou duas peças half seguidas.
 Perfil ${actor.role}. ${time} no fuso de São Paulo (cidade da escola não informada), semestre ${actor.semester}.`;
+}
+
+/** Rows of each semester when there is more than one: totals over them are rarely what was asked. */
+function mixedSemesters({ rows }: Result): Record<string, number> | undefined {
+  const counts: Record<string, number> = {};
+  for (const { semestre } of rows)
+    if (typeof semestre === "string") counts[semestre] = (counts[semestre] ?? 0) + 1;
+  return Object.keys(counts).length > 1 ? counts : undefined;
 }
 
 function categories(result: Result): Record<string, string[]> {

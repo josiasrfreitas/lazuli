@@ -25,7 +25,7 @@ export const enrollments: Source = {
   subject: "matrículas",
   key: "lista_matriculas",
   meaning:
-    "Uma linha por entrada, inclusive futuras e encerradas. Conte alunos distintos. ocupa_vaga vale só hoje.",
+    "Uma linha por entrada, inclusive futuras e encerradas. Conte alunos distintos. ocupa_vaga vale só hoje. Saída vazia não prova que a pessoa segue no semestre seguinte: para uma data ou meta de outro semestre, conte só as linhas com aquele semestre.",
   example: "ocupa_vaga=true",
   date: { column: "data", basis: "event", meaning: "Entrada na turma. Ocupação de hoje." },
   paths: ["classes.roster", "classes.list"],

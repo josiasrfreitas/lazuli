@@ -6,6 +6,15 @@ import {
   namesSomebody,
   personalName,
 } from "./name-parts.js";
+import {
+  classCodeOwner,
+  nicknames,
+  opensName,
+  ordinaryWord,
+  prefixContext,
+  siblingAhead,
+  surnameAfter,
+} from "./name-context.js";
 import { createHmac, randomBytes } from "node:crypto";
 import { personDocuments } from "../students/documents.js";
 import type { TransactionClient } from "@lazuli/db";
@@ -22,6 +31,7 @@ type Entry = {
   maskOnly?: boolean;
   formerNames?: string[];
   related?: Set<string>;
+  guardian?: string | null;
   cpf?: string | null;
   name: string;
   kind: PersonKind | "TURMA" | "DOCUMENTO";
@@ -40,9 +50,10 @@ export async function directory(tx: TransactionClient, sources: Source[]): Promi
     documentNumber: true,
     additionalRg: true,
   };
-  for (const row of await tx.student.findMany({ where, select }))
+  for (const row of await tx.student.findMany({ where, select: { ...select, guardianId: true } }))
     entries.set(row.id, {
       name: row.fullName,
+      guardian: row.guardianId,
       cpf: personDocuments(row).cpf,
       kind: "ALUNO",
       documents: [row.documentNumber, row.additionalRg],
@@ -307,20 +318,30 @@ export class Aliases implements References {
   // source so its authorization and role filters still apply.
   private maskPrefixes(text: string): string {
     return text.replaceAll(
-      /(?<![\p{L}\p{N}_])\p{Lu}[\p{Ll}\p{M}]{1,4}(?![\p{L}\p{M}\p{N}_])/gu,
+      /(?<![\p{L}\p{N}_])[\p{L}\p{M}]{2,6}(?![\p{L}\p{M}\p{N}_])/gu,
       (word: string, index: number) => {
         const before = normalize(text.slice(0, index));
-        const term = normalize(word);
-        if (!prefixContext(term, before)) return word;
-        const match = [...this.entries].some(([id, entry]) => {
-          if (entry.maskOnly || id.startsWith(privatePrefix)) return false;
-          if (entry.kind === "TURMA" || entry.kind === "DOCUMENTO") return false;
-          const first = components(personalName(entry.name))[0];
-          return first && first.length > term.length && first.startsWith(term);
-        });
-        return match ? this.marker("BUSCA_PREFIXO", word) + " [apelido, use nomeComeca]" : word;
+        const written = normalize(word);
+        const term = this.nickname(written) ?? written;
+        if (term === written && !/^\p{Lu}[\p{Ll}\p{M}]{1,4}$/u.test(word)) return word;
+        if (!prefixContext(written, before)) return word;
+        if (!this.opensSomebody(term, word)) return word;
+        return this.search("BUSCA_PREFIXO", { literal: word, term }) + " [apelido, use nomeComeca]";
       },
     );
+  }
+  private opensSomebody(term: string, typed: string): boolean {
+    return [...this.entries].some(([id, entry]) => {
+      if (entry.maskOnly || id.startsWith(privatePrefix)) return false;
+      if (entry.kind === "TURMA" || entry.kind === "DOCUMENTO") return false;
+      const first = components(personalName(entry.name))[0];
+      return first && first.length > typed.length && first.startsWith(term);
+    });
+  }
+  /** "Bia" opens no name of its own: it stands for Beatriz, when the school has one. */
+  private nickname(word: string): string | undefined {
+    const name = nicknames.get(word);
+    return name && this.opensSomebody(name, word) ? name : undefined;
   }
   private previousClasses(text: string, options: Map<string, Set<string>>): void {
     // A short class code is also a stage. Resolve only an explicit return
@@ -346,7 +367,9 @@ export class Aliases implements References {
     }
   }
   private marker(kind: string, literal: string): string {
-    const term = normalize(literal);
+    return this.search(kind, { literal, term: normalize(literal) });
+  }
+  private search(kind: string, { literal, term }: { literal: string; term: string }): string {
     const key = kind + ":" + String(term.length) + ":" + documentKey(term, this.book.salt);
     const label = kind === "BUSCA_PREFIXO" ? "BUSCA" : kind;
     const value =
@@ -402,25 +425,46 @@ export class Aliases implements References {
     if (choices.length === 1) return choices.join("");
     return (
       this.marker("PESSOA_AMBIGUA", literal) +
-      " [Confirme com quem perguntou entre " +
+      " [Escolha entre " +
       choices.join("; ") +
       (narrowed.length > maxChoices ? " e outras opções" : "") +
-      "] [Não deduza a identidade pela ocorrência relatada.]" +
+      "] [Só o que a conversa diz da pessoa (papel, turma, família) distingue. Confira nas leituras. O fato perguntado não identifica ninguém.]" +
       classOwner(before, kinds)
     );
   }
-  private narrow(groups: string[][], { literal, offered, settled }: Mention): string[][] {
+  private narrow(groups: string[][], mention: Mention): string[][] {
     if (groups.length < 2) return groups;
-    const prior = this.byFirstName(groups, { literal, settled });
-    if (!offered?.size) return prior;
+    const { literal, offered } = mention;
     const exact = groups.filter((group) =>
       group.some((id) => compact(this.entries.get(id)!.name) === compact(literal)),
     );
-    if (exact.length === 1) return exact;
+    if (exact.length === 1 && (offered?.size || components(literal).length > 1)) return exact;
+    const prior = this.bySentence(this.byFirstName(groups, mention), mention);
+    if (!offered?.size) return prior;
     const matches = groups.filter((group) =>
       group.some((id) => offered.has(this.book.ids.get(id) ?? "")),
     );
     return matches.length === 1 ? matches : prior;
+  }
+  /** The sentence itself may leave one person: whose sibling it is, or who teaches the class. */
+  private bySentence(groups: string[][], { before, settled }: Mention): string[][] {
+    if (groups.length < 2) return groups;
+    const kept = groups.filter((group) =>
+      group.some((id) => {
+        const { kind, guardian } = this.entries.get(id)!;
+        if (classCodeOwner(before)) return kind === "PROFESSOR";
+        return Boolean(guardian) && siblingAhead(before) && this.guardians(settled).has(guardian!);
+      }),
+    );
+    return kept.length === 1 ? kept : groups;
+  }
+  private guardians(settled: Mention["settled"]): Set<string> {
+    const found = new Set<string>();
+    for (const [id, token] of this.book.ids) {
+      const guardian = settled?.has(token) && this.entries.get(id)?.guardian;
+      if (guardian) found.add(guardian);
+    }
+    return found;
   }
   private byFirstName(
     groups: string[][],
@@ -431,8 +475,7 @@ export class Aliases implements References {
       group.some((id) => {
         const token = this.book.ids.get(id);
         if (!token || !this.book.mentions.has(token) || !settled.has(token)) return false;
-        const first = components(personalName(this.entries.get(id)!.name))[0];
-        return first === normalize(literal);
+        return opensName(literal, personalName(this.entries.get(id)!.name));
       }),
     );
     return matches.length === 1 ? matches : groups;
@@ -488,18 +531,6 @@ function searchMatches(
   }
   return false;
 }
-function prefixContext(term: string, before: string): boolean {
-  if (
-    !/\b(?:[ao]|d[ao]|professora?|profa?\.?|docente|alun[oa]|estudante|responsavel|pagadora?|interessad[oa])$/u.test(
-      before,
-    )
-  )
-    return false;
-  return !/^(?:de|da|do|dos|das|em|na|no|nas|nos|ou|se|ao|aos|um|uma|com|por|sem|para|pra|que|quem|quando|qual|onde|hoje|mes|ano|dia|hora|aula|turma|curso|sala|nota|pago|valor|total|mais|menos|manha|tarde|noite|escola)$/u.test(
-    term,
-  );
-}
-
 /** "A turma do Marcos" usually names who teaches it, but may also name a student. */
 function classOwner(before: string, kinds: ReadonlySet<Entry["kind"] | undefined>): string {
   return /\bturmas? d[oa]$/u.test(before) && !kinds.has("PROFESSOR")
@@ -605,28 +636,25 @@ function matchingTerms(entries: Directory, text: string): Map<string, Set<string
       options.set(key, ids);
     }
   }
-  protectUnmatchedNames(text, options);
+  protectUnmatchedNames(text, { entries, options });
   return options;
 }
 
-function protectUnmatchedNames(text: string, options: Map<string, Set<string>>): void {
-  // If two capitalized components match different records, the complete
-  // name is missing. Never grant or offer the two unrelated lists.
+function protectUnmatchedNames(
+  text: string,
+  { entries, options }: { entries: Directory; options: Map<string, Set<string>> },
+): void {
+  // A known first name followed by a surname nobody of that name has: the complete name is
+  // missing. Never grant or offer the people who only share a part of it.
   for (const [, literal, first, last] of text.matchAll(
-    /(?<![\p{L}\p{M}])(?=((\p{Lu}[\p{Ll}\p{M}]+)\s+(\p{Lu}[\p{Ll}\p{M}]+)(?![\p{L}\p{M}])))/gu,
+    /(?<![\p{L}\p{M}])(?=(([\p{L}\p{M}]+)\s+([\p{L}\p{M}]+)(?![\p{L}\p{M}\p{N}_])))/gu,
   )) {
     const key = compact(literal!);
-    if (!options.has(key) && options.has(compact(first!)) && options.has(compact(last!)))
+    const known = options.get(compact(first!));
+    if (options.has(key) || !known || !surnameAfter(last!)) continue;
+    if ([...known].some((id) => opensName(first!, personalName(entries.get(id)!.name))))
       options.set(key, new Set());
   }
-}
-
-function ordinaryWord({ before, literal }: Mention): boolean {
-  return (
-    (literal === "clara" && /\b(?:de forma|resposta|de maneira)$/u.test(before)) ||
-    (literal === "vitória" && /\buma$/u.test(before)) ||
-    (literal === "rosa" && /\bquadro$/u.test(before))
-  );
 }
 
 function searchTerms(entry: Entry): (string | null)[] {

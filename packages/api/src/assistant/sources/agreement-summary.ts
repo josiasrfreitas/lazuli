@@ -26,6 +26,7 @@ function summarize(rows: Row[]): Row[] {
       dia_semana: first.dia_semana!,
       acordo: first.acordo!,
       tipo_acordo: first.tipo_acordo!,
+      so_adiou: group.every((row) => row.so_adiou),
       negociador: first.negociador!,
       pagador: first.pagador!,
       aluno: first.aluno!,
@@ -51,13 +52,14 @@ export const agreements: Source = {
   key: "lista_acordos",
   subject: "acordos de pagamento",
   meaning:
-    "Um acordo por linha. Saldo e parcelas vencidas contam cada parcela só no último acordo do recorte. Detalhes em lista_parcelas_acordos.",
+    "Um acordo por linha. Saldo e parcelas vencidas contam cada parcela só no último acordo do recorte. so_adiou=true mudou só o vencimento: é adiamento, não parcelamento nem desconto. O saldo já está em lista_parcelas, nunca some as duas. Detalhes em lista_parcelas_acordos.",
   columns: {
     data: detail.data!,
     mes: detail.mes!,
     dia_semana: detail.dia_semana!,
     acordo: detail.acordo!,
     tipo_acordo: detail.tipo_acordo!,
+    so_adiou: detail.so_adiou!,
     negociador: detail.negociador!,
     pagador: detail.pagador!,
     aluno: detail.aluno!,

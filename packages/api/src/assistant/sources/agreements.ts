@@ -11,6 +11,7 @@ import {
   dateLength,
   day,
   field,
+  flag,
   limit,
   person,
   quantity,
@@ -147,7 +148,7 @@ export const agreementInstallments: Source = {
   key: "lista_parcelas_acordos",
   example: "tipo_acordo=parcela",
   meaning:
-    "Uma linha por parcela afetada em cada acordo, inclusive negociações sucessivas da mesma parcela.",
+    "Uma linha por parcela afetada em cada acordo, inclusive negociações sucessivas da mesma parcela. São parcelas que também estão em lista_parcelas: nunca some as duas listas. so_adiou=true mudou só o vencimento, não é parcelamento nem desconto.",
   date: {
     column: "data",
     basis: "snapshot",
@@ -162,6 +163,7 @@ export const agreementInstallments: Source = {
       "Tipo de acordo",
       category(["parcela", "contrato"], { parcela: "Parcela", contrato: "Contrato" }),
     ),
+    so_adiou: field("Só mudou o vencimento", flag),
     negociador: field("Negociador", { ...person, people: negotiators, personKind: "COLABORADOR" }),
     pagador: fields.pagador!,
     aluno: fields.aluno!,
@@ -205,6 +207,7 @@ export const agreementInstallments: Source = {
         ...calendarDate(event.effectiveDate.toISOString().slice(0, dateLength)),
         acordo: references.token(event.id),
         tipo_acordo: event.kind,
+        so_adiou: event.kind === "parcela" && event.reduction === 0 && event.newDueDate !== null,
         negociador: references.token(event.actorId, "negociador"),
         pagador: row.pagador!,
         aluno: row.aluno!,

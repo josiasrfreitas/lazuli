@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createChatLanguageModel } from "@lazuli/integrations/chat-model";
+import { createOfflineAssistantModel } from "@lazuli/integrations/chat-model";
 import { CalculationError } from "../../src/assistant/codes.js";
 import { answerLog, logAnswer } from "../../src/assistant/diagnostics.js";
 import { createAssistant } from "../../src/assistant/engine.js";
@@ -98,8 +98,7 @@ void test("records what an answer did without a word of it", async () => {
     ),
   ];
   const bodies: string[] = [];
-  const model = createChatLanguageModel("gpt-6.1-terra", {
-    source: { OPENAI_API_KEY: "fake" },
+  const model = createOfflineAssistantModel("gpt-6.1-terra", {
     shareTraffic: false,
     fetch: (_url, init) => {
       bodies.push(serializedBody(init?.body));
@@ -156,8 +155,7 @@ async function run(
 ): Promise<AnswerEvent[]> {
   const steps = script();
   let sent = 0;
-  const model = createChatLanguageModel("gpt-6.1-terra", {
-    source: { OPENAI_API_KEY: "fake" },
+  const model = createOfflineAssistantModel("gpt-6.1-terra", {
     shareTraffic: false,
     fetch: () => steps[sent++]!,
   });
