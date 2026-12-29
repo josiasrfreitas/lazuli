@@ -5,7 +5,7 @@ import type { FinanceDatabase } from "./shared.js";
  * What the import wrote to make an installment match the money already received for it. It never
  * said which receipt it was for, but it is no agreement: without that money, it means nothing.
  */
-const IMPORT_MATCHES = [
+export const IMPORT_MATCHES = [
   "Conciliação da parcela quitada pelo valor registrado na origem",
   "Conciliação de mensalidade quitada pelo valor registrado na origem",
 ];
@@ -53,7 +53,7 @@ export function withoutLeftovers<Row extends Entry>(
 export const matchesImportSql = (entry: string): string => `(
   ${entry}.role is null and ${entry}.payment_allocation_id is null
   and (${IMPORT_MATCHES.map((start) => `${entry}.reason like '${start}%'`).join(" or ")})
-)`;
+) is true`;
 
 /** True for a leftover; `entry` is how the query calls its "InstallmentAdjustment". */
 export const leftoverSql = (entry: string): string => `(
@@ -91,7 +91,7 @@ export const leftoverSql = (entry: string): string => `(
       and held.deleted_at is null and held_payment.deleted_at is null
       and (returned.cancelled is not true or held.amount_cents > returned.cents)
   )
-)`;
+) is true`;
 
 /**
  * Takes them out for good before anything is written, or the next receipt would bring them back.

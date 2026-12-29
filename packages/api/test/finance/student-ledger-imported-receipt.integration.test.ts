@@ -97,17 +97,66 @@ void test("cancelled on the installment list, it owes the full price", async () 
   });
 });
 
-void test("taking it out and undoing leaves it settled as it was imported", async () => {
+for (const cents of [21_000, 22_000, 26_000])
+  void test(`${cents} imported, taken out and undone, twice, always says the same`, async () => {
+    await scenario(contract, async (scene) => {
+      const id = scene.ids[0]!;
+      await imported(scene, { cents });
+      const page = await ledgerPage(scene);
+      const before = page.charge(id);
+      for (let turn = 0; turn < 2; turn += 1) {
+        await takeOut(page, id);
+        assert.deepEqual(offered(page, id), NEVER_RECEIVED);
+        await page.revert(page.ledger.changes.at(-1)!.id);
+        assert.deepEqual(page.charge(id), before);
+        assert.equal(await listed(scene, page), 0);
+      }
+    });
+  });
+
+void test("raised by hand to the same amount, undoing keeps what was typed", async () => {
+  await scenario(contract, async (scene) => {
+    const id = scene.ids[0]!;
+    await imported(scene, { cents: 26_000 });
+    const page = await ledgerPage(scene);
+    await takeOut(page, id);
+    await page.change(id, { cents: 26_000 });
+    await page.receive({ id, on: PAID_ON, cents: 26_000, answer: "forgive" });
+    await takeOut(page, id);
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    assert.equal(page.charge(id).cents, 26_000);
+    await takeOut(page, id);
+    assert.equal(page.charge(id).cents, 26_000);
+  });
+});
+
+void test("a discount without a reason still counts once its receipt is cancelled", async () => {
+  await scenario(contract, async (scene) => {
+    const id = scene.ids[0]!;
+    await pay(scene, { id, date: PAID_ON, cents: 22_000 });
+    await scene.tx.installmentAdjustment.create({
+      data: { installmentId: id, type: "DISCOUNT", amountCents: -3_000 },
+    });
+    const { id: paymentId } = await scene.tx.paymentEntry.findFirstOrThrow({
+      where: { allocations: { some: { installmentId: id } } },
+    });
+    await giveBack(scene, { id: paymentId, amountCents: 22_000 });
+    const page = await ledgerPage(scene);
+    assert.equal(await listed(scene, page), 22_000);
+    assert.equal(page.charge(id).own.discount, 3_000);
+  });
+});
+
+void test("the preview of taking it out says the full price", async () => {
   await scenario(contract, async (scene) => {
     const id = scene.ids[0]!;
     await imported(scene, { cents: 22_000 });
     const page = await ledgerPage(scene);
-    const before = page.charge(id);
+    const seen = await page.preview({ id, change: { receipts: [], settled: null } });
+    const charge = seen.charges.find((row) => row.id === id)!;
     await takeOut(page, id);
-    await page.revert(page.ledger.changes.at(-1)!.id);
-    assert.equal(await listed(scene, page), 0);
-    assert.deepEqual(page.charge(id).own, before.own);
-    assert.equal(page.charge(id).cents, before.cents);
+    assert.deepEqual({ ...charge, own: page.charge(id).own }, page.charge(id));
+    assert.deepEqual(charge.own, page.charge(id).own);
   });
 });
 

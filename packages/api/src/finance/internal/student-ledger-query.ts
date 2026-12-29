@@ -393,7 +393,7 @@ const chargesJson = ({ chargeIds }: Pick<Reader, "chargeIds">): Prisma.Sql => Pr
           'role', entry.role,
           'receiptId', entry.payment_allocation_id,
           'chargeOnly', entry.charge_only,
-          'imported', ${Prisma.raw(matchesImportSql("entry"))} is true,
+          'imported', (${Prisma.raw(matchesImportSql("entry"))}),
           'on', coalesce(
             entry.effective_date, (entry.created_at at time zone 'America/Sao_Paulo')::date
           ),
