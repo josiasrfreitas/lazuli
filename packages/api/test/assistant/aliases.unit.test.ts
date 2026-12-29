@@ -251,6 +251,8 @@ void it("distinguishes a teacher implied by class ownership from students with t
     assert.doesNotMatch(question, /Daniel/u);
   }
   assert.match(people.mask("o professor Inexistente"), /Nenhum docente com esse nome/u);
+  assert.match(people.mask("a turma do Daniel tá aí?"), /Diga isso primeiro/u);
+  assert.doesNotMatch(people.mask("qual a turma do Daniel?"), /Diga isso primeiro/u);
   assert.match(people.mask("a mensalidade do Daniel"), /PESSOA_AMBIGUA_/u);
   entries.set("teacher", { name: "Daniel Carvalho", kind: "PROFESSOR" });
   // With a teacher of that name the class may still be a student's, so every option stays.

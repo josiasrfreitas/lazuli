@@ -8,6 +8,7 @@ import {
 } from "./name-parts.js";
 import {
   classCodeOwner,
+  classOwner,
   nicknames,
   noTeacher,
   opensName,
@@ -537,13 +538,6 @@ function searchMatches(
   }
   return false;
 }
-/** "A turma do Marcos" usually names who teaches it, but may also name a student. */
-function classOwner(before: string, kinds: ReadonlySet<Entry["kind"] | undefined>): string {
-  return /\bturmas? d[oa]$/u.test(before) && !kinds.has("PROFESSOR")
-    ? " [Nenhum docente com esse nome entre os professores disponíveis. Se a frase fala de quem dá aula, diga isso primeiro.]"
-    : "";
-}
-
 function roleAtEnd(
   before: string,
   kinds: ReadonlySet<Entry["kind"] | undefined>,

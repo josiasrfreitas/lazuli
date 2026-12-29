@@ -81,3 +81,13 @@ export function withoutBrackets(text: string): string {
 
 export const noTeacher =
   " [sem correspondência como PROFESSOR. Nenhum docente com esse nome entre os professores disponíveis.]";
+
+/** "A turma do Marcos" usually names who teaches it, but may also name a student. */
+export function classOwner(before: string, kinds: ReadonlySet<string | undefined>): string {
+  if (!/\bturmas? d[oa]$/u.test(before) || kinds.has("PROFESSOR")) return "";
+  const missing = " [Nenhum docente com esse nome entre os professores disponíveis.";
+  // Asking which class somebody is in speaks of a student.
+  return /\b(?:qual|que)(?: e| eh)?(?: a)? turma d[oa]$/u.test(before)
+    ? missing + "]"
+    : missing + " Diga isso primeiro, antes de oferecer as opções.]";
+}
