@@ -10,6 +10,7 @@ import {
   openPage,
   panel,
   said,
+  submit,
 } from "../support/student-finance-page.js";
 import { OPEN, chargeId, paid, studentLedger } from "../support/student-ledger.js";
 
@@ -20,7 +21,7 @@ const PART = "Devolver só uma parte";
 const MISTAKE = "Foi lançado errado";
 const text = (): string => said(panel());
 const buttons = (): string[] => [...panel().querySelectorAll("button")].map((item) => said(item));
-const foot = (): string => said(panel().querySelector("footer")!);
+const foot = (): string => said(panel().querySelector("footer"));
 const chosen = (): string[] =>
   [...panel().querySelectorAll("[data-way][aria-pressed=true]")].map((item) => said(item));
 const escape = (): Promise<void> =>
@@ -104,7 +105,7 @@ void test("Escape closes the box first, and only then the panel", async () => {
   await escape();
   assert.deepEqual(chosen(), []);
   assert.match(foot(), /Ver mensalidade de/u);
-  assert.equal(said(document.activeElement!), ALL);
+  assert.equal(said(document.activeElement), ALL);
   await escape();
   assert.doesNotMatch(said(document.body), /Retirar recebimento/u);
 });
@@ -112,12 +113,10 @@ void test("Escape closes the box first, and only then the panel", async () => {
 void test("part of the money goes back with its reason, in one save", async () => {
   const saved = await openPaid();
   await settle(() => press(PART));
-  const confirm = (): HTMLButtonElement =>
-    panel().querySelector<HTMLButtonElement>("button[type=submit]")!;
-  assert.equal(confirm().disabled, true);
+  assert.equal(submit().disabled, true);
   await fill("Valor devolvido", "3000");
   await fill("Motivo", "Aula cancelada");
-  await waitFor("the result", () => !confirm().disabled);
+  await waitFor("the result", () => !submit().disabled);
   await settle(() => press("Confirmar"));
   await waitFor("the save", () => saved.length === 1);
   assert.deepEqual(

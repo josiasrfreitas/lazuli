@@ -9,6 +9,7 @@ import {
   takesMoney,
   withoutAgreedFees,
   type Charge,
+  type StandingFees,
 } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
@@ -24,6 +25,17 @@ import { chargeLabel, nameOf, type Told } from "./texts";
 import styles from "./panel.module.css";
 
 const TYPING_MS = 250;
+
+type Asked = Pick<Parameters<typeof useHeldPreview>[0], "charge" | "receipts" | "refunds">;
+const isFilled = ({ charge, receipts, refunds }: Asked): boolean =>
+  receipts.every(
+    ({ id, on, cents }) =>
+      on !== "" &&
+      // One already given back keeps holding nothing.
+      (cents > 0 ||
+        Boolean(refunds) ||
+        charge.receipts.some((row) => row.id === id && row.cents === 0)),
+  );
 
 export type HeldPreview = {
   after: StudentLedger | null;
@@ -74,24 +86,16 @@ export function useHeldPreview(input: {
     const timer = setTimeout(() => setAsked(request), TYPING_MS);
     return () => clearTimeout(timer);
   }, [request]);
-  const valid = receipts.every(
-    ({ id, on, cents }) =>
-      on !== "" &&
-      // One already given back keeps holding nothing.
-      (cents > 0 ||
-        Boolean(input.refunds) ||
-        charge.receipts.some((row) => row.id === id && row.cents === 0)),
-  );
-  const active = changed && valid;
+  const active = changed && isFilled(input);
+  const enabled = active && asked === request;
   const query = trpc.finance.previewStudentLedger.useQuery(asked, {
     // What was asked before the last change has no use anymore.
-    enabled: active && asked === request,
+    enabled,
     retry: false,
     staleTime: 0,
     gcTime: 0,
   });
-  if (!active || asked !== request || query.isFetching)
-    return { after: null, refused: null, waiting: active };
+  if (!enabled || query.isFetching) return { after: null, refused: null, waiting: active };
   return { after: query.data ?? null, refused: query.error?.message ?? null, waiting: false };
 }
 
@@ -137,12 +141,41 @@ const fixedOf = (last: Charge["receipts"][number] | undefined, today: string): F
   method: last?.method ?? null,
 });
 
-function didWords(charge: Charge, told: Told, fixed: { cents: number; on: string } | null): string {
+function didWords(
+  charge: Charge,
+  { told, fixed }: { told: Told; fixed: { cents: number; on: string } | null },
+): string {
   const label = chargeLabel(charge, told).toLowerCase();
   return fixed
     ? formatMessage(copyPt.ledgerDidCorrectReceipt, money(fixed.cents), date(fixed.on), label)
     : formatMessage(copyPt.ledgerDidWithdraw, label);
 }
+
+/** What happens to the agreement made with the receipt that is fixed, or taken back. */
+function AgreedWith({
+  fees,
+  typing,
+}: {
+  fees: StandingFees;
+  typing: boolean;
+}): ReactElement | null {
+  if (typing) return <FeesStay fees={fees} />;
+  const undone = undoneWords(fees);
+  return undone ? <p className={styles.quiet}>{undone}</p> : null;
+}
+
+const DEEDS = {
+  fix: {
+    action: copyPt.saveCorrection,
+    title: copyPt.ledgerCorrectReceipt,
+    tone: "primary",
+  },
+  withdraw: {
+    action: copyPt.ledgerWithdraw,
+    title: copyPt.ledgerWithdraw,
+    tone: "destructive",
+  },
+} as const;
 
 export function HeldReceiptPanel({
   charge,
@@ -164,7 +197,10 @@ export function HeldReceiptPanel({
   const receipts = typing
     ? charge.receipts.map((row) => (row === last ? { ...row, ...fixed, cents } : row))
     : charge.receipts.filter((row) => row !== last);
-  const text = didWords(charge, ledger, typing ? { cents, on: fixed.on } : null);
+  const text = didWords(charge, {
+    told: ledger,
+    fixed: typing ? { cents, on: fixed.on } : null,
+  });
   const preview = useHeldPreview({ charge, receipts, text, refunds: null });
   const { refused } = preview;
   const fees = useMemo(
@@ -176,13 +212,11 @@ export function HeldReceiptPanel({
     () => (preview.after && !typing ? withoutAgreedFees(preview.after, fees) : preview.after),
     [preview.after, typing, fees],
   );
-  const undone = undoneWords(fees);
-  const title = copyPt.ledgerWithdraw;
   useProposal(after);
   const sentence = owedWords(preview, { id: charge.id, today });
   return (
     <Panel
-      action={typing ? copyPt.saveCorrection : title}
+      {...DEEDS[deed]}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       onSubmit={() => {
         if (after) save(after, { text: typing ? text : didUndoWords(fees, text), after: onDone });
@@ -190,16 +224,13 @@ export function HeldReceiptPanel({
       ready={after !== null}
       saves
       sentence={refused ? <span className={styles.failed}>{refused}</span> : sentence}
-      title={typing ? copyPt.ledgerCorrectReceipt : title}
-      tone={typing ? "primary" : "destructive"}
     >
       {tabs}
       {typing ? (
         <FixedFields set={(patch) => setFixed((now) => ({ ...now, ...patch }))} value={fixed} />
       ) : null}
       <p className={styles.quiet}>{copyPt.ledgerReceiptHeld}</p>
-      {typing ? <FeesStay fees={fees} /> : null}
-      {!typing && undone ? <p className={styles.quiet}>{undone}</p> : null}
+      <AgreedWith fees={fees} typing={typing} />
     </Panel>
   );
 }

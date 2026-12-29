@@ -194,18 +194,25 @@ export function ReceivePanel({
       <Amounts form={form} />
       <Sum form={form} onUndoRefund={onUndoRefund} saved={saved} />
       <Meaning form={form} />
-      {editing ? (
-        <FeesStay
-          fees={feesAgreedWith(ledger, {
-            chargeId: saved.id,
-            receiptId: saved.receipts.at(-1)?.id,
-          })}
-        />
-      ) : null}
+      <AgreedStays charge={saved} editing={editing} />
       {form.onlyCredit ? null : <MoreFacts form={form} />}
       <Unusual form={form} />
     </Panel>
   );
+}
+
+/** Correcting a receipt keeps what was agreed with it. */
+function AgreedStays({
+  charge: { id, receipts },
+  editing,
+}: {
+  charge: Charge;
+  editing: boolean;
+}): ReactElement | null {
+  const ledger = useLedger();
+  if (!editing) return null;
+  const receiptId = receipts.at(-1)?.id;
+  return <FeesStay fees={feesAgreedWith(ledger, { chargeId: id, receiptId })} />;
 }
 
 const lacksReason = ({ oneOff, reason }: ReceiptForm): boolean =>

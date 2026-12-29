@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { Button } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
@@ -352,6 +352,18 @@ type BoxProps = {
   /** Taking it back changes what came after it, so the result is shown first. */
   onWithdraw: () => void;
 };
+/** Closed with the keyboard, the person is back on the button that opened the box. */
+function useFocusBack(returning: Returning | null): RefObject<HTMLDivElement | null> {
+  const buttons = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef<Returning | null>(null);
+  useEffect(() => {
+    if (!returning && wasOpen.current && document.activeElement === document.body)
+      buttons.current?.querySelector<HTMLElement>(`[data-way=${wasOpen.current}]`)?.focus();
+    wasOpen.current = returning;
+  }, [returning]);
+  return buttons;
+}
+
 /** The ways money leaves the charge. A mistake never happened, so it goes at once. */
 function TakeBack({ box, ...props }: BoxProps): ReactElement {
   const { charge, returning, onReturning } = props;
@@ -362,14 +374,7 @@ function TakeBack({ box, ...props }: BoxProps): ReactElement {
   const { refunds } = accountOf(ledger, charge).history;
   const hadPart = refunds.some(({ sourceId }) => sourceId === last?.id);
   const mistake = useMistake(charge);
-  const buttons = useRef<HTMLDivElement>(null);
-  const wasOpen = useRef<Returning | null>(null);
-  useEffect(() => {
-    // Closed with the keyboard, the person is back on the button that opened it.
-    if (!returning && wasOpen.current && document.activeElement === document.body)
-      buttons.current?.querySelector<HTMLElement>(`[data-way=${wasOpen.current}]`)?.focus();
-    wasOpen.current = returning;
-  }, [returning]);
+  const buttons = useFocusBack(returning);
   const [canceling, setCanceling] = useState(false);
   const withdraw = (): void => {
     onReturning(null);
@@ -402,10 +407,7 @@ function TakeBack({ box, ...props }: BoxProps): ReactElement {
           <WayBack label={copyPt.ledgerWrongReceipt} onPress={withdraw} />
         </div>
         {returning && box ? <ReturnFields key={returning}>{box}</ReturnFields> : null}
-        {mistake.held || hadPart || !mistake.words ? null : (
-          <p className={styles.quiet}>{mistake.words}</p>
-        )}
-        {hadPart ? <FeesStay fees={mistake.fees} /> : null}
+        <IfMistaken hadPart={hadPart} mistake={mistake} />
       </div>
       {canceling && payment ? (
         <PaymentReversalDialog
@@ -416,6 +418,18 @@ function TakeBack({ box, ...props }: BoxProps): ReactElement {
       ) : null}
     </div>
   );
+}
+
+/** What "Foi lançado errado" leaves, told before anybody presses it. */
+function IfMistaken({
+  mistake: { held, words, fees },
+  hadPart,
+}: {
+  mistake: Mistake;
+  hadPart: boolean;
+}): ReactElement | null {
+  if (hadPart) return <FeesStay fees={fees} />;
+  return held || !words ? null : <p className={styles.quiet}>{words}</p>;
 }
 
 const FIRST_FIELD = "input, [role=combobox]";

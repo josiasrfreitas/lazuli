@@ -259,7 +259,7 @@ function PartProof({
 }): ReactElement {
   const [fileError, setFileError] = useState<string | null>(null);
   return (
-    <p className={styles.quiet}>
+    <div className={styles.quiet}>
       {file ? (
         <>
           {file.name}{" "}
@@ -277,7 +277,7 @@ function PartProof({
         />
       )}
       {fileError ? <span className={styles.failed}> {fileError}</span> : null}
-    </p>
+    </div>
   );
 }
 

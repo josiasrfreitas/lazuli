@@ -267,7 +267,7 @@ function agreedLedger(): ReturnType<typeof studentLedger> {
     charges: [pair(late, received), pair(next, { ...next, own }), pair(last, { ...last, own })],
   };
   return studentLedger([received, { ...next, own }, { ...last, due: "2027-02-15", own }], {
-    changes: [change] as unknown as ReturnType<typeof studentLedger>["changes"],
+    changes: [change] as object as ReturnType<typeof studentLedger>["changes"],
   });
 }
 void test("a receipt that was a mistake takes back what was agreed with it", async () => {
