@@ -84,8 +84,11 @@ export const reachedEnd = ({ end, lastDue }: Fix, last: string | undefined): str
 const lastOf = (rows: readonly Charge[]): string => byDate(rows).at(-1)?.due ?? "";
 export const openIn = (state: SheetState): Charge[] =>
   tuitionIn(state.rows).filter((row) => !isLocked(state, row));
-/** The first one that can still change its date. */
-export const firstOpen = (state: SheetState): string => openIn(state)[0]?.due ?? "";
+/** What a change of the whole contract reaches: an overdue one only changes by itself. */
+const comingIn = (state: SheetState): Charge[] =>
+  tuitionIn(state.rows).filter((row) => !isKept(state, row));
+/** The first one still to come. */
+export const firstOpen = (state: SheetState): string => comingIn(state)[0]?.due ?? "";
 
 function keyOf({ source, terms }: ContractOnRecord): string {
   const { rows, endsOn } = source;
@@ -157,13 +160,13 @@ export function contractSheet(
 
 type Plan = { first: string; count: number };
 /**
- * What is still open laid out again: another first date moves all of it, and another number takes
- * the last ones out or adds after them. What was paid or negotiated stays where it is.
+ * What is still to come laid out again: another first date moves all of it, and another number
+ * takes the last ones out or adds after them. What was paid, negotiated or is owed stays.
  */
 export function refit(state: SheetState, { first, count }: Plan): SheetState {
-  const open = openIn(state);
-  const locked = tuitionIn(state.rows).length - open.length;
-  const wanted = Math.max(0, Math.min(MAX_COUNT, count) - locked);
+  const open = comingIn(state);
+  const staying = tuitionIn(state.rows).length - open.length;
+  const wanted = Math.max(0, Math.min(MAX_COUNT, count) - staying);
   const moves = open.length > 0 && first !== "" && first !== open[0]?.due;
   const kept = open.slice(0, wanted).map((row, index) => {
     if (!moves) return row;

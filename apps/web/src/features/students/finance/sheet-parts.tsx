@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, type ReactElement, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import Link from "next/link";
 import { Input, Switch } from "@lazuli/ui";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
@@ -199,6 +199,14 @@ export function MainFields({
   const { typing } = counting;
   const count = tuitionIn(state.rows).length;
   const evening = useEvening(state, setState);
+  // On the way to 12 there is a 1, which would take out installments that are staying.
+  const uncounted = useRef<SheetState | null>(null);
+  const recount = (next: number): void => {
+    if (typing === null) uncounted.current = state.fix ? state : null;
+    const from = uncounted.current ?? state;
+    const first = from.fix ? firstOpen(from) : firstOf(from);
+    evening.write(recounted(from, { first, count: next }));
+  };
   return (
     <div>
       <div className={styles.three}>
@@ -210,14 +218,7 @@ export function MainFields({
               count={count}
               id={id}
               disabled={state.fix?.chargeable === false}
-              onCount={(next) =>
-                evening.write(
-                  recounted(state, {
-                    first: state.fix ? firstOpen(state) : firstOf(state),
-                    count: next,
-                  }),
-                )
-              }
+              onCount={recount}
             />
           )}
         </Field>

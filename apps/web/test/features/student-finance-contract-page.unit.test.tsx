@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import { press, settle, waitFor } from "../support/trpc-dom.js";
 import { closePage, fillIn, openCharge, openPage, said } from "../support/student-finance-page.js";
 import { contractOf } from "../support/student-contract.js";
-import { studentLedger } from "../support/student-ledger.js";
+import { paid, studentLedger, tuition } from "../support/student-ledger.js";
 
 afterEach(closePage);
 
@@ -49,4 +49,33 @@ void test("correcting instead of deleting opens the same sheet", async () => {
   await openPage(() => studentLedger(), { answers: answers() });
   await openCharge("11/01/2027");
   assert.ok(document.querySelector("aside"));
+});
+
+void test("the first digit of another number of installments takes none of them out", async () => {
+  const total = studentLedger([
+    paid(1, { due: "2026-12-10" }),
+    ...[1, 2, 3, 4, 5].map((month) => tuition(month + 1, { due: `2027-0${month}-10` })),
+  ]);
+  const [enrollment] = total.enrollments;
+  const ledger = { ...total, enrollments: [{ ...enrollment!, byTotal: true as const }] };
+  const { source, terms } = contractOf(ledger, { pricedByTotal: true });
+  await openPage(() => ledger, {
+    answers: {
+      ...answers(),
+      "finance.contractRestructureSchedule": source,
+      "finance.contractTerms": terms,
+    },
+  });
+  await settle(() => press("Editar contrato"));
+  await ready();
+  for (const value of ["1", "12"]) await fillIn(sheet(), { label: "Parcelas", value });
+  assert.equal(sheet().querySelectorAll("tbody tr").length, 12);
+  assert.match(said(sheet()), /R\$ 1\.500,00/u);
+  assert.doesNotMatch(said(sheet()), /R\$ 3\.000,00/u);
+  // Back to the number there was, nothing has changed at all.
+  await fillIn(sheet(), { label: "Parcelas", value: "6" });
+  const review = [...sheet().querySelectorAll("button")].find(
+    (it) => said(it) === "Revisar mudanças",
+  )!;
+  assert.equal(review.disabled, true);
 });

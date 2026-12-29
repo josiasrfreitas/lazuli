@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { byDate } from "@lazuli/domain/student-ledger";
 import {
   contractSheet,
+  firstOpen,
   openIn,
   rebased,
   withScholarship,
@@ -13,6 +14,7 @@ import { recounted, toTotal, withTotal } from "../../src/features/students/finan
 import {
   moved,
   removed,
+  replan,
   withAmount,
   withTerms,
   type SheetState,
@@ -97,7 +99,7 @@ void test("reais are never refused nor off by a cent, whatever the tuition", () 
 });
 
 void test("fewer installments take out the last, and more go after it", () => {
-  const plan = { first: "2026-11-10" };
+  const plan = { first: "2027-01-10" };
   const fewer = sent((state) => recounted(state, { ...plan, count: 4 }));
   assert.deepEqual(fewer.operations, [{ type: "REMOVE", installmentId: chargeId(5) }]);
   const more = sent((state) => recounted(state, { ...plan, count: 7 }));
@@ -107,6 +109,20 @@ void test("fewer installments take out the last, and more go after it", () => {
       ["2027-04-10", 25_000],
       ["2027-05-10", 25_000],
     ],
+  );
+});
+
+void test("another date and another number never reach the overdue", () => {
+  const { initial } = opened();
+  assert.equal(firstOpen(initial), "2027-01-10");
+  assert.deepEqual(sent((state) => replan(state, { first: "2027-01-20", count: 5 })).operations, [
+    // From the first one to come on.
+    { type: "SHIFT", installmentId: chargeId(3), dueDay: 20 },
+  ]);
+  const fewer = sent((state) => recounted(state, { first: "2027-01-10", count: 1 }));
+  assert.deepEqual(
+    fewer.operations.map((row) => row.type === "REMOVE" && row.installmentId),
+    [chargeId(3), chargeId(4), chargeId(5)],
   );
 });
 
