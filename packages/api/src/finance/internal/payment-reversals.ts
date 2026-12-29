@@ -10,7 +10,6 @@ import { settleCancellation, settleRefund } from "./payment-cancellation.js";
 import { moneyBRL, sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { inLedgerHistory } from "./student-ledger-outside.js";
 import {
-  lockReversedContracts,
   reversalConsequences,
   settleReversedTuition,
   type ReversalConsequence,
@@ -288,10 +287,6 @@ export async function reversePayment(input: {
     where: { commandId: values.commandId },
   });
   if (existing) return existingResult(existing, values);
-  await database.$queryRaw`
-    SELECT id FROM "PaymentEntry" WHERE id = ${values.paymentEntryId}::uuid FOR UPDATE
-  `;
-  await lockReversedContracts(input);
   const reversed = new Set(values.allocations.map((row) => row.paymentAllocationId));
   const paid = await database.paymentAllocation.findMany({
     where: { id: { in: [...reversed] }, paymentEntryId: values.paymentEntryId, deletedAt: null },
@@ -305,7 +300,14 @@ export async function reversePayment(input: {
     now: input.now,
     text: (what: string): string => reversalSentence(values, what),
   };
-  return inLedgerHistory(change, () => reverseHeld(input, reversed));
+  // The student and the contracts are held first, as in every other change: a termination in progress
+  // finishes before the money goes back, and nobody waits for the payment holding what it needs.
+  return inLedgerHistory(change, async () => {
+    await database.$queryRaw`
+      SELECT id FROM "PaymentEntry" WHERE id = ${values.paymentEntryId}::uuid FOR UPDATE
+    `;
+    return reverseHeld(input, reversed);
+  });
 }
 
 function reversalSentence(
