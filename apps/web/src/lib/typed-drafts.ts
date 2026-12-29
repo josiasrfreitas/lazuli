@@ -47,9 +47,19 @@ function draftsOf(owner: string): Drafts {
 function warn(event: BeforeUnloadEvent): void {
   event.preventDefault();
 }
+/** A file cannot be written in the browser, so it goes even when the rest of what was typed stays. */
+const holdsFile = (value: TypedValue): boolean =>
+  value instanceof File ||
+  (typeof value === "object" &&
+    value !== null &&
+    Object.values(value).some((part: TypedValue) => holdsFile(part)));
+const isLostOnReload = (draft: TypedDraft | undefined): boolean =>
+  draft !== undefined && (draft.inMemory === true || holdsFile(draft.value));
 /** The browser asks first only when a form on the screen has what loading again would lose. */
 function guard(): void {
-  const loses = [...openForms].some(({ owner, key }) => owners.get(owner)?.get(key)?.inMemory);
+  const loses = [...openForms].some(({ owner, key }) =>
+    isLostOnReload(owners.get(owner)?.get(key)),
+  );
   // Added twice it is still one.
   if (loses) globalThis.addEventListener("beforeunload", warn);
   else globalThis.removeEventListener("beforeunload", warn);

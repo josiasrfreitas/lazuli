@@ -97,6 +97,31 @@ void test("a receipt half typed is kept by the browser, so nothing is asked", as
   assert.equal(asksToLeave(), false);
 });
 
+/** Chooses it in the field the button opens. */
+const attach = (): Promise<void> =>
+  settle(() => {
+    const input = panel().querySelector<HTMLInputElement>("input[type=file]")!;
+    const files = [new File(["%PDF-1.4"], "comprovante.pdf", { type: "application/pdf" })];
+    Object.defineProperty(input, "files", { configurable: true, value: files });
+    input.dispatchEvent(new globalThis.window.Event("change", { bubbles: true }));
+  });
+void test("a proof attached is not kept by the browser, so it asks while the receipt is open", async () => {
+  await openPage(() => studentLedger());
+  await openCharge("10/02/2027");
+  await fill("Valor recebido", "2500");
+  assert.equal(asksToLeave(), false);
+  await attach();
+  assert.match(said(panel()), /comprovante\.pdf/u);
+  assert.equal(asksToLeave(), true);
+  await settle(() => press("Fechar"));
+  assert.equal(asksToLeave(), false);
+  await openCharge("10/02/2027");
+  assert.match(said(panel()), /comprovante\.pdf/u);
+  assert.equal(asksToLeave(), true);
+  await settle(() => press("Remover comprovante"));
+  assert.equal(asksToLeave(), false);
+});
+
 const sheet = (): HTMLElement | null => document.querySelector("[role=dialog] form");
 const monthly = (): string =>
   document.querySelector<HTMLInputElement>("#mensalidade")?.value.replaceAll("\u00A0", " ") ?? "";
