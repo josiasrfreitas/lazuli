@@ -114,7 +114,7 @@ void test("the line takes off the discount in force, as the panel does, whoever 
 void test("what was let go of a charge paid in part is said beside it and in the history", async () => {
   const closed = { ...partly, settled: { ...NOTHING_SETTLED, forgiven: 15_000 } };
   await openPage(() => studentLedger([closed]));
-  assert.match(said(rowOf("10/12/2026")), /Parcialmente paga R\$ 150,00 dispensados/u);
+  assert.match(said(rowOf("10/12/2026")), /Paga desconto avulso de R\$ 150,00/u);
   const lines = changeLines(
     {
       enrollments: [],

@@ -1,6 +1,7 @@
 "use client";
 import type { ReactElement, ReactNode } from "react";
 import {
+  enrollmentOf,
   lastHeld,
   statementOf,
   type Account,
@@ -10,6 +11,7 @@ import type { StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { discountReason } from "./reason";
 import { RefundFacts } from "./refund-facts";
 import { ReceiptProofs } from "./receipt-proofs";
 import { useLedger, useStore } from "./store";
@@ -44,6 +46,10 @@ function cameIn(
   });
 }
 
+/** What the end of the enrollment lets go is no discount that somebody gave. */
+const labelOf = (kind: Kind, ended: boolean): string =>
+  kind === "forgiven" && !ended ? copyPt.ledgerOneOffDiscount : ROW_LABEL[kind];
+
 type Ways = {
   /** The receipt that the panel is about to record. */
   entering?: string | undefined;
@@ -51,8 +57,9 @@ type Ways = {
   onFix?: (() => void) | undefined;
   onUndoRefund?: UndoRefund | undefined;
 };
-const line = ({ kind, cents }: { kind: Kind; cents: number }): ReactElement => (
-  <Entry key={kind} label={ROW_LABEL[kind]}>
+type Plain = { kind: Kind; cents: number; label: string };
+const line = ({ kind, cents, label }: Plain): ReactElement => (
+  <Entry key={kind} label={label}>
     {kind === "agreed" ? money(cents) : signed(cents)}
   </Entry>
 );
@@ -172,11 +179,17 @@ export function ChargeStatement({
   today: string;
   total: string;
 }): ReactElement {
-  const { details } = useLedger();
+  const ledger = useLedger();
+  const { details } = ledger;
+  const { charge } = account;
+  const ended = Boolean(enrollmentOf(charge, ledger.enrollments)?.endedOn);
+  const reason = discountReason(ledger, charge.id);
   const { rows, left } = statementOf(account, today);
   const came = cameIn(account, { rows, payments: details.payments });
   const plain = rows.flatMap(({ kind, cents }) =>
-    kind === "received" || kind === "returned" ? [] : [{ kind, cents }],
+    kind === "received" || kind === "returned"
+      ? []
+      : [{ kind, cents, label: labelOf(kind, ended) }],
   );
   const moved = came.flatMap(({ cents, returned }) => [
     { cents: -cents },
@@ -198,6 +211,11 @@ export function ChargeStatement({
       ))}
       {extra > 0 ? <Entry label={copyPt.ledgerExcess}>{signed(extra)}</Entry> : null}
       {plain.filter(({ kind }) => !FIRST.has(kind)).map((row) => line(row))}
+      {reason ? (
+        <small className={styles.quiet}>
+          {formatMessage(copyPt.ledgerDiscountBecause, reason)}
+        </small>
+      ) : null}
       <Entry label={total} strong>
         {money(left)}
       </Entry>

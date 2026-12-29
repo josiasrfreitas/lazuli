@@ -62,7 +62,22 @@ function useInSight(current: boolean): RefObject<HTMLTableRowElement | null> {
   return row;
 }
 
-function situation(account: Account, today: string): { text: string; detail?: string } {
+type Situation = { text: string; detail?: string };
+/** Closed without all of the money: a one-off discount, or what an ended enrollment let go. */
+function paidWords(forgiven: number, ended: boolean): Situation {
+  if (forgiven <= 0) return { text: copyPt.paidFeminine };
+  const amount = money(forgiven);
+  return ended
+    ? { text: copyPt.ledgerPartial, detail: formatMessage(copyPt.ledgerForgivenRest, amount) }
+    : { text: copyPt.paidFeminine, detail: formatMessage(copyPt.ledgerWithOneOff, amount) };
+}
+
+const hasEnded = (enrollment: LedgerEnrollment | null): boolean => Boolean(enrollment?.endedOn);
+
+function situation(
+  account: Account,
+  { today, ended }: { today: string; ended: boolean },
+): Situation {
   switch (chargeStatus(account, today)) {
     case "canceled": {
       return { text: copyPt.cancelledFeminine };
@@ -82,14 +97,7 @@ function situation(account: Account, today: string): { text: string; detail?: st
       };
     }
     case "paid": {
-      // Closed without all of the money: what was let go is part of how it ended.
-      const forgiven = account.charge.settled?.forgiven ?? 0;
-      return forgiven > 0
-        ? {
-            text: copyPt.ledgerPartial,
-            detail: formatMessage(copyPt.ledgerForgivenRest, money(forgiven)),
-          }
-        : { text: copyPt.paidFeminine };
+      return paidWords(account.charge.settled?.forgiven ?? 0, ended);
     }
     case "late": {
       const { daysLate } = expectedOn(account, today);
@@ -130,12 +138,13 @@ function pencilsOf(props: ChargeRowProps): Pencils {
     const fresh = !gone && proposing;
     return { due: fresh, cents: fresh, receipts: fresh, status: fresh };
   }
-  const wasText = wasAccount ? situation(wasAccount, today).text : "";
+  const ended = hasEnded(props.enrollment);
+  const wasText = wasAccount ? situation(wasAccount, { today, ended }).text : "";
   return {
     due: !sameFacts(was.due, charge.due),
     cents: !sameFacts(was.cents, charge.cents),
     receipts: !sameFacts(was.receipts, charge.receipts),
-    status: wasText !== situation(account, today).text,
+    status: wasText !== situation(account, { today, ended }).text,
   };
 }
 
@@ -210,7 +219,8 @@ export const ChargeRow = memo(function ChargeRow(props: ChargeRowProps): ReactEl
   const { open, toggle } = useActions();
   const names = toldBy(enrollment);
   const row = useInSight(current);
-  const { text, detail } = situation(account, today);
+  const ended = hasEnded(enrollment);
+  const { text, detail } = situation(account, { today, ended });
   const fresh = !was && proposing;
   const pencils = pencilsOf(props);
   const idle = fresh || gone;

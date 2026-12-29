@@ -86,7 +86,7 @@ function Percentage({ state, setState, asked }: Part & { asked: boolean }): Reac
     if (typed !== null && typed !== pct) setState((now) => withScholarship(now, typed));
   };
   return (
-    <Field label={copyPt.contractSheetScholarshipPct}>
+    <Field label={copyPt.scholarshipLabel}>
       {(id) => (
         <Few>
           <Input

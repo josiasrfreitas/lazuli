@@ -16,6 +16,7 @@ import type { ReceiptRefusal } from "@lazuli/domain";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { DISCOUNT_REASON, ReasonField, reasonGiven, withReason } from "./reason";
 import { Choice, DateBox, Field, Money } from "./inputs";
 import { rememberVisit } from "./kept";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
@@ -131,7 +132,12 @@ function didWords(form: ReceiptForm, told: Told): string {
       : chargeLabel(charge, told).toLowerCase();
   if (form.onlyCredit) return formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label);
   const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
-  return formatMessage(text, money(cents), date(on), label);
+  const did = formatMessage(text, money(cents), date(on), label);
+  if (form.oneOff === 0) return did;
+  return withReason(
+    formatMessage(copyPt.ledgerDidWithDiscount, did, money(form.oneOff)),
+    form.reason,
+  );
 }
 
 export function ReceivePanel({
@@ -175,7 +181,7 @@ export function ReceivePanel({
       }
       busy={copyPt.registeringEllipsis}
       onSubmit={submit}
-      ready={next !== null && !undecided && !form.noFee}
+      ready={next !== null && !undecided && !form.noFee && !lacksReason(form)}
       saves
       sentence={next || undecided ? <Outcome form={form} /> : null}
       title={editing ? copyPt.ledgerCorrectReceipt : copyPt.ledgerWhatCameIn}
@@ -190,6 +196,9 @@ export function ReceivePanel({
     </Panel>
   );
 }
+
+const lacksReason = ({ oneOff, reason }: ReceiptForm): boolean =>
+  oneOff > 0 && !reasonGiven(reason, DISCOUNT_REASON);
 
 /** The amount, the day, the method and what else changes the account of that day. */
 function CameIn({ form }: { form: ReceiptForm }): ReactElement {
@@ -425,6 +434,8 @@ function Outcome({ form }: { form: ReceiptForm }): ReactElement {
   if (form.noFee) return <>{copyPt.payFeeMissing}</>;
   if (form.undecided) return <>{undecidedWords(form)}</>;
   if (form.destinations) return <>{form.destinations}</>;
+  if (form.oneOff > 0)
+    return <>{formatMessage(copyPt.ledgerWillBePaidWithDiscount, money(form.oneOff))}</>;
   const left = leftIn(form, today);
   if (!left || left.total <= 0) return <>{copyPt.ledgerWillBePaid}</>;
   return (
@@ -522,6 +533,20 @@ function Spreading({ form }: { form: ReceiptForm }): ReactElement {
   );
 }
 
+/** What did not come in was let go as a discount, and a discount says why. */
+function WhyLess({ form }: { form: ReceiptForm }): ReactElement | null {
+  if (form.oneOff <= 0) return null;
+  return (
+    <div className={styles.enter}>
+      <ReasonField
+        label={copyPt.ledgerDiscountReason}
+        onChange={form.setReason}
+        value={form.reason}
+      />
+    </div>
+  );
+}
+
 function Question({ form }: { form: ReceiptForm }): ReactElement | null {
   const { reading, answer, matched, follows } = form;
   if (reading.answers.length === 0 && !follows) return null;
@@ -537,6 +562,7 @@ function Question({ form }: { form: ReceiptForm }): ReactElement | null {
         />
       ) : null}
       {matched ? <Settled form={form} /> : null}
+      <WhyLess form={form} />
       {answer === "elsewhere" ? <Spreading form={form} /> : null}
       {answer === "fee" || follows ? <Split form={form} /> : null}
     </div>

@@ -292,6 +292,12 @@ function Summary({
   );
 }
 
+/** With none agreed for the enrollment, a discount here is of this charge and of no other. */
+const labelOf = (name: TermName, enrollment: LedgerEnrollment | undefined): string =>
+  name === "discount" && !enrollment?.rules.some(({ terms }) => terms.discount)
+    ? copyPt.ledgerOneOffDiscount
+    : TERM_LABEL[name];
+
 /** Late fee, interest and discounts of this charge alone; empty follows the enrollment. */
 export function OwnTerms({
   charge,
@@ -334,7 +340,7 @@ export function OwnTerms({
       <h3>{copyPt.ledgerOwnTerms}</h3>
       <div className={styles.grid}>
         {values.map(({ name, value }) => (
-          <Field key={name} label={TERM_LABEL[name]}>
+          <Field key={name} label={labelOf(name, enrollment)}>
             {(id) => (
               <Money
                 id={id}

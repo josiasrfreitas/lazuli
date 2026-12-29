@@ -51,6 +51,8 @@ export type Typed = {
   /** The amount with fees was chosen, so there is something to preview. */
   fees: boolean;
   picked: PanelAnswer | null;
+  /** Why part of it is never charged. */
+  reason: string;
   /** Null while the person leaves it to the overdue ones. */
   elsewhere: readonly string[] | null;
   withoutFees: boolean;

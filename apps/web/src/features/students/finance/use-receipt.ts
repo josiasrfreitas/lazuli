@@ -68,6 +68,7 @@ function firstOf(
     split: null,
     fees: had !== null,
     picked: null,
+    reason: "",
     elsewhere: null,
     withoutFees: false,
     onTime: !had,
@@ -98,6 +99,8 @@ type Shown = {
   fees: Record<Part, number>;
   /** What stays in this charge by the answer chosen; the rest is the surplus. */
   ownCents: number;
+  /** A discount given now, only on this charge; nothing when it is another answer. */
+  oneOff: number;
   /** The other charges that the surplus pays. */
   elsewhere: string[];
   /** Said by the person, or just what is late: an unusual amount that is no slip. */
@@ -119,6 +122,7 @@ function shownOf(work: Work): Shown {
       ...(over && { [over.of]: over.cents }),
     },
     ownCents: (work.cents ?? 0) - beyond,
+    oneOff: oneOffOf(work),
     elsewhere: work.taking.map(({ id }) => id),
     explained: isExplained(work),
     nextTaking: takingFrom(charge.id, work.next),
@@ -126,6 +130,12 @@ function shownOf(work: Work): Shown {
     creditStays: answer === "next" && work.enrollment !== undefined && nextReached === 0,
   };
 }
+/** What did not come in and is let go; keeping the discount for paying in time is another thing. */
+const oneOffOf = ({ reading, answer, charge, next }: Work): number =>
+  reading.case === "short" && answer === "forgive"
+    ? (next?.charges.find(({ id }) => id === charge.id)?.settled?.forgiven ?? 0) -
+      (charge.settled?.forgiven ?? 0)
+    : 0;
 const isExplained = ({ value, spread }: Work): boolean =>
   value.picked === "elsewhere" || value.elsewhere !== null || spread?.left === 0;
 const takingFrom = (chargeId: string, next: LedgerFacts | null): number =>
@@ -161,6 +171,7 @@ type Setters = {
   /** The amount becomes what the fees typed over it ask for. */
   receiveNeeded: () => void;
   setPicked: (id: PanelAnswer | null) => void;
+  setReason: (reason: string) => void;
   setOnTime: (yes: boolean) => void;
   setAmount: (amount: number | null) => void;
   choose: (name: Named) => void;
@@ -200,6 +211,7 @@ function settersOf(set: Kept["set"], { value, first, byCard, follows, charged }:
         interest: split?.of === "interest" ? split.cents : 0,
       }),
     setPicked: (id) => set({ picked: id }),
+    setReason: (reason) => set({ reason }),
     setOnTime: (yes) => set({ onTime: yes, split: null }),
     setAmount: (amount) => set({ touched: true, amount, split: null }),
     choose: ({ id, cents: amount }) =>
@@ -227,7 +239,7 @@ const withFile = (stored: Typed): Typed => ({
 export type ReceiptForm = Work &
   Shown &
   Setters &
-  Pick<Typed, "on" | "method" | "onTime"> &
+  Pick<Typed, "on" | "method" | "onTime" | "reason"> &
   Pick<Kept, "resumed" | "changed" | "restart" | "forget"> & {
     dayPending: boolean;
     setDayPending: (pending: boolean) => void;
@@ -262,7 +274,7 @@ export function useReceipt(saved: Charge, editing: boolean): ReceiptForm {
   useProposal(isLooking(work) || work.undecided ? null : work.next);
   const studentOf: StudentOf = (chargeId) =>
     payer.rows.find((row) => row.charge.id === chargeId)?.studentName ?? null;
-  const { on, method, onTime, times, pct, bearer, thirdParty, proof } = value;
+  const { on, method, onTime, reason, times, pct, bearer, thirdParty, proof } = value;
   return {
     ...work,
     ...shownOf(work),
@@ -271,6 +283,7 @@ export function useReceipt(saved: Charge, editing: boolean): ReceiptForm {
     on,
     method,
     onTime,
+    reason,
     dayPending,
     setDayPending,
     byPix: method === USUAL_METHOD,

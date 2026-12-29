@@ -483,7 +483,7 @@
   .rows td.happened[data-label]::before {
     color: var(--muted-foreground);
     padding-left: 0.75rem;
-    content: attr(data-label);
+    content: attr(data-label) " ";
   }
 
   .rows td.happened:nth-child(5) {
@@ -536,7 +536,7 @@
 
   .rows td.tick::after {
     color: var(--muted-foreground);
-    content: attr(data-label);
+    content: attr(data-label) " ";
     font-size: 0.6875rem;
     line-height: 1.2;
   }

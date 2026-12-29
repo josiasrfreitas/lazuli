@@ -79,7 +79,7 @@ function MadeBy({ contractId, id }: Pick<ContractEdit, "contractId" | "id">): Re
   return (
     <p className={styles.quiet}>
       {formatMessage(
-        copyPt.contractSheetChangedBy,
+        copyPt.ledgerReceivedOn,
         entry.actorName,
         formatDateOnlyBR(saoPauloDateOnly(entry.createdAt)),
       )}

@@ -24,6 +24,7 @@ import {
   type Edited,
   type Kept,
   type LedgerFacts,
+  termOf,
 } from "@lazuli/domain/student-ledger";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
@@ -43,7 +44,7 @@ import {
 import { Choice, DueStep, Field, Money } from "./inputs";
 import { editKey, useKept } from "./kept";
 import { Notice, Panel } from "./panel";
-import { ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
+import { DISCOUNT_REASON, ReasonField, reasonGiven, reasonLength, withReason } from "./reason";
 import { Resumed } from "./resumed";
 import { staysWords } from "./stays";
 import { useLedger, useProposal, useStore } from "./store";
@@ -142,6 +143,8 @@ type Form = Omit<Work, "more" | "wrong"> &
     unfit: UnfitCharge | null;
     changed: boolean;
     facts: ReturnType<typeof whyFacts>;
+    /** More is let go of this charge than before. */
+    discounted: boolean;
     /** How long the reason has to be; nothing when none is asked. */
     length: number;
     ready: boolean;
@@ -180,7 +183,11 @@ function useEdit(charge: Charge): Form {
   const { ledger: next, asked, surplus, moved, count } = why === "more" ? more : wrong;
   const unfit = unfitCharge(ledger, next);
   const what = work.dateChanged ? "date" : "cents";
-  const length = work.amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0;
+  const discounted = isDiscounted(ledger, { charge, fields });
+  const length = Math.max(
+    work.amountChanged ? reasonLength("cents", { ledger, rows: [charge] }) : 0,
+    discounted ? DISCOUNT_REASON : 0,
+  );
   return {
     ...work,
     typing,
@@ -212,9 +219,18 @@ function useEdit(charge: Charge): Form {
       { asked: more.asked, today },
     ),
     reason,
+    discounted,
     length,
     ready: hasAmount(fields) && !unfit && reasonGiven(reason, length),
   };
+}
+function isDiscounted(
+  { enrollments }: LedgerFacts,
+  { charge, fields }: { charge: Charge; fields: Fields },
+): boolean {
+  const enrollment = enrollmentOf(charge, enrollments);
+  const after = termOf({ charge: { ...charge, own: fields.own }, enrollment }, "discount") ?? 0;
+  return after > (termOf({ charge, enrollment }, "discount") ?? 0);
 }
 const hasMoved = (next: LedgerFacts, ledger: LedgerFacts): boolean =>
   !sameFacts(next.charges, ledger.charges) || !sameFacts(next.enrollments, ledger.enrollments);
@@ -319,11 +335,6 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
         <WhyChanged {...form.facts} onChange={(why) => typing.set({ why })} value={form.why} />
       ) : null}
       <MoneyIn charge={charge} form={form} />
-      {form.length > 0 ? (
-        <div className={styles.enter}>
-          <ReasonField onChange={(reason) => typing.set({ reason })} value={form.reason} />
-        </div>
-      ) : null}
       <Words charge={charge} fields={fields} set={set} />
       <Identity charge={charge} fields={fields} set={set} />
       {isPaid(charge) ? null : (
@@ -335,8 +346,23 @@ export function EditPanel({ charge, tabs }: { charge: Charge; tabs: ReactElement
           unfit={isOf(charge, unfit)}
         />
       )}
+      <WhyAsked form={form} />
       <Deeds charge={charge} onDeed={setDeed} />
     </Panel>
+  );
+}
+
+/** Another amount and a bigger discount both say why. */
+function WhyAsked({ form }: { form: Form }): ReactElement | null {
+  if (form.length <= 0) return null;
+  return (
+    <div className={styles.enter}>
+      <ReasonField
+        {...(form.discounted && !form.amountChanged && { label: copyPt.ledgerDiscountReason })}
+        onChange={(reason) => form.typing.set({ reason })}
+        value={form.reason}
+      />
+    </div>
   );
 }
 

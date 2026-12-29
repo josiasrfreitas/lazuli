@@ -219,17 +219,18 @@ void test("a discount that does not fit in the charge is named beside it, before
   await openPage(() => studentLedger());
   await openCharge("11/01/2027", "Mudar a cobrança");
   await settle(() => press("Mudar só nesta"));
-  await fill("Desconto fixo", "30000");
-  await leave("Desconto fixo");
-  assert.match(said(panel()), /O desconto fixo é de R\$ 300,00, maior que o valor de R\$ 250,00/u);
+  await fill("Desconto avulso", "30000");
+  await leave("Desconto avulso");
+  assert.match(said(panel()), /O desconto é de R\$ 300,00, maior que o valor de R\$ 250,00/u);
   assert.equal(submit().disabled, true);
-  await fill("Desconto fixo", "24000");
-  await leave("Desconto fixo");
+  await fill("Desconto avulso", "24000");
+  await leave("Desconto avulso");
   assert.match(said(panel()), /Os descontos somam R\$ 265,00, mais que o valor de R\$ 250,00/u);
   assert.equal(fieldOf("Desconto em dia").getAttribute("aria-invalid"), "true");
   assert.equal(submit().disabled, true);
   // All of it is a full discount, which is valid with the other terms as they are.
-  await fill("Desconto fixo", "25000");
+  await fill("Desconto avulso", "25000");
+  await fill("Motivo do desconto", "Combinado com a família");
   assert.equal(submit().disabled, false, said(panel()));
 });
 
