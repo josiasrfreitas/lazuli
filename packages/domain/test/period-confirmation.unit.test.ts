@@ -5,6 +5,7 @@ import {
   formationContractStatus,
   formationTeachingDay,
   formationContractWarnings,
+  formationMaterialWarnings,
   formationPlacementBlockers,
 } from "../src/formation.js";
 import { followsOwnClass, periodConfirmation } from "../src/period-confirmation.js";
@@ -83,7 +84,6 @@ void it("keeps academic and staff reasons independent from an active exit risk o
   const signals = {
     continuing: true,
     continuity: "STAY",
-    materialMissing: false,
     grades: "NEEDS_SUPPORT",
     attendanceFlagged: false,
     staffImpediment: true,
@@ -113,7 +113,6 @@ void it("warns of a missing or short contract and never holds the entry", () => 
   const signals = {
     continuing: true,
     continuity: "UNDECIDED",
-    materialMissing: false,
     grades: undefined,
     attendanceFlagged: false,
     staffImpediment: false,
@@ -126,4 +125,30 @@ void it("warns of a missing or short contract and never holds the entry", () => 
   assert.deepEqual(formationContractWarnings({ ...early, continuing: false }), []);
   assert.deepEqual(formationPlacementBlockers(missing), []);
   assert.deepEqual(formationPlacementBlockers(early), []);
+});
+
+void it("warns of a book without a purchase only for who follows the class, and never holds the entry", () => {
+  const signals = {
+    continuing: true,
+    continuity: "UNDECIDED",
+    materialMissing: true,
+    grades: undefined,
+    attendanceFlagged: false,
+    staffImpediment: false,
+  };
+  assert.deepEqual(formationMaterialWarnings(signals), ["Material sem compra registrada"]);
+  assert.deepEqual(formationMaterialWarnings({ ...signals, materialMissing: false }), []);
+  assert.deepEqual(formationMaterialWarnings({ ...signals, continuing: false }), []);
+  assert.deepEqual(formationPlacementBlockers(signals), []);
+  const held = {
+    ...signals,
+    grades: "NEEDS_SUPPORT",
+    attendanceFlagged: true,
+    exitRiskActive: true,
+  };
+  assert.deepEqual(formationPlacementBlockers(held), [
+    "Risco de saída",
+    "Notas insuficientes",
+    "Frequência baixa",
+  ]);
 });

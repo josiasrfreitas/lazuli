@@ -270,8 +270,6 @@ function openStudy(
       ...formationPlacementBlockers({
         continuing: true,
         continuity: signals.continuity,
-        // The books have their own step in the same conversation.
-        materialMissing: false,
         grades: academics.grades,
         attendanceFlagged: academics.attendanceFlagged,
         staffImpediment: signals.staffImpediment,

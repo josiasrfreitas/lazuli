@@ -39,6 +39,7 @@ A [ADR 0005](0005-separate-academic-and-commercial-calendars.md) separa os calen
 - A Formação mostra o risco aberto até alguém resolver, mesmo que esteja numa matrícula anterior, e diz de qual período ele é. Resolver fecha só o que estava na tela. A revisão da proposta guarda a quais matrículas cada registro se refere, e cada risco mostra só o próprio motivo. Um registro antigo, sem essa indicação, só vale quando a proposta teve um único risco em toda a sua história, contando os já resolvidos. Nos outros casos, a Central diz que o motivo não foi informado.
 - Toda gravação que muda contrato ou turma de um aluno segura uma trava compartilhada, e a mudança de datas do semestre segura a mesma trava sozinha. A ordem é sempre semestre, agenda, períodos, aluno e, só então, as linhas dele, tanto na Formação quanto na página do aluno. Se ainda assim o banco interromper uma de duas gravações simultâneas, quem perdeu recebe o aviso para conferir e salvar de novo.
 - Entrar em turma sem contrato passa a gerar aviso, e não bloqueio, inclusive no worker.
+- Desde 29/12/2026, o livro do próximo estágio sem compra paga também gera só aviso, na publicação e no dia da entrada. Muitos livros já pagos não foram registrados no sistema. Diferente do contrato, ele não deixa a confirmação pendente.
 
 ## Ordem dos descontos
 

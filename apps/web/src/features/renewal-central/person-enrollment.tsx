@@ -78,7 +78,9 @@ function notesOf(
     ...(unsigned ? [{ text: copyPt.noContract, tone: "warning" as const }] : []),
     ...(current ? [...noFee, ...dueNote(fee, FEE)] : []),
     ...bookNotes(enrollment, books),
+    // The book already has its own note above.
     ...warnings
+      .filter((text) => text !== copyPt.renewalNoMaterial)
       .filter((text) => !unsigned || text !== copyPt.renewalBlockContract)
       .map((text) => ({ text, tone: "warning" as const })),
   ];

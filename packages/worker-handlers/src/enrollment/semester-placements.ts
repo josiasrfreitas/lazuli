@@ -5,7 +5,6 @@ import {
   returnSemesterPlacementToReview,
   type TransactionClient,
 } from "@lazuli/db";
-import { readAcquiredStages } from "@lazuli/db/material-purchases";
 import {
   decidedIndividually,
   followsOwnClass,
@@ -92,33 +91,22 @@ async function scheduledFormationBlockers(
   database: TransactionClient,
   { row, now, continuing }: { row: Placement; now: Date; continuing: boolean },
 ): Promise<string[]> {
-  const [academic, materials] = continuing
-    ? await Promise.all([
-        readFormationAcademics(database, {
-          progressIds: row.sourceProgressId ? [row.sourceProgressId] : [],
-          now,
-        }),
-        readAcquiredStages(database, [row.studentId]),
-      ])
-    : [];
+  const academic = continuing
+    ? await readFormationAcademics(database, {
+        progressIds: row.sourceProgressId ? [row.sourceProgressId] : [],
+        now,
+      })
+    : undefined;
   const metrics = academic?.get(row.sourceProgressId ?? "");
   return formationPlacementBlockers({
     continuing,
     continuity: row.continuity,
-    materialMissing: missingMaterial(row, materials),
     grades: metrics?.grades,
     attendanceFlagged: metrics?.attendanceFlagged ?? false,
     classClosurePending: row.classClosurePending,
     exitRiskActive: row.exitRiskActive,
     staffImpediment: Boolean(row.attentionNote?.trim()),
   });
-}
-
-function missingMaterial(
-  row: Placement,
-  materials: Awaited<ReturnType<typeof readAcquiredStages>> | undefined,
-): boolean {
-  return Boolean(row.stageId && !materials?.get(row.studentId)?.has(row.stageId));
 }
 
 function changeBlockers(row: Placement, entryOn: string): string[] {
