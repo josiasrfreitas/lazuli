@@ -9124,10 +9124,10 @@
   "formationBookLate": "Book charge was due on {0}",
   "formationBookCanceled": "Book cancelled",
   "formationSignature": "Signature",
-  "ledgerNoReasonHint": "Without a reason, the history will say “No reason given”.",
+  "ledgerNoReasonHint": "Left empty, it stays as “No reason given”.",
   "ledgerAskFate": "What happens to the installment",
   "ledgerAskFateCharge": "What happens to the charge",
-  "ledgerFateDue": "Change the due date",
+  "ledgerFateDue": "New date",
   "ledgerFateNothingOwed": "Nothing of it is owed anymore, not even late fee and interest.",
   "ledgerFateRest": "What came in, {0}, stays paid. The rest, {1}, is no longer charged.",
   "ledgerAskBookKept": "Does the student keep the book?",
@@ -9156,7 +9156,6 @@
   "ledgerDiscountRow": "Discount",
   "ledgerIfWrong": "Entered by mistake: {0}.",
   "ledgerWithoutDiscount": "Without the discount",
-  "ledgerGiveReason": "Give a reason",
   "ledgerCameAndWent": "{0}, {1} of {2}, given back",
   "formatTreatmentForgive": "Waive {0}",
   "formatTreatmentKeepsFee": "Keeps {0} of late fee",
@@ -9329,5 +9328,9 @@
   "ledgerFeesKeptMany": "The installments of {0} changed later and stay as they are. Check them.",
   "ledgerDidUndoFees": "{0}. Undone the agreed late fee and interest {1}",
   "ledgerFeesStayOne": "The late fee and the interest agreed with this receipt go on in 1 installment. To change it, open the installment.",
-  "ledgerFeesStayMany": "The late fee and the interest agreed with this receipt go on in {0} installments. To change them, open each one."
+  "ledgerFeesStayMany": "The late fee and the interest agreed with this receipt go on in {0} installments. To change them, open each one.",
+  "ledgerTakeOff": "Remove the receipt of {0}",
+  "ledgerPartMissing": "Enter the amount given back.",
+  "ledgerPartTooMuch": "The amount is more than the receipt.",
+  "ledgerPartDayMissing": "Enter the date it was given back."
 }

@@ -12,13 +12,13 @@ import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/for
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { DateBox, Field, Money, Pick } from "./inputs";
-import { useKept } from "./kept";
+import { refundPartKey, useKept } from "./kept";
 import { Panel } from "./panel";
 import { ProofPicker } from "./panel-facts";
 import { useHeldPreview } from "./panel-held";
+import { ReturnReason, type RefundKept, type ReturnBox, type Returning } from "./panel-refund";
 import { useSendRefundProof } from "./proof-uploads";
-import { ReasonField, withReason } from "./reason";
-import { Resumed } from "./resumed";
+import { withReason } from "./reason";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
 import { chargeLabel, nameOf, type Told } from "./texts";
 import styles from "./panel.module.css";
@@ -52,12 +52,13 @@ const receiptWords = (row: Receipt, way: string | undefined): string =>
   formatMessage(copyPt.ledgerReceiptOption, money(row.cents), date(row.on), way ?? "").trim();
 
 type Part = {
+  /** The box last chosen, open again when only this was typed. */
+  box: Returning;
   receiptId: string;
   cents: number | null;
   on: string;
   method: string;
   reference: string;
-  reason: string;
   file: File | null;
 };
 type Refund = { receiptId: string; on: string; method: string; cents: number };
@@ -69,7 +70,7 @@ type PartForm = {
   /** Null while there is nothing that can go back. */
   refund: Refund | null;
 };
-function useRefundPart(charge: Charge, given: string): PartForm {
+function useRefundPart(charge: Charge, isOpen: boolean): PartForm {
   const { today } = useStore();
   const { studentId } = useLedger();
   const standing = charge.receipts.filter(({ cents }) => cents > 0);
@@ -77,17 +78,18 @@ function useRefundPart(charge: Charge, given: string): PartForm {
   const kept = useKept<Part>(
     {
       owner: studentId,
-      key: `refund-part:${charge.id}`,
+      key: refundPartKey(charge.id),
       seen: charge.receipts,
       inMemory: true,
+      isOpen,
     },
     {
+      box: "part",
       receiptId: last?.id ?? "",
       cents: null,
       on: today,
       method: last?.method ?? USUAL_METHOD,
       reference: "",
-      reason: given,
       file: null,
     },
   );
@@ -104,7 +106,38 @@ function asked(
   return { tooMuch, refund: valid ? { receiptId: receipt.id, on, method, cents } : null };
 }
 
-const notedIn = ({ reference, reason }: Part): { reference?: string; reason: string } => ({
+/** Why nothing can go back yet, beside the button that waits for it. */
+function missing({ tooMuch, kept }: PartForm): string {
+  if (tooMuch) return copyPt.ledgerPartTooMuch;
+  return kept.value.cents ? copyPt.ledgerPartDayMissing : copyPt.ledgerPartMissing;
+}
+
+function PartSentence({
+  form,
+  id,
+  shown,
+}: {
+  form: PartForm;
+  id: string;
+  shown: Shown;
+}): ReactElement {
+  if (!form.refund) return <>{missing(form)}</>;
+  return (
+    <>
+      {shown.after ? (
+        <strong className="block">
+          {formatMessage(copyPt.ledgerGiveBackPart, money(form.refund.cents))}
+        </strong>
+      ) : null}
+      <Outcome id={id} shown={shown} />
+    </>
+  );
+}
+
+const notedIn = ({
+  reference,
+  reason,
+}: Pick<Part, "reference"> & { reason: string }): { reference?: string; reason: string } => ({
   ...(reference.trim() && { reference: reference.trim() }),
   reason: reason.trim() || copyPt.exitReasonsNotGiven,
 });
@@ -123,27 +156,18 @@ const receiptsLess = (
   refund ? changed(receipts, { id: refund.receiptId, cents: -refund.cents }) : receipts;
 
 /** Only a part of a receipt went back: the rest stays paid, and the charge stays open for it. */
-export function RefundPartPanel({
-  charge,
-  tabs,
-  reason: given,
-  onBack,
-  onDone,
-}: {
-  charge: Charge;
-  /** Already told where the money of a receipt is taken back. */
-  reason: string;
-  tabs: ReactElement;
-  onBack: () => void;
-  onDone: () => void;
-}): ReactElement {
-  const { save } = useStore();
+export function useRefundPartBox(
+  charge: Charge,
+  { kept: shared, active, isOpen }: { kept: RefundKept; active: boolean; isOpen: boolean },
+): ReturnBox & { kept: PartForm["kept"] } {
   const ledger = useLedger();
   const sendProof = useSendRefundProof(ledger.studentId);
   const refundId = useNewIds()(1);
-  const form = useRefundPart(charge, given);
-  const { kept, refund } = form;
-  const { reason, file } = kept.value;
+  const form = useRefundPart(charge, isOpen);
+  const { kept } = form;
+  const refund = active ? form.refund : null;
+  const { file, reference } = kept.value;
+  const { reason } = shared.value;
   // What was typed in words does not change the sum, so it never asks for it again.
   const shown = useHeldPreview({
     charge,
@@ -151,53 +175,26 @@ export function RefundPartPanel({
     text: copyPt.refundPart,
     refunds: refund ? [refund] : null,
   });
-  const { after } = shown;
-  useProposal(after);
-  const submit = (): void => {
-    if (!after || !refund) return;
-    save(after, {
-      text: didWords(charge, { cents: refund.cents, reason, told: ledger }),
-      after: onDone,
-      extras: {
-        refunds: [{ id: refundId, ...refund, ...notedIn(kept.value) }],
-        saved: () => {
-          kept.forget();
-          if (file) sendProof(refundId, file);
-        },
+  return {
+    kept,
+    next: refund ? shown.after : null,
+    text: didWords(charge, { cents: refund?.cents ?? 0, reason, told: ledger }),
+    extras: {
+      refunds: refund ? [{ id: refundId, ...refund, ...notedIn({ reference, reason }) }] : [],
+      saved: () => {
+        if (file) sendProof(refundId, file);
       },
-    });
+    },
+    sentence: <PartSentence form={form} id={charge.id} shown={shown} />,
+    fields: (
+      <>
+        <WhichReceipt form={form} />
+        <PartFields form={form} />
+        <ReturnReason box="part" kept={shared} />
+        <PartProof file={file} onFile={(picked) => kept.set({ file: picked })} />
+      </>
+    ),
   };
-  return (
-    <Panel
-      action={
-        refund ? formatMessage(copyPt.ledgerGiveBackPart, money(refund.cents)) : copyPt.refundPart
-      }
-      aside={
-        <Button onClick={onBack} size="sm" type="button" variant="ghost">
-          {copyPt.back2}
-        </Button>
-      }
-      note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
-      onSubmit={submit}
-      ready={after !== null}
-      saves
-      sentence={<Outcome id={charge.id} shown={shown} />}
-      title={copyPt.refundPart}
-      tone="destructive"
-    >
-      {tabs}
-      <Resumed kept={kept} />
-      <WhichReceipt form={form} />
-      <PartFields form={form} />
-      <ReasonField
-        label={copyPt.undoTerminationReason}
-        optional
-        onChange={(value) => kept.set({ reason: value })}
-        value={reason}
-      />
-      <PartProof file={file} onFile={(picked) => kept.set({ file: picked })} />
-    </Panel>
-  );
 }
 
 function WhichReceipt({
@@ -240,7 +237,6 @@ function PartFields({ form: { kept, receipt, tooMuch } }: { form: PartForm }): R
       >
         {(id) => (
           <Money
-            autoFocus
             id={id}
             invalid={tooMuch}
             onChange={(value) => kept.set({ cents: value })}
@@ -286,7 +282,7 @@ function PartProof({
 }): ReactElement {
   const [fileError, setFileError] = useState<string | null>(null);
   return (
-    <p className={styles.quiet}>
+    <div className={styles.quiet}>
       {file ? (
         <>
           {file.name}{" "}
@@ -304,7 +300,7 @@ function PartProof({
         />
       )}
       {fileError ? <span className={styles.failed}> {fileError}</span> : null}
-    </p>
+    </div>
   );
 }
 

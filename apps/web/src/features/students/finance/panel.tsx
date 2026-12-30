@@ -35,6 +35,10 @@ type PanelProps = {
   leaves?: "home" | "closed";
   /** Tasks that are not saved yet say so beside their button. */
   saves?: boolean;
+  /** The buttons of the footer take only the room of their words. */
+  fit?: boolean;
+  /** Something open inside it, which Escape closes first. */
+  onEscape?: (() => void) | undefined;
   /** Takes the whole screen of a phone, with the sentence among the choices. */
   whole?: boolean;
   /** What the button says while it saves. */
@@ -90,7 +94,9 @@ export function Panel(props: PanelProps): ReactElement {
       }}
       onKeyDown={(event) => {
         if (isTaken(event)) changed();
-        if (closable && isLeaving(event)) open({ kind: leaves });
+        if (!isLeaving(event)) return;
+        if (props.onEscape) props.onEscape();
+        else if (closable) open({ kind: leaves });
       }}
       onSubmit={submit}
     >
@@ -147,11 +153,11 @@ function Refused({ failure }: { failure: NonNullable<Failure> }): ReactElement {
 type FootProps = PanelProps & { blocked: boolean; failure: Failure; ready: boolean };
 /** What stands in the way, what is about to be written and the button that writes it. */
 function PanelFoot(props: FootProps): ReactElement | null {
-  const { sentence, action, aside, extra, blocked, failure } = props;
+  const { sentence, action, aside, extra, blocked, failure, fit } = props;
   const { unsure } = useStore();
   if (!action && !aside) return null;
   return (
-    <footer>
+    <footer data-fit={fit || undefined}>
       {failure ? <Refused failure={failure} /> : null}
       {unsure ? (
         <p className={styles.notice} role="status">

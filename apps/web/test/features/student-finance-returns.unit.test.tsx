@@ -59,7 +59,7 @@ void test("what the button would leave open is said beside it, with the fees in 
   assert.match(text(), /Volta a dever R\$ 257,50, incluindo R\$ 7,50 de multa e juros/u);
   await settle(() => press("Cancelar"));
   assert.match(text(), /Não se deve mais nada dela, nem multa e juros/u);
-  await settle(() => press("Mudar o vencimento"));
+  await settle(() => press("Nova data"));
   assert.match(text(), /Escolha a data nova/u);
   await settle(() => press("Um mês depois"));
 });
@@ -126,28 +126,28 @@ void test("a refund left half filled waits for its own charge, and for no other"
   );
   const refund = async (due: string): Promise<void> => {
     await openCharge(due);
-    await settle(() => press("O dinheiro foi devolvido"));
+    // Left open with something typed, it is open again by itself.
+    if (!text().includes("Motivo")) await settle(() => press("O dinheiro foi devolvido"));
   };
   await refund("11/01/2027");
-  await fill("Motivo", "Mudou de cidade");
-  await settle(() => press("Mudar o vencimento"));
+  await fill("Motivo (opcional)", "Mudou de cidade");
+  await settle(() => press("Nova data"));
   await settle(() => press("Um mês depois"));
-  await settle(() => press("Voltar"));
-  // The reason goes on beside the button, and the rest is where it was.
-  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
   await settle(() => press("O dinheiro foi devolvido"));
-  assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+  assert.doesNotMatch(text(), /Motivo/u);
+  await settle(() => press("O dinheiro foi devolvido"));
+  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
   assert.equal(fieldOf("Novo vencimento").value, "11/02/2027");
   await refund("26/11/2026");
-  assert.equal(fieldOf("Motivo").value, "");
+  assert.equal(fieldOf("Motivo (opcional)").value, "");
   assert.doesNotMatch(text(), /Ficou guardado|11\/02\/2027/u);
   await settle(() => press("Fechar"));
   await refund("11/01/2027");
   assert.match(text(), /Ficou guardado/u);
-  assert.equal(fieldOf("Motivo").value, "Mudou de cidade");
+  assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
   assert.equal(fieldOf("Novo vencimento").value, "11/02/2027");
   await settle(() => press("Descartar"));
-  assert.equal(fieldOf("Motivo").value, "");
+  assert.equal(fieldOf("Motivo (opcional)").value, "");
   await settle(() => press("Fechar"));
   await refund("11/01/2027");
   assert.doesNotMatch(text(), /Ficou guardado/u);
@@ -205,7 +205,7 @@ void test("money that also paid another charge says what that one owes again", a
   await openCharge("11/01/2027");
   await settle(() => press("O dinheiro foi devolvido"));
   assert.match(text(), /de 10\/02\/2027 volta a dever R\$ 30,00/u);
-  assert.equal(fieldOf("Motivo").placeholder, "");
+  assert.equal(fieldOf("Motivo (opcional)").placeholder, "");
 });
 
 void test("a next one already paid with that credit owes again only what the credit was worth", async () => {
@@ -263,7 +263,8 @@ void test("what was already done on another screen is said, without offering the
     after: back,
     act: async () => {
       await settle(() => press("O dinheiro foi devolvido"));
-      await send(/^Devolver R/u)();
+      assert.match(text(), /Devolver R\$ 225,00 e deixar em aberto/u);
+      await send(/^Confirmar$/u)();
     },
   });
   assert.match(refund, /Este dinheiro já foi devolvido em outra tela/u);
