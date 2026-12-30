@@ -170,6 +170,13 @@ void test("fees typed are only for this time until somebody agrees on them", asy
   assert.doesNotMatch(did, /Combinado/u);
 });
 
+void test("the offer says the share of the price without its fixed discount, as the fields do", async () => {
+  await openPage(() => studentLedger(OPEN.map((item) => ({ ...item, own: { discount: 12_500 } }))));
+  await openCharge(LATE);
+  await fill(INTEREST, "500");
+  assert.match(text(), /multa de R\$ 5,00 \(4%\) e juros de R\$ 5,00 \(4%\) por mês/u);
+});
+
 void test("agreed, the installments to come take them and the effect is said before", async () => {
   const {
     charges,

@@ -1,4 +1,5 @@
 import {
+  baseOf,
   creditOf,
   enrollmentOf,
   hasReceipt,
@@ -35,7 +36,7 @@ export type AgreedFees = {
   rows: Charge[];
 };
 
-/** Whether what was typed is over the whole price: not over what credit or other money left of it. */
+/** Whether its fees are over the whole price: not over what credit or other money left of it. */
 const isWhole = (charge: Charge): boolean =>
   !charge.extended && !hasReceipt(charge) && creditOf(charge) === 0;
 
@@ -53,17 +54,20 @@ const termsIn = (
 };
 
 type Payment = { charge: Charge; reading: Fees; expected: Expected };
-/** What was typed, by the month; null when it is what was agreed, or lets go of both this time. */
+/**
+ * What was typed, by the month; null when it is what was agreed, or lets go of both this time.
+ * `base` is what the interest runs over, and what its percentage is stored by.
+ */
 function askedBy(
-  { charge, reading, expected }: Payment,
-  agreed: Fees,
+  { reading, expected }: Payment,
+  { agreed, base }: { agreed: Fees; base: number },
 ): (Fees & { interestKept: boolean }) | null {
   // What came in as it was expected is the agreement itself, whatever the days round it to.
   const lateFee = reading.lateFee === expected.lateFee ? agreed.lateFee : reading.lateFee;
   const monthly =
     reading.interest === expected.interest
       ? agreed.interest
-      : agreeableInterest(charge.cents, { interest: reading.interest, days: expected.days });
+      : agreeableInterest(base, { interest: reading.interest, days: expected.days });
   const interest = monthly ?? agreed.interest;
   const isAgreed = lateFee === agreed.lateFee && interest === agreed.interest;
   if (isAgreed || lateFee + interest === 0) return null;
@@ -73,7 +77,8 @@ function askedBy(
 /**
  * The late fee and the interest of a payment as what is agreed for the unpaid tuitions due from a
  * date on. Null when that says nothing new. It reaches only those with the price and the terms this
- * one had: another price or other terms were agreed apart. So was one negotiated or with money in.
+ * one had: another price or other terms were agreed apart. So was one negotiated, or with money or
+ * credit in.
  */
 export function feesToAgree(
   ledger: LedgerFacts,
@@ -85,7 +90,7 @@ export function feesToAgree(
   // In time there is no delay to agree on, even with late fee or interest written by hand.
   if (!expected.late || !isWhole(charge)) return null;
   const agreed = termsIn(charge, enrollment);
-  const asked = askedBy(payment, agreed);
+  const asked = askedBy(payment, { agreed, base: baseOf(charge, enrollment) });
   if (!asked) return null;
   const { lateFee, interest } = asked;
   const fees = {
@@ -96,7 +101,7 @@ export function feesToAgree(
     row.cents === charge.cents && sameFacts(termsIn(row, enrollment), agreed);
   const rows = openTuition(ledger.charges, enrollment.id)
     .filter((row) => row.id !== charge.id && row.due >= from)
-    .filter((row) => !row.extended && !hasReceipt(row) && isAlike(row))
+    .filter((row) => isWhole(row) && isAlike(row))
     .map((row) => ({ ...row, own: { ...row.own, ...fees } }));
   return rows.length === 0 ? null : { ...asked, rows };
 }
