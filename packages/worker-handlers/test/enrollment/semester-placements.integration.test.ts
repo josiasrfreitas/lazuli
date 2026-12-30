@@ -26,6 +26,10 @@ async function clean(): Promise<void> {
   await db.pedagogicalProgress.deleteMany({
     where: { enrollment: { student: { fullName: { startsWith: PREFIX } } } },
   });
+  await db.attendance.deleteMany({
+    where: { enrollment: { student: { fullName: { startsWith: PREFIX } } } },
+  });
+  await db.classSession.deleteMany({ where: { class: { semesterId: { in: ids } } } });
   await db.assessmentGrade.deleteMany({
     where: { assessment: { student: { fullName: { startsWith: PREFIX } } } },
   });
@@ -411,24 +415,92 @@ void it("keeps a published exit and entry atomic when the movement straddles the
   );
 });
 
-void it("rechecks stage material, not contract coverage, for the published successor despite legacy stay evidence", async () => {
-  const data = await fixture();
+const followOwnClass = async (data: Fixture): Promise<void> => {
   await db.class.update({
     where: { id: data.target.classId },
     data: { previousClassId: data.source.classId },
   });
+};
+
+void it("applies the published successor on its date without a paid book or full contract coverage", async () => {
+  const data = await fixture();
+  await followOwnClass(data);
   await db.contract.updateMany({
     where: { studentId: data.student.id },
     data: { endsOn: new Date("2094-08-01") },
   });
   await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
-  const revision = await db.semesterPlacementRevision.findFirstOrThrow({
-    where: { placementId: data.placement.id },
+  const row = await db.semesterPlacement.findUniqueOrThrow({
+    where: { id: data.placement.id },
+    include: { entryAction: true, sourceEnrollment: true, revisions: true },
   });
-  assert.equal(revision.reason, "Material sem compra registrada");
-  const source = await db.enrollment.findUniqueOrThrow({ where: { id: data.source.id } });
-  assert.equal(source.exitDate, null);
+  assert.ok(row.publishedAt);
+  assert.equal(row.entryAction?.status, "APPLIED");
+  assert.equal(row.sourceEnrollment?.exitReason, "TRANSFERRED");
+  assert.deepEqual(row.revisions, []);
 });
+
+const lowGrades = async (data: Fixture): Promise<void> => {
+  const assessment = await db.stageAssessment.create({
+    data: {
+      studentId: data.student.id,
+      stageId: data.sourceProgress.stageId,
+      startedOn: new Date("2094-02-01"),
+      createdById: ADMIN,
+      grades: {
+        create: (["BLOCK_ONE", "BLOCK_TWO"] as const).flatMap((phase) =>
+          (["ORAL", "LISTENING", "WRITTEN", "PARTICIPATION"] as const).map((competence) => ({
+            phase,
+            competence,
+            score: 10,
+            assessedOn: new Date("2094-03-01"),
+            recordedById: ADMIN,
+          })),
+        ),
+      },
+    },
+  });
+  await db.pedagogicalProgress.update({
+    where: { id: data.sourceProgress.id },
+    data: { assessmentId: assessment.id },
+  });
+};
+const missedClass = async (data: Fixture): Promise<void> => {
+  const date = new Date("2094-03-01");
+  await db.classSession.create({
+    data: {
+      classId: data.source.classId,
+      date,
+      startTime: new Date("1970-01-01T14:00:00Z"),
+      endTime: new Date("1970-01-01T15:00:00Z"),
+      attendanceConfirmedAt: date,
+      attendanceRows: { create: { enrollmentId: data.source.id, status: "ABSENT" } },
+    },
+  });
+};
+const exitRisk = async (data: Fixture): Promise<void> => {
+  await db.semesterPlacement.update({
+    where: { id: data.placement.id },
+    data: { exitRiskActive: true },
+  });
+};
+for (const [reason, signal] of [
+  ["Notas insuficientes", lowGrades],
+  ["Frequência baixa", missedClass],
+  ["Risco de saída", exitRisk],
+] as const)
+  void it(`still returns the published successor to review for "${reason}"`, async () => {
+    const data = await fixture();
+    await followOwnClass(data);
+    await signal(data);
+    await db.$transaction((database) => processDueEnrollmentActions({ database, now: due }));
+    const revision = await db.semesterPlacementRevision.findFirstOrThrow({
+      where: { placementId: data.placement.id },
+    });
+    assert.equal(revision.reason, reason);
+    const source = await db.enrollment.findUniqueOrThrow({ where: { id: data.source.id } });
+    assert.equal(source.exitDate, null);
+  });
 
 for (const [change, endsOn] of [
   ["shortened", new Date("2094-08-01")],

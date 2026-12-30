@@ -8444,6 +8444,8 @@
   "renewalRoomOver": "{0}/{1}, over the limit",
   "renewalPublishPendingOne": "1 student joins with the contract pending:",
   "renewalPublishPendingMany": "{0} students join with the contract pending:",
+  "renewalPublishBookOne": "1 student joins with the book pending:",
+  "renewalPublishBookMany": "{0} students join with the book pending:",
   "formatBornOn": "born {0}",
   "formatGuardianIs": "guardian {0}",
   "renewalAlreadyIn": "Already has a class this semester",

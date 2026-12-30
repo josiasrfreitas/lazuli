@@ -1108,7 +1108,7 @@ void it("leaves the end of the track for the team to decide, unless a repeat is 
   await caller().semesterOrganization.central.decide({ ...input, action: "confirm", selection });
 });
 
-void it("resolves each continuity blocker from its source before scheduling the membership", async () => {
+void it("resolves each continuity blocker from its source and publishes with only the book pending", async () => {
   const scope = await fixture();
   const student = await scope.student("Reposição");
   const service = caller().semesterOrganization;
@@ -1139,11 +1139,9 @@ void it("resolves each continuity blocker from its source before scheduling the 
     data: { endsOn: new Date("2085-06-30") },
   });
   const initial = await state();
-  assert.deepEqual(initial.warnings, ["Sem contrato vigente"]);
-  assert.deepEqual(initial.blockers, ["Material sem compra registrada", "Frequência baixa"]);
-  await acquireMaterial(student.id, scope.catalog.firstStageId);
-  const withMaterial = await state();
-  assert.deepEqual(withMaterial.blockers, ["Frequência baixa"]);
+  const book = "Material sem compra registrada";
+  assert.deepEqual(initial.warnings, ["Sem contrato vigente", book]);
+  assert.deepEqual(initial.blockers, ["Frequência baixa"]);
   await assert.rejects(publish(), /Frequência baixa/u);
   await db.contract.updateMany({
     where: { studentId: student.id },
@@ -1178,12 +1176,17 @@ void it("resolves each continuity blocker from its source before scheduling the 
   });
   const ready = await state();
   assert.deepEqual(ready.blockers, []);
+  assert.deepEqual(ready.warnings, [book]);
   assert.equal(ready.attention.lowHealth, true);
   assert.equal(ready.confirmation, "PRECONFIRMED");
   assert.equal(ready.publishedAt, null);
   await publish();
   const published = await state();
   assert.equal(published.confirmation, "CONFIRMED");
+  assert.deepEqual(published.warnings, [book]);
+  await acquireMaterial(student.id, scope.catalog.firstStageId);
+  const purchased = await state();
+  assert.deepEqual(purchased.warnings, []);
 });
 
 void it("preserves recorded departure when editing the proposal", async () => {

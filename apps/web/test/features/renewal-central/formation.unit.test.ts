@@ -14,7 +14,7 @@ import {
   type Placement,
   type Publication,
 } from "../../../src/features/renewal-central/formation";
-import { entersToday, pendingText } from "../../../src/features/renewal-central/publish";
+import { entersToday, pendingTexts } from "../../../src/features/renewal-central/publish";
 import { recordsOf, tasksOf } from "../../../src/features/renewal-central/person-menu";
 import { choicesOf } from "../../../src/features/renewal-central/semester-switch";
 
@@ -142,12 +142,27 @@ void describe("publishing a class", () => {
     ]);
     assert.equal(ready.length, 2);
     assert.equal(held, 0);
-    assert.equal(pendingText(ready), "1 aluno entra com o contrato pendente: Sem contrato.");
-    assert.equal(pendingText(ready.slice(0, 1)), null);
+    assert.deepEqual(pendingTexts(ready), ["1 aluno entra com o contrato pendente: Sem contrato."]);
+    assert.deepEqual(pendingTexts(ready.slice(0, 1)), []);
     const many = ["A", "B", "C", "D", "E"].map((studentName) =>
       placement({ studentName, warnings }),
     );
-    assert.match(pendingText(many) ?? "", /^5 alunos .*A, B, C .*2/u);
+    assert.match(pendingTexts(many).join("\n"), /^5 alunos .*A, B, C .*2/u);
+  });
+
+  void it("lets who has no book in, and never says that the contract is what they lack", () => {
+    const book = "Material sem compra registrada";
+    const { ready, held, obstacles } = publication([
+      placement({ id: "book", studentName: "Ana", warnings: [book] }),
+      placement({ id: "both", studentName: "Bia", warnings: ["Sem contrato vigente", book] }),
+    ]);
+    assert.equal(ready.length, 2);
+    assert.equal(held, 0);
+    assert.deepEqual(obstacles, []);
+    assert.deepEqual(pendingTexts(ready), [
+      "1 aluno entra com o contrato pendente: Bia.",
+      "2 alunos entram com o livro pendente: Ana, Bia.",
+    ]);
   });
 
   void it("separates who is ready from who is held, in plain words", () => {

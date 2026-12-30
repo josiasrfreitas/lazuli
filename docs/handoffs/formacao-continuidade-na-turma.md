@@ -2,6 +2,8 @@
 
 Regras de produto acordadas em 19/11/2026 para orientar o refactor da Formação.
 
+> **Atualização de 29/12/2026:** contrato e livro pendentes agora só avisam. Não impedem publicar nem entrar na turma. Onde este texto ainda trata o contrato como bloqueio, vale o [CONTEXT.md](../../CONTEXT.md).
+
 ## Entradas para implementação na mesma branch
 
 - Agente 1 · Continuidade na turma e bloqueios automáticos. Unifica o vocabulário e a regra no domínio, na revisão coletiva e na confirmação do vínculo. A lista agrupada por turma já oferece a estrutura necessária.
@@ -33,7 +35,7 @@ Quando a equipe registra explicitamente um impedimento para acompanhar a turma, 
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sem contrato vigente para a entrada                           | Bloqueio automático.                                                                                                                                                             |
 | A cobertura contratual termina na primeira metade do semestre | Bloqueio automático. O critério usa o período letivo.                                                                                                                            |
-| Material do estágio sem compra registrada                     | Bloqueio automático.                                                                                                                                                             |
+| Material do estágio sem compra registrada                     | Aviso. Não impede a pré-confirmação, a publicação nem a entrada no dia.                                                                                                          |
 | Notas insuficientes ou frequência baixa                       | Cada motivo é suficiente para bloquear automaticamente.                                                                                                                          |
 | Notas incompletas ou presença sem registros                   | Ponto de atenção. A falta de dados, sozinha, não bloqueia.                                                                                                                       |
 | Score de saúde do vínculo baixo                               | Status de atenção. Pode coexistir com **Pré-confirmado** e corroborar um relato de desengajamento. Se também houver bloqueio acadêmico, mostrar o motivo acadêmico que bloqueou. |
@@ -49,7 +51,7 @@ Quando a equipe registra explicitamente um impedimento para acompanhar a turma, 
 - Se houver impedimentos simultâneos, resolver um deles preserva os demais. Por exemplo, renovar o contrato de um aluno que também tem um impedimento sinalizado pela equipe resolve apenas o contrato. Ao resolver a sinalização, a pré-confirmação volta, mesmo que ainda exista uma observação de acompanhamento.
 - Resolver um impedimento não confirma uma vaga, não desfaz uma confirmação já registrada e não recoloca na turma de origem quem pediu transferência ou teve a saída registrada.
 
-## Como resolver cada bloqueio automático
+## Como resolver cada pendência automática
 
 A secretaria abre a pendência na Formação e segue para o fluxo responsável. Quando os dados na origem passam a atender ao critério, a pendência deve desaparecer sem baixa manual.
 

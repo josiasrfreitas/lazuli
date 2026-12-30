@@ -84,6 +84,11 @@ void it("never asks to buy a book that is already sold and only waits for the pa
   const overdue = line({ ...covered, book: late, bookSold: true }, { bookMissing: true });
   assert.match(overdue, /Cobrança de livro venceu/);
   assert.doesNotMatch(overdue, new RegExp(copyPt.contractsBookToBuy));
+  const warned = line(covered, {
+    bookMissing: true,
+    warnings: ["Material sem compra registrada"],
+  });
+  assert.equal(warned.split('data-slot="badge"').length - 1, 1);
   const elsewhere = line({ ...covered, bookSold: true }, { bookMissing: true });
   assert.match(elsewhere, new RegExp(copyPt.contractsBookUnpaid));
   assert.doesNotMatch(elsewhere, new RegExp(copyPt.contractsBookToBuy));

@@ -77,7 +77,6 @@ type ContractInput = {
 type FormationBlockerInput = {
   continuing: boolean;
   continuity: string;
-  materialMissing: boolean;
   grades: string | undefined;
   attendanceFlagged: boolean;
   staffImpediment: boolean;
@@ -93,10 +92,17 @@ export function formationContractWarnings(input: ContractInput): string[] {
     : [];
 }
 
+/** The book of the coming stage, for who follows the class. It warns and never holds the entry. */
+export function formationMaterialWarnings(input: {
+  continuing: boolean;
+  materialMissing: boolean;
+}): string[] {
+  return input.continuing && input.materialMissing ? [formationBlocker.material] : [];
+}
+
 function continuationBlockers(input: FormationBlockerInput): string[] {
   const reasons: string[] = [];
   if (input.classClosurePending) reasons.push(formationBlocker.classClosed);
-  if (input.materialMissing) reasons.push(formationBlocker.material);
   if (input.grades === "NEEDS_SUPPORT") reasons.push(formationBlocker.lowGrade);
   if (input.attendanceFlagged) reasons.push(formationBlocker.lowAttendance);
   return reasons;
