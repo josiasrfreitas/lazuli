@@ -3,16 +3,20 @@ import { useEffect, useMemo, useState, type ReactElement } from "react";
 import {
   accountOf,
   expectedOn,
+  feesAgreedWith,
   lastHeld,
   sameFacts,
   takesMoney,
+  withoutAgreedFees,
   type Charge,
+  type StandingFees,
 } from "@lazuli/domain/student-ledger";
 import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { FeesStay, FeesUndone, didUndoWords } from "./agree-fees";
 import { DateBox, Field, MethodPick, Money } from "./inputs";
 import { Panel } from "./panel";
 import { withReason } from "./reason";
@@ -144,6 +148,31 @@ function didWords(
     : formatMessage(copyPt.ledgerDidCorrectReceipt, money(done.cents), date(done.on), label);
 }
 
+const FeesAfter = ({ fees, typing }: { fees: StandingFees; typing: boolean }): ReactElement =>
+  typing ? <FeesStay fees={fees} /> : <FeesUndone fees={fees} />;
+
+/** Only a receipt that never came in takes back what was agreed with it. */
+function useWithoutFees(
+  { after }: HeldPreview,
+  {
+    charge,
+    last,
+    typing,
+  }: { charge: Charge; last: Charge["receipts"][number] | undefined; typing: boolean },
+): { after: HeldPreview["after"]; fees: StandingFees } {
+  const ledger = useLedger();
+  const receiptId = last?.id;
+  const fees = useMemo(
+    () => feesAgreedWith(ledger, { chargeId: charge.id, receiptId }),
+    [ledger, charge.id, receiptId],
+  );
+  const without = useMemo(
+    () => (after && !typing ? withoutAgreedFees(after, fees) : after),
+    [after, typing, fees],
+  );
+  return { after: without, fees };
+}
+
 export function HeldReceiptPanel({
   charge,
   deed,
@@ -172,7 +201,8 @@ export function HeldReceiptPanel({
     ...(typing ? { cents, on: fixed.on } : { reason }),
   });
   const preview = useHeldPreview({ charge, receipts, text, refunds: null });
-  const { after, refused } = preview;
+  const { refused } = preview;
+  const { after, fees } = useWithoutFees(preview, { charge, last, typing });
   const title = copyPt.ledgerWithdraw;
   useProposal(after);
   const sentence = owedWords(preview, { id: charge.id, today });
@@ -181,7 +211,7 @@ export function HeldReceiptPanel({
       action={typing ? copyPt.saveCorrection : title}
       note={formatMessage(copyPt.ledgerAmountDue, nameOf(charge, ledger), date(charge.due))}
       onSubmit={() => {
-        if (after) save(after, { text, after: onDone });
+        if (after) save(after, { text: typing ? text : didUndoWords(fees, text), after: onDone });
       }}
       ready={after !== null}
       saves
@@ -194,6 +224,7 @@ export function HeldReceiptPanel({
         <FixedFields set={(patch) => setFixed((now) => ({ ...now, ...patch }))} value={fixed} />
       ) : null}
       <p className={styles.quiet}>{copyPt.ledgerReceiptHeld}</p>
+      <FeesAfter fees={fees} typing={typing} />
     </Panel>
   );
 }

@@ -1,18 +1,20 @@
 "use client";
-import { useState, type ReactElement, type ReactNode } from "react";
-import { Checkbox } from "@lazuli/ui";
+import { useState, type ReactElement } from "react";
 import { formatBRLFromCents as money, formatDateOnlyBR as date } from "~/lib/format";
 import {
   accountOf,
   chargeStatus,
   commaSlip,
   expectedOn,
+  feesAgreedWith,
   takesMoney,
   yearOf,
   type Charge,
   type Expected,
 } from "@lazuli/domain/student-ledger";
 import type { ReceiptRefusal } from "@lazuli/domain";
+import { AgreeFees, FeesStay, didAgreeWords } from "./agree-fees";
+import { Check } from "./check";
 import { useReceipt, type ReceiptForm } from "./use-receipt";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
@@ -133,7 +135,7 @@ function didWords(form: ReceiptForm, told: Told): string {
   if (form.onlyCredit) return formatMessage(copyPt.ledgerDidUseCredit, money(form.credit), label);
   const text = editing ? copyPt.ledgerDidCorrectReceipt : copyPt.ledgerDidReceive;
   const did = formatMessage(text, money(cents), date(on), label);
-  if (form.oneOff === 0) return did;
+  if (form.oneOff === 0) return didAgreeWords(form, did);
   const title = form.title.trim();
   return withDiscountReason(
     title
@@ -141,6 +143,12 @@ function didWords(form: ReceiptForm, told: Told): string {
       : formatMessage(copyPt.ledgerDidWithDiscount, did, money(form.oneOff)),
     form.reason,
   );
+}
+
+/** What was agreed with the receipt that is being corrected. */
+function AgreedBefore({ charge }: { charge: Charge }): ReactElement {
+  const receiptId = charge.receipts.at(-1)?.id;
+  return <FeesStay fees={feesAgreedWith(useLedger(), { chargeId: charge.id, receiptId })} />;
 }
 
 export function ReceivePanel({
@@ -199,6 +207,7 @@ export function ReceivePanel({
       <Amounts form={form} />
       <Sum form={form} onUndoRefund={onUndoRefund} saved={saved} />
       <Meaning form={form} />
+      {editing ? <AgreedBefore charge={saved} /> : null}
       {form.onlyCredit ? null : <MoreFacts form={form} />}
       <Unusual form={form} />
     </Panel>
@@ -360,25 +369,6 @@ function Weekend({ form }: { form: ReceiptForm }): ReactElement {
     <Check checked={form.onTime} onChange={form.setOnTime}>
       {formatMessage(copyPt.ledgerCountOnTime, date(form.charge.due))}
     </Check>
-  );
-}
-
-function Check({
-  checked,
-  onChange,
-  children,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  children: ReactNode;
-}): ReactElement {
-  return (
-    <label className={`${styles.check} ${styles.enter}`}>
-      <span className="flex items-start gap-2">
-        <Checkbox checked={checked} onCheckedChange={onChange} />
-        <span>{children}</span>
-      </span>
-    </label>
   );
 }
 
@@ -560,6 +550,7 @@ function Question({ form }: { form: ReceiptForm }): ReactElement | null {
       <WhyLess form={form} />
       {answer === "elsewhere" ? <Spreading form={form} /> : null}
       {answer === "fee" || follows ? <Split form={form} /> : null}
+      <AgreeFees form={form} />
     </div>
   );
 }

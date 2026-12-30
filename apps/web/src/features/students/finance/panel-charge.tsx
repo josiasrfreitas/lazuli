@@ -11,8 +11,10 @@ import {
   isPaid,
   ledgerSummary,
   takesMoney,
+  feesAgreedWith,
   hasLaterFacts,
   lastHeld,
+  withoutAgreedFees,
   withoutImported,
   withoutLastReceipt,
   type Account,
@@ -21,6 +23,7 @@ import {
 import { forgetTyped, typedDraft } from "~/lib/typed-drafts";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { FeesStay, didUndoWords, undoneWords } from "./agree-fees";
 import { Choice } from "./inputs";
 import { ChargeStatement, type UndoRefund } from "./charge-statement";
 import { Notice, Panel } from "./panel";
@@ -337,13 +340,22 @@ function WaysBack({
   const hadPart = refunds.some(({ sourceId }) => sourceId === last?.id);
   // What came later was worked out over this receipt, so it goes back first.
   const held = hasLaterFacts(accountOf(ledger, charge));
-  const without = withoutImported(withoutLastReceipt(ledger, charge.id), ledger);
+  const fees = feesAgreedWith(ledger, { chargeId: charge.id, receiptId: last?.id });
+  const without = withoutAgreedFees(
+    withoutImported(withoutLastReceipt(ledger, charge.id), ledger),
+    fees,
+  );
   const did = formatMessage(copyPt.ledgerDidWithdraw, chargeLabel(charge, ledger).toLowerCase());
+  const undone = undoneWords(fees);
   const never = owedAfter(charge, { before: ledger, after: without, deed: "withdraw", today });
   const withdraw = (): void => {
     if (hadPart && payment) setCanceling(true);
     else if (held) onWithdraw();
-    else save(without, { text: withReason(did, reason), extras: { saved: onSaved } });
+    else
+      save(without, {
+        text: withReason(didUndoWords(fees, did), reason),
+        extras: { saved: onSaved },
+      });
   };
   return (
     <>
@@ -354,8 +366,11 @@ function WaysBack({
           <WayBack label={copyPt.ledgerWrongReceipt} onPress={withdraw} />
         </div>
         {held || hadPart || !never ? null : (
-          <p className={styles.quiet}>{formatMessage(copyPt.ledgerIfWrong, never)}</p>
+          <p className={styles.quiet}>
+            {[formatMessage(copyPt.ledgerIfWrong, never), undone].filter(Boolean).join(" ")}
+          </p>
         )}
+        {hadPart ? <FeesStay fees={fees} /> : null}
       </div>
       {canceling && payment ? (
         <PaymentReversalDialog

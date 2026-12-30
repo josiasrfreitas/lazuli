@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { NOTHING_SETTLED } from "@lazuli/domain/student-ledger";
 import type { SaveStudentLedgerInput } from "@lazuli/validators";
 import { settle, waitFor } from "../support/trpc-dom.js";
 import {
@@ -131,6 +132,206 @@ void test("a correction opens with the late fee and the interest that were recor
   await fill(INTEREST, "700");
   assert.match(text(), /retire o recebimento e registre de novo/u);
   assert.equal(submit().disabled, true);
+});
+
+const AGREE = /Combinar assim nas próximas parcelas/u;
+const agreeBox = (): HTMLElement | undefined =>
+  [...panel().querySelectorAll("label")]
+    .find((item) => AGREE.test(said(item)))
+    ?.querySelector<HTMLElement>("[role=checkbox]") ?? undefined;
+const isChecked = (): string | null | undefined => agreeBox()?.getAttribute("aria-checked");
+async function saveSeen(work: () => Promise<void>): Promise<SaveStudentLedgerInput> {
+  const sent: SaveStudentLedgerInput[] = [];
+  await openPage(() => studentLedger(), {
+    onWrite: (path, input) => {
+      if (path === "finance.saveStudentLedger") sent.push(input as SaveStudentLedgerInput);
+      return { data: studentLedger() };
+    },
+  });
+  await openCharge(LATE);
+  await work();
+  await settle(() => submit().click());
+  await waitFor("the save", () => sent.length > 0);
+  return sent[0]!;
+}
+
+void test("fees typed are only for this time until somebody agrees on them", async () => {
+  const { charges, text: did } = await saveSeen(async () => {
+    assert.doesNotMatch(text(), AGREE);
+    await fill(INTEREST, "1000");
+    assert.match(
+      text(),
+      /Combinar assim nas próximas parcelas: multa de R\$ 5,00 \(2%\) e juros de R\$ 10,00 \(4%\) por mês/u,
+    );
+    assert.match(text(), /Sem marcar, vale só desta vez/u);
+    assert.equal(isChecked(), "false");
+  });
+  assert.equal(charges.put.length, 1);
+  assert.doesNotMatch(did, /Combinado/u);
+});
+
+void test("the offer says the share of the price without its fixed discount, as the fields do", async () => {
+  await openPage(() => studentLedger(OPEN.map((item) => ({ ...item, own: { discount: 12_500 } }))));
+  await openCharge(LATE);
+  await fill(INTEREST, "500");
+  assert.match(text(), /multa de R\$ 5,00 \(4%\) e juros de R\$ 5,00 \(4%\) por mês/u);
+});
+
+void test("agreed, the installments to come take them and the effect is said before", async () => {
+  const {
+    charges,
+    enrollments,
+    text: did,
+  } = await saveSeen(async () => {
+    await fill(INTEREST, "1000");
+    await settle(() => agreeBox()!.click());
+    assert.equal(isChecked(), "true");
+    assert.match(text(), /Mudam 2 parcelas a vencer, até 10\/02\/2027/u);
+    assert.match(text(), /a de 11\/01\/2027 passa de R\$ 257,50 para R\$ 265,00/u);
+    assert.match(text(), /As vencidas, as diferentes desta e o contrato não mudam/u);
+  });
+  // The late fee is as it was agreed, so it is not written again.
+  const own = { interest: 1000 };
+  assert.deepEqual(
+    charges.put.map((row) => [row.due, row.own]),
+    [
+      ["2026-11-26", {}],
+      ["2027-01-11", own],
+      ["2027-02-10", own],
+    ],
+  );
+  assert.deepEqual(enrollments.put, []);
+  assert.match(did.replaceAll("\u00A0", " "), /Combinado multa de R\$ 5,00 e juros de R\$ 10,00/u);
+});
+
+void test("what cannot be agreed is not offered, and another choice clears the answer", async () => {
+  await openPage(() => studentLedger());
+  await openCharge(LATE);
+  await fill(FEE, "0");
+  assert.match(text(), /juros de R\$ 2,50 \(1%\) por mês, sem multa/u);
+  await fill(INTEREST, "0");
+  assert.doesNotMatch(text(), AGREE);
+  await choose("Usar R$ 5,00");
+  await fill(INTEREST, "10000");
+  assert.doesNotMatch(text(), AGREE);
+  await fill(FEE, "800");
+  assert.match(
+    text(),
+    /Os juros das próximas não mudam: R\$ 100,00 em 30 dias seria muito para um mês/u,
+  );
+  await settle(() => agreeBox()!.click());
+  assert.equal(isChecked(), "true");
+  await choose("Sem encargos");
+  assert.doesNotMatch(text(), AGREE);
+  await choose("Com encargos");
+  assert.equal(isChecked(), "false");
+});
+
+void test("an amount typed by hand agrees on nothing, and the fees typed over it can", async () => {
+  await openPage(() => studentLedger());
+  await openCharge(LATE);
+  await fill(AMOUNT, "27000");
+  assert.doesNotMatch(text(), AGREE);
+  await fill(FEE, "1500");
+  assert.match(text(), /multa de R\$ 15,00 \(6%\) e juros de R\$ 5,00 \(2%\) por mês/u);
+});
+
+void test("fees typed before another amount was written by hand are not agreed on", async () => {
+  await openPage(() => studentLedger());
+  await openCharge(LATE);
+  await fill(INTEREST, "1000");
+  assert.match(text(), AGREE);
+  await fill(AMOUNT, "27000");
+  assert.doesNotMatch(text(), AGREE);
+});
+
+void test("without saying what the amount is there is nothing to agree on", async () => {
+  await openPage(() => studentLedger());
+  await openCharge(LATE);
+  await fill(AMOUNT, "40000");
+  assert.equal(submit().disabled, true);
+  assert.doesNotMatch(text(), AGREE);
+});
+
+void test("a loose charge has no next ones to agree on", async () => {
+  const [first, ...others] = OPEN;
+  const free = { ...first!, kind: "OTHER" as const, own: { lateFee: 500, interest: 250 } };
+  await openPage(() => studentLedger([free, ...others]));
+  await openCharge(LATE);
+  assert.doesNotMatch(text(), AGREE);
+});
+
+void test("another price or other fees are not reached, and without any left nothing is offered", async () => {
+  const [late, next, last] = OPEN;
+  const dearer = { ...next!, cents: 30_000 };
+  await openPage(() => studentLedger([late!, dearer, last!]));
+  await openCharge(LATE);
+  await fill(INTEREST, "1000");
+  await settle(() => agreeBox()!.click());
+  assert.match(text(), /Só a parcela de 10\/02\/2027 muda/u);
+  await closePage();
+  await openPage(() => studentLedger([late!, dearer, { ...last!, own: { lateFee: 0 } }]));
+  await openCharge(LATE);
+  await fill(INTEREST, "1000");
+  assert.doesNotMatch(text(), AGREE);
+});
+
+type Row = (typeof OPEN)[number];
+type Saved = ReturnType<typeof studentLedger>["charges"][number];
+/** Received with fees agreed for the next two; the last one got another due date since then. */
+function agreedLedger(): ReturnType<typeof studentLedger> {
+  const [late, next, last] = OPEN as [Row, Row, Row];
+  const own = { lateFee: 500, interest: 1000 };
+  const receipt = { id: late.id.replace("01", "09"), on: TODAY, cents: 26_500, method: "PIX" };
+  const settled = { ...NOTHING_SETTLED, lateFee: 500, interest: 1000 };
+  const received = { ...late, receipts: [receipt], settled };
+  const saved = (row: Row): Saved => ({ ...row, extended: null });
+  const pair = (before: Row, after: Row): { id: string; before: Saved; after: Saved } => ({
+    id: before.id,
+    before: saved(before),
+    after: saved(after),
+  });
+  const change = {
+    id: late.id.replace("01", "08"),
+    at: `${TODAY}T12:00:00.000Z`,
+    text: "Recebimento",
+    undone: false,
+    enrollments: [],
+    others: [],
+    charges: [pair(late, received), pair(next, { ...next, own }), pair(last, { ...last, own })],
+  };
+  return studentLedger([received, { ...next, own }, { ...last, due: "2027-02-15", own }], {
+    changes: [change],
+  });
+}
+void test("a receipt that was a mistake takes back what was agreed with it", async () => {
+  const sent: SaveStudentLedgerInput[] = [];
+  await openPage(agreedLedger, {
+    onWrite: (path, input) => {
+      if (path === "finance.saveStudentLedger") sent.push(input as SaveStudentLedgerInput);
+      return { data: agreedLedger() };
+    },
+  });
+  await openCharge(LATE);
+  assert.match(text(), /Desfaz também a multa e os juros combinados com ele em 1 parcela/u);
+  assert.match(text(), /A parcela de 15\/02\/2027 mudou depois e fica como está/u);
+  await choose("Foi lançado errado");
+  await waitFor("the save", () => sent.length > 0);
+  assert.deepEqual(
+    sent[0]!.charges.put.map((row) => [row.due, row.receipts.length, row.own]),
+    [
+      ["2026-11-26", 0, {}],
+      ["2027-01-11", 0, {}],
+    ],
+  );
+  assert.match(sent[0]!.text, /Desfeito o combinado de multa e juros na próxima parcela/u);
+});
+
+void test("a correction says that what was agreed goes on", async () => {
+  await openPage(agreedLedger);
+  await openCharge(LATE);
+  await choose("Corrigir");
+  assert.match(text(), /combinados com este recebimento continuam em 2 parcelas/u);
 });
 
 const LOWER = "O desconto desta parcela foi R$ 15,00";

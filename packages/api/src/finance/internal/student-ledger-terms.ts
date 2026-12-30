@@ -2,7 +2,7 @@ import { termOf } from "@lazuli/domain/student-ledger";
 import { Prisma } from "@lazuli/db/prisma";
 import type { LedgerCharge, LedgerEnrollment } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
-import { keptTerms, type InstallmentTerms } from "./installment-terms.js";
+import { keptTerms, storedTermsSchema, type InstallmentTerms } from "./installment-terms.js";
 import { chargedTerms, termsBase } from "./student-ledger-charge.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import { chargeTitle } from "./student-ledger-facts.js";
@@ -152,7 +152,7 @@ const lateTermsOf = ({ charge, enrollment }: Priced): LateTerms => ({
 type ContractTerms = {
   interestPct: number | null;
   punctualityPct: number | null;
-  lateFeeCents: number;
+  lateFeeCents: number | null;
 };
 async function contractTerms(
   { database, studentId }: LedgerContext,
@@ -176,24 +176,33 @@ async function contractTerms(
   );
 }
 
-/** The amount and the fixed discount as they were just written, without any loose entry. */
-async function nominalOf(
+/** The amount and the fixed discount as they were just written, with the terms it had before. */
+async function writtenOf(
   { database }: LedgerContext,
   installmentId: string,
-): Promise<{ cents: number; discountCents: number }> {
-  const { amountCents, adjustments } = await database.installment.findUniqueOrThrow({
+): Promise<{ nominal: { cents: number; discountCents: number }; before: ContractTerms | null }> {
+  const { amountCents, agreedTerms, adjustments } = await database.installment.findUniqueOrThrow({
     where: { id: installmentId },
     select: {
       amountCents: true,
+      agreedTerms: true,
       adjustments: {
         where: { deletedAt: null, role: "FIXED_DISCOUNT" },
         select: { amountCents: true },
       },
     },
   });
+  const known = agreedTerms === null ? null : storedTermsSchema.parse(agreedTerms);
   return {
-    cents: amountCents,
-    discountCents: -adjustments.reduce((sum, row) => sum + row.amountCents, 0),
+    nominal: {
+      cents: amountCents,
+      discountCents: -adjustments.reduce((sum, row) => sum + row.amountCents, 0),
+    },
+    before: known && {
+      interestPct: known.interestRatePctMonthly,
+      punctualityPct: known.punctualityDiscountPct,
+      lateFeeCents: known.fixedLateFeeCents,
+    },
   };
 }
 
@@ -201,6 +210,21 @@ const sameLateTerms = (left: LateTerms, right: LateTerms): boolean =>
   left.lateFee === right.lateFee &&
   left.interest === right.interest &&
   left.punctuality === right.punctuality;
+
+type RateSource = { rates: ContractTerms; money: LateTerms };
+/** The exact rate while the money still says the same, as the page previews it. */
+function ratesOf(
+  { interest, punctuality }: LateTerms,
+  input: { sources: RateSource[]; interestBase: number; punctualityBase: number },
+): Omit<InstallmentTerms, "fixedLateFeeCents"> {
+  const { sources, interestBase, punctualityBase } = input;
+  const monthly = sources.find(({ money }) => money.interest === interest);
+  const onTime = sources.find(({ money }) => money.punctuality === punctuality);
+  return {
+    interestRatePctMonthly: monthly?.rates.interestPct ?? percentOf(interest, interestBase),
+    punctualityDiscountPct: onTime?.rates.punctualityPct ?? percentOf(punctuality, punctualityBase),
+  };
+}
 
 /** Writes what one charge has agreed. Null keeps it following the contract. */
 export async function writeTerms(
@@ -221,17 +245,20 @@ export async function writeTerms(
       );
     return;
   }
-  const nominal = await nominalOf(context, charge.id);
-  const follows = sameLateTerms(
-    chargedTerms({ cents: charge.cents, discountCents: discount, nominal }, contract),
-    wanted,
-  );
+  const { nominal, before: known } = await writtenOf(context, charge.id);
+  const inMoney = (rates: ContractTerms): LateTerms =>
+    chargedTerms({ cents: charge.cents, discountCents: discount, nominal }, rates);
+  const follows = sameLateTerms(inMoney(contract), wanted);
+  const sources = (known ? [known, contract] : [contract]).map((rates) => ({
+    rates,
+    money: inMoney(rates),
+  }));
   const agreed: InstallmentTerms = {
-    interestRatePctMonthly: percentOf(wanted.interest, termsBase(charge.cents, discount)),
-    punctualityDiscountPct: percentOf(
-      wanted.punctuality,
-      termsBase(nominal.cents, nominal.discountCents),
-    ),
+    ...ratesOf(wanted, {
+      sources,
+      interestBase: termsBase(charge.cents, discount),
+      punctualityBase: termsBase(nominal.cents, nominal.discountCents),
+    }),
     fixedLateFeeCents: wanted.lateFee,
   };
   await database.installment.update({
