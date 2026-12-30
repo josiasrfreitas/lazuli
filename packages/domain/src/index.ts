@@ -272,6 +272,7 @@ export {
   formationTeachingDay,
   formationPlacementBlockers,
   formationContractWarnings,
+  formationMaterialWarnings,
   formationBlocker,
   hasFormationSignal,
   MISSING_ENTRY_CONTRACT,

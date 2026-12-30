@@ -9,6 +9,7 @@ import {
   followsOwnClass,
   formationPlacementBlockers,
   formationContractWarnings,
+  formationMaterialWarnings,
   periodConfirmation,
   type PeriodConfirmation,
   semesterPlacementBlockers,
@@ -472,7 +473,7 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
   });
   const continuing = row.mode !== "ENTRY" && followsOwnClass(row.sourceClassId, plan);
   const followsClass = continuing || row.classClosurePending;
-  const warnings = contractWarnings(row, { attention, continuing: followsClass });
+  const warnings = placementWarnings(row, { attention, continuing: followsClass });
   const reviewReasons = formationPlacementBlockers({
     ...attention,
     classClosurePending: row.classClosurePending,
@@ -501,7 +502,7 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     confirmation: viewConfirmation(row, {
       continuing,
       blockers,
-      pending: warnings.length > 0,
+      pending: warnings.contract.length > 0,
       awaitingContract: options.awaitingContract,
     }),
     ...contractCoverage(contracts, { row, semester, nextSemester, coverageDate }),
@@ -509,7 +510,7 @@ function placementView(context: OrganizationContext, options: PlacementViewOptio
     sourceTeacher: sourceClass ? (usualTeacherOn(sourceClass, context.now)?.name ?? null) : null,
     conflict,
     blockers,
-    warnings,
+    warnings: [...warnings.contract, ...warnings.book],
   };
 }
 
@@ -517,11 +518,14 @@ function enrollmentBlockers({ conflict, leadObstacle }: PlacementViewOptions): s
   return [...conflictBlockers(conflict), ...(leadObstacle ? [leadObstacle] : [])];
 }
 
-function contractWarnings(
+/** Neither holds the entry, and only the contract keeps the confirmation pending. */
+function placementWarnings(
   row: PlacementRow,
   { attention, continuing }: { attention: FormationAttention; continuing: boolean },
-): string[] {
-  return row.declinedAt ? [] : formationContractWarnings({ ...attention, continuing });
+): { contract: string[]; book: string[] } {
+  if (row.declinedAt) return { contract: [], book: [] };
+  const input = { ...attention, continuing };
+  return { contract: formationContractWarnings(input), book: formationMaterialWarnings(input) };
 }
 
 function continuityAssumed(

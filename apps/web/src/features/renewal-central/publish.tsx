@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ReactElement } from "react";
 
+import { formationBlocker } from "@lazuli/domain";
 import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@lazuli/ui";
 import { MAX_WITHDRAWN_PUBLICATION } from "@lazuli/validators";
 
@@ -160,22 +161,37 @@ function NoUndo(): ReactElement {
 
 const NAMED = 3;
 
-/** Who enters with something still to settle, such as the contract. It does not hold them. */
-export function pendingText(rows: readonly Placement[]): string | null {
-  const names = rows.filter((row) => row.warnings.length > 0).map((row) => row.studentName);
-  if (names.length === 0) return null;
-  const amount = counted(names.length, [
-    copyPt.renewalPublishPendingOne,
-    copyPt.renewalPublishPendingMany,
-  ]);
+function namedText(rows: readonly Placement[], words: [string, string]): string[] {
+  if (rows.length === 0) return [];
+  const names = rows.map((row) => row.studentName);
   const shown = names.slice(0, NAMED).join(", ");
   const rest = names.length - NAMED;
-  return `${amount} ${rest > 0 ? formatMessage(copyPt.renewalAndMore, shown, rest) : shown}.`;
+  const who = rest > 0 ? formatMessage(copyPt.renewalAndMore, shown, rest) : shown;
+  return [`${counted(names.length, words)} ${who}.`];
 }
 
-function PendingContracts({ rows }: { rows: readonly Placement[] }): ReactElement | null {
-  const text = pendingText(rows);
-  return text ? <p className="text-control text-warning">{text}</p> : null;
+const isBook = (warning: string): boolean => warning === formationBlocker.material;
+
+/** Who enters with the contract or the book still to settle, each apart. It does not hold them. */
+export function pendingTexts(rows: readonly Placement[]): string[] {
+  return [
+    ...namedText(
+      rows.filter((row) => row.warnings.some((warning) => !isBook(warning))),
+      [copyPt.renewalPublishPendingOne, copyPt.renewalPublishPendingMany],
+    ),
+    ...namedText(
+      rows.filter((row) => row.warnings.some(isBook)),
+      [copyPt.renewalPublishBookOne, copyPt.renewalPublishBookMany],
+    ),
+  ];
+}
+
+function PendingEntries({ rows }: { rows: readonly Placement[] }): ReactElement[] {
+  return pendingTexts(rows).map((text) => (
+    <p key={text} className="text-control text-warning">
+      {text}
+    </p>
+  ));
 }
 
 /** Publishing enrolls people, so who, when and who stays out come before the last click. */
@@ -204,7 +220,7 @@ export function PublishRoom({
           <PopoverTitle>{amount}</PopoverTitle>
           <p className="text-control text-muted-foreground">{entryText(ready, formation)}</p>
           {entersToday(ready, { formation, today }) && <NoUndo />}
-          <PendingContracts rows={ready} />
+          <PendingEntries rows={ready} />
           {held > 0 && (
             <p className="text-control text-muted-foreground">
               {counted(held, [copyPt.renewalPublishLeftOne, copyPt.renewalPublishLeftMany])}
@@ -290,7 +306,7 @@ export function PublishRooms({
           <PopoverTitle>{amount}</PopoverTitle>
           <p className="text-control text-muted-foreground">{entryText(rows, formation)}</p>
           {entersToday(rows, { formation, today }) && <NoUndo />}
-          <PendingContracts rows={rows} />
+          <PendingEntries rows={rows} />
         </div>
         <ul className="scrollbar-subtle grid max-h-80 grid-cols-[minmax(0,1fr)] divide-y divide-border-subtle overflow-y-auto pr-2">
           {ordered.map((item) => (

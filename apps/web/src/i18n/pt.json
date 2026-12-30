@@ -8444,6 +8444,8 @@
   "renewalRoomOver": "{0}/{1}, passa do limite",
   "renewalPublishPendingOne": "1 aluno entra com o contrato pendente:",
   "renewalPublishPendingMany": "{0} alunos entram com o contrato pendente:",
+  "renewalPublishBookOne": "1 aluno entra com o livro pendente:",
+  "renewalPublishBookMany": "{0} alunos entram com o livro pendente:",
   "formatBornOn": "nasc. {0}",
   "formatGuardianIs": "resp. {0}",
   "renewalAlreadyIn": "Já tem turma neste semestre",
