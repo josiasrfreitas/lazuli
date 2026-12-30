@@ -99,6 +99,21 @@ void test("changing the way changes the questions and keeps the reason", async (
   assert.equal(fieldOf("Motivo (opcional)").value, "Mudou de cidade");
 });
 
+void test("it opens again in the way last chosen, also when only the part was typed", async () => {
+  await openPaid();
+  await settle(() => press(PART));
+  await fill("Valor devolvido", "3000");
+  await settle(() => press(ALL));
+  await settle(() => press("Fechar"));
+  await openCharge("11/01/2027");
+  assert.deepEqual(chosen(), [ALL]);
+  await settle(() => press(PART));
+  assert.match(fieldOf("Valor devolvido").value, /30,00/u);
+  await settle(() => press("Fechar"));
+  await openCharge("11/01/2027");
+  assert.deepEqual(chosen(), [PART]);
+});
+
 void test("Escape closes the box first, and only then the panel", async () => {
   await openPaid();
   await settle(() => press(ALL));

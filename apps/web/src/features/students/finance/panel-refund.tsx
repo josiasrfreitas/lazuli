@@ -42,7 +42,7 @@ export type ReturnBox = {
   fields: ReactElement;
 };
 /** The two ways that ask why. */
-type Returning = "refund" | "part";
+export type Returning = "refund" | "part";
 /** Which box is open; the last one only shows what taking a mistake back does. */
 export type OpenBox = Returning | "mistake";
 

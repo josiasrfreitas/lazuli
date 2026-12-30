@@ -59,9 +59,10 @@ function useOpensInEdit(charge: Charge): boolean {
 
 /** The box somebody was typing in, open again where it was left. */
 function boxLeftOpen(studentId: string, charge: Charge): OpenBox | null {
-  const typed = typedDraft(studentId, refundKey(charge.id));
-  if (typed) return typed.value["box"] === "part" ? "part" : "refund";
-  return typedDraft(studentId, refundPartKey(charge.id)) ? "part" : null;
+  const typed =
+    typedDraft(studentId, refundKey(charge.id)) ?? typedDraft(studentId, refundPartKey(charge.id));
+  if (!typed) return null;
+  return typed.value["box"] === "part" ? "part" : "refund";
 }
 
 export function ChargePanel({ charge }: { charge: Charge }): ReactElement {
@@ -231,8 +232,9 @@ function useReturning(
       },
     },
     choose: (way) => {
-      if (way && way !== "mistake" && typedDraft(studentId, refundKey(charge.id)))
-        kept.set({ box: way });
+      if (!way || way === "mistake") return;
+      if (typedDraft(studentId, refundKey(charge.id))) kept.set({ box: way });
+      if (typedDraft(studentId, refundPartKey(charge.id))) ofPart.set({ box: way });
     },
     forget: () => {
       for (const { forget } of all) forget();

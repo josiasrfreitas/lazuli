@@ -16,7 +16,7 @@ import { refundPartKey, useKept } from "./kept";
 import { Panel } from "./panel";
 import { ProofPicker } from "./panel-facts";
 import { useHeldPreview } from "./panel-held";
-import { ReturnReason, type RefundKept, type ReturnBox } from "./panel-refund";
+import { ReturnReason, type RefundKept, type ReturnBox, type Returning } from "./panel-refund";
 import { useSendRefundProof } from "./proof-uploads";
 import { withReason } from "./reason";
 import { useLedger, useNewIds, useProposal, useStore } from "./store";
@@ -52,6 +52,8 @@ const receiptWords = (row: Receipt, way: string | undefined): string =>
   formatMessage(copyPt.ledgerReceiptOption, money(row.cents), date(row.on), way ?? "").trim();
 
 type Part = {
+  /** The box last chosen, open again when only this was typed. */
+  box: Returning;
   receiptId: string;
   cents: number | null;
   on: string;
@@ -82,6 +84,7 @@ function useRefundPart(charge: Charge, isOpen: boolean): PartForm {
       isOpen,
     },
     {
+      box: "part",
       receiptId: last?.id ?? "",
       cents: null,
       on: today,
