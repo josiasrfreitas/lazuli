@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import {
   accountOf,
   addDays,
+  baseOf,
   expectedOn,
   type AgreedFees,
   type LedgerFacts,
@@ -60,12 +61,15 @@ function effectWords({ base, next }: ReceiptForm, { rows }: AgreedFees): string 
  * It is only for this time until somebody says otherwise.
  */
 export function AgreeFees({ form }: { form: ReceiptForm }): ReactElement | null {
-  const { agreeable, agree, charge, expected, reading } = form;
+  const { agreeable, agree, charge, enrollment, expected, reading } = form;
   if (!agreeable || form.undecided) return null;
   return (
     <div className="grid gap-1">
       <Check checked={agree} onChange={form.setAgree}>
-        {formatMessage(copyPt.ledgerFeesNextOffer, agreedWords(agreeable, charge.cents))}
+        {formatMessage(
+          copyPt.ledgerFeesNextOffer,
+          agreedWords(agreeable, baseOf(charge, enrollment)),
+        )}
       </Check>
       <p aria-live="polite" className={`${styles.quiet} pl-6`}>
         {agree ? effectWords(form, agreeable) : copyPt.ledgerFeesNextNot}

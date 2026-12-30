@@ -248,6 +248,27 @@ void test("one with another discount, for any day or for paying in time, was agr
   assert.deepEqual(reached({ punctuality: 0 }), ["fev"]);
 });
 
+void test("the most interest for a month is over the price without its fixed discount", () => {
+  const terms = { ...TERMS, discount: 12_500 };
+  const facts = ledger({ enrollments: [enrollment({ rules: [{ from: null, terms }] })] });
+  // 15 days late: R$ 12,50 is R$ 25,00 by the month, 20% of the R$ 125,00 that interest runs over.
+  const above = agreeing("dez", { ...FEES, interest: 1250, facts });
+  assert.deepEqual([above?.interest, above?.interestKept], [250, true]);
+  const most = agreeing("dez", { ...FEES, interest: 625, facts });
+  assert.deepEqual([most?.interest, most?.interestKept], [1250, false]);
+  const next = { ...facts, charges: most?.rows ?? [] };
+  assert.equal(accountOf(next, row(next, "jan")).history.terms.monthlyPct, 10);
+});
+
+void test("one still to come with credit in it keeps the fees it has", () => {
+  const facts = patched("jan", { credits: [{ from: "nov", cents: 10_000 }] });
+  const fees = agreeing("dez", { ...FEES, facts });
+  assert.deepEqual(
+    fees?.rows.map(({ id }) => id),
+    ["fev"],
+  );
+});
+
 void test("only a weekend due date can wait for Monday", () => {
   // 2026-12-12 is a Saturday.
   assert.ok(isWeekendDelay("2026-12-12", "2026-12-14"));
