@@ -69,6 +69,7 @@ export type BatchReconcileResult = {
 
 const DUPLICATE_INSTALLMENT_REASON = "Parcela selecionada mais de uma vez.";
 const MISSING_INSTALLMENT_REASON = "Parcela nao encontrada.";
+const CANCELLED_CHARGE_REASON = "Esta parcela pertence a uma cobrança cancelada.";
 const WAIVED_INSTALLMENT_REASON = "Parcela isenta nao aceita reconciliacao.";
 const NON_POSITIVE_REMAINING_REASON = "Parcela nao possui saldo restante positivo.";
 const BATCH_REJECTED_REASON = "Lote rejeitado por outra parcela invalida.";
@@ -301,6 +302,10 @@ function validateRows(input: {
   return { validRows, invalidRows };
 }
 
+function isCancelledCharge(installment: LoadedInstallment): boolean {
+  return installment.order.contract === null && installment.order.cancelledAt !== null;
+}
+
 function validateRow(input: {
   inputIndex: number;
   installmentId: string;
@@ -320,6 +325,10 @@ function validateRow(input: {
       ...input,
       reason: CONTRACT_RECONCILIATION_UNAVAILABLE_REASON,
     });
+  }
+
+  if (isCancelledCharge(input.installment)) {
+    return invalidValidation({ ...input, reason: CANCELLED_CHARGE_REASON });
   }
 
   const amountCents = calculateRemainingBalanceCents(input.installment);
@@ -356,7 +365,9 @@ function invalidValidation(input: {
 }): BatchRowValidation {
   const amountCents =
     input.amountCents ??
-    (input.installment === undefined ? null : calculateRemainingBalanceCents(input.installment));
+    (input.installment === undefined || isCancelledCharge(input.installment)
+      ? null
+      : calculateRemainingBalanceCents(input.installment));
 
   return {
     status: "invalid",
