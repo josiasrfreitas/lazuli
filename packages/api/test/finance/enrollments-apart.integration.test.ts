@@ -135,7 +135,7 @@ async function endCurrent(input: World): Promise<string> {
   return lastChange(input);
 }
 const TAKEN =
-  /A matrícula .+, de 01\/03\/2026 a 31\/12\/2026, já ocupa dias que voltariam para esta\. Nada mudou\. Antes, desfaça ou exclua essa matrícula, ou mude o início dela para depois de 01\/05\/2026\.$/u;
+  /A matrícula .+, de 01\/03\/2026 a 31\/12\/2026, já ocupa dias que voltariam para esta\. Antes, desfaça ou exclua essa matrícula, ou mude o início dela para depois de 01\/05\/2026\.$/u;
 
 void test("an ending is not undone over an enrollment made since, until that one gives the days back", async () => {
   await world(async (input) => {

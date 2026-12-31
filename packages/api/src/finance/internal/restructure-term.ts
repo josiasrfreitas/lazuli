@@ -175,7 +175,7 @@ export function assertDaysFree(
       ? `o fim dela para antes de ${dateBR(after.start)}`
       : `o início dela para depois de ${dateBR(after.end)}`;
   throw badRequest(
-    `${taken.title}, de ${dateBR(taken.start)} a ${dateBR(lastDayIn(taken))}, já ocupa dias que voltariam para esta. Nada mudou. Antes, desfaça ou exclua essa matrícula, ou mude ${way}.`,
+    `${taken.title}, de ${dateBR(taken.start)} a ${dateBR(lastDayIn(taken))}, já ocupa dias que voltariam para esta. Antes, desfaça ou exclua essa matrícula, ou mude ${way}.`,
   );
 }
 
