@@ -2,10 +2,11 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { CardFeeBearer } from "@lazuli/domain";
 import type { RouterOutputs } from "@lazuli/api";
-import type {
-  FinanceInstallmentRow,
-  ManualCharges,
-  PaymentOperationInput,
+import {
+  MAX_INTEREST_PCT,
+  type FinanceInstallmentRow,
+  type ManualCharges,
+  type PaymentOperationInput,
 } from "@lazuli/validators";
 import { formatDateOnlyBR } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
@@ -242,8 +243,14 @@ const PCT_DECIMALS = 10_000;
 export function parsePct(value: string | undefined): number | null {
   if (!value?.trim()) return null;
   const pct = Number(value.replace(",", "."));
-  if (!Number.isFinite(pct) || pct < 0) return null;
+  if (!(pct >= 0 && pct <= MAX_INTEREST_PCT)) return null;
   return Math.round(pct * PCT_DECIMALS) / PCT_DECIMALS;
+}
+
+/** Something typed as a percentage that is not one: it can be neither charged nor ignored. */
+export function hasUnreadableInterest({ charges }: DraftItem): boolean {
+  if (typeof charges?.interestCents === "number" || !charges?.interestPct?.trim()) return false;
+  return parsePct(charges.interestPct) === null;
 }
 
 /** What goes to the server: only what was typed, zero included, interest in the unit it came in. */
@@ -319,14 +326,13 @@ export function receiptInstallmentCount(draft: PaymentDraft, receiptId: string):
 }
 
 function itemError(item: DraftItem, preview: PreviewRow[]): string | null {
+  const position = `${item.row.sequenceNumber}/${item.row.scheduleTotal}`;
+  if (hasUnreadableInterest(item)) return formatMessage(copyPt.formatPayFixInterest, position);
   const row = preview.find((entry) => entry.installmentId === item.row.installmentId);
   if (!row?.line) return row?.error ?? copyPt.pleaseWaitForThePriorOfAllInstallments;
   const amount = item.amount === undefined ? row.line.quote.receivedCents : (item.amount ?? 0);
   if (amount <= 0 || amount > row.line.quote.settlementCents)
-    return formatMessage(
-      copyPt.formatInstallmentEnterAPositiveAmountUpToTheOutstanding,
-      `${item.row.sequenceNumber}/${item.row.scheduleTotal}`,
-    );
+    return formatMessage(copyPt.formatInstallmentEnterAPositiveAmountUpToTheOutstanding, position);
   return null;
 }
 export function paymentDateLabel(date: string): string {

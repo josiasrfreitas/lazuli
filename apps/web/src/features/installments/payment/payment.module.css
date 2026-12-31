@@ -629,6 +629,9 @@
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
+.manualHint[data-invalid] {
+  color: var(--destructive);
+}
 .laterFacts {
   display: grid;
   justify-items: start;

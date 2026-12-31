@@ -6,6 +6,7 @@ import { Merge, Split, Trash2 } from "lucide-react";
 import { cn } from "@lazuli/ui";
 import { formatBRLFromCents as money } from "~/lib/format";
 import { CardTerms } from "./card-terms";
+import { hasUnreadableInterest } from "./draft";
 import type { PaymentFormState } from "./logic";
 import {
   AmountEffect,
@@ -105,7 +106,9 @@ function LineError({ line }: { line: PaymentLine }): ReactElement | null {
 
 /** Several charges: one line each; the detail opens inside the line. */
 function ChargeRow({ line, state, leaving, onRemove }: RowProps): ReactElement {
-  const [open, setOpen] = useState(false);
+  const [asked, setOpen] = useState(false);
+  // What has to be corrected inside stays in sight.
+  const open = asked || hasUnreadableInterest(line.item);
   return (
     <li
       className={styles.row}
@@ -134,7 +137,7 @@ function ChargeRow({ line, state, leaving, onRemove }: RowProps): ReactElement {
           </div>
           <DetailToggle
             open={open}
-            onToggle={() => setOpen(!open)}
+            onToggle={() => setOpen(!open || hasUnreadableInterest(line.item))}
             label={formatMessage(copyPt.formatPayDetailsOf, line.label, line.student)}
           />
         </div>

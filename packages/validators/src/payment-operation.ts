@@ -10,7 +10,7 @@ const money = z.number().int().positive().max(MAX_CENTS);
 const allocation = z.object({ installmentId: z.string().uuid(), amountCents: money }).strict();
 /** A ceiling well above any real fine or interest on one installment (R$ 100.000,00). */
 export const MAX_MANUAL_CHARGE_CENTS = 10_000_000;
-const MAX_INTEREST_PCT = 1000;
+export const MAX_INTEREST_PCT = 1000;
 const RATE_PRECISION = 10_000;
 const chargeCents = z.number().int().min(0).max(MAX_MANUAL_CHARGE_CENTS);
 /**
