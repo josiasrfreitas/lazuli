@@ -45,17 +45,21 @@ export function PeriodNote({ state, target }: Scope): ReactElement | null {
   const crossing = crossingIn(ledger, { state, target });
   if (crossing)
     return (
-      <p className={styles.quiet} data-wrong>
-        {crossing.words} <EditWay back={target.back} row={crossing.row} />
-      </p>
+      <div className={styles.beside}>
+        <p className={styles.quiet} data-wrong>
+          {crossing.words}
+        </p>
+        <EditWay back={target.back} row={crossing.row} />
+      </div>
     );
   const last = state.known ? undefined : furthest(others(ledger, { state, target }));
   if (!last || !editOf(last)) return null;
   const pattern = last.agreed ? copyPt.ledgerGoesUntil : copyPt.ledgerGoesUntilWithout;
   return (
-    <p className={styles.quiet}>
-      {untilWords(last, { ledger, pattern })} <EditWay back={target.back} row={last} />
-    </p>
+    <div className={styles.beside}>
+      <p className={styles.quiet}>{untilWords(last, { ledger, pattern })}</p>
+      <EditWay back={target.back} row={last} />
+    </div>
   );
 }
 
