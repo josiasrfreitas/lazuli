@@ -1,3 +1,13 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { getQueryKey } from "@trpc/react-query";
+import { createTRPCClient, trpc } from "../../src/lib/trpc.js";
+import { ContractsTable } from "../../src/features/contracts/contracts-table.js";
+import {
+  contractListInput,
+  type ContractFilters,
+} from "../../src/features/contracts/contract-filters.js";
+import copyPt from "../../src/i18n/pt.js";
+
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import * as React from "react";
@@ -127,4 +137,59 @@ void it("the follow-up shows only the enrollments with something to renew or to 
   assert.doesNotMatch(text, /Matrícula 2025\.2/u);
   // What was bought stays in sight there.
   assert.match(text, /Livro adquirido\|E2/u);
+});
+
+void it("shows grouped enrollments, loading, empty and filtered states, and hides stale rows on error", async () => {
+  const queryClient = new QueryClient();
+  const client = createTRPCClient();
+  const filters: ContractFilters = {
+    page: 1,
+    search: "",
+    followUp: false,
+    materialState: undefined,
+    scheduleType: undefined,
+    payerId: undefined,
+    studentId: undefined,
+    startsFrom: undefined,
+    endsTo: undefined,
+    status: undefined,
+    missing: undefined,
+    setPage: () => {},
+    setFilters: () => {},
+  };
+  const key = () => getQueryKey(trpc.finance.listEnrollments, contractListInput(filters), "query");
+  const render = () =>
+    renderToStaticMarkup(
+      React.createElement(trpc.Provider, {
+        client,
+        queryClient,
+        children: React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(
+            SearchParamsContext.Provider,
+            { value: new URLSearchParams() },
+            React.createElement(ContractsTable, { filters }),
+          ),
+        ),
+      }),
+    );
+  assert.match(render(), /aria-busy="true"/u);
+  queryClient.setQueryData(key(), { rows: [], total: 0 });
+  assert.ok(render().includes(copyPt.noContractRegistered));
+  filters.search = "teste";
+  queryClient.setQueryData(key(), { rows: [], total: 0 });
+  assert.match(render(), /Nenhum resultado encontrado/u);
+  queryClient.setQueryData(key(), { rows: [row(), row({ id: "second" })], total: 1 });
+  assert.equal(render().split(row().student.fullName).length, 2);
+  await assert.rejects(
+    queryClient.fetchQuery({
+      queryKey: key(),
+      queryFn: () => Promise.reject(new Error("offline")),
+    }),
+  );
+  const failed = render();
+  assert.ok(failed.includes(copyPt.contractsLoadFailed));
+  assert.ok(!failed.includes(row().student.fullName));
+  queryClient.clear();
 });
