@@ -4,7 +4,6 @@ const MAX_DATABASE_INTEGER = 2_147_483_647;
 
 const PERCENT_SCALE = 100;
 const PERCENT_DECIMAL_PLACES = 4;
-const ROUNDING_EPSILON = 1e-9;
 export const percentage = z
   .number()
   .finite()
@@ -91,9 +90,4 @@ export type FinanceSettingsUpdate = z.infer<typeof financeSettingsInputSchema>;
 /** Existing forms enumerate the original field set. The API also accepts the fixed late fee. */
 export type FinanceSettingsInput = Omit<FinanceSettingsUpdate, "fixedLateFeeCents">;
 
-/** The lowest permitted tuition, rounded toward the next whole cent. */
-export function tuitionFloorCents(ceilingCents: number, discountPct: number): number {
-  return Math.ceil(
-    (ceilingCents * (PERCENT_SCALE - discountPct) - ROUNDING_EPSILON) / PERCENT_SCALE,
-  );
-}
+export { tuitionFloorCents } from "@lazuli/domain";
