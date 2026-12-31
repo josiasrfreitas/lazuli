@@ -62,6 +62,9 @@ const nextSelect = {
   startsOn: true,
   endsOn: true,
   backfillReason: true,
+  createdById: true,
+  updatedById: true,
+  _count: { select: { orders: true, renewals: true } },
   endedOn: true,
   contract: { select: { startsOn: true, terminatedAt: true, deletedAt: true } },
   semesters: {
@@ -73,11 +76,12 @@ type NextRow = Prisma.RegistrationGetPayload<{ select: typeof nextSelect }>;
 /** One given up before it began takes no day. */
 const isGivenUp = ({ startsOn, endedOn }: Pick<NextRow, "startsOn" | "endedOn">): boolean =>
   startsOn !== null && endedOn !== null && endedOn <= startsOn;
-const lastOfClass = ({
-  backfillReason,
-  endsOn,
-}: Pick<NextRow, "backfillReason" | "endsOn">): Date | null =>
-  backfillReason === OF_CLASS ? endsOn : null;
+/** Whatever staff wrote or charged on it keeps it apart from a contract that covers its class. */
+function lastOfClass({ _count, ...row }: Omit<NextRow, "contract" | "semesters">): Date | null {
+  const isTouched = row.createdById ?? row.updatedById;
+  const isAlone = !isTouched && _count.orders + _count.renewals === 0;
+  return isAlone && row.backfillReason === OF_CLASS ? row.endsOn : null;
+}
 function asNext({ contract, semesters, ...own }: NextRow): NextRecord {
   const agreed = contract?.deletedAt === null ? contract : null;
   const startsOn = agreed?.startsOn ?? own.startsOn;

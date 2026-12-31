@@ -127,6 +127,19 @@ void test("a term goes up to the day before the next enrollment, and no further 
       await refused("2026-12-30", /O fim desta pode ir até 31\/07\/2026/u);
       const { resultingEndsOn } = await scene.preview([], "2026-12-31");
       assert.equal(resultingEndsOn, "2026-12-31");
+      // With a charge of its own it would stay beside the contract.
+      const { id: fee } = await tx.order.create({
+        data: {
+          payerId,
+          registrationId: waiting.id,
+          kind: "ENROLLMENT_FEE",
+          principalAmountCents: 10_000,
+          startDate: new Date("2026-08-01"),
+          dueDay: 1,
+        },
+      });
+      await refused("2026-12-31", /O fim desta pode ir até 31\/07\/2026/u);
+      await tx.order.delete({ where: { id: fee } });
       await known(null);
       const { warnings } = await scene.confirm([], "2026-07-31");
       assert.deepEqual(warnings, []);
