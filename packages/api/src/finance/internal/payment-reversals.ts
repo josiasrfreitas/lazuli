@@ -4,6 +4,7 @@ import type { Prisma } from "@lazuli/db";
 import { reversedCardFeeCents, saoPauloDateOnly, type CardFeeBearer } from "@lazuli/domain";
 import type { financeReversePaymentInputSchema, z } from "@lazuli/validators";
 
+import { lockCreationCommand } from "../../creation-command.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { loadNamesakes, namedStudent, type NamedStudent } from "../../students/namesakes.js";
 import { settleCancellation, settleRefund } from "./payment-cancellation.js";
@@ -283,6 +284,8 @@ export async function reversePayment(input: {
   now: Date;
 }): Promise<ReversalResult> {
   const { database, values } = input;
+  // The same command sent twice waits here for the first one, and then answers with its result.
+  await lockCreationCommand(database, values.commandId);
   const existing = await database.paymentReversal.findUnique({
     where: { commandId: values.commandId },
   });
