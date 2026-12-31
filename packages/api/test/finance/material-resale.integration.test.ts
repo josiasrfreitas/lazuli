@@ -38,6 +38,9 @@ type Fixture = {
   };
 };
 
+/** A student has one enrollment at a time, so the other contract is of the next one. */
+const NEXT_YEAR = { startsOn: "2027-02-28", firstDueDate: "2027-02-28" };
+
 async function scenario(
   run: (tx: TransactionClient, data: Fixture) => Promise<void>,
 ): Promise<void> {
@@ -173,6 +176,7 @@ void it("refuses a later acquisition of a book sold on another contract of the s
     });
     const other = await service.createMonthlyContract({
       ...contract,
+      ...NEXT_YEAR,
       commandId: randomUUID(),
       books: [await bookSale(tx, { stageId: second })],
     });
@@ -203,6 +207,7 @@ void it("sells the book again once the earlier sale was cancelled", async () => 
     });
     const again = await service.createMonthlyContract({
       ...contract,
+      ...NEXT_YEAR,
       commandId: randomUUID(),
       books: [await bookSale(tx, { stageId: first })],
     });

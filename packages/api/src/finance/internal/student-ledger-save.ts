@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import type { Prisma } from "@lazuli/db";
-import { flipChange, rewindTo, sameFacts, withoutImported } from "@lazuli/domain/student-ledger";
+import {
+  flipChange,
+  rewindTo,
+  sameFacts,
+  withEndsUpToNext,
+  withoutImported,
+} from "@lazuli/domain/student-ledger";
 import {
   z,
   ledgerChargeSchema,
@@ -23,6 +29,7 @@ import { chargeTitle, factsChange, movesSplit, type Facts } from "./student-ledg
 import { assertStillOwed } from "./student-ledger-owed.js";
 import { assertUnused, sheetAsStored } from "./student-ledger-sheet.js";
 import { holdFormation } from "./student-ledger-sheet-classes.js";
+import { assertReturned } from "./student-ledger-registration.js";
 import { readWritten } from "./student-ledger-sheet-record.js";
 import { assertTitled } from "./student-ledger-titles.js";
 import { reachLedger, type LedgerGoal } from "./student-ledger-write.js";
@@ -327,13 +334,15 @@ export async function saveStudentLedger(
     (values.others ?? []).map(({ chargeId }) => chargeId),
   );
   if (repeated) return ledger;
-  const wanted = withoutImported(
+  const sent = withoutImported(
     {
       enrollments: sheetAsStored(replaced(ledger.enrollments, values.enrollments), values.sheet),
       charges: replaced(ledger.charges, values.charges),
     },
     ledger,
   );
+  // A period typed on the sheet is refused with the reason; one the charges took along just stops.
+  const wanted = values.sheet ? sent : withEndsUpToNext(ledger, sent);
   assertStillOwed(ledger, wanted);
   assertTitled(ledger, { enrollments: wanted.enrollments, charges: values.charges.put });
   const others = await otherGoals(request);
@@ -601,11 +610,14 @@ async function keepAround(context: LedgerContext, changeId: string): Promise<voi
 /** The preview is still held to the books; after an edition the refusal also says the way out. */
 async function reachedAgain(
   context: LedgerContext,
-  { goals, edit }: { goals: LedgerGoal[]; edit: Edit | undefined },
+  { goals, now, change }: { goals: LedgerGoal[]; now: StudentLedger; change: LedgerChange },
 ): Promise<Map<string, Facts>> {
   try {
-    return await reachLedger(context, goals);
+    const all = await reachLedger(context, goals);
+    await assertReturned(context, { now, reached: all.get(context.studentId)!, change });
+    return all;
   } catch (error) {
+    const edit = editsSince(now, change).findLast(({ terms }) => terms);
     if (!edit || !(error instanceof TRPCError) || error.code !== "CONFLICT") throw error;
     throw conflict(
       `As condições do contrato mudaram em ${dateBR(edit.on)}, depois desta alteração, e a conta não volta sozinha. Ajuste direto na cobrança. ${error.message}`,
@@ -662,7 +674,8 @@ export async function revertStudentLedger(
       { studentId, wanted: { enrollments: wanted.enrollments, charges: wanted.charges } },
       ...goals,
     ],
-    edit: editsSince(ledger, first).findLast(({ terms }) => terms),
+    now: ledger,
+    change: first,
   });
   await keepAround(context, first.id);
   for (const change of redone ? [] : changes) await flipBooks(context, change);

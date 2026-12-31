@@ -126,7 +126,7 @@ void test("the student keeps the status while another contract is in force", asy
       studentId: school.studentId,
       payerId: school.payerId,
       agreedOn: "2026-02-01",
-      startsOn: "2026-05-01",
+      startsOn: "2026-05-02",
       durationMonths: 4,
       firstDueDate: "2026-05-10",
       monthlyAmountCents: 30_000,

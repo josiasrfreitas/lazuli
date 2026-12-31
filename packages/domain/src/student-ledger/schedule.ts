@@ -1,3 +1,4 @@
+import { allCrossedBy, dayAfter, dayBefore } from "../registration-dates.js";
 import { isPaid, byDate, tuitionOf } from "./charges.js";
 import {
   addMonths,
@@ -86,6 +87,46 @@ function endMovedBy({ endOfDay: _held, ...row }: Period, [months, day]: [number,
   return { ...row, end, ...(holdsBack(end, day) && { endOfDay: day }) };
 }
 
+const withEnd = ({ endOfDay: _held, ...row }: Period, end: string): Period => ({ ...row, end });
+type Around = { others: readonly Period[] };
+const besides = ({ enrollments }: LedgerFacts, own: Period): Period[] =>
+  enrollments.filter(({ id }) => id !== own.id);
+
+/** An installment may fall due later, but a period stops where the next enrollment begins. */
+function upToNext(row: Period, { before, others }: Around & { before: Period }): Period {
+  if (row.end <= before.end) return row;
+  const [next] = allCrossedBy({ before, after: row }, others)
+    .map(({ start }) => start)
+    .toSorted();
+  if (next === undefined) return row;
+  const end = dayBefore(next);
+  if (end > before.end) return withEnd(row, end);
+  const { endOfDay } = before;
+  return { ...withEnd(row, before.end), ...(endOfDay !== undefined && { endOfDay }) };
+}
+/** Every period as `upToNext` leaves it, for whoever receives them from another screen. */
+export function withEndsUpToNext<T extends LedgerFacts>(before: LedgerFacts, after: T): T {
+  const known = new Map(before.enrollments.map((row) => [row.id, row]));
+  return {
+    ...after,
+    enrollments: after.enrollments.map((row) => {
+      const was = known.get(row.id);
+      return was ? upToNext(row, { before: was, others: besides(after, row) }) : row;
+    }),
+  };
+}
+
+type LastMoved = Around & { was: string; last: string };
+function endWithLast(row: Period, { was, last, others }: LastMoved): Period {
+  if (row.end === was && row.endOfDay === undefined) return { ...row, end: last };
+  // The next enrollment stopped it there, so it waits for the installments to come back to it.
+  if (row.end < was && others.some(({ start }) => start === dayAfter(row.end)))
+    return last < row.end ? withEnd(row, last) : row;
+  const moved = endMovedBy(row, [monthsBetween(was, last), dayOfEnd(row)]);
+  // One left before the last installment on purpose stays as far from it.
+  return was <= row.end && moved.end < last ? { ...row, end: last } : moved;
+}
+
 /** The period goes along with the last installment, forward or back. */
 export function withEndMoved<T extends LedgerFacts>(
   { before, after }: { before: LedgerFacts; after: T },
@@ -99,22 +140,21 @@ export function withEndMoved<T extends LedgerFacts>(
     ...after,
     enrollments: after.enrollments.map((row) => {
       if (row.id !== enrollmentId || row.endedOn) return row;
-      if (row.end === was && row.endOfDay === undefined) return { ...row, end: last };
-      const moved = endMovedBy(row, [monthsBetween(was, last), dayOfEnd(row)]);
-      // One left before the last installment on purpose stays as far from it.
-      return was <= row.end && moved.end < last ? { ...row, end: last } : moved;
+      const others = besides(after, row);
+      return upToNext(endWithLast(row, { was, last, others }), { before: row, others });
     }),
   };
 }
 
-/** The period always reaches the last installment; nobody has to remember to stretch it. */
+/** The period reaches the last installment, up to the next one; nobody has to stretch it. */
 export function stretched<T extends LedgerFacts>(ledger: T, enrollmentId: string | null): T {
   return {
     ...ledger,
-    enrollments: ledger.enrollments.map((enrollment) => {
-      if (enrollment.id !== enrollmentId || enrollment.endedOn) return enrollment;
-      const last = tuitionOf(ledger.charges, enrollment.id).at(-1)?.due ?? "";
-      return last > enrollment.end ? { ...enrollment, end: last } : enrollment;
+    enrollments: ledger.enrollments.map((row) => {
+      if (row.id !== enrollmentId || row.endedOn) return row;
+      const last = tuitionOf(ledger.charges, row.id).at(-1)?.due ?? "";
+      if (last <= row.end) return row;
+      return upToNext({ ...row, end: last }, { before: row, others: besides(ledger, row) });
     }),
   };
 }
