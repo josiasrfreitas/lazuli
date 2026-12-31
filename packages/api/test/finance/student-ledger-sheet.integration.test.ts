@@ -1375,11 +1375,13 @@ void test("agreeing the tuition does not take the period into another enrollment
       /começa em 01\/01\/2027\. O fim desta pode ir até 31\/12\/2026\./u,
     );
     await page.reload();
-    await assert.rejects(
-      agreed({ start: "2026-05-01" }),
-      /vai até 01\/05\/2026\. O início desta pode ser a partir de 02\/05\/2026\./u,
-    );
-    await page.reload();
+    for (const start of [CURRENT_END, CURRENT_START]) {
+      await assert.rejects(
+        agreed({ start }),
+        /vai até 01\/05\/2026\. O início desta pode ser a partir de 02\/05\/2026\./u,
+      );
+      await page.reload();
+    }
     await agreed({ end: "2026-12-20" });
   });
 });
