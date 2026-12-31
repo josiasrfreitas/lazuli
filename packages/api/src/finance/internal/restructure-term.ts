@@ -10,7 +10,14 @@ export type ContractPeriod = {
   endsOn: Date | null;
   terminatedAt: Date | null;
   /** The renewals, and whatever other enrollment begins after this one. */
-  renewals: { startsOn: Date | null; title?: string; waits?: boolean }[];
+  renewals: NextRecord[];
+};
+type NextRecord = {
+  startsOn: Date | null;
+  title?: string;
+  waits?: boolean;
+  /** The last day of one known only by its class: a contract over all of it takes the class in. */
+  joinsBy?: Date | null;
 };
 /** What a new last day does, said before confirmation; staff may still go ahead. */
 export type TermWarning = {
@@ -42,15 +49,19 @@ export function renewalWithin(
   { renewals }: Pick<ContractPeriod, "renewals">,
   endsOn: string,
 ): Next | null {
-  const starts = renewals.flatMap(({ startsOn, title = "A renovação", waits = false }) =>
-    startsOn ? [{ startsOn: toDateOnlyString(startsOn), title, waits }] : [],
-  );
+  const starts = renewals.flatMap(({ startsOn, title = "A renovação", waits = false, joinsBy }) => {
+    const joins = joinsBy && toDateOnlyString(joinsBy) <= endsOn;
+    return startsOn && !joins ? [{ startsOn: toDateOnlyString(startsOn), title, waits }] : [];
+  });
   const [first] = starts.toSorted((one, other) => one.startsOn.localeCompare(other.startsOn));
   return first && first.startsOn <= endsOn ? first : null;
 }
 
+const OF_CLASS = "CLASS_WITHOUT_CONTRACT";
 const nextSelect = {
   startsOn: true,
+  endsOn: true,
+  backfillReason: true,
   endedOn: true,
   contract: { select: { startsOn: true, terminatedAt: true, deletedAt: true } },
   semesters: {
@@ -62,7 +73,12 @@ type NextRow = Prisma.RegistrationGetPayload<{ select: typeof nextSelect }>;
 /** One given up before it began takes no day. */
 const isGivenUp = ({ startsOn, endedOn }: Pick<NextRow, "startsOn" | "endedOn">): boolean =>
   startsOn !== null && endedOn !== null && endedOn <= startsOn;
-function asNext({ contract, semesters, ...own }: NextRow): ContractPeriod["renewals"][number] {
+const lastOfClass = ({
+  backfillReason,
+  endsOn,
+}: Pick<NextRow, "backfillReason" | "endsOn">): Date | null =>
+  backfillReason === OF_CLASS ? endsOn : null;
+function asNext({ contract, semesters, ...own }: NextRow): NextRecord {
   const agreed = contract?.deletedAt === null ? contract : null;
   const startsOn = agreed?.startsOn ?? own.startsOn;
   const endedOn = agreed?.terminatedAt ?? own.endedOn;
@@ -72,13 +88,14 @@ function asNext({ contract, semesters, ...own }: NextRow): ContractPeriod["renew
     startsOn: isGivenUp({ startsOn, endedOn }) ? null : startsOn,
     title,
     waits: agreed === null,
+    joinsBy: agreed ? null : lastOfClass(own),
   };
 }
 /** The student's enrollments that begin after this contract, with a contract of their own or not. */
 export async function enrollmentsAfter(
   database: FinanceDatabase,
   contract: Pick<ContractPeriod, "startsOn"> & { studentId: string; registrationId: string | null },
-): Promise<ContractPeriod["renewals"]> {
+): Promise<NextRecord[]> {
   const { studentId, registrationId, startsOn: from } = contract;
   if (!from) return [];
   const rows = await database.registration.findMany({

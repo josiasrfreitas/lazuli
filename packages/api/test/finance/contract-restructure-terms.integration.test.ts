@@ -119,6 +119,15 @@ void test("a term goes up to the day before the next enrollment, and no further 
         "2026-08-01",
         /começa em 01\/08\/2026\. O fim desta pode ir até 31\/07\/2026\. .*mude antes o início/u,
       );
+      // Known only by its class, it is not entered halfway; a contract over all of it takes it in.
+      const known = async (backfillReason: string | null): Promise<void> => {
+        await tx.registration.update({ where: { id: waiting.id }, data: { backfillReason } });
+      };
+      await known("CLASS_WITHOUT_CONTRACT");
+      await refused("2026-12-30", /O fim desta pode ir até 31\/07\/2026/u);
+      const { resultingEndsOn } = await scene.preview([], "2026-12-31");
+      assert.equal(resultingEndsOn, "2026-12-31");
+      await known(null);
       const { warnings } = await scene.confirm([], "2026-07-31");
       assert.deepEqual(warnings, []);
       // One given up before it began is in nobody's way.
