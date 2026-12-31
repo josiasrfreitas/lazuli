@@ -71,15 +71,24 @@ export function Conditions({
   setState,
   mode,
   contractId,
+  period,
   ...school
-}: Part & School & { mode: SheetMode; contractId: string | null }): ReactElement {
+}: Part &
+  School & {
+    mode: SheetMode;
+    contractId: string | null;
+    /** What stands beside the period: see `PeriodNote`. */
+    period: ReactNode;
+  }): ReactElement {
   const { payer } = useLedger().details;
   // Kept here, so taking the contract out and back does not lose what is being typed.
   const [typing, setTyping] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   return (
     <>
-      <PeriodFields setState={setState} state={state} />
+      <PeriodFields setState={setState} state={state}>
+        {period}
+      </PeriodFields>
       <Refusal at="period" />
       <ClassPart mode={mode} setState={setState} state={state} />
       <Refusal at="class" />
@@ -118,7 +127,7 @@ export function Conditions({
   );
 }
 
-function PeriodFields({ state, setState }: Part): ReactElement {
+function PeriodFields({ state, setState, children }: Part & { children: ReactNode }): ReactElement {
   const first = firstOf(state);
   const enrollment = enrollmentFrom(state);
   return (
@@ -145,6 +154,7 @@ function PeriodFields({ state, setState }: Part): ReactElement {
           )}
         </Field>
       </div>
+      {children}
     </Group>
   );
 }
@@ -293,10 +303,13 @@ function CountField({
 
 /** A full scholarship, or a contract that still has nothing to charge. */
 function NoInstallments({ state, setState, free }: Part & { free: boolean }): ReactElement {
+  const none = state.chargedUntil
+    ? formatMessage(copyPt.ledgerChargedUntil, date(state.chargedUntil))
+    : copyPt.ledgerNoInstallments;
   return (
     <>
       <p className={styles.quiet}>
-        {free ? copyPt.ledgerFullScholarshipSheet : copyPt.ledgerNoInstallments}{" "}
+        {free ? copyPt.ledgerFullScholarshipSheet : none}{" "}
         <button
           className={styles.again}
           onClick={() =>
@@ -409,7 +422,7 @@ function NoSchoolTerms(): ReactElement {
 const ABOUT: [RegExp, "class" | "contract" | "period"][] = [
   [/turma|estágio/iu, "class"],
   [/mensalidade|contrato|bolsa|desconto|quem paga/iu, "contract"],
-  [/início|fim|data/iu, "period"],
+  [/início|fim|data|começar/iu, "period"],
 ];
 /** What the server refused, beside the part it speaks of; the footer has the alert. */
 function Refusal({ at }: { at: "class" | "contract" | "period" }): ReactElement | null {

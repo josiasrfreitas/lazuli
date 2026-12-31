@@ -557,11 +557,6 @@ void it("says what a new last day does and which book a notice is about", async 
           laterInstallments: 2,
         },
         {
-          code: "RENEWAL_OVERLAP",
-          renewalStartsOn: "2026-07-01",
-          resultingEndsOn: "2026-08-31",
-        },
-        {
           code: "OUTSIDE_TERM",
           materialName: "Livro 1",
           sequenceNumber: 2,
@@ -573,7 +568,6 @@ void it("says what a new last day does and which book a notice is about", async 
   );
   assert.match(page(), /terminar em 30\/06\/2026, antes de 31\/12\/2026/);
   assert.match(page(), /continuam sendo cobradas: 2\./);
-  assert.match(page(), /renovação começa em 01\/07\/2026\. Até 31\/08\/2026/);
   assert.match(page(), /Livro 1\. Parcela 2: 10\/01\/2027 fica fora/);
 });
 

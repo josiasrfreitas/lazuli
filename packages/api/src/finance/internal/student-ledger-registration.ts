@@ -1,10 +1,18 @@
 import { settleRegistrations } from "@lazuli/db/registrations";
 import { nearestContractUnits } from "@lazuli/domain";
-import type { LedgerEnrollment } from "@lazuli/validators";
+import {
+  crossedBy,
+  dayAfter,
+  dayBefore,
+  freeAfter,
+  lastDayIn,
+} from "@lazuli/domain/registration-dates";
+import type { LedgerEnrollment, StudentLedger } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
-import { moneyBRL, toDateOnly } from "./shared.js";
+import { untilNext } from "./restructure-term.js";
+import { dateBR, moneyBRL, toDateOnly } from "./shared.js";
 
 export const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
 
@@ -59,6 +67,62 @@ export async function recordEnrollment(
         })),
       },
     },
+  });
+}
+
+type Beside = { now: Pick<StudentLedger, "details">; wanted: Facts };
+const othersThan = ({ id }: LedgerEnrollment, { wanted }: Beside): LedgerEnrollment[] =>
+  wanted.enrollments.filter((row) => row.id !== id);
+const nameIn = ({ now: { details } }: Beside, { id }: LedgerEnrollment): string =>
+  `A matrícula ${details.semesters[id]?.join(" e ") || "atual"}`;
+/** One enrollment at a time, before or after the others, and never beside them. */
+export function assertAlone(after: LedgerEnrollment, beside: Beside): void {
+  const others = othersThan(after, beside);
+  const crossed = crossedBy({ before: null, after }, others);
+  if (!crossed) return;
+  const until =
+    after.start < crossed.start ? ` ou terminar até ${dateBR(dayBefore(crossed.start))}` : "";
+  throw badRequest(
+    `${nameIn(beside, crossed)} vai até ${dateBR(lastDayIn(crossed))}. A nova pode começar em ${dateBR(freeAfter(crossed, others))}${until}. Para mudar a que já existe, edite-a.`,
+  );
+}
+/** A corrected period goes no further into another enrollment; what already crossed can be saved. */
+export function assertApart(
+  change: { before: LedgerEnrollment; after: LedgerEnrollment },
+  beside: Beside,
+): void {
+  const { after } = change;
+  const crossed = crossedBy(change, othersThan(after, beside));
+  if (!crossed) return;
+  const { start: startsOn, contractId } = crossed;
+  const title = nameIn(beside, crossed);
+  if (after.start < startsOn)
+    throw badRequest(untilNext({ title, startsOn, waits: contractId === null }));
+  const last = lastDayIn(crossed);
+  throw badRequest(
+    `${title} vai até ${dateBR(last)}. O início desta pode ser a partir de ${dateBR(dayAfter(last))}. Para começar antes, mude antes o fim dela.`,
+  );
+}
+/** An enrollment has place for one contract, and the ones undone before give it to the next. */
+export async function freeFromUndone(
+  { database }: LedgerContext,
+  { registrationId, contractId }: { registrationId: string; contractId: string },
+): Promise<void> {
+  await database.contract.updateMany({
+    where: { registrationId, id: { not: contractId }, deletedAt: { not: null } },
+    data: { registrationId: null },
+  });
+}
+
+/** The contract that left was what said which enrollment this one goes on from. */
+export async function forgetRenewal(
+  { database }: LedgerContext,
+  registrationId: string,
+): Promise<void> {
+  await database.registration.updateMany({
+    // One renewed by hand before its contract still goes on from the same.
+    where: { id: registrationId, backfillReason: { not: null } },
+    data: { renewedFromId: null },
   });
 }
 

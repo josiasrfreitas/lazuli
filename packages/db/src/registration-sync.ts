@@ -132,10 +132,26 @@ const FACTS = `SELECT student.id AS "studentId", ${REGISTRATION_FACTS} AS facts
 FROM "Student" student WHERE student.id = ANY($1::uuid[]) AND student.deleted_at IS NULL
 ORDER BY student.id`;
 
+type StudentFacts = { studentId: string; facts: RegistrationFacts };
 /** Without any lock: what would be done now. */
 export async function planStudents(query: Query, studentIds: string[]): Promise<StudentPlan[]> {
-  const rows = await query<{ studentId: string; facts: RegistrationFacts }>(FACTS, [studentIds]);
+  const rows = await query<StudentFacts>(FACTS, [studentIds]);
   return rows.map(({ studentId, facts }) => ({ ...planRegistrations(facts), studentId }));
+}
+
+type OtherEnd = { studentId: string; contractId: string; endsOn: string };
+/** The registrations that would leave if this contract had another last day. */
+export async function droppedWith(
+  query: Query,
+  { studentId, contractId, endsOn }: OtherEnd,
+): Promise<string[]> {
+  const rows = await query<StudentFacts>(FACTS, [[studentId]]);
+  return rows.flatMap(({ facts }) => {
+    const contracts = facts.contracts.map((row) =>
+      row.id === contractId ? { ...row, endsOn } : row,
+    );
+    return planRegistrations({ ...facts, contracts }).drop;
+  });
 }
 
 const PERIODS = "hashtextextended('registration-periods', 0)";

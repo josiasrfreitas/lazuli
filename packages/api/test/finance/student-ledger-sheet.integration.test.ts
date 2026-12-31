@@ -29,6 +29,9 @@ import {
 } from "../support/termination-fixture.js";
 
 const TODAY = "2026-01-30";
+/** The enrollment of the fixture. */
+const CURRENT_START = "2026-01-01";
+const CURRENT_END = "2026-05-01";
 const NEXT_START = "2026-07-01";
 const NEXT_END = "2026-12-31";
 void after(() => db.$disconnect());
@@ -595,14 +598,40 @@ void test("going on in the same personal class only changes the stage", async ()
   });
 });
 
-void test("two enrollments at the same time keep each class where the page shows it", async () => {
+void test("two enrollments at the same time are refused, by a single day too, and the past still enters", async () => {
   await world(async (input) => {
     const { page } = input;
     const before = await snapshot(input);
-    const row = enrollment({ start: "2026-02-01" });
-    await saved(input, { row, charges: monthsOf(row, ["2026-02-15"]) });
-    assert.deepEqual(page.ledger.enrollments, [before.ledger.enrollments[0], row]);
-    await assertOneChange(input, before);
+    const [current] = page.ledger.enrollments;
+    assert.deepEqual([current!.start, current!.end], [CURRENT_START, CURRENT_END]);
+    const refused = async (period: { start: string; end: string }, why: RegExp): Promise<void> => {
+      const row = enrollment(period);
+      await assert.rejects(saved(input, { row, charges: monthsOf(row, [period.end]) }), {
+        code: "BAD_REQUEST",
+        message: why,
+      });
+      await page.reload();
+      assert.deepEqual(seen(page.ledger), seen(before.ledger));
+      assert.deepEqual(await around(input), before.around);
+    };
+    const later =
+      /^A matrícula .+ vai até 01\/05\/2026\. A nova pode começar em 02\/05\/2026\. Para mudar a que já existe, edite-a\.$/u;
+    await refused({ start: "2026-02-01", end: "2026-06-30" }, later);
+    await refused({ start: CURRENT_END, end: "2026-10-30" }, later);
+    await refused(
+      { start: "2025-07-01", end: CURRENT_START },
+      /A nova pode começar em 02\/05\/2026 ou terminar até 31\/12\/2025\./u,
+    );
+    for (const period of [
+      { start: "2025-07-01", end: "2025-12-31" },
+      { start: "2026-05-02", end: "2026-10-30" },
+    ]) {
+      const known = await snapshot(input);
+      const row = enrollment(period);
+      await saved(input, { row, charges: monthsOf(row, [period.end]) });
+      await assertOneChange(input, known);
+    }
+    assert.equal(page.ledger.enrollments.length, 3);
   });
 });
 
@@ -612,9 +641,26 @@ void test("a wrong record between two leaves, and its attended class comes back 
     const { classId, enrollmentId } = school;
     await markAttendance(tx, { classId, enrollmentId, date: "2026-01-20", status: "PRESENT" });
     await page.reload();
-    const row = enrollment({ start: "2026-02-01" });
-    await saved(input, { row, charges: monthsOf(row, ["2026-02-15"]) });
     const [wrong] = page.ledger.enrollments;
+    const row = enrollment({ start: "2026-05-02" });
+    await saved(input, { row, charges: monthsOf(row, ["2026-05-15"]) });
+    // From when two could be at the same time: the page held the class where it was shown.
+    const startsOn = new Date("2026-02-01");
+    await tx.registration.update({ where: { id: row.id }, data: { startsOn } });
+    await tx.contract.update({ where: { id: row.contractId! }, data: { startsOn } });
+    await tx.registrationEnrollment.update({
+      where: { registrationId_enrollmentId: { registrationId: wrong!.id, enrollmentId } },
+      data: { backfillReason: null },
+    });
+    await settleRegistrations(tx, [page.studentId]);
+    await page.reload();
+    assert.deepEqual(
+      page.ledger.enrollments.map(({ id, start, classes }) => [id, start, classes.length]),
+      [
+        [wrong!.id, CURRENT_START, 1],
+        [row.id, "2026-02-01", 0],
+      ],
+    );
     const before = await snapshot(input);
     const { enrollments, charges } = removeEnrollment(page.ledger, { enrollmentId: wrong!.id });
     await page.save(
@@ -651,7 +697,8 @@ for (const { why, terms, monthly = 30_000, scholarship } of [
 ])
   void test(`a contract the books cannot hold is refused in words: ${why.source}`, async () => {
     await world(async (input) => {
-      const row = enrollment({ monthly, rules: [{ from: null, terms: { ...TERMS, ...terms } }] });
+      const rules = [{ from: null, terms: { ...TERMS, ...terms } }];
+      const row = enrollment({ start: "2026-05-02", monthly, rules });
       await assert.rejects(saved(input, { row, sheet: { ...(scholarship && { scholarship }) } }), {
         code: "BAD_REQUEST",
         message: why,
@@ -663,8 +710,8 @@ void test("a fixed discount of the whole tuition is saved with the other terms",
   await world(async (input) => {
     const before = await snapshot(input);
     const rules = [{ from: null, terms: { ...TERMS, discount: 30_000 } }];
-    const row = enrollment({ rules });
-    await saved(input, { row, charges: monthsOf(row, ["2026-02-10"]) });
+    const row = enrollment({ start: "2026-05-02", rules });
+    await saved(input, { row, charges: monthsOf(row, ["2026-05-10"]) });
     const charge = input.page.ledger.charges.find((one) => one.enrollmentId === row.id);
     assert.equal(input.page.ledger.balances[charge!.id], 0);
     await assertOneChange(input, before);
@@ -991,10 +1038,13 @@ async function agreeOn(
   {
     enrollmentId,
     period,
+    renews,
     ofClass = false,
   }: {
     enrollmentId: string;
-    period?: { start: string; end: string };
+    period?: { start?: string; end?: string };
+    /** The contract whose conditions go on in this one. */
+    renews?: string;
     /** Known only by its class, which stays held by hand once a contract came. */
     ofClass?: boolean;
   },
@@ -1018,7 +1068,10 @@ async function agreeOn(
       enrollments: page.ledger.enrollments.map((item) => (item.id === row.id ? row : item)),
       charges: [...page.ledger.charges, ...tuitions],
     },
-    { payerId: school.payerId, sheet: { enrollmentId, agreedOn: TODAY } },
+    {
+      payerId: school.payerId,
+      sheet: { enrollmentId, agreedOn: TODAY, ...(renews && { renews }) },
+    },
   );
   assert.deepEqual(
     page.ledger.enrollments.find(({ id }) => id === enrollmentId),
@@ -1204,4 +1257,131 @@ void test("a first class outside the period is refused, and one with attendance 
       /Encerre a matrícula em vez de desfazer/u,
     );
   }, true);
+});
+
+async function leftClass(
+  tx: TransactionClient,
+  { id, on }: { id: string; on: string },
+): Promise<void> {
+  const last = new Date(on);
+  await tx.pedagogicalProgress.updateMany({
+    where: { enrollmentId: id },
+    data: { endDate: last, endReason: "COMPLETED" },
+  });
+  await tx.enrollment.update({
+    where: { id },
+    data: { exitDate: last, exitReason: "COMPLETED" },
+  });
+}
+/** Published in a class of the next semester without a contract, as the class formation does. */
+async function published({ tx, page, school, nextClassId, stages }: World): Promise<string> {
+  const id = randomUUID();
+  const entryDate = new Date(NEXT_START);
+  await leftClass(tx, { id: school.enrollmentId, on: "2026-06-30" });
+  await tx.enrollment.create({
+    data: {
+      id,
+      studentId: school.studentId,
+      classId: nextClassId,
+      entryDate,
+      progressRecords: { create: { stageId: stages[0], startDate: entryDate } },
+    },
+  });
+  await settleRegistrations(tx, [school.studentId]);
+  await page.reload();
+  return id;
+}
+const renewsLinks = ({ tx, page }: World): Promise<object[]> =>
+  tx.registration.findMany({
+    where: { studentId: page.studentId },
+    select: { id: true, renewedFromId: true },
+    orderBy: { id: "asc" },
+  });
+
+void test("a new enrollment begins the day after the last one, which gets its contract by itself", async () => {
+  await world(async (input) => {
+    const { page, tx, school } = input;
+    const waiting = await published(input);
+    const before = await snapshot(input);
+    const links = await renewsLinks(input);
+    const sent = await renewal(input, false);
+    const plain = { ...sent.row, risk: false, classes: [] };
+    // The same period, some days before its end, and its very last day.
+    for (const start of [NEXT_START, "2026-12-20", NEXT_END])
+      await assert.rejects(
+        saved(input, { ...sent, row: { ...plain, start, end: "2027-06-30" } }),
+        /vai até 31\/12\/2026\. A nova pode começar em 01\/01\/2027\. Para mudar a que já existe, edite-a\./u,
+      );
+    await page.reload();
+    assert.deepEqual(seen(page.ledger), seen(before.ledger));
+    const [prior] = page.ledger.enrollments;
+    await agreeOn(input, { enrollmentId: waiting, renews: prior!.id, ofClass: true });
+    const { contractId } = page.ledger.enrollments.find(({ id }) => id === waiting)!;
+    const contract = await tx.contract.findUniqueOrThrow({ where: { id: contractId! } });
+    // The old one has its renewal, so nobody is asked to renew it again.
+    assert.equal(contract.renewedFromId, school.contractId);
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    assert.deepEqual(await renewsLinks(input), links);
+    await agreeOn(input, { enrollmentId: waiting, renews: prior!.id, ofClass: true });
+    const next = enrollment({ start: "2027-01-01", end: "2027-06-30" });
+    await saved(input, { row: next });
+    assert.equal(page.ledger.enrollments.length, 3);
+  });
+});
+
+void test("one renewed without its contract gets it later, still going on from the same", async () => {
+  await world(async (input) => {
+    const { page, tx, school } = input;
+    const renews = page.ledger.enrollments[0]!.id;
+    const period = { start: NEXT_START, end: NEXT_END };
+    const row = enrollment({ ...withoutContract, ...period });
+    await saved(input, { row, sheet: { renews } });
+    const links = await renewsLinks(input);
+    await agreeOn(input, { enrollmentId: row.id, renews });
+    const { contractId } = page.ledger.enrollments.find(({ id }) => id === row.id)!;
+    const contract = await tx.contract.findUniqueOrThrow({ where: { id: contractId! } });
+    assert.equal(contract.renewedFromId, school.contractId);
+    await page.revert(page.ledger.changes.at(-1)!.id);
+    assert.deepEqual(await renewsLinks(input), links);
+  });
+});
+
+void test("what counts is the day the last one really ended", async () => {
+  await world(async (input) => {
+    const { page, tx } = input;
+    const waiting = await published(input);
+    // Already out on this day, as in the rest of the system.
+    await leftClass(tx, { id: waiting, on: "2026-08-10" });
+    await settleRegistrations(tx, [page.studentId]);
+    await page.reload();
+    const row = enrollment({ start: "2026-08-09", end: NEXT_END });
+    await assert.rejects(saved(input, { row }), /A nova pode começar em 10\/08\/2026/u);
+    await page.reload();
+    await saved(input, { row: { ...row, start: "2026-08-10" } });
+    assert.ok(page.ledger.enrollments.some(({ id }) => id === row.id));
+  });
+});
+
+void test("agreeing the tuition does not take the period into another enrollment", async () => {
+  await world(async (input) => {
+    const { page } = input;
+    const waiting = await published(input);
+    const later = enrollment({ start: "2027-01-01", end: "2027-06-30" });
+    await saved(input, { row: later });
+    const agreed = (period: { start?: string; end?: string }): Promise<void> =>
+      agreeOn(input, { enrollmentId: waiting, period, ofClass: true });
+    await assert.rejects(
+      agreed({ end: "2027-01-01" }),
+      /começa em 01\/01\/2027\. O fim desta pode ir até 31\/12\/2026\./u,
+    );
+    await page.reload();
+    for (const start of [CURRENT_END, CURRENT_START]) {
+      await assert.rejects(
+        agreed({ start }),
+        /vai até 01\/05\/2026\. O início desta pode ser a partir de 02\/05\/2026\./u,
+      );
+      await page.reload();
+    }
+    await agreed({ end: "2026-12-20" });
+  });
 });

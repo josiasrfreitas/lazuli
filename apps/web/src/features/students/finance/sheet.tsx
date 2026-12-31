@@ -11,6 +11,7 @@ import { dateWaits } from "./inputs";
 import { Conditions, Continuity } from "./sheet-parts";
 import { ExtraRows, focusLine } from "./sheet-extras";
 import { SheetRows } from "./sheet-rows";
+import { PeriodNote, crossingWords } from "./sheet-period";
 import { StartFrom } from "./sheet-start";
 import { Total } from "./sheet-total";
 import {
@@ -70,16 +71,12 @@ function useRefusal(state: SheetState): void {
   }, [failure, state, dismiss]);
 }
 
-/** A new contract starts from the terms of the school, as soon as they arrive. */
-function useOffer(
-  { initial, state, setState }: Opened,
-  mode: SheetMode,
-): ReturnType<typeof useSchoolTerms> {
-  const offer = useSchoolTerms(
-    mode === "new" ||
-      // A full scholarship has no amount written anywhere, so the school's is where it starts.
-      (mode === "renew" && initial.monthly === null),
-  );
+/**
+ * With no contract to go on from, a new one starts from the terms of the school, as soon as they
+ * arrive. A full scholarship has no amount written anywhere either, so it starts there too.
+ */
+function useOffer({ initial, state, setState }: Opened): ReturnType<typeof useSchoolTerms> {
+  const offer = useSchoolTerms(initial.monthly === null);
   const fresh = state.agreed && state.offer === null;
   useEffect(() => {
     if (fresh && offer.terms) setState((now) => withOffer(now, offer.terms));
@@ -176,7 +173,7 @@ export default function EnrollmentSheet({
   useRefusal(state);
   const dirty =
     JSON.stringify(typed(state)) !== JSON.stringify(typed(withOffer(initial, state.offer)));
-  const offer = useOffer(opened, mode);
+  const offer = useOffer(opened);
   const source = sourceOf(ledger, target);
   const contractId = source?.contractId ?? null;
   const close = (): void => {
@@ -191,6 +188,7 @@ export default function EnrollmentSheet({
   const form = useFirstField();
   const lacks = lacksOf(state, {
     initial,
+    crossing: crossingWords(ledger, { state, target }),
     sold: ledger.details.soldBooks,
     paid: Boolean(ledger.details.payer ?? contractId),
   });
@@ -258,6 +256,7 @@ function Rail({
           awaitingTerms={offer.loading}
           contractId={source?.contractId ?? null}
           mode={mode}
+          period={<PeriodNote state={state} target={target} />}
           setState={setState}
           state={state}
           unset={offer.unset}
@@ -322,8 +321,14 @@ const UNCONTRACTED = new Set<Blocked | null>([
 ]);
 function lacksOf(
   state: SheetState,
-  { initial, sold, paid }: { initial: SheetState; sold: SoldBooks; paid: boolean },
+  {
+    initial,
+    crossing,
+    sold,
+    paid,
+  }: { initial: SheetState; crossing: string | null; sold: SoldBooks; paid: boolean },
 ): Lacks {
+  if (crossing) return { missing: crossing, line: null, uncontracted: false };
   const half = unfinished(state, initial);
   if (half) return { missing: missingWords(half), line: half.id, uncontracted: false };
   const resale = resaleLacks(state, sold);

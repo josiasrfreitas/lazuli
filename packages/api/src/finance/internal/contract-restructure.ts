@@ -14,8 +14,10 @@ import {
   type Term,
 } from "./restructure-schedule.js";
 import {
+  assertTermFree,
   contractTerm,
-  renewalWithin,
+  enrollmentsBeside,
+  enteredBy,
   termWarnings,
   type ContractPeriod,
   type TermWarning,
@@ -78,7 +80,8 @@ type Plan = {
 };
 
 type Loaded = {
-  contract: Prisma.ContractGetPayload<{ select: typeof restructureSelect }>;
+  contract: Prisma.ContractGetPayload<{ select: typeof restructureSelect }> &
+    Pick<ContractPeriod, "others">;
   items: SettlementItem[];
   /** Everything a preview rests on, before any requested change. */
   state: string;
@@ -92,8 +95,8 @@ const VERSION_SEPARATOR = ".";
 function stretchedEnd(contract: ContractPeriod, shift: Shift | null): string | undefined {
   if (!shift || !contract.endsOn || contract.terminatedAt) return undefined;
   const { lastDueDate } = shift;
-  // Entering a renewal is for staff to choose, with the last day they mean.
-  if (renewalWithin(contract, lastDueDate)) return undefined;
+  // Paying later never takes the term into another enrollment.
+  if (enteredBy(contract, lastDueDate)) return undefined;
   return lastDueDate > toDateOnlyString(contract.endsOn) ? lastDueDate : undefined;
 }
 
@@ -119,13 +122,14 @@ const restructureSelect = {
   ...termsSelect,
   durationMonths: true,
   studentId: true,
+  registrationId: true,
   updatedAt: true,
   startsOn: true,
   endsOn: true,
   terminatedAt: true,
   renewals: {
     where: { deletedAt: null, terminatedAt: null },
-    select: { startsOn: true },
+    select: { startsOn: true, endsOn: true },
     orderBy: { id: "asc" },
   },
   plannedBooks: { orderBy: { semester: "asc" } },
@@ -148,11 +152,15 @@ const restructureSelect = {
 } satisfies Prisma.ContractSelect;
 
 async function loadContract(database: FinanceDatabase, contractId: string): Promise<Loaded> {
-  const contract = await database.contract.findFirst({
+  const found = await database.contract.findFirst({
     where: { id: contractId, deletedAt: null },
     select: restructureSelect,
   });
-  if (!contract) throw notFound("Contrato não encontrado.");
+  if (!found) throw notFound("Contrato não encontrado.");
+  const contract = {
+    ...found,
+    others: await enrollmentsBeside(database, { ...found, contractId }),
+  };
   const ids = contract.orders.flatMap((order) =>
     order.installments.filter((row) => !row.deletedAt).map((row) => row.id),
   );
@@ -187,6 +195,7 @@ function planTuition(
   });
   const tuitionShift = lessonShift(operations, { items, shift });
   const term = contractTerm(contract, extendEndsOn ?? stretchedEnd(contract, tuitionShift));
+  assertTermFree(contract, term);
   const total = totalReference(terms.after);
   const bases = new Map(recorded.map((item) => [item.id, nominalCents(item)]));
   const revision = planTerms(items, { total, bases, operations: expanded, terms, clock });
@@ -246,7 +255,7 @@ async function planChanges(
       orders: changes,
       warnings: [
         ...floorWarning(terms),
-        ...termWarnings(term, { contract, items, tuition }),
+        ...termWarnings(term, { items, tuition }),
         ...tuitionWarnings(tuition, { term, today }),
       ],
       changes: changesText(tuition, { ...term, terms }),

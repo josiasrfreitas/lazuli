@@ -12,6 +12,7 @@ import {
 import { toastManager } from "@lazuli/ui";
 import { trpc } from "~/lib/trpc";
 import copyPt from "../../../i18n/pt";
+import { renewalOf } from "./sheet-start";
 import { useStore, type SheetTarget, type Target } from "./store";
 
 type Books = RouterOutputs["finance"]["studentBooks"];
@@ -165,7 +166,7 @@ export function usePlaceLink(): void {
     }
     const enrollmentId = enrollmentAt(ledger, renewed);
     const place = placeOf(ledger, { charge, enrollment });
-    if (enrollmentId) openSheet({ mode: "renew", enrollmentId });
+    if (enrollmentId) openSheet(renewalOf(ledger, enrollmentId));
     else if (place) open(place);
     else sayGone({ charge, enrollment });
   };

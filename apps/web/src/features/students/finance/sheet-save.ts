@@ -22,6 +22,7 @@ import {
 } from "./sheet-state";
 import { fullMonthly } from "./scholarship";
 import { payerExtras } from "./payer";
+import { agreedBefore } from "./sheet-initial";
 import { confirmedSales } from "./sheet-resale";
 import type { SheetTarget } from "./store";
 import type { Ledger, LedgerExtras } from "./use-ledger-saving";
@@ -145,7 +146,20 @@ function moveOf(state: SheetState): LedgerSheet["move"] {
     effectiveDate: same ? today : (state.classes[0]?.from ?? today),
   };
 }
-function sheetOf({ state, target }: Scope, classes: readonly ClassStay[]): LedgerSheet {
+/** What it goes on from: the one being renewed, or the contract right before the one it completes. */
+function renewedBy(ledger: LedgerFacts, { state, target }: Scope): string | null | undefined {
+  if (target.mode === "renew") return target.enrollmentId;
+  const known = state.known && ledger.enrollments.find(({ id }) => id === state.id);
+  const before = known ? agreedBefore(ledger, known) : undefined;
+  const between = ledger.enrollments.some(
+    ({ start }) => before && known && start > before.start && start < known.start,
+  );
+  return between ? undefined : before?.id;
+}
+function sheetOf(
+  { state, renews }: { state: SheetState; renews: string | null | undefined },
+  classes: readonly ClassStay[],
+): LedgerSheet {
   const { today } = state;
   const { start } = enrollmentFrom(state);
   const stages = stagesOf(state, classes);
@@ -155,7 +169,7 @@ function sheetOf({ state, target }: Scope, classes: readonly ClassStay[]): Ledge
   return {
     enrollmentId: state.id,
     agreedOn: start < today ? start : today,
-    ...(target.mode === "renew" && target.enrollmentId && { renews: target.enrollmentId }),
+    ...(renews && { renews }),
     ...(scholarship && { scholarship }),
     ...(stages.length > 0 && { stages }),
     ...(move && { move }),
@@ -236,7 +250,7 @@ export function savingOf(
       rows.filter((row) => hasReceipt(row)),
     ),
     extras: {
-      sheet: sheetOf(scope, classes),
+      sheet: sheetOf({ state, renews: renewedBy(ledger, scope) }, classes),
       ...(ending && { closing: ending.closing }),
       ...(books.length > 0 && { books }),
       ...payerExtras(payer),

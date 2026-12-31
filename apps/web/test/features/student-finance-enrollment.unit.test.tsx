@@ -130,6 +130,12 @@ function withPayer(charges = OPEN): StudentLedger {
   ledger.details.payer = PAYER;
   return ledger;
 }
+/** Over before the class of the next semester, which the renewal then begins in. */
+function endingBefore(): StudentLedger {
+  const ledger = withPayer();
+  ledger.enrollments[0]!.end = "2027-03-09";
+  return ledger;
+}
 const sheet = (): HTMLElement => document.querySelector<HTMLElement>("[role=dialog]")!;
 const turn = (label: string): Promise<void> =>
   settle(() => {
@@ -226,7 +232,7 @@ void test("without a payer anywhere, a loose charge asks who pays", async () => 
 });
 
 void test("a renewal suggests the class and offers the next book, off until asked", async () => {
-  await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
+  await openPage(endingBefore, { answers: { ...BOOKS, "continuity.read": GOING } });
   await settle(() => press("Nova matrícula"));
   await waitFor("the class", () => said(sheet()).includes("Aprovado"));
   assert.match(said(sheet()), /Livro 1 · Aprovado · média 8,1 · frequência 92%/u);
@@ -312,16 +318,16 @@ void test("a new contract starts from the school's terms, and they follow the tu
 });
 
 void test("the class of a renewal starts with the enrollment, and says when it cannot", async () => {
-  await openPage(() => withPayer(), { answers: { ...BOOKS, "continuity.read": GOING } });
+  await openPage(endingBefore, { answers: { ...BOOKS, "continuity.read": GOING } });
   await settle(() => press("Nova matrícula"));
   await waitFor("the class", () => said(sheet()).includes("Aprovado"));
   const since = (): HTMLInputElement =>
     sheet().querySelector<HTMLInputElement>("[aria-label='Na turma desde']")!;
   assert.equal(since().value, "10/03/2027");
-  await fillIn(sheet(), { label: "1º vencimento", value: "10/04/2027" });
+  await fillIn(sheet(), { label: "Início", value: "10/04/2027" });
   assert.equal(since().value, "10/04/2027");
   // Over before the enrollment starts, it is no longer suggested, but can still be chosen.
-  await fillIn(sheet(), { label: "1º vencimento", value: "10/01/2028" });
+  await fillIn(sheet(), { label: "Início", value: "10/08/2027" });
   assert.match(said(sheet()), /Turmafica pendente/u);
   assert.match(said(sheet()), /Não há turma de Livro 2 neste período/u);
   const search = sheet().querySelector<HTMLInputElement>("input[name=ledger-class]")!;

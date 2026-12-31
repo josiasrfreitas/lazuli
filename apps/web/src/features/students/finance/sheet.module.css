@@ -67,6 +67,14 @@
   font-weight: 600;
 }
 
+/* The way out follows the words, or goes under them when there is no room. */
+.beside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+}
+
 /* Each field as wide as what it holds. */
 .group[data-layout="plain"] h3 {
   position: absolute;
