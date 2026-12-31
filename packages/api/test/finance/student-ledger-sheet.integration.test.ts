@@ -1310,7 +1310,7 @@ void test("a new enrollment begins the day after the last one, which gets its co
     for (const start of [NEXT_START, "2026-12-20", NEXT_END])
       await assert.rejects(
         saved(input, { ...sent, row: { ...plain, start, end: "2027-06-30" } }),
-        /vai até 31\/12\/2026\. A nova pode começar em 01\/01\/2027\. Para mudar a que já existe, edite-a\./u,
+        /vai até 31\/12\/2026\. A nova pode começar em 01\/01\/2027\. Para pôr contrato na que já existe, use Combinar mensalidades nela/u,
       );
     await page.reload();
     assert.deepEqual(seen(page.ledger), seen(before.ledger));

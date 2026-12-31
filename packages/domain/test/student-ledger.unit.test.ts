@@ -30,6 +30,7 @@ import {
   reorder,
   rewindTo,
   sameFacts,
+  stretched,
   paidAfterTime,
   postpone,
   surplusTargets,
@@ -484,6 +485,30 @@ void test("postponing carries the unpaid ones and the period, never a paid one",
   );
   assert.deepEqual([moved?.count, moved?.end, moved?.endMoved], [3, "2027-03-10", true]);
   assert.equal(postpone(paid, { id: "dez", due: "2027-01-10", onlyThis: true })?.count, 1);
+});
+
+const nextFrom = (start: string): LedgerFacts => {
+  const next = enrollment({ id: "m2", contractId: null, start, end: "2027-07-31" });
+  return ledger({ enrollments: [enrollment(), next] });
+};
+void test("postponing stops the period the day before the next enrollment, never the installments", () => {
+  const given = nextFrom("2027-02-20");
+  const moved = postpone(given, { id: "dez", due: "2027-01-10" })!;
+  assert.deepEqual([moved.end, moved.endMoved], ["2027-02-19", true]);
+  assert.deepEqual(
+    [row(moved.ledger, "fev").due, row(moved.ledger, "fev").enrollmentId],
+    ["2027-03-10", "m1"],
+  );
+  const further = postpone(moved.ledger, { id: "dez", due: "2027-02-10" })!;
+  assert.deepEqual([further.end, further.endMoved], ["2027-02-19", false]);
+  // Back to where the installments were, the period comes back with them.
+  assert.equal(postpone(further.ledger, { id: "dez", due: "2027-01-10" })!.end, "2027-02-19");
+  assert.equal(postpone(further.ledger, { id: "dez", due: "2026-12-10" })!.end, "2027-02-10");
+  // Beside the next one already, or running into it from before, the last day is the same.
+  for (const start of ["2027-02-11", "2027-02-01"])
+    assert.equal(postpone(nextFrom(start), { id: "dez", due: "2027-01-10" })!.end, "2027-02-10");
+  const charges = [...given.charges, charge("mar", "2027-03-10")];
+  assert.equal(stretched({ ...given, charges }, "m1").enrollments[0]!.end, "2027-02-19");
 });
 
 void test("reordering keeps the dates and moves the installment with its amount", () => {

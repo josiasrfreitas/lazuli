@@ -1,6 +1,7 @@
 import { settleRegistrations } from "@lazuli/db/registrations";
 import { Prisma } from "@lazuli/db/prisma";
 import { saoPauloDateOnly } from "@lazuli/domain";
+import { dayBefore } from "@lazuli/domain/registration-dates";
 import {
   studentStatusSchema,
   type ContractEndingKind,
@@ -19,12 +20,13 @@ import { badRequest, notFound } from "../../trpc/errors.js";
 import { lockContract } from "./contract-termination.js";
 import { remainingAllocationCents } from "./payment-net.js";
 import { lockInstallments } from "./payment-store.js";
+import { assertDaysFree, enrollmentsBeside } from "./restructure-term.js";
 import {
   readTerminationSnapshot,
   terminationKind,
   type TerminationSnapshot,
 } from "./termination-snapshot.js";
-import type { FinanceDatabase } from "./shared.js";
+import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type StudentStatus = z.infer<typeof studentStatusSchema>;
 
@@ -127,7 +129,27 @@ export async function undoContractTermination(input: {
     },
   });
   await settleRegistrations(database, [contract.studentId]);
+  await assertTermReturns(database, { contract, snapshot });
   return review;
+}
+
+/** Another enrollment, with a contract or not, may have taken since then the days that come back. */
+async function assertTermReturns(
+  database: FinanceDatabase,
+  { contract, snapshot }: { contract: EndedContract; snapshot: TerminationSnapshot },
+): Promise<void> {
+  if (!contract.startsOn || !contract.endsOn) return;
+  const start = toDateOnlyString(contract.startsOn);
+  const end = toDateOnlyString(contract.endsOn);
+  const others = await enrollmentsBeside(database, {
+    contractId: contract.id,
+    studentId: contract.studentId,
+    registrationId: contract.registrationId,
+    renewals: [],
+    since: snapshot.recordedAt,
+  });
+  const before = { start, end: dayBefore(snapshot.effectiveDate) };
+  assertDaysFree({ before, after: { start, end } }, others);
 }
 
 function endedContract(

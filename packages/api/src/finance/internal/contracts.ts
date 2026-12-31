@@ -21,6 +21,7 @@ import { overdueTodayByContract } from "./overdue-contracts.js";
 import { createStudent } from "../../students/data.js";
 import { lockStudent } from "../../students/lock.js";
 import { createContractPayer } from "./payers.js";
+import { assertContractAlone } from "./student-ledger-registration.js";
 import { toDateOnly, type FinanceDatabase } from "./shared.js";
 import { assertCreationCommandOwner, lockCreationCommand } from "../../creation-command.js";
 
@@ -449,7 +450,9 @@ export async function createMonthlyContract(input: {
     const payer = await createContractPayer({ ...input, values: input.values.newPayer });
     payerId = payer.id;
   }
-  return persistContract({ ...input, terms, payerId, studentId });
+  const contract = await persistContract({ ...input, terms, payerId, studentId });
+  await assertContractAlone(input.database, { studentId, contractId: contract.id });
+  return contract;
 }
 
 type ContractListOptions = {

@@ -1,18 +1,21 @@
 import { settleRegistrations } from "@lazuli/db/registrations";
 import { nearestContractUnits } from "@lazuli/domain";
 import {
+  allCrossedBy,
   crossedBy,
   dayAfter,
   dayBefore,
   freeAfter,
   lastDayIn,
 } from "@lazuli/domain/registration-dates";
-import type { LedgerEnrollment, StudentLedger } from "@lazuli/validators";
+import { flipChange, rewindTo } from "@lazuli/domain/student-ledger";
+import type { LedgerChange, LedgerEnrollment, StudentLedger } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
-import { untilNext } from "./restructure-term.js";
-import { dateBR, moneyBRL, toDateOnly } from "./shared.js";
+import { assertDaysFree, untilNext } from "./restructure-term.js";
+import { readStudentLedger } from "./student-ledger.js";
+import { dateBR, moneyBRL, toDateOnly, type FinanceDatabase } from "./shared.js";
 
 export const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
 
@@ -82,9 +85,25 @@ export function assertAlone(after: LedgerEnrollment, beside: Beside): void {
   if (!crossed) return;
   const until =
     after.start < crossed.start ? ` ou terminar até ${dateBR(dayBefore(crossed.start))}` : "";
+  const way =
+    crossed.contractId === null
+      ? "Para pôr contrato na que já existe, use Combinar mensalidades nela, no financeiro do aluno."
+      : "Para mudar a que já existe, edite-a.";
   throw badRequest(
-    `${nameIn(beside, crossed)} vai até ${dateBR(lastDayIn(crossed))}. A nova pode começar em ${dateBR(freeAfter(crossed, others))}${until}. Para mudar a que já existe, edite-a.`,
+    `${nameIn(beside, crossed)} vai até ${dateBR(lastDayIn(crossed))}. A nova pode começar em ${dateBR(freeAfter(crossed, others))}${until}. ${way}`,
   );
+}
+/**
+ * The same for a contract from any other screen. Asked once it is linked: the enrollment it took,
+ * such as one known only by its class, is its own by then.
+ */
+export async function assertContractAlone(
+  database: FinanceDatabase,
+  { studentId, contractId }: { studentId: string; contractId: string },
+): Promise<void> {
+  const now = await readStudentLedger(database, { studentId, now: new Date() });
+  const own = now.enrollments.find((row) => row.contractId === contractId);
+  if (own) assertAlone(own, { now, wanted: now });
 }
 /** A corrected period goes no further into another enrollment; what already crossed can be saved. */
 export function assertApart(
@@ -102,6 +121,55 @@ export function assertApart(
   throw badRequest(
     `${title} vai até ${dateBR(last)}. O início desta pode ser a partir de ${dateBR(dayAfter(last))}. Para começar antes, mude antes o fim dela.`,
   );
+}
+type Days = Pick<LedgerEnrollment, "start" | "end">;
+const daysOf = (row: LedgerEnrollment): Days => ({
+  start: row.start,
+  end: lastDayIn(row),
+});
+function daysIn(rows: LedgerEnrollment[], id: string): Days | null {
+  const row = rows.find((other) => other.id === id);
+  return row ? daysOf(row) : null;
+}
+/** What was there once this change was in, or before it when it is the one being undone. */
+function around(now: StudentLedger, change: LedgerChange): StudentLedger {
+  const before = rewindTo(now, change.id);
+  return change.undone ? flipChange(before, change.id) : before;
+}
+/** The ones made on another screen since then: the history does not tell when they came. */
+async function madeElsewhere(
+  { database, studentId }: LedgerContext,
+  { now, change }: { now: StudentLedger; change: LedgerChange },
+): Promise<Set<string>> {
+  const told = now.changes.flatMap(({ enrollments }) => enrollments.map(({ id }) => id));
+  const rows = await database.registration.findMany({
+    where: { studentId, id: { notIn: told }, createdAt: { gt: new Date(change.at) } },
+    select: { id: true },
+  });
+  return new Set(rows.map(({ id }) => id));
+}
+/**
+ * The days that come back may be of another enrollment by now. Two that already ran together at
+ * the time can again. Asked once everything is written: a class back in its contract is not beside
+ * it any more.
+ */
+export async function assertReturned(
+  context: LedgerContext,
+  { now, reached, change }: { now: StudentLedger; reached: Facts; change: LedgerChange },
+): Promise<void> {
+  const beside = { now, wanted: reached };
+  const made = await madeElsewhere(context, { now, change });
+  const then = around(now, change).enrollments.filter(({ id }) => !made.has(id));
+  for (const after of reached.enrollments) {
+    const came = othersThan(after, beside).filter((row) => {
+      const moved = { before: daysIn(then, row.id), after: daysOf(row) };
+      return allCrossedBy(moved, [after]).length > 0;
+    });
+    assertDaysFree(
+      { before: daysIn(now.enrollments, after.id), after: daysOf(after) },
+      came.map((row) => ({ ...row, title: nameIn(beside, row) })),
+    );
+  }
 }
 /** An enrollment has place for one contract, and the ones undone before give it to the next. */
 export async function freeFromUndone(

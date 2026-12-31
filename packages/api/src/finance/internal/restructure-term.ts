@@ -1,7 +1,7 @@
 import type { Prisma } from "@lazuli/db";
 import { wouldLeave } from "@lazuli/db/registrations";
 import { saoPauloDateOnly } from "@lazuli/domain";
-import { allCrossedBy, dayBefore, lastDayIn } from "@lazuli/domain/registration-dates";
+import { allCrossedBy, crossedBy, dayBefore, lastDayIn } from "@lazuli/domain/registration-dates";
 import { badRequest } from "../../trpc/errors.js";
 import type { Term, TuitionChange } from "./restructure-schedule.js";
 import type { SettlementItem } from "./settlement-data.js";
@@ -75,9 +75,13 @@ const besideSelect = {
   },
 } satisfies Prisma.RegistrationSelect;
 type BesideRow = Prisma.RegistrationGetPayload<{ select: typeof besideSelect }>;
-type Days = Pick<BesideRow, "startsOn" | "endsOn"> & { endedOn: string | null };
+type RecordedDays = Pick<BesideRow, "startsOn" | "endsOn"> & { endedOn: string | null };
 /** Without a first day nobody knows where it is; without a last one, it has only the first. */
-function daysOf({ startsOn, endsOn, endedOn }: Days): Pick<Beside, "start" | "end" | "endedOn">[] {
+function daysOf({
+  startsOn,
+  endsOn,
+  endedOn,
+}: RecordedDays): Pick<Beside, "start" | "end" | "endedOn">[] {
   const start = dateOnly(startsOn);
   return start ? [{ start, end: dateOnly(endsOn) ?? start, endedOn }] : [];
 }
@@ -100,14 +104,21 @@ type Recorded = {
   studentId: string;
   registrationId: string | null;
   renewals: Pick<ContractPeriod, "startsOn" | "endsOn">[];
+  /** Only the ones recorded after this. */
+  since?: Date | undefined;
 };
 /** The other enrollments of the student, with a contract of their own or not. */
 export async function enrollmentsBeside(
   database: FinanceDatabase,
-  { contractId, studentId, registrationId, renewals }: Recorded,
+  { contractId, studentId, registrationId, renewals, since }: Recorded,
 ): Promise<Beside[]> {
   const rows = await database.registration.findMany({
-    where: { studentId, deletedAt: null, ...(registrationId && { id: { not: registrationId } }) },
+    where: {
+      studentId,
+      deletedAt: null,
+      ...(registrationId && { id: { not: registrationId } }),
+      ...(since && { createdAt: { gt: since } }),
+    },
     select: besideSelect,
     orderBy: { id: "asc" },
   });
@@ -149,6 +160,24 @@ export const untilNext = ({ title, startsOn, waits }: Next): string =>
       ? ["Para passar disso, mude antes o início da próxima, ao combinar as mensalidades dela."]
       : []),
   ].join(" ");
+
+type Days = Pick<Beside, "start" | "end">;
+/** An ending is only undone while no other enrollment took the days that would come back. */
+export function assertDaysFree(
+  change: { before: Days | null; after: Days },
+  others: Pick<Beside, "start" | "end" | "endedOn" | "title">[],
+): void {
+  const { after } = change;
+  const taken = crossedBy(change, others);
+  if (!taken) return;
+  const way =
+    taken.start < after.start
+      ? `o fim dela para antes de ${dateBR(after.start)}`
+      : `o início dela para depois de ${dateBR(after.end)}`;
+  throw badRequest(
+    `${taken.title}, de ${dateBR(taken.start)} a ${dateBR(lastDayIn(taken))}, já ocupa dias que voltariam para esta. Nada mudou. Antes, desfaça ou exclua essa matrícula, ou mude ${way}.`,
+  );
+}
 
 /** Due dates of the whole tuition once the requested changes are saved. */
 function resultingDueDates(items: SettlementItem[], tuition: TuitionChange[]): string[] {

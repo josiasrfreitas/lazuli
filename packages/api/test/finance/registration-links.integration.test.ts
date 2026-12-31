@@ -425,9 +425,12 @@ void describe("what staff did by hand", () => {
     const student = await school.student();
     await byHand(student, { term: ["2026-07-01", "2026-09-30"] });
     await byHand(student, { term: ["2026-10-01", "2026-12-31"] });
-    await as().finance.createMonthlyContract(
-      await contractInput(student, { startsOn: "2026-07-01" }),
-    );
+    const over = await contractInput(student, { startsOn: "2026-07-01" });
+    await assert.rejects(as().finance.createMonthlyContract(over), /use Combinar mensalidades/u);
+    assert.equal(await school.database.contract.count({ where: { studentId: student } }), 0);
+    // From before that was refused.
+    await school.contract(student, { term: ["2026-07-01", "2027-01-01"] });
+    await settleRegistrations(school.database, [student]);
     assert.equal(await contractOf(student), null);
     assert.match(school.script().lines.join("\n"), /REGISTRATION_WAITING/u);
   });
