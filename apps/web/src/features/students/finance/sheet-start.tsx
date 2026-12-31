@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { LedgerEnrollment, LedgerFacts } from "@lazuli/domain/student-ledger";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
+import { agreedBefore } from "./sheet-initial";
 import { useLedger, useStore, type SheetTarget } from "./store";
 import { enrollmentName } from "./texts";
 import styles from "./sheet.module.css";
@@ -17,6 +18,26 @@ function sourcesIn({ enrollments }: Pick<LedgerFacts, "enrollments">): LedgerEnr
 export function nextSheet(ledger: Pick<LedgerFacts, "enrollments">): SheetTarget {
   const [latest] = sourcesIn(ledger);
   return latest ? { mode: "renew", enrollmentId: latest.id } : { mode: "new", enrollmentId: null };
+}
+
+/**
+ * Renewing one whose next is already there, waiting for a contract, is agreeing the tuition of
+ * that one: another would only begin after it.
+ */
+export function renewalOf(
+  ledger: Pick<LedgerFacts, "enrollments">,
+  enrollmentId: string,
+): SheetTarget {
+  const waits = ledger.enrollments.find(
+    (row) => waitsIn(row) && agreedBefore(ledger, row)?.id === enrollmentId,
+  );
+  return waits ? editOf(waits)! : { mode: "renew", enrollmentId };
+}
+const waitsIn = ({ agreed, endedOn }: LedgerEnrollment): boolean => !agreed && !endedOn;
+/** Where an enrollment on record is changed: in its contract, or by agreeing the one it lacks. */
+export function editOf(row: LedgerEnrollment): SheetTarget | null {
+  if (waitsIn(row)) return { mode: "new", enrollmentId: row.id, combine: true };
+  return row.endedOn || !row.contractId ? null : { mode: "fix", enrollmentId: row.id };
 }
 
 /** The other ways to start this same enrollment; what was typed in each one waits there. */

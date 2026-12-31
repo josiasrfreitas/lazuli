@@ -1,24 +1,25 @@
+import type { Prisma } from "@lazuli/db";
+import { dayBefore } from "@lazuli/domain/registration-dates";
 import { badRequest } from "../../trpc/errors.js";
 import type { Term, TuitionChange } from "./restructure-schedule.js";
 import type { SettlementItem } from "./settlement-data.js";
-import { dateBR, toDateOnlyString } from "./shared.js";
+import { dateBR, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 export type ContractPeriod = {
   startsOn: Date | null;
   endsOn: Date | null;
   terminatedAt: Date | null;
-  renewals: { startsOn: Date | null }[];
+  /** The renewals, and whatever other enrollment begins after this one. */
+  renewals: { startsOn: Date | null; title?: string; waits?: boolean }[];
 };
 /** What a new last day does, said before confirmation; staff may still go ahead. */
-export type TermWarning =
-  | {
-      code: "TERM_SHORTENED";
-      endsOn: string;
-      resultingEndsOn: string;
-      /** Tuition still charged after the new last day; the new date alone cancels nothing. */
-      laterInstallments: number;
-    }
-  | { code: "RENEWAL_OVERLAP"; renewalStartsOn: string; resultingEndsOn: string };
+export type TermWarning = {
+  code: "TERM_SHORTENED";
+  endsOn: string;
+  resultingEndsOn: string;
+  /** Tuition still charged after the new last day; the new date alone cancels nothing. */
+  laterInstallments: number;
+};
 
 const dateOnly = (date: Date | null): string | null => date && toDateOnlyString(date);
 
@@ -34,14 +35,78 @@ export function contractTerm(contract: ContractPeriod, wanted: string | undefine
   return { startsOn, endsOn, resultingEndsOn: wanted ?? endsOn };
 }
 
-/** The earliest renewal that would already be running on the given last day. */
+/** One that waits for its contract still has a start to be changed, when its tuition is agreed. */
+type Next = { startsOn: string; title: string; waits: boolean };
+/** The earliest enrollment that would already be running on the given last day. */
 export function renewalWithin(
   { renewals }: Pick<ContractPeriod, "renewals">,
   endsOn: string,
-): string | null {
-  const starts = renewals.flatMap((row) => dateOnly(row.startsOn) ?? []).toSorted();
-  return starts.find((date) => date <= endsOn) ?? null;
+): Next | null {
+  const starts = renewals.flatMap(({ startsOn, title = "A renovação", waits = false }) =>
+    startsOn ? [{ startsOn: toDateOnlyString(startsOn), title, waits }] : [],
+  );
+  const [first] = starts.toSorted((one, other) => one.startsOn.localeCompare(other.startsOn));
+  return first && first.startsOn <= endsOn ? first : null;
 }
+
+const nextSelect = {
+  startsOn: true,
+  endedOn: true,
+  contract: { select: { startsOn: true, terminatedAt: true, deletedAt: true } },
+  semesters: {
+    select: { semester: { select: { name: true } } },
+    orderBy: { semester: { startDate: "asc" } },
+  },
+} satisfies Prisma.RegistrationSelect;
+type NextRow = Prisma.RegistrationGetPayload<{ select: typeof nextSelect }>;
+/** One given up before it began takes no day. */
+const isGivenUp = ({ startsOn, endedOn }: Pick<NextRow, "startsOn" | "endedOn">): boolean =>
+  startsOn !== null && endedOn !== null && endedOn <= startsOn;
+function asNext({ contract, semesters, ...own }: NextRow): ContractPeriod["renewals"][number] {
+  const agreed = contract?.deletedAt === null ? contract : null;
+  const startsOn = agreed?.startsOn ?? own.startsOn;
+  const endedOn = agreed?.terminatedAt ?? own.endedOn;
+  const names = semesters.map(({ semester }) => semester.name).join(" e ");
+  const title = names ? `A matrícula ${names}` : "A próxima matrícula";
+  return {
+    startsOn: isGivenUp({ startsOn, endedOn }) ? null : startsOn,
+    title,
+    waits: agreed === null,
+  };
+}
+/** The student's enrollments that begin after this contract, with a contract of their own or not. */
+export async function enrollmentsAfter(
+  database: FinanceDatabase,
+  contract: Pick<ContractPeriod, "startsOn"> & { studentId: string; registrationId: string | null },
+): Promise<ContractPeriod["renewals"]> {
+  const { studentId, registrationId, startsOn: from } = contract;
+  if (!from) return [];
+  const rows = await database.registration.findMany({
+    where: { studentId, deletedAt: null, ...(registrationId && { id: { not: registrationId } }) },
+    select: nextSelect,
+    orderBy: { id: "asc" },
+  });
+  return rows.map((row) => asNext(row)).filter(({ startsOn }) => startsOn && startsOn > from);
+}
+
+/**
+ * A student has one enrollment at a time, so the last day goes no further into the next. One that
+ * already did can still be corrected, and brought back.
+ */
+export function assertTermFree(contract: ContractPeriod, { endsOn, resultingEndsOn }: Term): void {
+  if (!resultingEndsOn || (endsOn && resultingEndsOn <= endsOn)) return;
+  const next = renewalWithin(contract, resultingEndsOn);
+  if (next) throw badRequest(untilNext(next));
+}
+/** The last day there is, and the way past it while the next enrollment can still begin later. */
+export const untilNext = ({ title, startsOn, waits }: Next): string =>
+  [
+    `${title} começa em ${dateBR(startsOn)}.`,
+    `O fim desta pode ir até ${dateBR(dayBefore(startsOn))}.`,
+    ...(waits
+      ? ["Para passar disso, mude antes o início da próxima, ao combinar as mensalidades dela."]
+      : []),
+  ].join(" ");
 
 /** Due dates of the whole tuition once the requested changes are saved. */
 function resultingDueDates(items: SettlementItem[], tuition: TuitionChange[]): string[] {
@@ -61,14 +126,10 @@ function resultingDueDates(items: SettlementItem[], tuition: TuitionChange[]): s
 
 export function termWarnings(
   { endsOn, resultingEndsOn }: Term,
-  context: { contract: ContractPeriod; items: SettlementItem[]; tuition: TuitionChange[] },
+  { items, tuition }: { items: SettlementItem[]; tuition: TuitionChange[] },
 ): TermWarning[] {
-  if (!resultingEndsOn || resultingEndsOn === endsOn) return [];
-  if (endsOn && resultingEndsOn < endsOn) {
-    const dates = resultingDueDates(context.items, context.tuition);
-    const laterInstallments = dates.filter((date) => date > resultingEndsOn).length;
-    return [{ code: "TERM_SHORTENED", endsOn, resultingEndsOn, laterInstallments }];
-  }
-  const renewalStartsOn = renewalWithin(context.contract, resultingEndsOn);
-  return renewalStartsOn ? [{ code: "RENEWAL_OVERLAP", renewalStartsOn, resultingEndsOn }] : [];
+  if (!resultingEndsOn || !endsOn || resultingEndsOn >= endsOn) return [];
+  const dates = resultingDueDates(items, tuition);
+  const laterInstallments = dates.filter((date) => date > resultingEndsOn).length;
+  return [{ code: "TERM_SHORTENED", endsOn, resultingEndsOn, laterInstallments }];
 }

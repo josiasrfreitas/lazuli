@@ -11,6 +11,7 @@ import type { LedgerEnrollment, StudentLedger } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import type { ChargePlan, LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
+import { untilNext } from "./restructure-term.js";
 import { dateBR, moneyBRL, toDateOnly } from "./shared.js";
 
 export const CLASS_WITHOUT_CONTRACT = "CLASS_WITHOUT_CONTRACT";
@@ -90,21 +91,18 @@ export function assertApart(
   change: { before: LedgerEnrollment; after: LedgerEnrollment },
   beside: Beside,
 ): void {
-  const crossed = crossedBy(change, othersThan(change.after, beside));
-  if (crossed)
-    throw badRequest(apartWords(change.after, { name: nameIn(beside, crossed), crossed }));
-}
-type Period = Pick<LedgerEnrollment, "start" | "end" | "endedOn">;
-export function apartWords(
-  { start }: Pick<Period, "start">,
-  { name, crossed }: { name: string; crossed: Period },
-): string {
-  if (start <= crossed.start)
-    return `${name} começa em ${dateBR(crossed.start)}. O fim desta pode ir até ${dateBR(dayBefore(crossed.start))}. Para passar disso, mude antes a data da outra.`;
+  const { after } = change;
+  const crossed = crossedBy(change, othersThan(after, beside));
+  if (!crossed) return;
+  const { start: startsOn, contractId } = crossed;
+  const title = nameIn(beside, crossed);
+  if (after.start <= startsOn)
+    throw badRequest(untilNext({ title, startsOn, waits: contractId === null }));
   const last = lastDayIn(crossed);
-  return `${name} vai até ${dateBR(last)}. O início desta pode ser a partir de ${dateBR(dayAfter(last))}. Para começar antes, mude antes a data da outra.`;
+  throw badRequest(
+    `${title} vai até ${dateBR(last)}. O início desta pode ser a partir de ${dateBR(dayAfter(last))}. Para começar antes, mude antes o fim dela.`,
+  );
 }
-
 /** An enrollment has place for one contract, and the ones undone before give it to the next. */
 export async function freeFromUndone(
   { database }: LedgerContext,

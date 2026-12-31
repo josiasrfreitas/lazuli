@@ -39,12 +39,6 @@ function openDifference(cents: number): string {
 type TermWarning = Extract<Warning, { resultingEndsOn: string }>;
 function termWarningText(warning: TermWarning): string {
   const lastDay = formatDateOnlyBR(warning.resultingEndsOn);
-  if (warning.code === "RENEWAL_OVERLAP")
-    return formatMessage(
-      copyPt.formatRestructureWarnRenewal,
-      formatDateOnlyBR(warning.renewalStartsOn),
-      lastDay,
-    );
   return formatMessage(
     warning.laterInstallments > 0
       ? copyPt.formatRestructureWarnShortenedLater

@@ -24,7 +24,8 @@ export function lastDay({ endsOn, endedOn }: Omit<Recorded, "startsOn">): string
 type Span = { start: string; end: string; endedOn: string | null };
 export const lastDayIn = ({ end, endedOn }: Span): string =>
   lastDay({ endsOn: end, endedOn }) ?? end;
-const furthest = <T extends Span>(rows: readonly T[]): T | undefined =>
+/** The one that goes the furthest, which the next comes after. */
+export const furthest = <T extends Span>(rows: readonly T[]): T | undefined =>
   rows.toSorted((one, other) => lastDayIn(other).localeCompare(lastDayIn(one)))[0];
 
 type Period = Pick<Span, "start" | "end">;

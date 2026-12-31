@@ -102,30 +102,40 @@ void test("a shorter term says what is still charged after it, then saves and un
   });
 });
 
-void test("a term may enter a renewal that already exists, with a notice, and be undone", async () => {
+void test("a term goes up to the day before the next enrollment, and no further into it", async () => {
   await scenario(
     { lines: [["2026-05-10", 50_000]], term: ["2026-01-01", "2026-06-30"] },
     async (scene) => {
-      const { tx, service, contractId } = scene;
-      const { studentId, payerId } = await tx.contract.findUniqueOrThrow({
-        where: { id: contractId },
+      const { tx, contractId } = scene;
+      const where = { id: contractId };
+      const { studentId, payerId } = await tx.contract.findUniqueOrThrow({ where });
+      const refused = (day: string, why: RegExp): Promise<void> =>
+        assert.rejects(scene.preview([], day), { code: "BAD_REQUEST", message: why });
+      // One that only waits for its contract.
+      const waiting = await tx.registration.create({
+        data: { studentId, startsOn: new Date("2026-08-01"), endsOn: new Date("2026-12-31") },
       });
+      await refused(
+        "2026-08-01",
+        /começa em 01\/08\/2026\. O fim desta pode ir até 31\/07\/2026\. .*mude antes o início/u,
+      );
+      const { warnings } = await scene.confirm([], "2026-07-31");
+      assert.deepEqual(warnings, []);
+      // One given up before it began is in nobody's way.
+      await tx.registration.update({
+        where: { id: waiting.id },
+        data: { endedOn: new Date("2026-07-20") },
+      });
+      await scene.confirm([], "2026-08-31");
       await tx.contract.create({
         data: { studentId, payerId, renewedFromId: contractId, startsOn: new Date("2026-07-01") },
       });
-      const { warnings } = await scene.confirm([], "2026-08-31");
-      assert.deepEqual(warnings, [
-        {
-          code: "RENEWAL_OVERLAP",
-          renewalStartsOn: "2026-07-01",
-          resultingEndsOn: "2026-08-31",
-        },
-      ]);
-      const [entry] = await service.contractRestructureHistory(contractId);
-      assert.equal(entry!.undoBlockedBy, null);
-      await scene.undo(entry!.id);
-      const { endsOn } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
-      assert.deepEqual(endsOn, new Date("2026-06-30"));
+      await refused("2026-09-01", /começa em 01\/07\/2026\. O fim desta pode ir até 30\/06\/2026/u);
+      // The two already cross: the amounts are still corrected, and the end still comes back.
+      await scene.confirm([{ type: "SET_TERMS", scope: "ALL", terms: { fixedLateFeeCents: 700 } }]);
+      await scene.confirm([], "2026-08-15");
+      const { endsOn, fixedLateFeeCents } = await tx.contract.findUniqueOrThrow({ where });
+      assert.deepEqual([endsOn, fixedLateFeeCents], [new Date("2026-08-15"), 700]);
     },
   );
 });
