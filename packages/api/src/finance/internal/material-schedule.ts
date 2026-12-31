@@ -1,4 +1,4 @@
-import { materialFinalPriceQuote } from "@lazuli/domain";
+import { materialFinalPriceQuote, splitPrincipal } from "@lazuli/domain";
 import { materialDueDatesInPeriod, type ContractMaterialInput } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import type { Prisma } from "@lazuli/db";
@@ -23,10 +23,7 @@ export function receivableAmounts(
       throw badRequest("A soma das parcelas deve ser igual ao valor do material.");
     return custom;
   }
-  const unit = Math.floor(receivableCents / count);
-  return Array.from({ length: count }, (_slot, index) =>
-    index === count - 1 ? receivableCents - unit * index : unit,
-  );
+  return splitPrincipal(receivableCents, count);
 }
 
 export function assertScheduleInPeriod(

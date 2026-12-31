@@ -5,11 +5,27 @@
 export const averageInstallment = (totalCents: number, count: number): number =>
   count > 0 ? Math.floor(totalCents / count) : 0;
 
-export function splitPrincipal(principalAmountCents: number, installmentCount: number): number[] {
-  const baseAmount = Math.floor(principalAmountCents / installmentCount);
-  const remainder = principalAmountCents - baseAmount * installmentCount;
+/** Pure arithmetic for both validated plans and incomplete form previews. */
+export function installmentAmounts(
+  totalCents: number,
+  count: number,
+): {
+  installmentCents: number;
+  lastInstallmentCents: number;
+} {
+  const installmentCents = Math.floor(totalCents / count);
+  return {
+    installmentCents,
+    lastInstallmentCents: totalCents - installmentCents * (count - 1),
+  };
+}
 
+export function splitPrincipal(principalAmountCents: number, installmentCount: number): number[] {
+  const { installmentCents, lastInstallmentCents } = installmentAmounts(
+    principalAmountCents,
+    installmentCount,
+  );
   return Array.from({ length: installmentCount }, (_unused, index) =>
-    index === installmentCount - 1 ? baseAmount + remainder : baseAmount,
+    index === installmentCount - 1 ? lastInstallmentCents : installmentCents,
   );
 }

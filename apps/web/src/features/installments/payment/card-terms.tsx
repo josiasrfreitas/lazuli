@@ -1,4 +1,5 @@
 "use client";
+import { installmentAmounts } from "@lazuli/domain";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useState, type ReactElement } from "react";
@@ -124,8 +125,10 @@ function OtherTimes({
 /** Parts that do not divide evenly say so: the last one takes the cents left over. */
 export function timesLabel(count: number, totalCents: number): string {
   if (count <= 1) return copyPt.upfront;
-  const part = Math.floor(totalCents / count);
-  const last = totalCents - part * (count - 1);
+  const { installmentCents: part, lastInstallmentCents: last } = installmentAmounts(
+    totalCents,
+    count,
+  );
   return last === part
     ? formatMessage(copyPt.formatPayTimesOf, count, money(part))
     : formatMessage(copyPt.formatPayTimesLast, count, money(part), money(last));
