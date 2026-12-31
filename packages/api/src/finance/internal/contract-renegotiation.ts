@@ -5,6 +5,7 @@ import type {
   ContractRenegotiationPreview,
 } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
+import { confirmOnce } from "./confirmed-command.js";
 import { lockInstallments } from "./payment-store.js";
 import { loadSettlementItems, settlementLine, type SettlementItem } from "./settlement-data.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -185,20 +186,33 @@ export async function previewContractRenegotiation(
   };
 }
 
-export async function confirmContractRenegotiation(input: {
+type Confirmation = {
   database: FinanceDatabase;
   values: ContractRenegotiationConfirm;
   actor: { id: string; name: string };
   now: Date;
-}): Promise<RenegotiationResult> {
-  const { database, values, actor, now } = input;
-  await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${values.commandId}, 0))`;
-  const fingerprint = hash(values);
-  const replay = await findRenegotiationReplay(database, {
-    commandId: values.commandId,
-    fingerprint,
+};
+
+export function confirmContractRenegotiation(input: Confirmation): Promise<RenegotiationResult> {
+  const { database, values } = input;
+  return confirmOnce(database, {
+    values,
+    find: () =>
+      database.contractRenegotiation.findUnique({ where: { commandId: values.commandId } }),
+    replay: (previous) => ({
+      contractId: previous.contractId,
+      reductionCents: previous.reductionCents,
+      count: previous.installmentCount,
+    }),
+    reused: "Esta confirmação já foi usada para outra renegociação.",
+    run: (fingerprint) => renegotiate(input, fingerprint),
   });
-  if (replay) return replay;
+}
+
+async function renegotiate(
+  { database, values, actor, now }: Confirmation,
+  fingerprint: string,
+): Promise<RenegotiationResult> {
   await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${values.contractId}::uuid FOR UPDATE`;
   await lockInstallments(database, values.installmentIds.toSorted());
   const preview = await previewContractRenegotiation(database, { values, now });
@@ -229,21 +243,6 @@ export async function confirmContractRenegotiation(input: {
     contractId: values.contractId,
     reductionCents: preview.reductionCents,
     count: preview.lines.length,
-  };
-}
-
-async function findRenegotiationReplay(
-  database: FinanceDatabase,
-  { commandId, fingerprint }: { commandId: string; fingerprint: string },
-): Promise<RenegotiationResult | null> {
-  const previous = await database.contractRenegotiation.findUnique({ where: { commandId } });
-  if (!previous) return null;
-  if (previous.fingerprint !== fingerprint)
-    throw badRequest("Esta confirmação já foi usada para outra renegociação.");
-  return {
-    contractId: previous.contractId,
-    reductionCents: previous.reductionCents,
-    count: previous.installmentCount,
   };
 }
 
