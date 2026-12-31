@@ -1,3 +1,4 @@
+import { monthKey, toDateOnly } from "./civil-date.js";
 import type { InstallmentLedger, OverdueAgeBucket } from "./finance-ledger.js";
 import { saoPauloDateOnly } from "./session-time.js";
 
@@ -22,15 +23,11 @@ export type ReceivablesSnapshot = {
   ageBuckets: ReceivablesAgeBuckets;
 };
 
-const DATE_ONLY_LENGTH = 10;
-const YEAR_START_INDEX = 0;
-const MONTH_END_INDEX = 7;
-
 export function isDueInSaoPauloMonth(input: { dueDate: DateInput; now: Date }): boolean {
   const dueDate = toDateOnly(input.dueDate);
   const currentDate = saoPauloDateOnly(input.now);
 
-  return dueDate.slice(YEAR_START_INDEX, MONTH_END_INDEX) === currentDate.slice(0, MONTH_END_INDEX);
+  return monthKey(dueDate) === monthKey(currentDate);
 }
 
 export function buildReceivablesSnapshot(input: {
@@ -38,7 +35,7 @@ export function buildReceivablesSnapshot(input: {
   receivedThisMonthCents: number;
   now: Date;
 }): ReceivablesSnapshot {
-  const currentMonth = saoPauloDateOnly(input.now).slice(YEAR_START_INDEX, MONTH_END_INDEX);
+  const currentMonth = monthKey(saoPauloDateOnly(input.now));
   let expectedThisMonthCents = 0;
   let overdueCents = 0;
   const ageBuckets: ReceivablesAgeBuckets = {
@@ -54,7 +51,7 @@ export function buildReceivablesSnapshot(input: {
 
     const { ledger } = installment;
 
-    if (toDateOnly(installment.dueDate).slice(YEAR_START_INDEX, MONTH_END_INDEX) === currentMonth) {
+    if (monthKey(toDateOnly(installment.dueDate)) === currentMonth) {
       expectedThisMonthCents += ledger.currentExpectedCents;
     }
 
@@ -96,12 +93,4 @@ function addAgeBucketAmount(input: {
   if (input.ageBucket === "DAYS_30_PLUS") {
     input.buckets.days30PlusCents += input.amountCents;
   }
-}
-
-function toDateOnly(value: DateInput): string {
-  if (value instanceof Date) {
-    return value.toISOString().slice(0, DATE_ONLY_LENGTH);
-  }
-
-  return value.slice(0, DATE_ONLY_LENGTH);
 }
