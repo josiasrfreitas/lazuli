@@ -1209,6 +1209,52 @@ void it("reserves one book per semester and bills a deferred acquisition only on
   });
 });
 
+for (const timing of ["at signing", "after signing"] as const) {
+  void it(`validates a book receipt ${timing} using the request clock`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-02-04T12:00:00Z") });
+    await scenario(async (tx, { stageId, values }) => {
+      const service = finance(tx, ADMIN.id);
+      const price = (await service.readMaterialPrice())!.adult;
+      const material = {
+        stageIds: [stageId],
+        category: "ADULT" as const,
+        payment: "CASH" as const,
+        installmentCount: 1,
+        quoteVersion: price.version,
+        expectedTotalCents: price.cashCents,
+        receivedMethod: "PIX",
+      };
+      if (timing === "at signing") {
+        await assert.rejects(
+          service.createMonthlyContract(
+            {
+              ...values,
+              books: [{ stageId, acquisitionSemester: null, acquisition: material }],
+            },
+            new Date("2025-12-31T12:00:00Z"),
+          ),
+          /Data futura não é permitida/,
+        );
+      } else {
+        const contract = await service.createMonthlyContract(values);
+        await assert.rejects(
+          service.addContractMaterial(
+            {
+              commandId: randomUUID(),
+              contractId: contract.id,
+              firstDueDate: "2026-02-03",
+              material,
+            },
+            NOW,
+          ),
+          /Data futura não é permitida/,
+        );
+      }
+      assert.equal(await tx.paymentEntry.count({ where: { payerId: values.payerId } }), 0);
+    });
+  });
+}
+
 void it("creates open receivables at signing and receives later books once on their actual payment date", async () => {
   await scenario(async (tx, { stageId, values }) => {
     const service = finance(tx, ADMIN.id);
