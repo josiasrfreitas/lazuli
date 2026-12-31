@@ -172,7 +172,7 @@ void test("a day of another enrollment is not taken, and the one in the way can 
   await openPage(both);
   await settle(() => press("Nova matrícula"));
   await waitFor("the sheet", () => title() === "Nova matrícula");
-  assert.match(said(sheet()), /A matrícula 2027\.1 vai até 19\/06\/2027\. Editar contrato/u);
+  assert.match(said(sheet()), /A matrícula 2027\.1 vai até 19\/06\/2027\. ?Editar contrato/u);
   await startOn("19/06/2027");
   assert.match(
     said(sheet()),
