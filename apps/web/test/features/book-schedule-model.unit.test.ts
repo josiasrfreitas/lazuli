@@ -98,3 +98,9 @@ void it("plans enrollment receivables at nominal value with an optional method",
     );
   assert.equal(methodMix([plannedScheduleLine], methods), "Definir no pagamento");
 });
+
+void it("allows an empty or unfinished schedule while editing", () => {
+  assert.deepEqual(evenAmounts(101, 0), []);
+  assert.deepEqual(evenAmounts(2, 3), [0, 0, 2]);
+  assert.deepEqual(evenAmounts(101, 3), [33, 33, 35]);
+});

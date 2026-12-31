@@ -235,3 +235,16 @@ void it("accepts the fee worked out from the price or from the card slip, and no
       assert.ok(isCardFee({ priceCents: schoolCents, cardFeePct, bearer: "STUDENT", feeCents }));
     }
 });
+
+void it("allows one free installment and keeps all spare cents on the last paid one", () => {
+  assert.deepEqual(materialInstallmentPlan(0, 1), {
+    installmentCount: 1,
+    installmentCents: 0,
+    lastInstallmentCents: 0,
+  });
+  assert.deepEqual(materialInstallmentPlan(101, 3), {
+    installmentCount: 3,
+    installmentCents: 33,
+    lastInstallmentCents: 35,
+  });
+});
