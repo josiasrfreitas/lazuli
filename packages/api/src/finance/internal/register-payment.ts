@@ -53,7 +53,7 @@ export async function registerPayment(input: {
   database: FinanceDatabase;
   values: RegisterPaymentInput;
   staffUserId: string;
-  now?: Date;
+  now: Date;
 }): Promise<RegisterPaymentResult> {
   const existing = await findPaymentCommand(input.database, input.values);
   if (existing) return existing;
@@ -77,7 +77,7 @@ export async function registerPayment(input: {
     payerId: input.values.payerId,
   });
 
-  const lines = await prepareContractPayment({ ...input, now: input.now ?? new Date() });
+  const lines = await prepareContractPayment(input);
   await persistSettlementAdjustments({
     ...input,
     date: input.values.date.toISOString().slice(0, DATE_ONLY_LENGTH),

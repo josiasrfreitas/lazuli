@@ -40,6 +40,7 @@ async function findCompletion(
 }
 
 export async function persistStudentCompletion(input: {
+  now?: Date | undefined;
   database: TransactionClient;
   values: StudentCompletionInput;
   staffUserId: string;
@@ -52,6 +53,7 @@ export async function persistStudentCompletion(input: {
   if ("contract" in input.values) {
     const contract = await finance(input.database, input.staffUserId).createMonthlyContract(
       input.values.contract,
+      input.now,
     );
     student = contract.student;
   } else {
@@ -87,6 +89,7 @@ export async function completeStudent(input: {
         action: "students.completeCreation",
         work: async (database) => {
           const student = await persistStudentCompletion({
+            now: input.now,
             database,
             values: input.values,
             staffUserId: input.staffUser.id,

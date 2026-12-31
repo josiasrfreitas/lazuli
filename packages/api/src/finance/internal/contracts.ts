@@ -218,6 +218,7 @@ function monthlyPreview(terms: MonthlyContractTerms): ReturnType<typeof previewM
 }
 
 type PersistContractInput = {
+  now: Date;
   studentId: string;
   payerId: string;
   database: FinanceDatabase;
@@ -425,6 +426,7 @@ function tuitionOrderData(input: {
 }
 
 export async function createMonthlyContract(input: {
+  now: Date;
   database: FinanceDatabase;
   values: CreateMonthlyContractInput;
   staffUserId: string;

@@ -44,7 +44,10 @@ async function saveContract(
 ): Promise<string | null> {
   if (!input.contract) return null;
   const { database, staffUser } = context;
-  const contract = await finance(database, staffUser.id).createMonthlyContract(input.contract);
+  const contract = await finance(database, staffUser.id).createMonthlyContract(
+    input.contract,
+    context.now,
+  );
   await recordActivity(database, {
     context,
     action: "finance.createMonthlyContract",
@@ -81,7 +84,7 @@ async function saveMaterials(
         where: { id: contractId, studentId: student.id, deletedAt: null },
       }));
     if (!owned) throw notFound("O contrato deste material não é do aluno.");
-    const order = await finance(database, staffUser.id).addContractMaterial(line);
+    const order = await finance(database, staffUser.id).addContractMaterial(line, context.now);
     await recordActivity(database, {
       context,
       action: "finance.createOrder",
