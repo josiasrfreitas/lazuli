@@ -169,6 +169,43 @@ async function createDiscountAdjustment(installmentId: string): Promise<void> {
 }
 
 function registerBatchReconcileAtomicFailure(): void {
+  void it("rejects a cancelled charge alone or with a valid installment without posting either", async () => {
+    const payer = await createPayer("Cancelled Batch Payer", BATCH_TEST_PREFIX);
+    const cancelled = await createOrderFixture({ payerId: payer.id, studentSuffix: "Cancelled" });
+    const open = await createOrderFixture({ payerId: payer.id, studentSuffix: "Open" });
+    await caller().finance.cancelCharge({
+      commandId: randomUUID(),
+      orderId: cancelled.orderId,
+      reason: "Cobrança em duplicidade",
+    });
+    const cancelledId = cancelled.installmentIds[0]!;
+    const openId = open.installmentIds[0]!;
+    for (const installmentIds of [[cancelledId], [cancelledId, openId]]) {
+      const result = await caller().finance.batchReconcile({
+        commandId: randomUUID(),
+        date: RECONCILE_DATE,
+        method: "PIX",
+        installmentIds,
+      });
+      assert.equal(result.ok, false);
+      assert.deepEqual(
+        result.rows.map((row) => row.status),
+        installmentIds.map((id) => (id === cancelledId ? "REJECTED" : "SKIPPED")),
+      );
+      assert.match(result.rows[0]!.reason ?? "", /cancelad/);
+      assert.equal(result.rows[0]!.amountCents, null);
+      assert.deepEqual(result.paymentEntries, []);
+      assert.deepEqual(result.allocations, []);
+    }
+    assert.equal(await db.paymentEntry.count({ where: { payerId: payer.id } }), 0);
+    assert.equal(
+      await db.paymentAllocation.count({
+        where: { installmentId: { in: [cancelledId, openId] } },
+      }),
+      0,
+    );
+  });
+
   void it("rejects an invalid batch without persisting entries or allocations", async () => {
     const payer = await createPayer("Atomic Payer", BATCH_TEST_PREFIX);
     const order = await createOrderFixture({
@@ -283,7 +320,7 @@ function registerBatchReconcileDuplicateFailure(): void {
 async function createOrderFixture(input: {
   payerId: string;
   studentSuffix: string;
-}): Promise<{ installmentIds: string[] }> {
+}): Promise<{ orderId: string; installmentIds: string[] }> {
   const student = await createStudent(input.studentSuffix, BATCH_TEST_PREFIX);
   const result = await caller().finance.createOrder({
     ...DEFAULT_ORDER_INPUT,
@@ -295,7 +332,10 @@ async function createOrderFixture(input: {
     startDate: ORDER_START_DATE,
   });
 
-  return { installmentIds: result.installments.map((installment) => installment.id) };
+  return {
+    orderId: result.order.id,
+    installmentIds: result.installments.map((installment) => installment.id),
+  };
 }
 
 async function createExistingPaymentAllocation(input: {
