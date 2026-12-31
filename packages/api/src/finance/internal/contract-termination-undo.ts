@@ -141,12 +141,15 @@ async function assertTermReturns(
   if (!contract.startsOn || !contract.endsOn) return;
   const start = toDateOnlyString(contract.startsOn);
   const end = toDateOnlyString(contract.endsOn);
+  const { known, recordedAt } = snapshot;
+  const later = { createdAt: { gt: recordedAt } };
+  const contracted = known ? { id: { notIn: known.contracts } } : later;
   const others = await enrollmentsBeside(database, {
     contractId: contract.id,
     studentId: contract.studentId,
     registrationId: contract.registrationId,
     renewals: [],
-    since: snapshot.recordedAt,
+    only: { OR: [{ contract: null, ...later }, { contract: contracted }] },
   });
   const before = { start, end: dayBefore(snapshot.effectiveDate) };
   assertDaysFree({ before, after: { start, end } }, others);

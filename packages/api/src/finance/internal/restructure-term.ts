@@ -104,20 +104,20 @@ type Recorded = {
   studentId: string;
   registrationId: string | null;
   renewals: Pick<ContractPeriod, "startsOn" | "endsOn">[];
-  /** Only the ones recorded after this. */
-  since?: Date | undefined;
+  /** Only these of them. */
+  only?: Prisma.RegistrationWhereInput | undefined;
 };
 /** The other enrollments of the student, with a contract of their own or not. */
 export async function enrollmentsBeside(
   database: FinanceDatabase,
-  { contractId, studentId, registrationId, renewals, since }: Recorded,
+  { contractId, studentId, registrationId, renewals, only }: Recorded,
 ): Promise<Beside[]> {
   const rows = await database.registration.findMany({
     where: {
       studentId,
       deletedAt: null,
       ...(registrationId && { id: { not: registrationId } }),
-      ...(since && { createdAt: { gt: since } }),
+      ...only,
     },
     select: besideSelect,
     orderBy: { id: "asc" },

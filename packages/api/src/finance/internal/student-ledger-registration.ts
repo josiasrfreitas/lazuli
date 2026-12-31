@@ -142,8 +142,11 @@ async function madeElsewhere(
   { now, change }: { now: StudentLedger; change: LedgerChange },
 ): Promise<Set<string>> {
   const told = now.changes.flatMap(({ enrollments }) => enrollments.map(({ id }) => id));
+  const later = { createdAt: { gt: new Date(change.at) } };
+  // An old contract may only have been given its enrollment since.
+  const made = { OR: [{ contract: null, ...later }, { contract: later }] };
   const rows = await database.registration.findMany({
-    where: { studentId, id: { notIn: told }, createdAt: { gt: new Date(change.at) } },
+    where: { studentId, id: { notIn: told }, ...made },
     select: { id: true },
   });
   return new Set(rows.map(({ id }) => id));
