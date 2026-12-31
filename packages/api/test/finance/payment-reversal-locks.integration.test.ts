@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { db } from "@lazuli/db";
+import { finance } from "../../src/finance/index.js";
 import { lockStudent, lockStudentContracts } from "../../src/students/lock.js";
 import { cancel, cleanPaymentLedger, pay, recordedBalance } from "../support/payment-ledger.js";
-import { paymentFixture } from "../support/payment-operation.js";
+import { ADMIN } from "../support/finance-test-support.js";
+import { PAYMENT_NOW, paymentFixture } from "../support/payment-operation.js";
 
 const PREFIX = "Reversal locks ";
 const POLL_MS = 10;
@@ -25,7 +28,7 @@ async function someoneWaitsFor(pid: number): Promise<void> {
       setTimeout(resolve, POLL_MS);
     });
   }
-  assert.fail("The cancellation never waited for the student.");
+  assert.fail("Nobody ever waited for this transaction.");
 }
 
 void describe("a receipt cancelled while somebody else changes the student", () => {
@@ -47,5 +50,72 @@ void describe("a receipt cancelled while somebody else changes the student", () 
     });
     await cancelled;
     assert.equal(await recordedBalance(item), 100_000);
+  });
+});
+
+type Reversal = Parameters<ReturnType<typeof finance>["reversePayment"]>[0];
+
+/** Sends `second` while `first` has written its reversal and not committed yet. */
+async function sentWhileOpen(
+  first: Reversal,
+  second: Reversal,
+): Promise<{ firstId: string; other: PromiseSettledResult<{ id: string; amountCents: number }> }> {
+  let other: Promise<{ id: string; amountCents: number }> | undefined;
+  const { id } = await db.$transaction(async (tx) => {
+    const [own] = await tx.$queryRaw<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    assert.ok(own);
+    const reversal = await finance(tx, ADMIN.id).reversePayment(first, PAYMENT_NOW);
+    other = db.$transaction((elsewhere) =>
+      finance(elsewhere, ADMIN.id).reversePayment(second, PAYMENT_NOW),
+    );
+    other.catch(() => null);
+    await someoneWaitsFor(own.pid);
+    return reversal;
+  });
+  assert.ok(other);
+  const [settled] = await Promise.allSettled([other]);
+  return { firstId: id, other: settled };
+}
+
+async function partialCancellation(): Promise<{
+  item: Awaited<ReturnType<typeof paymentFixture>>;
+  values: Reversal;
+}> {
+  const item = await paymentFixture(PREFIX);
+  const payment = await pay(item, { date: "2026-01-20", amountCents: 12_000 });
+  const allocation = await db.paymentAllocation.findFirstOrThrow({
+    where: { paymentEntryId: payment.id },
+  });
+  const values: Reversal = {
+    commandId: randomUUID(),
+    paymentEntryId: payment.id,
+    kind: "CANCELLATION",
+    reason: "Data errada",
+    seenAvailableCents: payment.amountCents,
+    allocations: [{ paymentAllocationId: allocation.id, amountCents: 4_000 }],
+  };
+  return { item, values };
+}
+
+void describe("the same reversal sent twice at the same time", () => {
+  void it("answers the second with the first one's result and takes the money back once", async () => {
+    const { item, values } = await partialCancellation();
+    const { firstId, other } = await sentWhileOpen(values, values);
+    assert.equal(other.status, "fulfilled", String(other.status === "rejected" && other.reason));
+    assert.equal(other.value.id, firstId);
+    assert.equal(other.value.amountCents, 4_000);
+    assert.equal(
+      await db.paymentReversal.count({ where: { paymentEntryId: values.paymentEntryId } }),
+      1,
+    );
+    assert.equal(await recordedBalance(item), 92_000);
+  });
+
+  void it("still refuses the same identity with other data", async () => {
+    const { item, values } = await partialCancellation();
+    const { other } = await sentWhileOpen(values, { ...values, reason: "Outro motivo" });
+    assert.equal(other.status, "rejected");
+    assert.match(String(other.reason), /já foi usada com outros dados/u);
+    assert.equal(await recordedBalance(item), 92_000);
   });
 });
