@@ -60,6 +60,8 @@ export type SheetState = {
   wasMonthly: number | null;
   /** Empty follows the installments; once typed, it is never moved by anything else. */
   start: string;
+  /** The day after the last enrollment: where it begins, unless what is charged is from before. */
+  opensOn: string;
   end: string;
   /** Used while there is no installment to read them from. */
   first: string;
@@ -101,6 +103,7 @@ export type SchoolTerms = {
   punctualityPct: number;
 };
 export const NOT_ASKED = {
+  opensOn: "",
   byTotal: false,
   wasMonthly: null,
   going: null,
@@ -521,7 +524,8 @@ export const asFree = (state: SheetState): SheetState => ({
 
 /** What is typed, else what the installments say. */
 function periodOf(state: SheetState): { start: string; end: string } {
-  const start = state.start || firstOf(state);
+  const first = firstOf(state);
+  const start = state.start || (first < state.opensOn ? first : state.opensOn || first);
   const last = tuitionIn(state.rows).at(-1)?.due;
   if (state.fix) return { start, end: state.end || reachedEnd(state.fix, last) };
   return { start, end: state.end || last || addMonths(start, SEMESTER) };

@@ -17,7 +17,7 @@ import { ENROLLMENT, TODAY, chargeId, studentLedger, tuition } from "../support/
 // After the DOM is there: the components look for it as they load.
 const { nextSheet, renewalOf } = await import("../../src/features/students/finance/sheet-start.js");
 const { initialSheet } = await import("../../src/features/students/finance/sheet-initial.js");
-const { enrollmentFrom, tuitionIn } =
+const { enrollmentFrom, replan, tuitionIn } =
   await import("../../src/features/students/finance/sheet-state.js");
 afterEach(closePage);
 
@@ -100,6 +100,14 @@ void test("a new enrollment opens on the day after the last one, with its instal
   const [start, first] = openedOn(old, blank);
   assert.equal(start, first);
   assert.ok(start! > TODAY);
+  // One that began before is told by its first installment, as the sheet says.
+  const past = replan(opened(alone, renew(ENROLLMENT)), { first: "2026-02-10", count: 3 });
+  assert.deepEqual(
+    [enrollmentFrom(past).start, enrollmentFrom(past).end],
+    ["2026-02-10", "2026-04-10"],
+  );
+  const later = replan(opened(alone, renew(ENROLLMENT)), { first: "2027-02-10", count: 3 });
+  assert.equal(enrollmentFrom(later).start, "2026-12-19");
 });
 
 void test("the contract that comes starts from the conditions of the one before", () => {

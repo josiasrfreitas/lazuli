@@ -60,18 +60,17 @@ export function initialSheet(
 }
 
 /** A new one begins the day after the last, and no installment of it comes before. */
-function openingOn(beginning: Beginning, start: string): Beginning {
+function openingOn(beginning: Beginning, opensOn: string): Beginning {
   const day = dayOf(beginning.first);
-  const opening = addMonths(start, { months: 0, day });
-  const next = opening < start ? addMonths(start, { months: 1, day }) : opening;
-  return { ...beginning, start, first: beginning.first < start ? next : beginning.first };
+  const opening = addMonths(opensOn, { months: 0, day });
+  const next = opening < opensOn ? addMonths(opensOn, { months: 1, day }) : opening;
+  return { ...beginning, opensOn, first: beginning.first < opensOn ? next : beginning.first };
 }
 
 /** What a new enrollment starts from. */
 type Beginning = Pick<SheetState, "first" | "monthly" | "byTotal" | "terms" | "scholarship"> & {
   count: number;
-  /** Without it, the first installment says when it begins. */
-  start?: string;
+  opensOn?: string;
   /** By total, the amount of each installment. */
   amounts?: number[];
 };
