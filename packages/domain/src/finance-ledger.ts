@@ -1,3 +1,4 @@
+import { monthKey, toDateOnly } from "./civil-date.js";
 import { saoPauloDateOnly } from "./session-time.js";
 
 export type InstallmentDisplayStatus =
@@ -187,7 +188,7 @@ function deriveInstallmentStatus(input: {
     return "OVERDUE";
   }
 
-  if (sameYearMonth(input.dueDate, input.currentSaoPauloDate)) {
+  if (monthKey(input.dueDate) === monthKey(input.currentSaoPauloDate)) {
     return "DUE_THIS_MONTH";
   }
 
@@ -214,10 +215,6 @@ function sumAmounts(rows: AmountFact[]): number {
   return rows.reduce((total, row) => total + row.amountCents, 0);
 }
 
-function sameYearMonth(leftDate: string, rightDate: string): boolean {
-  return leftDate.slice(YEAR_START_INDEX, MONTH_END_INDEX) === rightDate.slice(0, MONTH_END_INDEX);
-}
-
 function calendarDayDifference(laterDate: string, earlierDate: string): number {
   return (
     (dateOnlyUtcMilliseconds(laterDate) - dateOnlyUtcMilliseconds(earlierDate)) /
@@ -231,12 +228,4 @@ function dateOnlyUtcMilliseconds(value: string): number {
   const day = Number(value.slice(DATE_DAY_START_INDEX, DATE_ONLY_LENGTH));
 
   return Date.UTC(year, monthIndex, day);
-}
-
-function toDateOnly(value: DateInput): string {
-  if (value instanceof Date) {
-    return value.toISOString().slice(0, DATE_ONLY_LENGTH);
-  }
-
-  return value.slice(0, DATE_ONLY_LENGTH);
 }

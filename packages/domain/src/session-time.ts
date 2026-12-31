@@ -1,5 +1,6 @@
+import { toDateOnly } from "./civil-date.js";
+
 const SAO_PAULO_TIME_ZONE = "America/Sao_Paulo";
-const DATE_ONLY_LENGTH = 10;
 const DATE_PART_COUNT = 3;
 const TIME_START_INDEX = 11;
 const TIME_ONLY_LENGTH = 5;
@@ -85,7 +86,7 @@ export function saoPauloMidnightToInstant(input: {
 }): Date {
   const utcGuess = new Date(Date.UTC(input.year, input.monthIndex, input.day));
   return zonedDateTimeToInstant({
-    date: utcGuess.toISOString().slice(0, DATE_ONLY_LENGTH),
+    date: toDateOnly(utcGuess),
     time: "00:00",
     timeZone: SAO_PAULO_TIME_ZONE,
   });
@@ -241,14 +242,6 @@ function saoPauloYearAndMonth(now: Date): { year: number; monthIndex: number } {
   const [year, month] = saoPauloDateOnly(now).split("-");
 
   return { year: Number(year), monthIndex: Number(month) - 1 };
-}
-
-function toDateOnly(value: DateInput): string {
-  if (value instanceof Date) {
-    return value.toISOString().slice(0, DATE_ONLY_LENGTH);
-  }
-
-  return value.slice(0, DATE_ONLY_LENGTH);
 }
 
 function toTimeOnly(value: DateInput): string {
