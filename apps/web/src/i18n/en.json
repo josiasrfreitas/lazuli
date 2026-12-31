@@ -8993,6 +8993,7 @@
   "ledgerClassOutside": "The class entry is outside the enrollment.",
   "ledgerMissingInstallments": "The number of installments is missing.",
   "ledgerNoInstallments": "No installment will be charged.",
+  "ledgerChargedUntil": "The contract before already charged until {0}.",
   "ledgerIsFullScholarship": "It is a full scholarship",
   "ledgerChargeTuition": "Charge tuition",
   "ledgerDraftLasts": "Kept while this page is open.",

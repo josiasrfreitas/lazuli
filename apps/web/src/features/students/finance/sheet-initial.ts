@@ -35,9 +35,11 @@ export const agreedBefore = (
     .filter(({ agreed, start }) => agreed && start < waiting.start)
     .toSorted((one, other) => other.start.localeCompare(one.start))[0];
 
+const tuitionOf = ({ charges }: Opening, { id }: LedgerEnrollment): Charge[] =>
+  tuitionIn(charges.filter(({ enrollmentId }) => enrollmentId === id));
 const goingFrom = (ledger: Opening, row: LedgerEnrollment): Beginning =>
   fromBefore(row, {
-    tuition: tuitionIn(ledger.charges.filter(({ enrollmentId }) => enrollmentId === row.id)),
+    tuition: tuitionOf(ledger, row),
     agreement: ledger.details?.contracts[row.id],
   });
 /** The sheet as it opens, before anything is typed in it. */
@@ -47,10 +49,7 @@ export function initialSheet(
 ): SheetState {
   const { mode, enrollmentId, combine } = target;
   const source = ledger.enrollments.find(({ id }) => id === enrollmentId);
-  if (combine && source) {
-    const before = agreedBefore(ledger, source);
-    return firstContract(source, { before: before && goingFrom(ledger, before), today });
-  }
+  if (combine && source) return firstContract(ledger, { source, today });
   const opensOn = afterLast(ledger.enrollments);
   if (mode === "renew" && source && opensOn)
     return started(openingOn(goingFrom(ledger, source), opensOn), { today });
@@ -83,8 +82,7 @@ const fromNothing = (today: string): Beginning => ({
   count: YEAR,
 });
 /** The total goes on too: the same installments, one after the other. */
-function sameTotal(tuition: Charge[]): Pick<Beginning, "monthly" | "byTotal" | "amounts"> {
-  const amounts = tuition.map(({ cents }) => cents);
+function sameTotal(amounts: number[]): Pick<Beginning, "monthly" | "byTotal" | "amounts"> {
   const total = amounts.reduce((sum, cents) => sum + cents, 0);
   return { monthly: averageInstallment(total, amounts.length), byTotal: true, amounts };
 }
@@ -96,7 +94,7 @@ function fromBefore(
   return {
     first: addMonths(tuition.at(-1)?.due ?? renewed.end, 1),
     ...(renewed.byTotal && pct !== WHOLE && tuition.length > 0
-      ? sameTotal(tuition)
+      ? sameTotal(tuition.map(({ cents }) => cents))
       : { monthly: renewed.monthly, byTotal: false }),
     terms: currentTerms(renewed),
     scholarship: pct ? { pct, agreement: agreement.scholarshipAgreement ?? "" } : null,
@@ -133,34 +131,59 @@ function started(
   };
 }
 
-/** The first month of this period not charged yet, on the day of the month that was agreed. */
-function firstWithin({ start, end }: LedgerEnrollment, next: string): string {
+/**
+ * The first month of this period not charged yet, on the day of the month that was agreed. It may
+ * be after the end, when the contract before already charged for all of it.
+ */
+function firstWithin(
+  { start, end }: LedgerEnrollment,
+  { next, charged }: { next: string; charged: string | undefined },
+): string {
   const opening = addMonths(start, { months: 0, day: dayOf(next) });
   if (next <= opening) return opening;
-  return next <= end ? next : start;
+  return charged || next <= end ? next : start;
+}
+type Before = { before: Beginning | undefined; charged: string | undefined };
+function monthsLeft(
+  source: LedgerEnrollment,
+  { before, charged }: Before,
+): Pick<SheetState, "first" | "chargedUntil"> & { months: number } {
+  const { start, end } = source;
+  // Without an end yet, how many there are is for the person to say.
+  if (end <= start) return { first: start, months: 0, chargedUntil: "" };
+  const first = before ? firstWithin(source, { next: before.first, charged }) : start;
+  const months = Math.min(MAX_COUNT, Math.max(0, monthsBetween(first, end) + 1));
+  return { first, months, chargedUntil: months === 0 && charged ? charged : "" };
+}
+/** A total goes on with its own installments, and a full scholarship without any. */
+function overMonths(beginning: Beginning, months: number): Beginning {
+  if (beginning.count === 0) return beginning;
+  const amounts = beginning.amounts?.slice(0, months) ?? [];
+  if (amounts.length === 0) return { ...beginning, count: months };
+  return { ...beginning, ...sameTotal(amounts), count: amounts.length };
 }
 /**
- * The enrollment as it is, with one installment for each of its months, on the conditions of the
- * contract before it.
+ * The enrollment as it is, with one installment for each of its months that nobody charged yet, on
+ * the conditions of the contract before it.
  */
 function firstContract(
-  source: LedgerEnrollment,
-  { before, today }: { before: Beginning | undefined; today: string },
+  ledger: Opening,
+  { source, today }: { source: LedgerEnrollment; today: string },
 ): SheetState {
   const { id, start, end, classes, risk } = source;
-  // Without an end yet, how many there are is for the person to say.
-  const open = end <= start;
-  const first = before && !open ? firstWithin(source, before.first) : start;
-  const months = open ? 0 : installmentsOf({ ...source, start: first }, 0);
-  // A total goes on with its own installments, and a full scholarship without any.
-  const count = before?.amounts || before?.count === 0 ? before.count : months;
+  const last = agreedBefore(ledger, source);
+  const before = last && goingFrom(ledger, last);
+  const charged = last && tuitionOf(ledger, last).at(-1)?.due;
+  const { first, months, chargedUntil } = monthsLeft(source, { before, charged });
+  const beginning = overMonths(before ?? fromNothing(today), months);
   return {
-    ...started({ ...(before ?? fromNothing(today)), first, count }, { today, id }),
+    ...started({ ...beginning, first }, { today, id }),
     classes,
     start,
-    end: open ? "" : end,
+    end: end <= start ? "" : end,
     risk,
     known: true,
+    chargedUntil,
   };
 }
 

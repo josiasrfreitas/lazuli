@@ -8993,6 +8993,7 @@
   "ledgerClassOutside": "A entrada na turma está fora da matrícula.",
   "ledgerMissingInstallments": "Falta a quantidade de parcelas.",
   "ledgerNoInstallments": "Nenhuma parcela será cobrada.",
+  "ledgerChargedUntil": "O contrato anterior já cobrou até {0}.",
   "ledgerIsFullScholarship": "É bolsa integral",
   "ledgerChargeTuition": "Cobrar mensalidade",
   "ledgerDraftLasts": "Fica guardado enquanto esta página estiver aberta.",

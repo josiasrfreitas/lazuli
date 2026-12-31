@@ -303,10 +303,13 @@ function CountField({
 
 /** A full scholarship, or a contract that still has nothing to charge. */
 function NoInstallments({ state, setState, free }: Part & { free: boolean }): ReactElement {
+  const none = state.chargedUntil
+    ? formatMessage(copyPt.ledgerChargedUntil, date(state.chargedUntil))
+    : copyPt.ledgerNoInstallments;
   return (
     <>
       <p className={styles.quiet}>
-        {free ? copyPt.ledgerFullScholarshipSheet : copyPt.ledgerNoInstallments}{" "}
+        {free ? copyPt.ledgerFullScholarshipSheet : none}{" "}
         <button
           className={styles.again}
           onClick={() =>

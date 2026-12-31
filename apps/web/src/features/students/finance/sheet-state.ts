@@ -63,6 +63,8 @@ export type SheetState = {
   /** The day after the last enrollment: where it begins, unless what is charged is from before. */
   opensOn: string;
   end: string;
+  /** Up to when the contract before charged, when that leaves no month of this one to suggest. */
+  chargedUntil: string;
   /** Used while there is no installment to read them from. */
   first: string;
   terms: LedgerTerms;
@@ -104,6 +106,7 @@ export type SchoolTerms = {
 };
 export const NOT_ASKED = {
   opensOn: "",
+  chargedUntil: "",
   byTotal: false,
   wasMonthly: null,
   going: null,

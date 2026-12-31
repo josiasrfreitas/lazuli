@@ -12,6 +12,7 @@ import {
   said,
   visited,
 } from "../support/student-finance-page.js";
+import { contractOf } from "../support/student-contract.js";
 import { ENROLLMENT, TODAY, chargeId, studentLedger, tuition } from "../support/student-ledger.js";
 
 // After the DOM is there: the components look for it as they load.
@@ -135,6 +136,48 @@ void test("the contract that comes starts from the conditions of the one before"
   assert.equal(tuitionIn(opened(alone, COMBINE).rows)[0]?.due, "2027-01-16");
 });
 
+/** The contract before charged on until this month of 2027. */
+function chargedUntil(month: number, old: Patch = {}): StudentLedger {
+  const ledger = published({ old });
+  const more = Array.from({ length: month }, (_item, index) =>
+    tuition(DUES.length + index + 1, { due: `2027-0${index + 1}-10` }),
+  );
+  ledger.charges.push(...(more as StudentLedger["charges"]));
+  return ledger;
+}
+const duesOf = (ledger: StudentLedger): string[] =>
+  tuitionIn(opened(ledger, COMBINE).rows).map(({ due }) => due);
+void test("no month that the contract before charged is suggested again", () => {
+  assert.deepEqual(duesOf(chargedUntil(4)), ["2027-05-10", "2027-06-10"]);
+  assert.deepEqual(duesOf(chargedUntil(5)), ["2027-06-10"]);
+  for (const month of [6, 8]) {
+    const state = opened(chargedUntil(month), COMBINE);
+    const { chargedUntil: until, first, monthly } = state;
+    assert.deepEqual(
+      [tuitionIn(state.rows).length, until, first, monthly],
+      [0, `2027-0${month}-10`, `2027-0${month + 1}-10`, 25_000],
+    );
+  }
+});
+
+void test("by the total, there are no more installments than months, each with its amount", () => {
+  const ledger = published({ old: { byTotal: true } });
+  // Twelve, from January to December, the first ones of another amount.
+  ledger.charges = Array.from({ length: 12 }, (_item, index) =>
+    tuition(index + 1, {
+      due: `2026-${String(index + 1).padStart(2, "0")}-10`,
+      cents: index < 2 ? 40_000 : 25_000,
+    }),
+  ) as StudentLedger["charges"];
+  const state = opened(ledger, COMBINE);
+  const rows = tuitionIn(state.rows);
+  assert.deepEqual(
+    rows.map(({ cents }) => cents),
+    [40_000, 40_000, 25_000, 25_000, 25_000, 25_000],
+  );
+  assert.deepEqual([rows.at(-1)?.due, state.byTotal, state.monthly], ["2027-06-10", true, 30_000]);
+});
+
 const sheet = (): HTMLElement => document.querySelector<HTMLElement>("[role=dialog]")!;
 const title = (): string => said(sheet()?.querySelector("h2"));
 const valueOf = (label: string): string => fieldOf(label, sheet()).value.replaceAll("\u00A0", " ");
@@ -175,9 +218,16 @@ const startOn = async (day: string): Promise<void> => {
   await fillIn(sheet(), { label: "Início", value: day });
   await settle(() => blur(fieldOf("Início", sheet())));
 };
-const both = (): StudentLedger => published({ waiting: { agreed: true, contractId: WAITING } });
+const both = (): StudentLedger =>
+  published({ waiting: { agreed: true, contractId: WAITING, monthly: 25_000 } });
+/** The one in the way, as the server tells its contract. */
+function contractThere(): Record<string, object> {
+  const ledger = both();
+  const { source, terms } = contractOf({ ...ledger, enrollments: [ledger.enrollments[1]!] });
+  return { "finance.contractRestructureSchedule": source, "finance.contractTerms": terms };
+}
 void test("a day of another enrollment is not taken, and the one in the way can be edited there", async () => {
-  await openPage(both);
+  await openPage(both, { answers: contractThere() });
   await settle(() => press("Nova matrícula"));
   await waitFor("the sheet", () => title() === "Nova matrícula");
   assert.match(said(sheet()), /A matrícula 2027\.1 vai até 19\/06\/2027\. ?Editar contrato/u);
@@ -190,7 +240,21 @@ void test("a day of another enrollment is not taken, and the one in the way can 
   await startOn("20/06/2027");
   assert.doesNotMatch(said(sheet()), /A nova pode começar/u);
   await settle(() => buttonOf("Editar contrato").click());
-  await waitFor("the contract", () => title() === "Editar contrato");
+  await waitFor("the contract", () => said(sheet()).includes("Revisar mudanças"));
+  assert.equal(title(), "Editar contrato");
+  assert.equal(valueOf("Fim"), "19/06/2027");
+});
+
+void test("with every month charged before, the sheet says so and waits for the installments", async () => {
+  await openPage(() => chargedUntil(6), { search: `?renovarContrato=${ENROLLMENT}` });
+  await waitFor("the sheet", () => title() === "Mensalidades da 2027.1");
+  assert.match(said(sheet()), /O contrato anterior já cobrou até 10\/06\/2027\./u);
+  assert.equal(buttonOf("Salvar mensalidades").disabled, true);
+  await fillIn(sheet(), { label: "Parcelas", value: "1" });
+  assert.equal(valueOf("1º vencimento"), "10/07/2027");
+  assert.equal(valueOf("Mensalidade"), "R$ 250,00");
+  assert.doesNotMatch(said(sheet()), /já cobrou até/u);
+  assert.equal(buttonOf("Salvar mensalidades").disabled, false);
 });
 
 void test("the link to renew opens the tuition of the next one, and the list a new enrollment", async () => {
