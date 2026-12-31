@@ -96,6 +96,69 @@ void it("lets a single charge chosen by mistake be taken off", async () => {
   assert.ok(document.querySelector('input[name="search"]'));
 });
 
+type Charged = { items: { installmentId: string; charges?: { interestPct?: number } }[] };
+/** The contract charges R$ 10,00 of interest; a typed percentage takes its place. */
+const lateQuotes = (input: Preview): Wire =>
+  (input as Charged).items.map(({ installmentId, charges: typed }) => {
+    const [preview] = PAYMENT_PREVIEW;
+    const interest = typed?.interestPct === undefined ? 1000 : typed.interestPct * 250;
+    const cents = 25_000 + interest;
+    const quote = { ...preview?.line?.quote, newInterestCents: interest, discountCents: 0 };
+    return {
+      ...preview,
+      installmentId,
+      line: {
+        ...preview?.line,
+        installmentId,
+        quote: { ...quote, settlementCents: cents, receivedCents: cents },
+      },
+    };
+  });
+const INTEREST = `[name="interest-pct-${PAYMENT_ROW.installmentId}"]`;
+const submitLabel = (): string =>
+  document.querySelector('button[type="submit"]')?.textContent ?? "";
+
+void it("asks for readable interest instead of charging the contract's", async () => {
+  const sent = await openPayment([PAYMENT_ROW], lateQuotes);
+  await quoted();
+  assert.match(submitLabel(), /Registrar R\$\u00A0260,00/);
+  await settle(() => press("Multa, juros e desconto"));
+  for (const typed of ["2,5%", "-2"]) {
+    await settle(() => type(INTEREST, typed));
+    await quoted();
+    const text = document.body.textContent ?? "";
+    assert.match(text, /Informe só o número, de 0 a 1000/);
+    assert.doesNotMatch(text, /260,00|10,00/);
+    assert.equal(document.querySelector(INTEREST)?.getAttribute("aria-invalid"), "true");
+    await settle(() => submitForm("register-payments"));
+    assert.equal(alerts(), "Parcela 1/12: corrija os juros (%).");
+    assert.equal(document.activeElement?.matches(INTEREST), true);
+    assert.doesNotMatch(document.body.textContent ?? "", /Atualizar prévia e conferir/);
+  }
+  assert.equal(sent.length, 0);
+
+  await settle(() => type(INTEREST, "2,5"));
+  await waitFor("the new amount", () => submitLabel().includes("R$\u00A0256,25"));
+  assert.notEqual(document.querySelector(INTEREST)?.getAttribute("aria-invalid"), "true");
+  await settle(() => type(INTEREST, "0"));
+  await waitFor("no interest", () => submitLabel().includes("R$\u00A0250,00"));
+  await quoted();
+  await settle(() => submitForm("register-payments"));
+  assert.deepEqual(sent[0]?.receipts[0]?.allocations[0]?.charges, { interestPct: 0 });
+  assert.equal(sent[0]?.receipts[0]?.amountCents, 25_000);
+});
+
+void it("keeps the details of a charge open while its interest cannot be read", async () => {
+  await openPayment(ROWS, lateQuotes);
+  await settle(() => press("Detalhes de Mensalidade 1/12"));
+  await settle(() => press("Multa, juros e desconto"));
+  await settle(() => type(INTEREST, "2,5%"));
+  await settle(() => press("Detalhes de Mensalidade 1/12"));
+  assert.equal(document.querySelector(INTEREST)?.matches("[inert] *"), false);
+  // One amount is unknown, so the button promises no total.
+  assert.equal(submitLabel(), "Registrar pagamento");
+});
+
 const ANA = "15300000-0000-4000-8000-00000000000a";
 const BRUNO = "15300000-0000-4000-8000-00000000000b";
 type Row = {
