@@ -9,7 +9,13 @@ import { badRequest, conflict } from "../../trpc/errors.js";
 import { termsBase, termsOn } from "./student-ledger-charge.js";
 import type { LedgerContext } from "./student-ledger-context.js";
 import type { Facts } from "./student-ledger-facts.js";
-import { recordEnrollment } from "./student-ledger-registration.js";
+import {
+  assertAlone,
+  assertApart,
+  forgetRenewal,
+  freeFromUndone,
+  recordEnrollment,
+} from "./student-ledger-registration.js";
 import { writeRisk } from "./student-ledger-risk.js";
 import type { WrittenSheet } from "./student-ledger-sheet-record.js";
 import { percentOf, termsProblem } from "./student-ledger-terms.js";
@@ -111,12 +117,14 @@ async function wasUndone(
 }
 
 async function assertNotRenewed(
-  { database, studentId }: LedgerContext,
+  { database, studentId, sheet }: LedgerContext,
   { contractId, renewedFromId }: { contractId: string | null; renewedFromId: string | null },
 ): Promise<void> {
+  // The one being written may have been renewed before without its contract.
+  const other = sheet && { id: { not: sheet.enrollmentId } };
   const renewals =
     (renewedFromId
-      ? await database.registration.count({ where: { studentId, renewedFromId } })
+      ? await database.registration.count({ where: { studentId, renewedFromId, ...other } })
       : 0) +
     (contractId
       ? await database.contract.count({ where: { renewedFromId: contractId, terminatedAt: null } })
@@ -273,12 +281,7 @@ function plannedIn({
 
 async function createContract(
   context: LedgerContext,
-  input: {
-    enrollment: Agreed;
-    sheet: LedgerSheet;
-    prior: Prior | null;
-    payerId: string | null;
-  },
+  input: { enrollment: Agreed; sheet: LedgerSheet; prior: Prior | null; payerId: string | null },
 ): Promise<void> {
   const { database, studentId, commandId } = context;
   const { enrollment, sheet, prior, payerId } = input;
@@ -411,24 +414,21 @@ function assertOnlyAgreed(enrollment: Agreed, known: LedgerEnrollment): void {
 /** A new contract, or the one undone before brought back. */
 async function putContract(
   context: LedgerContext,
-  {
-    enrollment,
-    sheet,
-    payerId,
-  }: { enrollment: Agreed; sheet: LedgerSheet; payerId: string | null },
+  input: { enrollment: Agreed; sheet: LedgerSheet; prior: Prior | null; payerId: string | null },
 ): Promise<void> {
   const { database, studentId } = context;
-  const { contractId } = enrollment;
+  const { id: registrationId, contractId } = input.enrollment;
+  await freeFromUndone(context, { registrationId, contractId });
   const undone = await database.contract.findFirst({ where: { id: contractId, deletedAt: {} } });
-  if (!undone) await createContract(context, { enrollment, sheet, prior: null, payerId });
+  if (!undone) await createContract(context, input);
   else if (
     undone.studentId === studentId &&
     undone.deletedAt !== null &&
-    undone.registrationId === enrollment.id
+    (undone.registrationId ?? registrationId) === registrationId
   )
     await database.contract.update({
       where: { id: contractId, deletedAt: {} },
-      data: { deletedAt: null },
+      data: { deletedAt: null, registrationId },
     });
   else throw conflict("Este contrato já foi salvo. Atualize a página para ver como ficou.");
 }
@@ -450,14 +450,16 @@ async function writeAgreement(
   const { database, studentId } = context;
   const enrollment = agreedEnrollment(wanted, known);
   assertOnlyAgreed(enrollment, known);
-  if (sheet.renews ?? sheet.move ?? context.closing)
+  assertApart({ before: known, after: enrollment }, { now, wanted });
+  if (sheet.move ?? context.closing)
     throw badRequest("Combine as mensalidades primeiro e depois renove ou encerre.");
+  const { prior } = await priorOf(context, { now, renews: sheet.renews });
   await recordEnrollment(context, known);
   const pins = await holdClasses(context, known.id);
   // The corrected period goes only on the contract, which every reader asks first. The registration
   // keeps its own on purpose: undoing the contract gives back exactly the period it had.
   const payerId = context.payerId ?? now.details.payer?.id ?? null;
-  await putContract(context, { enrollment, sheet, payerId });
+  await putContract(context, { enrollment, sheet, prior, payerId });
   context.written = {
     input: sheet,
     contractId: enrollment.contractId,
@@ -580,6 +582,7 @@ export async function writeSheet(
   }
   const enrollment = assertSheet({ ...context, sheet }, { now, wanted });
   const { prior, renewedFromId } = await priorOf(context, { now, renews: sheet.renews });
+  assertAlone(enrollment, { now, wanted });
   const payerId = context.payerId ?? now.details.payer?.id ?? null;
   await putEnrollment(context, { enrollment, sheet, prior, renewedFromId, payerId });
   context.written = {
@@ -704,6 +707,7 @@ export async function dropAgreements(context: LedgerContext): Promise<void> {
     if (sheet.onlyClass) await dropClass(context, sheet);
     else if (sheet.onlyContract) {
       await dropContract(context, sheet);
+      if (sheet.input.renews) await forgetRenewal(context, sheet.input.enrollmentId);
       // Once it had a contract, an enrollment made from its class no longer finds the class alone.
       const byHand = await database.registration.count({
         where: { id: sheet.input.enrollmentId, backfillReason: null },

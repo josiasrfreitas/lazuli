@@ -6,8 +6,10 @@ type Recorded = { startsOn: string | null; endsOn: string | null; endedOn: strin
 
 const DAY_MILLISECONDS = 86_400_000;
 const ISO_DATE_LENGTH = 10;
-const dayBefore = (day: string): string =>
-  new Date(Date.parse(day) - DAY_MILLISECONDS).toISOString().slice(0, ISO_DATE_LENGTH);
+const daysAway = (day: string, days: number): string =>
+  new Date(Date.parse(day) + days * DAY_MILLISECONDS).toISOString().slice(0, ISO_DATE_LENGTH);
+export const dayBefore = (day: string): string => daysAway(day, -1);
+export const dayAfter = (day: string): string => daysAway(day, 1);
 
 /**
  * The last day that counts, as in the rest of the system: a semester and an agreed term include
@@ -17,6 +19,39 @@ export function lastDay({ endsOn, endedOn }: Omit<Recorded, "startsOn">): string
   if (!endedOn) return endsOn;
   const before = dayBefore(endedOn);
   return endsOn && endsOn < before ? endsOn : before;
+}
+
+type Span = { start: string; end: string; endedOn: string | null };
+export const lastDayIn = ({ end, endedOn }: Span): string =>
+  lastDay({ endsOn: end, endedOn }) ?? end;
+const furthest = <T extends Span>(rows: readonly T[]): T | undefined =>
+  rows.toSorted((one, other) => lastDayIn(other).localeCompare(lastDayIn(one)))[0];
+
+type Period = Pick<Span, "start" | "end">;
+function daysShared({ start, end }: Period, other: Span): number {
+  const last = lastDayIn(other);
+  const [from, to] = [start > other.start ? start : other.start, end < last ? end : last];
+  return Math.max(0, (Date.parse(to) - Date.parse(from)) / DAY_MILLISECONDS + 1);
+}
+/**
+ * A student has one enrollment at a time, so this is the one a period may not have a day in common
+ * with. Correcting one that already crosses another is free while it goes no further into it.
+ */
+export const crossedBy = <T extends Span>(
+  { before, after }: { before: Period | null; after: Period },
+  others: readonly T[],
+): T | undefined =>
+  furthest(others.filter((row) => daysShared(after, row) > (before ? daysShared(before, row) : 0)));
+/** The first day after this one that no other holds. */
+export function freeAfter(row: Span, others: readonly Span[]): string {
+  const day = dayAfter(lastDayIn(row));
+  const next = others.find((other) => other.start <= day && day <= lastDayIn(other));
+  return next ? freeAfter(next, others) : day;
+}
+/** Where what goes on from the last enrollment begins. */
+export function afterLast(rows: readonly Span[]): string | null {
+  const last = furthest(rows);
+  return last ? dayAfter(lastDayIn(last)) : null;
 }
 
 export const isReversed = ({ startsOn, endsOn }: Recorded): boolean =>
