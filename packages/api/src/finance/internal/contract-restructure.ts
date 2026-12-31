@@ -16,8 +16,8 @@ import {
 import {
   assertTermFree,
   contractTerm,
-  enrollmentsAfter,
-  renewalWithin,
+  enrollmentsBeside,
+  enteredBy,
   termWarnings,
   type ContractPeriod,
   type TermWarning,
@@ -80,8 +80,8 @@ type Plan = {
 };
 
 type Loaded = {
-  contract: Omit<Prisma.ContractGetPayload<{ select: typeof restructureSelect }>, "renewals"> &
-    Pick<ContractPeriod, "renewals">;
+  contract: Prisma.ContractGetPayload<{ select: typeof restructureSelect }> &
+    Pick<ContractPeriod, "others">;
   items: SettlementItem[];
   /** Everything a preview rests on, before any requested change. */
   state: string;
@@ -95,8 +95,8 @@ const VERSION_SEPARATOR = ".";
 function stretchedEnd(contract: ContractPeriod, shift: Shift | null): string | undefined {
   if (!shift || !contract.endsOn || contract.terminatedAt) return undefined;
   const { lastDueDate } = shift;
-  // Paying later never takes the term into the next enrollment.
-  if (renewalWithin(contract, lastDueDate)) return undefined;
+  // Paying later never takes the term into another enrollment.
+  if (enteredBy(contract, lastDueDate)) return undefined;
   return lastDueDate > toDateOnlyString(contract.endsOn) ? lastDueDate : undefined;
 }
 
@@ -129,7 +129,7 @@ const restructureSelect = {
   terminatedAt: true,
   renewals: {
     where: { deletedAt: null, terminatedAt: null },
-    select: { startsOn: true },
+    select: { startsOn: true, endsOn: true },
     orderBy: { id: "asc" },
   },
   plannedBooks: { orderBy: { semester: "asc" } },
@@ -157,8 +157,10 @@ async function loadContract(database: FinanceDatabase, contractId: string): Prom
     select: restructureSelect,
   });
   if (!found) throw notFound("Contrato não encontrado.");
-  const after = await enrollmentsAfter(database, found);
-  const contract = { ...found, renewals: [...after, ...found.renewals] };
+  const contract = {
+    ...found,
+    others: await enrollmentsBeside(database, { ...found, contractId }),
+  };
   const ids = contract.orders.flatMap((order) =>
     order.installments.filter((row) => !row.deletedAt).map((row) => row.id),
   );

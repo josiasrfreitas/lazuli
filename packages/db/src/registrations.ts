@@ -3,6 +3,7 @@ import { Prisma } from "./generated/prisma/client.js";
 import {
   HOLD_PERIODS,
   KEEP_PERIODS,
+  droppedWith,
   lockStudents,
   syncRegistrations,
   syncSemesters,
@@ -29,6 +30,18 @@ export async function settleRegistrations(
   studentIds: string[],
 ): Promise<void> {
   await syncRegistrations(queryOf(database), { studentIds });
+}
+
+/**
+ * Whether linking would leave out this registration, known only by its class, once the contract
+ * went up to this day: the class then belongs to the contract.
+ */
+export async function wouldLeave(
+  database: RegistrationDatabase,
+  { registrationId, ...change }: { registrationId: string } & Parameters<typeof droppedWith>[1],
+): Promise<boolean> {
+  const dropped = await droppedWith(queryOf(database), change);
+  return dropped.includes(registrationId);
 }
 
 /** For whoever changes several students at once, before the first change. */

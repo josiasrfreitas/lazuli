@@ -38,11 +38,14 @@ function daysShared({ start, end }: Period, other: Span): number {
  * A student has one enrollment at a time, so this is the one a period may not have a day in common
  * with. Correcting one that already crosses another is free while it goes no further into it.
  */
-export const crossedBy = <T extends Span>(
-  { before, after }: { before: Period | null; after: Period },
+export const crossedBy = <T extends Span>(change: Change, others: readonly T[]): T | undefined =>
+  furthest(allCrossedBy(change, others));
+type Change = { before: Period | null; after: Period };
+/** All of them, for whoever has to say the first one in the way. */
+export const allCrossedBy = <T extends Span>(
+  { before, after }: Change,
   others: readonly T[],
-): T | undefined =>
-  furthest(others.filter((row) => daysShared(after, row) > (before ? daysShared(before, row) : 0)));
+): T[] => others.filter((row) => daysShared(after, row) > (before ? daysShared(before, row) : 0));
 /** The first day after this one that no other holds. */
 export function freeAfter(row: Span, others: readonly Span[]): string {
   const day = dayAfter(lastDayIn(row));

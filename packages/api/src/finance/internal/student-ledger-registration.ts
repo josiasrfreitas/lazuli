@@ -96,7 +96,7 @@ export function assertApart(
   if (!crossed) return;
   const { start: startsOn, contractId } = crossed;
   const title = nameIn(beside, crossed);
-  if (after.start <= startsOn)
+  if (after.start < startsOn)
     throw badRequest(untilNext({ title, startsOn, waits: contractId === null }));
   const last = lastDayIn(crossed);
   throw badRequest(

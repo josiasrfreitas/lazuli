@@ -140,6 +140,12 @@ void test("a term goes up to the day before the next enrollment, and no further 
       });
       await refused("2026-12-31", /O fim desta pode ir até 31\/07\/2026/u);
       await tx.order.delete({ where: { id: fee } });
+      // Linking keeps it apart for a contract that was undone, too.
+      const undone = await tx.contract.create({
+        data: { studentId, payerId, registrationId: waiting.id, deletedAt: new Date() },
+      });
+      await refused("2026-12-31", /O fim desta pode ir até 31\/07\/2026/u);
+      await tx.contract.delete({ where: { id: undone.id } });
       await known(null);
       const { warnings } = await scene.confirm([], "2026-07-31");
       assert.deepEqual(warnings, []);
@@ -150,7 +156,13 @@ void test("a term goes up to the day before the next enrollment, and no further 
       });
       await scene.confirm([], "2026-08-31");
       await tx.contract.create({
-        data: { studentId, payerId, renewedFromId: contractId, startsOn: new Date("2026-07-01") },
+        data: {
+          studentId,
+          payerId,
+          renewedFromId: contractId,
+          startsOn: new Date("2026-07-01"),
+          endsOn: new Date("2026-12-31"),
+        },
       });
       await refused("2026-09-01", /começa em 01\/07\/2026\. O fim desta pode ir até 30\/06\/2026/u);
       // The two already cross: the amounts are still corrected, and the end still comes back.
@@ -158,6 +170,42 @@ void test("a term goes up to the day before the next enrollment, and no further 
       await scene.confirm([], "2026-08-15");
       const { endsOn, fixedLateFeeCents } = await tx.contract.findUniqueOrThrow({ where });
       assert.deepEqual([endsOn, fixedLateFeeCents], [new Date("2026-08-15"), 700]);
+    },
+  );
+});
+
+void test("a term goes no further into an enrollment that began before it, or on the same day", async () => {
+  await scenario(
+    { lines: [["2027-01-20", 50_000]], term: ["2027-01-16", "2027-01-31"] },
+    async (scene) => {
+      const { tx, contractId } = scene;
+      const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+      const before = await tx.registration.create({
+        data: { studentId, startsOn: new Date("2026-09-10"), endsOn: new Date("2027-02-10") },
+      });
+      const why =
+        /vai até 10\/02\/2027 e já ocupa dias desta\. O fim desta não pode passar de 31\/01\/2027\./u;
+      const refused = (day: string): Promise<void> =>
+        assert.rejects(scene.preview([], day), { code: "BAD_REQUEST", message: why });
+      await refused("2027-02-09");
+      await refused("2027-06-19");
+      const starts = async (day: string): Promise<void> => {
+        await tx.registration.update({
+          where: { id: before.id },
+          data: { startsOn: new Date(day) },
+        });
+      };
+      await starts("2027-01-16");
+      await refused("2027-02-01");
+      // Out of the way since the day before this one ends, it takes no other day of it.
+      await tx.registration.update({
+        where: { id: before.id },
+        data: { endedOn: new Date("2027-02-01") },
+      });
+      const { resultingEndsOn } = await scene.confirm([], "2027-06-19");
+      assert.equal(resultingEndsOn, "2027-06-19");
+      const { endsOn } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+      assert.deepEqual(endsOn, new Date("2027-06-19"));
     },
   );
 });

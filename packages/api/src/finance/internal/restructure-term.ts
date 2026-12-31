@@ -1,5 +1,7 @@
 import type { Prisma } from "@lazuli/db";
-import { dayBefore } from "@lazuli/domain/registration-dates";
+import { wouldLeave } from "@lazuli/db/registrations";
+import { saoPauloDateOnly } from "@lazuli/domain";
+import { allCrossedBy, dayBefore, lastDayIn } from "@lazuli/domain/registration-dates";
 import { badRequest } from "../../trpc/errors.js";
 import type { Term, TuitionChange } from "./restructure-schedule.js";
 import type { SettlementItem } from "./settlement-data.js";
@@ -9,15 +11,18 @@ export type ContractPeriod = {
   startsOn: Date | null;
   endsOn: Date | null;
   terminatedAt: Date | null;
-  /** The renewals, and whatever other enrollment begins after this one. */
-  renewals: NextRecord[];
+  /** The other enrollments of the student, before and after this one. */
+  others: Beside[];
 };
-type NextRecord = {
-  startsOn: Date | null;
-  title?: string;
-  waits?: boolean;
-  /** The last day of one known only by its class: a contract over all of it takes the class in. */
-  joinsBy?: Date | null;
+type Beside = {
+  start: string;
+  end: string;
+  endedOn: string | null;
+  title: string;
+  /** Still without a contract, so its start can be changed when its tuition is agreed. */
+  waits: boolean;
+  /** Known only by its class: a contract over all of it takes the class in, and it leaves. */
+  joins: boolean;
 };
 /** What a new last day does, said before confirmation; staff may still go ahead. */
 export type TermWarning = {
@@ -42,83 +47,99 @@ export function contractTerm(contract: ContractPeriod, wanted: string | undefine
   return { startsOn, endsOn, resultingEndsOn: wanted ?? endsOn };
 }
 
-/** One that waits for its contract still has a start to be changed, when its tuition is agreed. */
-type Next = { startsOn: string; title: string; waits: boolean };
-/** The earliest enrollment that would already be running on the given last day. */
-export function renewalWithin(
-  { renewals }: Pick<ContractPeriod, "renewals">,
-  endsOn: string,
-): Next | null {
-  const starts = renewals.flatMap(({ startsOn, title = "A renovação", waits = false, joinsBy }) => {
-    const joins = joinsBy && toDateOnlyString(joinsBy) <= endsOn;
-    return startsOn && !joins ? [{ startsOn: toDateOnlyString(startsOn), title, waits }] : [];
-  });
-  const [first] = starts.toSorted((one, other) => one.startsOn.localeCompare(other.startsOn));
-  return first && first.startsOn <= endsOn ? first : null;
+/** The first of the others that the contract would go further into, up to this day. */
+export function enteredBy(contract: ContractPeriod, until: string): Beside | undefined {
+  const end = dateOnly(contract.endsOn);
+  const start = dateOnly(contract.startsOn) ?? end;
+  const change = {
+    before: start ? { start, end: end ?? start } : null,
+    after: { start: start ?? until, end: until },
+  };
+  const covered = ({ joins, ...row }: Beside): boolean =>
+    joins && change.after.start <= row.start && lastDayIn(row) <= until;
+  return allCrossedBy(
+    change,
+    contract.others.filter((row) => !covered(row)),
+  ).toSorted((one, other) => one.start.localeCompare(other.start))[0];
 }
 
-const OF_CLASS = "CLASS_WITHOUT_CONTRACT";
-const nextSelect = {
+const besideSelect = {
+  id: true,
   startsOn: true,
   endsOn: true,
-  backfillReason: true,
-  createdById: true,
-  updatedById: true,
-  _count: { select: { orders: true, renewals: true } },
   endedOn: true,
-  contract: { select: { startsOn: true, terminatedAt: true, deletedAt: true } },
+  contract: { select: { startsOn: true, endsOn: true, terminatedAt: true, deletedAt: true } },
   semesters: {
     select: { semester: { select: { name: true } } },
     orderBy: { semester: { startDate: "asc" } },
   },
 } satisfies Prisma.RegistrationSelect;
-type NextRow = Prisma.RegistrationGetPayload<{ select: typeof nextSelect }>;
-/** One given up before it began takes no day. */
-const isGivenUp = ({ startsOn, endedOn }: Pick<NextRow, "startsOn" | "endedOn">): boolean =>
-  startsOn !== null && endedOn !== null && endedOn <= startsOn;
-/** Whatever staff wrote or charged on it keeps it apart from a contract that covers its class. */
-function lastOfClass({ _count, ...row }: Omit<NextRow, "contract" | "semesters">): Date | null {
-  const isTouched = row.createdById ?? row.updatedById;
-  const isAlone = !isTouched && _count.orders + _count.renewals === 0;
-  return isAlone && row.backfillReason === OF_CLASS ? row.endsOn : null;
+type BesideRow = Prisma.RegistrationGetPayload<{ select: typeof besideSelect }>;
+type Days = Pick<BesideRow, "startsOn" | "endsOn"> & { endedOn: string | null };
+/** Without a first day nobody knows where it is; without a last one, it has only the first. */
+function daysOf({ startsOn, endsOn, endedOn }: Days): Pick<Beside, "start" | "end" | "endedOn">[] {
+  const start = dateOnly(startsOn);
+  return start ? [{ start, end: dateOnly(endsOn) ?? start, endedOn }] : [];
 }
-function asNext({ contract, semesters, ...own }: NextRow): NextRecord {
-  const agreed = contract?.deletedAt === null ? contract : null;
-  const startsOn = agreed?.startsOn ?? own.startsOn;
-  const endedOn = agreed?.terminatedAt ?? own.endedOn;
+function titleOf({ semesters }: Pick<BesideRow, "semesters">): string {
   const names = semesters.map(({ semester }) => semester.name).join(" e ");
-  const title = names ? `A matrícula ${names}` : "A próxima matrícula";
-  return {
-    startsOn: isGivenUp({ startsOn, endedOn }) ? null : startsOn,
-    title,
-    waits: agreed === null,
-    joinsBy: agreed ? null : lastOfClass(own),
-  };
+  return names ? `A matrícula ${names}` : "A outra matrícula";
 }
-/** The student's enrollments that begin after this contract, with a contract of their own or not. */
-export async function enrollmentsAfter(
+function besideOf({ contract, ...own }: BesideRow): Omit<Beside, "joins">[] {
+  const agreed = contract?.deletedAt === null ? contract : null;
+  const ended = agreed?.terminatedAt ? saoPauloDateOnly(agreed.terminatedAt) : null;
+  const days = daysOf({
+    startsOn: agreed?.startsOn ?? own.startsOn,
+    endsOn: agreed?.endsOn ?? own.endsOn,
+    endedOn: ended ?? dateOnly(own.endedOn),
+  });
+  return days.map((row) => ({ ...row, title: titleOf(own), waits: agreed === null }));
+}
+type Recorded = {
+  contractId: string;
+  studentId: string;
+  registrationId: string | null;
+  renewals: Pick<ContractPeriod, "startsOn" | "endsOn">[];
+};
+/** The other enrollments of the student, with a contract of their own or not. */
+export async function enrollmentsBeside(
   database: FinanceDatabase,
-  contract: Pick<ContractPeriod, "startsOn"> & { studentId: string; registrationId: string | null },
-): Promise<NextRecord[]> {
-  const { studentId, registrationId, startsOn: from } = contract;
-  if (!from) return [];
+  { contractId, studentId, registrationId, renewals }: Recorded,
+): Promise<Beside[]> {
   const rows = await database.registration.findMany({
     where: { studentId, deletedAt: null, ...(registrationId && { id: { not: registrationId } }) },
-    select: nextSelect,
+    select: besideSelect,
     orderBy: { id: "asc" },
   });
-  return rows.map((row) => asNext(row)).filter(({ startsOn }) => startsOn && startsOn > from);
+  const others: Beside[] = [];
+  for (const row of rows)
+    for (const beside of besideOf(row)) {
+      const change = { studentId, contractId, endsOn: lastDayIn(beside), registrationId: row.id };
+      const joins = beside.waits && (await wouldLeave(database, change));
+      others.push({ ...beside, joins });
+    }
+  // One that nobody recorded an enrollment of is told only by its contract.
+  for (const row of renewals)
+    for (const days of daysOf({ ...row, endedOn: null }))
+      others.push({ ...days, title: "A renovação", waits: false, joins: false });
+  return others;
 }
 
 /**
- * A student has one enrollment at a time, so the last day goes no further into the next. One that
+ * A student has one enrollment at a time, so the last day goes no further into another. One that
  * already did can still be corrected, and brought back.
  */
-export function assertTermFree(contract: ContractPeriod, { endsOn, resultingEndsOn }: Term): void {
-  if (!resultingEndsOn || (endsOn && resultingEndsOn <= endsOn)) return;
-  const next = renewalWithin(contract, resultingEndsOn);
-  if (next) throw badRequest(untilNext(next));
+export function assertTermFree(contract: ContractPeriod, { resultingEndsOn }: Term): void {
+  const entered = resultingEndsOn && enteredBy(contract, resultingEndsOn);
+  if (!entered) return;
+  const { startsOn, endsOn } = contract;
+  if (startsOn && entered.start <= toDateOnlyString(startsOn))
+    throw badRequest(
+      `${entered.title} vai até ${dateBR(lastDayIn(entered))} e já ocupa dias desta. O fim desta não pode passar de ${dateBR(toDateOnlyString(endsOn ?? startsOn))}. Para passar disso, mude antes o fim da outra.`,
+    );
+  throw badRequest(untilNext({ ...entered, startsOn: entered.start }));
 }
+type Next = Pick<Beside, "title" | "waits"> & { startsOn: string };
 /** The last day there is, and the way past it while the next enrollment can still begin later. */
 export const untilNext = ({ title, startsOn, waits }: Next): string =>
   [
