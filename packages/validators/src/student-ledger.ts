@@ -217,7 +217,6 @@ const signedPlanSchema = z
     endsOn: civilDateSchema.nullable(),
   })
   .strict();
-export type SignedPlan = z.infer<typeof signedPlanSchema>;
 /**
  * What was signed, when the plan is another by now; null while they are the same. "unknown" is a
  * contract that changed after it was signed, before anyone kept what was signed.

@@ -88,9 +88,6 @@ export const financeSettingsInputSchema = z
   });
 
 export type FinanceSettingsUpdate = z.infer<typeof financeSettingsInputSchema>;
-/** Existing forms enumerate the original field set. The API also accepts the fixed late fee. */
-export type FinanceSettingsInput = Omit<FinanceSettingsUpdate, "fixedLateFeeCents">;
-
 /** The lowest permitted tuition, rounded toward the next whole cent. */
 export function tuitionFloorCents(ceilingCents: number, discountPct: number): number {
   return Math.ceil(

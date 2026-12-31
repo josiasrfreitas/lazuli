@@ -30,7 +30,6 @@ export type { ContractMaterialInput, AddContractMaterialInput } from "./contract
 export type { CreateMonthlyContractInput } from "./contracts.js";
 export { financeSettingsInputSchema, tuitionFloorCents } from "./finance-settings.js";
 export type { FinanceSettingsUpdate } from "./finance-settings.js";
-export type { FinanceSettingsInput } from "./finance-settings.js";
 export type { FinanceCancelMaterialOrderInput, FinanceRemovePlannedBookInput } from "./finance.js";
 export { STUDENT_FILTER_OPTION_SEARCH_MAX_LENGTH } from "./student-list.js";
 export { namesakeSchema, type Namesake } from "./namesake.js";
@@ -369,7 +368,6 @@ export type {
   PayerOpenChargesInput,
   RevertStudentLedgerInput,
   SaveStudentLedgerInput,
-  SignedPlan,
   SignedPlanNow,
   StudentLedger,
   LedgerSheet,

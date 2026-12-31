@@ -94,13 +94,6 @@ function assignPayerIssue(errors: Errors, issue: ContractIssue): void {
     property === "documentType" ? copyPt.checkTheCpfOrRgNumber : issue.message;
 }
 
-/** The problems of a payer sent as `payer`, by the field of the form that holds each. */
-export function payerErrors(issues: readonly ContractIssue[]): Errors {
-  const errors: Errors = {};
-  for (const issue of issues) if (issue.path[0] === "payer") assignPayerIssue(errors, issue);
-  return errors;
-}
-
 function assignIssue(errors: Errors, issue: ContractIssue): void {
   if (assignPersonOrMaterialIssue(errors, issue)) return;
   const section = issue.path[0];
