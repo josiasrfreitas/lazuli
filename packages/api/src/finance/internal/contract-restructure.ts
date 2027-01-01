@@ -5,7 +5,13 @@ import { nearestContractUnits, saoPauloDateOnly } from "@lazuli/domain";
 import type { ContractRestructurePreview, ContractRestructureConfirm } from "@lazuli/validators";
 import { badRequest, conflict, notFound } from "../../trpc/errors.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
-import { floorWarning, termsSelect, previewTerms, type FloorWarning } from "./restructure-terms.js";
+import {
+  assertTuitionPosted,
+  floorWarning,
+  termsSelect,
+  previewTerms,
+  type FloorWarning,
+} from "./restructure-terms.js";
 import {
   tuitionChanges,
   tuitionWarnings,
@@ -210,6 +216,7 @@ async function planChanges(
   const today = saoPauloDateOnly(now);
   const planned = planTuition(loaded, { operations, extendEndsOn, clock: { today, now } });
   const { terms, reach, shift, term, items, total, revisions, discounts, tuition } = planned;
+  await assertTuitionPosted(database, { contractId, terms });
   const materials = await materialChanges(database, {
     orders,
     items,

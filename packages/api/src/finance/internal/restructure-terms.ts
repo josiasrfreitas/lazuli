@@ -30,6 +30,7 @@ type Terms = {
     ? number | Extract<Row[Field], null>
     : Row[Field];
 };
+type TermsChange = { before: Terms; after: Terms };
 
 function percent(value: Prisma.Decimal | null): number | null {
   return value === null ? null : Number(value);
@@ -104,6 +105,30 @@ function reviseScholarship(after: Terms, patch: ContractTermsPatch): void {
   }
 }
 
+/**
+ * A contract created with a full scholarship has a price and no tuition. Charged again without one,
+ * it would have no amounts or dates to be read by, and nobody but staff can say which they are.
+ */
+export async function assertTuitionPosted(
+  database: FinanceDatabase,
+  { contractId, terms: { before, after } }: { contractId: string; terms: TermsChange },
+): Promise<void> {
+  if (before.scholarshipPct !== FULL_SCHOLARSHIP || after.scholarshipPct === FULL_SCHOLARSHIP)
+    return;
+  const unposted = await database.contract.count({
+    where: {
+      id: contractId,
+      // Imported contracts are read without one, so they still change freely.
+      commandId: { not: null },
+      orders: { none: { kind: "TUITION", deletedAt: null } },
+    },
+  });
+  if (unposted > 0)
+    throw badRequest(
+      "Este contrato tem bolsa integral e ainda não tem mensalidade lançada. Antes de tirar ou diminuir a bolsa, use “Lançar cobrança” para lançar as mensalidades desta matrícula, com valor e vencimento.",
+    );
+}
+
 export type FloorWarning = { code: "BELOW_FLOOR"; baseCents: number; floorCents: number };
 const PRICE_FIELDS = [
   "baseMonthlyAmountCents",
@@ -112,7 +137,7 @@ const PRICE_FIELDS = [
 ] as const;
 
 /** Staff may agree on less than the school's minimum, as at creation, once they have seen it. */
-export function floorWarning({ before, after }: { before: Terms; after: Terms }): FloorWarning[] {
+export function floorWarning({ before, after }: TermsChange): FloorWarning[] {
   if (PRICE_FIELDS.every((field) => before[field] === after[field])) return [];
   const { baseMonthlyAmountCents: baseCents, tuitionCeilingCents, maximumDiscountPct } = after;
   if (baseCents === null || tuitionCeilingCents === null || maximumDiscountPct === null) return [];
@@ -123,7 +148,7 @@ export function floorWarning({ before, after }: { before: Terms; after: Terms })
 export function previewTerms(
   row: Row,
   operations: ContractRestructurePreview["operations"],
-): { before: Terms; after: Terms } {
+): TermsChange {
   const before = project(row);
   const changes = operations.filter((operation) => operation.type === "SET_TERMS");
   if (changes.length > 1) throw badRequest("Informe as condições do contrato uma única vez.");
