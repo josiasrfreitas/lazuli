@@ -162,13 +162,14 @@ void it("sends a typed zero and leaves an empty field to the contract", () => {
     assert.deepEqual(typedCharges(typed), sent);
 });
 
+const withInterest = (interestPct: string): PaymentDraft =>
+  paymentDraftReducer(PAYMENT_DRAFT, {
+    type: "charges",
+    id: PAYMENT_ROW.installmentId,
+    value: { interestPct, interestCents: null },
+  });
+
 void it("refuses interest it cannot read instead of leaving it to the contract", () => {
-  const withInterest = (interestPct: string): PaymentDraft =>
-    paymentDraftReducer(PAYMENT_DRAFT, {
-      type: "charges",
-      id: PAYMENT_ROW.installmentId,
-      value: { interestPct, interestCents: null },
-    });
   for (const typed of ["2,5%", "-2", "abc", "1.234,5", "1000,01"])
     assert.equal(
       paymentDraftError(withInterest(typed), PAYMENT_PREVIEW),

@@ -98,8 +98,8 @@ void it("lets a single charge chosen by mistake be taken off", async () => {
 
 type Charged = { items: { installmentId: string; charges?: { interestPct?: number } }[] };
 /** The contract charges R$ 10,00 of interest; a typed percentage takes its place. */
-const lateQuotes = (input: Preview): Wire =>
-  (input as Charged).items.map(({ installmentId, charges: typed }) => {
+const lateQuotes = ({ items }: Charged): Wire =>
+  items.map(({ installmentId, charges: typed }) => {
     const [preview] = PAYMENT_PREVIEW;
     const interest = typed?.interestPct === undefined ? 1000 : typed.interestPct * 250;
     const cents = 25_000 + interest;
@@ -115,6 +115,9 @@ const lateQuotes = (input: Preview): Wire =>
     };
   });
 const INTEREST = `[name="interest-pct-${PAYMENT_ROW.installmentId}"]`;
+const pageText = (): string => document.body.textContent ?? "";
+const interestRefused = (): boolean =>
+  Boolean(document.querySelector(`${INTEREST}[aria-invalid="true"]`));
 const submitLabel = (): string =>
   document.querySelector('button[type="submit"]')?.textContent ?? "";
 
@@ -126,26 +129,29 @@ void it("asks for readable interest instead of charging the contract's", async (
   for (const typed of ["2,5%", "-2"]) {
     await settle(() => type(INTEREST, typed));
     await quoted();
-    const text = document.body.textContent ?? "";
+    const text = pageText();
     assert.match(text, /Informe só o número, de 0 a 1000/);
     assert.doesNotMatch(text, /260,00|10,00/);
-    assert.equal(document.querySelector(INTEREST)?.getAttribute("aria-invalid"), "true");
+    assert.equal(interestRefused(), true);
     await settle(() => submitForm("register-payments"));
     assert.equal(alerts(), "Parcela 1/12: corrija os juros (%).");
     assert.equal(document.activeElement?.matches(INTEREST), true);
-    assert.doesNotMatch(document.body.textContent ?? "", /Atualizar prévia e conferir/);
+    assert.doesNotMatch(pageText(), /Atualizar prévia e conferir/);
   }
   assert.equal(sent.length, 0);
 
   await settle(() => type(INTEREST, "2,5"));
   await waitFor("the new amount", () => submitLabel().includes("R$\u00A0256,25"));
-  assert.notEqual(document.querySelector(INTEREST)?.getAttribute("aria-invalid"), "true");
+  assert.equal(interestRefused(), false);
   await settle(() => type(INTEREST, "0"));
   await waitFor("no interest", () => submitLabel().includes("R$\u00A0250,00"));
   await quoted();
   await settle(() => submitForm("register-payments"));
-  assert.deepEqual(sent[0]?.receipts[0]?.allocations[0]?.charges, { interestPct: 0 });
-  assert.equal(sent[0]?.receipts[0]?.amountCents, 25_000);
+  const receipts = sent.flatMap((command) => command.receipts);
+  assert.deepEqual(
+    receipts.map(({ amountCents, allocations }) => [amountCents, allocations[0]?.charges]),
+    [[25_000, { interestPct: 0 }]],
+  );
 });
 
 void it("keeps the details of a charge open while its interest cannot be read", async () => {

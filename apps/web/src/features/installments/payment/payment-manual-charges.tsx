@@ -96,10 +96,6 @@ export function ManualCharges({
         </PlainButton>
       </div>
     );
-  const unreadable = hasUnreadableInterest(line.item);
-  const hint = unreadable
-    ? formatMessage(copyPt.formatPayInterestPctInvalid, MAX_INTEREST_PCT)
-    : interestHint(line);
   return (
     <fieldset className={styles.manualCharges} disabled={isLocked(state)}>
       <legend className="sr-only">{copyPt.payAddFeeAndInterest}</legend>
@@ -137,22 +133,27 @@ export function ManualCharges({
           aria-describedby={hintId}
           className="w-20 text-right font-numeric"
           value={charges.interestPct ?? ""}
-          invalid={unreadable}
+          invalid={hasUnreadableInterest(line.item)}
           onChange={(event) =>
             change({ interestPct: event.currentTarget.value, interestCents: null })
           }
         />
       </label>
-      <p
-        id={hintId}
-        className={styles.manualHint}
-        data-invalid={unreadable || undefined}
-        aria-live="polite"
-      >
-        {hint}
-      </p>
+      <InterestNote id={hintId} line={line} />
       <ChargeChoices line={line} charges={charges} onChange={change} />
     </fieldset>
+  );
+}
+
+/** Under the fields: what the typed interest stands for, or why it cannot be used. */
+function InterestNote({ id, line }: { id: string; line: PaymentLine }): ReactElement {
+  const invalid = hasUnreadableInterest(line.item);
+  return (
+    <p id={id} className={styles.manualHint} data-invalid={invalid || undefined} aria-live="polite">
+      {invalid
+        ? formatMessage(copyPt.formatPayInterestPctInvalid, MAX_INTEREST_PCT)
+        : interestHint(line)}
+    </p>
   );
 }
 
