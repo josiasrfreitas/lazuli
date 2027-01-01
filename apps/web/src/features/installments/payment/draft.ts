@@ -2,11 +2,10 @@ import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import type { CardFeeBearer } from "@lazuli/domain";
 import type { RouterOutputs } from "@lazuli/api";
-import {
-  MAX_PAYMENT_INSTALLMENTS,
-  type FinanceInstallmentRow,
-  type ManualCharges,
-  type PaymentOperationInput,
+import type {
+  FinanceInstallmentRow,
+  ManualCharges,
+  PaymentOperationInput,
 } from "@lazuli/validators";
 import { formatDateOnlyBR } from "~/lib/format";
 import { parseDateBR } from "~/lib/masks";
@@ -278,9 +277,6 @@ function withQuotedInterest(
 export function paymentDraftError(draft: PaymentDraft, preview: PreviewRow[]): string | null {
   if (!parseDateBR(draft.date)) return copyPt.enterAValidDate;
   if (draft.items.length === 0) return copyPt.addAtLeastOneReceiver;
-  const excess = draft.items.length - MAX_PAYMENT_INSTALLMENTS;
-  if (excess > 0)
-    return formatMessage(copyPt.formatPayTakeOffExcess, MAX_PAYMENT_INSTALLMENTS, excess);
   for (const item of draft.items) {
     const error = itemError(item, preview);
     if (error) return error;

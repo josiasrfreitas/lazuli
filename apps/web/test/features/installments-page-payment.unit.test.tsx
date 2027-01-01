@@ -231,13 +231,17 @@ void it("starts unscrolled again after another search", async () => {
 });
 
 const OVER_LIMIT = "Receba até 100 parcelas por vez.";
-const toolbar = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>('[data-slot="floating-toolbar"]');
-const receiveSelected = (): HTMLButtonElement | undefined =>
-  [...(toolbar()?.querySelectorAll("button") ?? [])].find((item) => item.textContent === "Receber");
+const toolbarText = (): string =>
+  document.querySelector('[data-slot="floating-toolbar"]')?.textContent ?? "";
+const canReceiveSelected = (): boolean =>
+  [...document.querySelectorAll<HTMLButtonElement>('[data-slot="floating-toolbar"] button')].some(
+    (item) => item.textContent === "Receber" && !item.disabled,
+  );
+const tick = (label: string): Promise<void> =>
+  settle(() => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click());
 
 void it("receives up to 100 charges picked across pages and explains the 101st", async () => {
-  const charges = Array.from({ length: 101 }, (_, index) => ({
+  const charges = Array.from({ length: 101 }, (_row, index) => ({
     ...CHARGE,
     installmentId: `15300000-0000-4000-8000-${String(index).padStart(12, "0")}`,
     sequenceNumber: index + 1,
@@ -251,24 +255,18 @@ void it("receives up to 100 charges picked across pages and explains the 101st",
       return { view: "all", rows, page, pageCount: 2, total: charges.length };
     },
   });
-  const tick = (label: string): Promise<void> =>
-    settle(() => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click());
   await tick("Selecionar recebíveis visíveis");
-  assert.match(toolbar()?.textContent ?? "", /^51 selecionados/);
+  assert.match(toolbarText(), /^51 selecionados/);
   await settle(() => press("Próxima"));
-  await waitFor(
-    "the second page",
-    () => toolbar()?.textContent?.includes("51 fora da vista") === true,
-  );
+  await waitFor("the second page", () => toolbarText().includes("51 fora da vista"));
   await tick("Selecionar recebíveis visíveis");
   // Nothing is left out of the selection to fit.
-  assert.match(toolbar()?.textContent ?? "", /^101 selecionados/);
-  assert.match(toolbar()?.textContent ?? "", new RegExp(OVER_LIMIT, "u"));
-  assert.equal(receiveSelected()?.disabled, true);
+  assert.match(toolbarText(), /^101 selecionados/);
+  assert.equal(toolbarText().includes(OVER_LIMIT), true);
+  assert.equal(canReceiveSelected(), false);
 
-  const [last] = charges.slice(-1);
-  await tick(`Selecionar ${last?.payer.name}, parcela 101, vencimento ${last?.dueDate}`);
-  assert.match(toolbar()?.textContent ?? "", /^100 selecionados/);
-  assert.equal(toolbar()?.textContent?.includes(OVER_LIMIT), false);
-  assert.equal(receiveSelected()?.disabled, false);
+  await tick(`Selecionar ${CHARGE.payer.name}, parcela 101, vencimento ${CHARGE.dueDate}`);
+  assert.match(toolbarText(), /^100 selecionados/);
+  assert.equal(toolbarText().includes(OVER_LIMIT), false);
+  assert.equal(canReceiveSelected(), true);
 });

@@ -73,14 +73,9 @@ function ChargeSearch({
   const suggested = payers.size === 1 && payer ? payer : "";
   const query = usePaymentSearch({ search: search.trim() || suggested, page, enabled });
   const { data } = query;
-  const full = state.draft.items.length >= MAX_PAYMENT_INSTALLMENTS;
   return (
     <div className={styles.search}>
-      {full && (
-        <p role="status" className={styles.searchStatus}>
-          {formatMessage(copyPt.formatPayListFull, MAX_PAYMENT_INSTALLMENTS)}
-        </p>
-      )}
+      <FullNotice state={state} />
       <div ref={field} className={styles.searchField}>
         <Search aria-hidden />
         <Input
@@ -115,13 +110,25 @@ function ChargeSearch({
           rows={data && "rows" in data ? data.rows : null}
           state={state}
           payers={payers}
-          full={full}
           fetching={query.isFetching}
           typed={search.trim() !== ""}
         />
       )}
       <SearchPagination page={page} pages={data?.pageCount ?? 1} setPage={setPage} />
     </div>
+  );
+}
+
+/** One registration takes no more charges. */
+const isFull = (state: PaymentFormState): boolean =>
+  state.draft.items.length >= MAX_PAYMENT_INSTALLMENTS;
+
+function FullNotice({ state }: { state: PaymentFormState }): ReactElement | null {
+  if (!isFull(state)) return null;
+  return (
+    <p role="status" className={styles.searchStatus}>
+      {formatMessage(copyPt.formatPayListFull, MAX_PAYMENT_INSTALLMENTS)}
+    </p>
   );
 }
 
@@ -148,15 +155,12 @@ function SearchResults({
   rows,
   state,
   payers,
-  full,
   fetching,
   typed,
 }: {
   rows: FinanceInstallmentRow[] | null;
   state: PaymentFormState;
   payers: ReadonlyMap<string, string>;
-  /** One registration takes no more charges. */
-  full: boolean;
   fetching: boolean;
   /** Settled charges are only offered to somebody looking for one. */
   typed: boolean;
@@ -168,6 +172,7 @@ function SearchResults({
         {copyPt.searchingForReceptibles}
       </p>
     );
+  const blocked = fetching || isFull(state);
   const chosen = new Set(state.draft.items.map(({ row }) => row.installmentId));
   const offered = rows.filter((row) => !chosen.has(row.installmentId));
   const settled = offered.filter((row) => isSettled(row));
@@ -182,9 +187,9 @@ function SearchResults({
           <button
             type="button"
             // Until the answer arrives the list is of another search, or from before a payment.
-            aria-disabled={fetching || full || undefined}
+            aria-disabled={blocked || undefined}
             onClick={() => {
-              if (!fetching && !full) addCharge(row, state);
+              if (!blocked) addCharge(row, state);
             }}
           >
             <Plus aria-hidden />
