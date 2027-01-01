@@ -78,7 +78,7 @@ export function StudentCharges({
   actions: ChargeActions;
   onCharge: (book: PlannedBook) => void;
   onRemovePlanned: (book: PlannedBook) => void;
-} & Pick<ChargeHandlers, "onEdit" | "onRemove" | "onReceipt">): ReactElement {
+} & Pick<ChargeHandlers, "onEdit">): ReactElement {
   const { data } = state;
   const ready = Boolean(data);
   const arrival = useArrival(ready);

@@ -5,14 +5,11 @@ import { useQueryState } from "nuqs";
 import { FileText } from "lucide-react";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { Button, toastManager } from "@lazuli/ui";
-import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { TreatmentDialog } from "~/features/financial-treatments/treatment-dialog";
 import { PaymentDialog } from "~/features/installments/payment/payment-dialog";
-import { chargeLabel } from "~/features/installments/view-model";
 import { trpc } from "~/lib/trpc";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { CancelMaterialDialog, type CancelMaterialTarget } from "./cancel-material-dialog";
 import { RemovePlannedBookDialog } from "./remove-planned-book-dialog";
 import { ContractRenegotiationDialog } from "./contract-renegotiation-dialog";
 import { ContractEditorDialog } from "./contract-editor-dialog";
@@ -22,11 +19,9 @@ import { useStudentFinance, type StudentFinanceState } from "./finance-logic";
 import { FinanceOverview } from "./finance-overview";
 import type { StudentProfile } from "./logic";
 import { PaymentReversalDialog } from "./payment-reversal-dialog";
-import { ReceiptDialog } from "./receipt-dialog";
 import { contractById, sellingContract, type SaleContract } from "./sell-book-model";
 import { SellBookDialog, type SaleTarget } from "./sell-book-dialog";
 import { ChargeDialogs, type ChargeOverlay } from "./charge-dialogs";
-import { chargeName } from "./charge-columns";
 import { NEW_CHARGE_ID, StudentCharges } from "./student-charges";
 import type { StudentContract } from "./student-contracts-model";
 import type { PlannedBook } from "./uncharged-books";
@@ -66,8 +61,6 @@ export function StudentFinanceSection({
     contracts: contracts.contracts,
     onNoContract: () => setCharge({ kind: "new", charge: "MATERIAL" }),
   });
-  const receipt = useReceipt();
-  const [cancelTarget, setCancelTarget] = useState<CancelMaterialTarget | null>(null);
   const [removeTarget, setRemoveTarget] = useState<PlannedBook | null>(null);
   useMaterialLink(state, {
     showBooks: () => state.setOrigins(["MATERIAL"]),
@@ -89,12 +82,7 @@ export function StudentFinanceSection({
           onManageContract: (contractId) => setOverlay({ kind: "manage", contractId }),
         }}
         onEdit={(row, edit) => setCharge({ kind: "edit", row, edit })}
-        onRemove={(row, removal) => {
-          if (removal.kind === "book") setCancelTarget(cancelledBook(state, row));
-          else setCharge({ kind: "remove", row, removal });
-        }}
         onCharge={sale.charge}
-        onReceipt={receipt.show}
         onRemovePlanned={setRemoveTarget}
       />
       <ChargeDialogs
@@ -107,84 +95,15 @@ export function StudentFinanceSection({
       />
       <NewStudentContract {...{ id, profile, overlay, setOverlay }} />
       <StudentFinanceDialogs {...{ id, state, overlay, setOverlay }} />
-      <ShownReceipt receipt={receipt} />
-      <BookChangeDialogs
-        {...{ cancelTarget, removeTarget }}
-        onClose={() => {
-          setCancelTarget(null);
-          setRemoveTarget(null);
-        }}
-      />
-      <StudentBookSale {...{ sale, state }} />
-    </div>
-  );
-}
-
-function ShownReceipt({
-  receipt: { shown, open, close },
-}: {
-  receipt: ReturnType<typeof useReceipt>;
-}): ReactElement | null {
-  if (!shown) return null;
-  return (
-    <ReceiptDialog
-      attach={shown.attach}
-      installmentId={shown.row.installmentId}
-      onClose={close}
-      open={open}
-      subject={receiptSubject(shown.row)}
-    />
-  );
-}
-
-function receiptSubject(row: FinanceInstallmentRow): string {
-  const name = row.material?.name ?? chargeLabel(row);
-  return row.scheduleTotal === 1
-    ? name
-    : formatMessage(copyPt.formatInstallmentOf2, name, row.sequenceNumber, row.scheduleTotal);
-}
-
-/** Cancelling a book ends its whole sale, so the amount shown covers every open installment. */
-function cancelledBook(
-  { books }: StudentFinanceState,
-  row: FinanceInstallmentRow,
-): CancelMaterialTarget {
-  const rows = books.data?.groups.find((group) => group.orderId === row.orderId)?.rows ?? [row];
-  return {
-    orderId: row.orderId,
-    name: chargeName(row),
-    openCents: rows.reduce((sum, item) => sum + item.collectibleBalanceCents, 0),
-  };
-}
-
-/** Confirmation dialogs for undoing a book: cancelling its sale or dropping the plan. */
-function BookChangeDialogs({
-  cancelTarget,
-  removeTarget,
-  onClose,
-}: {
-  cancelTarget: CancelMaterialTarget | null;
-  removeTarget: PlannedBook | null;
-  onClose: () => void;
-}): ReactElement {
-  return (
-    <>
-      {cancelTarget && (
-        <CancelMaterialDialog
-          key={cancelTarget.orderId}
-          open
-          target={cancelTarget}
-          onClose={onClose}
-        />
-      )}
       {removeTarget && (
         <RemovePlannedBookDialog
           key={`${removeTarget.contractId}-${removeTarget.semester}`}
           book={removeTarget}
-          onClose={onClose}
+          onClose={() => setRemoveTarget(null)}
         />
       )}
-    </>
+      <StudentBookSale {...{ sale, state }} />
+    </div>
   );
 }
 
@@ -292,25 +211,6 @@ function useBookSale(
         ? previous
         : document.querySelector<HTMLElement>(`#${NEW_CHARGE_ID}`);
     },
-  };
-}
-
-function useReceipt(): {
-  open: boolean;
-  shown: { row: FinanceInstallmentRow; attach: boolean } | null;
-  show: (row: FinanceInstallmentRow, options?: { attach: boolean }) => void;
-  close: () => void;
-} {
-  const [open, setOpen] = useState(false);
-  const [shown, setShown] = useState<{ row: FinanceInstallmentRow; attach: boolean } | null>(null);
-  return {
-    open,
-    shown,
-    show: (row, options) => {
-      setShown({ row, attach: options?.attach ?? false });
-      setOpen(true);
-    },
-    close: () => setOpen(false),
   };
 }
 

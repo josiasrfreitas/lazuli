@@ -7,7 +7,7 @@ import {
   installmentsText,
   payerFromRecord,
 } from "../../src/features/students/profile/charge-form-model.js";
-import { chargeEdit, chargeRemoval } from "../../src/features/students/profile/charge-rules.js";
+import { chargeEdit } from "../../src/features/students/profile/charge-rules.js";
 import { plausibleDate, readDate } from "../../src/features/students/profile/date-field.js";
 import type { StudentProfile } from "../../src/features/students/profile/logic.js";
 import {
@@ -94,7 +94,6 @@ const charge: FinanceInstallmentRow = {
 void it("sends each kind of charge to the command that can change it", () => {
   const own = { kind: "order" as const };
   const loose: { contractId?: string } = {};
-  assert.deepEqual(chargeEdit(charge, "c"), { kind: "installment", contractId: "c" });
   assert.deepEqual(chargeEdit({ ...charge, origin: "ENROLLMENT_FEE" }, "c"), {
     kind: "fee",
     contractId: "c",
@@ -106,21 +105,15 @@ void it("sends each kind of charge to the command that can change it", () => {
   );
   const book = { ...charge, origin: "MATERIAL" as const };
   assert.equal(chargeEdit(book, "c"), null);
-  assert.deepEqual(chargeRemoval(book, "c"), { kind: "book" });
-  // Sold without a contract: cancelled as a whole, never edited.
   const sold = { ...book, chargeSource: "STANDALONE" as const, material: { name: "Livro Um" } };
   assert.equal(chargeEdit(sold as Row, loose.contractId), null);
-  assert.deepEqual(chargeRemoval(sold as Row, loose.contractId), own);
 });
 
-void it("offers no change to paid charges, and no removal once money came in", () => {
-  const settled = { ...charge, paidAmountCents: 25_000, collectibleBalanceCents: 0 };
+void it("offers no edit to paid fees or termination settlements", () => {
+  const fee = { ...charge, origin: "ENROLLMENT_FEE" as const };
+  const settled = { ...fee, paidAmountCents: 25_000, collectibleBalanceCents: 0 };
   assert.equal(chargeEdit(settled, "c"), null);
-  assert.equal(chargeRemoval(settled, "c"), null);
-  const partial = { ...charge, paidAmountCents: 5000, collectibleBalanceCents: 20_000 };
-  assert.deepEqual(chargeEdit(partial, "c"), { kind: "installment", contractId: "c" });
-  assert.equal(chargeRemoval(partial, "c"), null);
-  const settlement = { ...charge, terminationRole: "SETTLEMENT" as const };
+  const settlement = { ...fee, terminationRole: "SETTLEMENT" as const };
   assert.equal(chargeEdit(settlement, "c"), null);
 });
 
