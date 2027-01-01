@@ -4,6 +4,7 @@ import copyPt from "../../i18n/pt";
 import {
   useCallback,
   useEffect,
+  useId,
   useState,
   type ComponentProps,
   type Dispatch,
@@ -17,6 +18,7 @@ import { Button, DataTablePage, FloatingToolbar, TablePagination } from "@lazuli
 import {
   financeInstallmentsPaginationPolicy,
   financeOverduePaginationPolicy,
+  MAX_PAYMENT_INSTALLMENTS,
   type FinanceInstallmentRow,
 } from "@lazuli/validators";
 import { tablePaginationPropsFor } from "~/lib/pagination";
@@ -87,6 +89,8 @@ function SelectionToolbar({
   begin: () => void;
   negotiate: () => void;
 }): ReactElement {
+  const limitId = useId();
+  const tooMany = count > MAX_PAYMENT_INSTALLMENTS;
   return (
     <FloatingToolbar aria-label={copyPt.selectedReceivables}>
       <Button size="icon-sm" variant="ghost" aria-label={copyPt.clearSelection} onClick={clear}>
@@ -112,10 +116,20 @@ function SelectionToolbar({
       {negotiable > MAX_NEGOTIATION_INSTALLMENTS && (
         <span className="text-caption">{copyPt.tradeUpTo100InstallmentsPerLot}</span>
       )}
-      <Button size="sm" onClick={begin}>
+      <Button
+        size="sm"
+        onClick={begin}
+        disabled={tooMany}
+        aria-describedby={tooMany ? limitId : undefined}
+      >
         <DollarSign aria-hidden="true" />
         {copyPt.receive}
       </Button>
+      {tooMany && (
+        <span id={limitId} className="text-caption">
+          {formatMessage(copyPt.formatPayUpToCharges, MAX_PAYMENT_INSTALLMENTS)}
+        </span>
+      )}
     </FloatingToolbar>
   );
 }

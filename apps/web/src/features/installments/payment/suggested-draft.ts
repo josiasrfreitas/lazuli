@@ -1,5 +1,6 @@
 "use client";
 import { keepPreviousData } from "@tanstack/react-query";
+import { MAX_PAYMENT_INSTALLMENTS } from "@lazuli/validators";
 import { isSignedOut } from "~/features/shared/session-expired";
 import { parseDateBR } from "~/lib/masks";
 import { trpc, type QueryResult } from "~/lib/trpc";
@@ -73,7 +74,8 @@ function usePaymentPreview(draft: PaymentDraft): QueryResult<PreviewRow[]> {
       }),
     },
     {
-      enabled: date !== null && draft.items.length > 0,
+      enabled:
+        date !== null && draft.items.length > 0 && draft.items.length <= MAX_PAYMENT_INSTALLMENTS,
       retry: false,
       refetchOnWindowFocus: false,
       // The last numbers stay on screen, dimmed, while the new ones arrive; they cannot be sent.

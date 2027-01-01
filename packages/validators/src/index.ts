@@ -205,6 +205,7 @@ export {
 export type { ArtifactKind, ArtifactStatus, GetArtifactOutput } from "./reports.js";
 export { detectPersonDocument } from "./person-document.js";
 export {
+  MAX_PAYMENT_INSTALLMENTS,
   MAX_THIRD_PARTY_NAME_LENGTH,
   paymentPreviewSchema,
   paymentOperationSchema,

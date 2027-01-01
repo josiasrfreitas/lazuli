@@ -4,7 +4,7 @@ import copyPt from "../../../i18n/pt";
 import { useId, useRef, useState, type ReactElement } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { Button, cn, Input } from "@lazuli/ui";
-import type { FinanceInstallmentRow } from "@lazuli/validators";
+import { MAX_PAYMENT_INSTALLMENTS, type FinanceInstallmentRow } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { isSignedOut, SessionExpired } from "~/features/shared/session-expired";
 import { usePaymentSearch, type PaymentFormState } from "./logic";
@@ -73,8 +73,14 @@ function ChargeSearch({
   const suggested = payers.size === 1 && payer ? payer : "";
   const query = usePaymentSearch({ search: search.trim() || suggested, page, enabled });
   const { data } = query;
+  const full = state.draft.items.length >= MAX_PAYMENT_INSTALLMENTS;
   return (
     <div className={styles.search}>
+      {full && (
+        <p role="status" className={styles.searchStatus}>
+          {formatMessage(copyPt.formatPayListFull, MAX_PAYMENT_INSTALLMENTS)}
+        </p>
+      )}
       <div ref={field} className={styles.searchField}>
         <Search aria-hidden />
         <Input
@@ -109,6 +115,7 @@ function ChargeSearch({
           rows={data && "rows" in data ? data.rows : null}
           state={state}
           payers={payers}
+          full={full}
           fetching={query.isFetching}
           typed={search.trim() !== ""}
         />
@@ -141,12 +148,15 @@ function SearchResults({
   rows,
   state,
   payers,
+  full,
   fetching,
   typed,
 }: {
   rows: FinanceInstallmentRow[] | null;
   state: PaymentFormState;
   payers: ReadonlyMap<string, string>;
+  /** One registration takes no more charges. */
+  full: boolean;
   fetching: boolean;
   /** Settled charges are only offered to somebody looking for one. */
   typed: boolean;
@@ -172,9 +182,9 @@ function SearchResults({
           <button
             type="button"
             // Until the answer arrives the list is of another search, or from before a payment.
-            aria-disabled={fetching || undefined}
+            aria-disabled={fetching || full || undefined}
             onClick={() => {
-              if (!fetching) addCharge(row, state);
+              if (!fetching && !full) addCharge(row, state);
             }}
           >
             <Plus aria-hidden />
