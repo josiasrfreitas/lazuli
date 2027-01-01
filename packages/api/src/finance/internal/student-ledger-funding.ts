@@ -1,5 +1,5 @@
 import { sameFacts } from "@lazuli/domain/student-ledger";
-import type { LedgerCharge, StudentLedger } from "@lazuli/validators";
+import type { LedgerCharge } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { chargeTitle, type Facts, type Settled } from "./student-ledger-facts.js";
 
@@ -219,8 +219,3 @@ export function shareAmong(receipts: Receipts, posting: Posting): ReceiptPosting
     };
   });
 }
-
-export type LedgerState = Pick<
-  StudentLedger,
-  "studentId" | "enrollments" | "charges" | "details" | "changes"
->;

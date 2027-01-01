@@ -2,7 +2,7 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { createContext, useContext, type ReactElement } from "react";
-import { Checkbox, TableCell, TableHead } from "@lazuli/ui";
+import { Checkbox } from "@lazuli/ui";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 export type PaymentSelection = {
   rows: FinanceInstallmentRow[];
@@ -67,20 +67,5 @@ export function PaymentSelectionHeaderCheckbox(): ReactElement | null {
       indeterminate={count > 0 && count < eligible.length}
       onCheckedChange={selection.toggleVisible}
     />
-  );
-}
-
-export function PaymentSelectionCell({ row }: { row: FinanceInstallmentRow }): ReactElement {
-  return (
-    <TableCell>
-      <PaymentSelectionCheckbox row={row} />
-    </TableCell>
-  );
-}
-export function PaymentSelectionHead(): ReactElement {
-  return (
-    <TableHead className="w-10">
-      <PaymentSelectionHeaderCheckbox />
-    </TableHead>
   );
 }

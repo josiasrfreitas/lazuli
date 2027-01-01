@@ -89,6 +89,7 @@ function groupContracts(rows: ContractRow[]): StudentContractGroup[] {
   return Array.from(byStudent, ([id, contracts]) => ({ id, rows: contracts }));
 }
 
+// ContractsTable already renders nonempty groups unless the query failed.
 function contractListState({
   groups,
   filtered,
@@ -100,7 +101,6 @@ function contractListState({
 }): DataTableState<StudentContractGroup> {
   if (failed) return { kind: "error" };
   if (groups === undefined) return { kind: "loading" };
-  if (groups.length > 0) return { kind: "data", rows: groups };
   return { kind: filtered ? "noResults" : "empty" };
 }
 
