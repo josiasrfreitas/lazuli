@@ -15,18 +15,19 @@ const PAGE_SIZE = 25;
  */
 export const statusFacts = (own: Prisma.Sql): Prisma.Sql => Prisma.sql`
   LEFT JOIN LATERAL (
-    SELECT bool_and(o.cancelled_at IS NOT NULL) AS cancelled, COALESCE(SUM(o.installment_count), 0) AS installment_count
+    SELECT bool_and(o.cancelled_at IS NOT NULL) AS cancelled,
+      COALESCE(SUM(o.installment_count) FILTER (WHERE o.cancelled_at IS NULL), 0) AS installment_count
     FROM "Order" o
     WHERE ${own} AND o.kind = 'TUITION' AND o.deleted_at IS NULL
   ) contract_order ON true
   LEFT JOIN LATERAL (
     SELECT
       COALESCE(SUM(CASE
-        WHEN i.due_date < params.today AND i.waived_at IS NULL AND o.cancelled_at IS NULL
+        WHEN i.due_date < params.today AND i.waived_at IS NULL
         THEN GREATEST(i.amount_cents + adjustment.amount - allocation.amount, 0)
         ELSE 0 END), 0) AS overdue_cents,
       COALESCE(SUM(CASE
-        WHEN o.kind = 'TUITION' AND i.due_date >= params.today AND i.waived_at IS NULL AND o.cancelled_at IS NULL
+        WHEN o.kind = 'TUITION' AND i.due_date >= params.today AND i.waived_at IS NULL
         THEN GREATEST(i.amount_cents + adjustment.amount - allocation.amount, 0)
         ELSE 0 END), 0) AS current_future_cents,
       COALESCE(SUM(CASE
@@ -53,7 +54,7 @@ export const statusFacts = (own: Prisma.Sql): Prisma.Sql => Prisma.sql`
       JOIN "PaymentEntry" p ON p.id = a.payment_entry_id AND p.deleted_at IS NULL
       WHERE a.installment_id = i.id AND a.deleted_at IS NULL
     ) allocation ON true
-    WHERE ${own} AND o.deleted_at IS NULL AND i.deleted_at IS NULL
+    WHERE ${own} AND o.deleted_at IS NULL AND o.cancelled_at IS NULL AND i.deleted_at IS NULL
   ) facts ON true
 `;
 

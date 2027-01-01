@@ -465,6 +465,72 @@ async function renewTerms(
   };
 }
 
+void it("keeps the paid contract and enrollment in the paid filter after a linked tuition is removed", async () => {
+  const { values, student, payer } = await fixture();
+  const now = new Date("2026-03-31T12:00:00Z");
+  await db.$transaction(async (tx) => {
+    const service = finance(tx, ADMIN.id);
+    const contract = await service.createMonthlyContract({
+      ...values,
+      durationMonths: 1,
+      installmentCount: 1,
+      firstDueDate: "2026-03-31",
+      punctualityDiscountPct: 0,
+    });
+    const linked = await service.createOrder(
+      financeCreateOrderInputSchema.parse({
+        commandId: randomUUID(),
+        contractId: contract.id,
+        kind: "TUITION",
+        beneficiaryStudentIds: [student.id],
+        principalAmountCents: 5000,
+        firstDueDate: "2026-03-31",
+      }),
+    );
+    const options = { studentId: student.id, page: 1, now };
+    const list = await service.installments(
+      { studentId: student.id, page: 1, pageSize: 25, view: "all" },
+      now,
+    );
+    assert.equal(list.view, "all");
+    const active = list.rows.find(
+      (row) => row.origin === "TUITION" && row.orderId !== linked.order.id,
+    );
+    assert.ok(active);
+    await service.registerPayment({
+      commandId: randomUUID(),
+      payerId: payer.id,
+      date: new Date("2026-03-31"),
+      amountCents: 25_000,
+      method: "PIX",
+      allocations: [{ installmentId: active.installmentId, amountCents: 25_000 }],
+    });
+    const paid = { ...options, status: "QUITADO" as const };
+    assert.equal((await service.listEnrollments(paid)).total, 0);
+    await service.cancelCharge(
+      { commandId: randomUUID(), orderId: linked.order.id, reason: "Lançada em dobro" },
+      now,
+    );
+    const empty = { ...options, status: "SEM_SALDO" as const };
+    for (const page of [
+      await service.listEnrollments(options),
+      await service.listContracts(options),
+      await service.listEnrollments(paid),
+      await service.listContracts(paid),
+    ]) {
+      assert.equal(page.total, 1);
+      assert.deepEqual(
+        page.rows.map(({ id, status }) => [id, status]),
+        [[contract.id, "QUITADO"]],
+      );
+    }
+    for (const page of [await service.listEnrollments(empty), await service.listContracts(empty)]) {
+      assert.equal(page.total, 0);
+      assert.deepEqual(page.rows, []);
+    }
+  });
+});
+
 void describe("monthly contract creation", { concurrency: 1 }, () => {
   void it("renews the same student's contract with an optional enrollment fee on its own date", async () => {
     const { values } = await fixture();
@@ -737,71 +803,5 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
         .map((row) => row.dueDate.toISOString().split("T")[0]),
       ["2027-02-28", "2027-03-31", "2027-04-30"],
     );
-  });
-});
-
-void it("keeps the paid contract and enrollment in the paid filter after a linked tuition is removed", async () => {
-  const { values, student, payer } = await fixture();
-  const now = new Date("2026-03-31T12:00:00Z");
-  await db.$transaction(async (tx) => {
-    const service = finance(tx, ADMIN.id);
-    const contract = await service.createMonthlyContract({
-      ...values,
-      durationMonths: 1,
-      installmentCount: 1,
-      firstDueDate: "2026-03-31",
-      punctualityDiscountPct: 0,
-    });
-    const linked = await service.createOrder(
-      financeCreateOrderInputSchema.parse({
-        commandId: randomUUID(),
-        contractId: contract.id,
-        kind: "TUITION",
-        beneficiaryStudentIds: [student.id],
-        principalAmountCents: 5000,
-        firstDueDate: "2026-03-31",
-      }),
-    );
-    const options = { studentId: student.id, page: 1, now };
-    const list = await service.installments(
-      { studentId: student.id, page: 1, pageSize: 25, view: "all" },
-      now,
-    );
-    assert.equal(list.view, "all");
-    const active = list.rows.find(
-      (row) => row.orderId !== linked.order.id && row.originalAmountCents === 25_000,
-    );
-    assert.ok(active);
-    await service.registerPayment({
-      commandId: randomUUID(),
-      payerId: payer.id,
-      date: new Date("2026-03-31"),
-      amountCents: 25_000,
-      method: "PIX",
-      allocations: [{ installmentId: active.installmentId, amountCents: 25_000 }],
-    });
-    const paid = { ...options, status: "QUITADO" as const };
-    assert.equal((await service.listEnrollments(paid)).total, 0);
-    await service.cancelCharge(
-      { commandId: randomUUID(), orderId: linked.order.id, reason: "Lançada em dobro" },
-      now,
-    );
-    const empty = { ...options, status: "SEM_SALDO" as const };
-    for (const page of [
-      await service.listEnrollments(options),
-      await service.listContracts(options),
-      await service.listEnrollments(paid),
-      await service.listContracts(paid),
-    ]) {
-      assert.equal(page.total, 1);
-      assert.deepEqual(
-        page.rows.map(({ id, status }) => [id, status]),
-        [[contract.id, "QUITADO"]],
-      );
-    }
-    for (const page of [await service.listEnrollments(empty), await service.listContracts(empty)]) {
-      assert.equal(page.total, 0);
-      assert.deepEqual(page.rows, []);
-    }
   });
 });
