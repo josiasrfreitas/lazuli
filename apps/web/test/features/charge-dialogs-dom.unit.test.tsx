@@ -9,9 +9,6 @@ import { control, mount, press, settle, type, waitFor, type Answer } from "../su
 
 const { EditChargeDialog } =
   await import("../../src/features/students/profile/edit-charge-dialog.js");
-const { RemoveChargeDialog } =
-  await import("../../src/features/students/profile/remove-charge-dialog.js");
-
 let unmount: (() => Promise<void>) | undefined;
 afterEach(async () => {
   await unmount?.();
@@ -112,24 +109,5 @@ void it("tells which student an ad hoc charge was seen with", async () => {
     installmentCount: 1,
     firstDueDate: "2026-08-10",
     description: "Prova",
-  });
-});
-
-void it("removes a fee with its reason and what was seen", async () => {
-  const sent: { path: string; input: object | null }[] = [];
-  unmount = await mount(
-    <RemoveChargeDialog row={fee} name="Taxa" removal={FEE} onClose={() => {}} />,
-    refusing(sent),
-  );
-  await settle(() => type("#remove-charge-reason", "Lançada por engano"));
-  await settle(() => press("Excluir"));
-  const { commandId: _commandId, ...input } = contractEnrollmentFeeInputSchema.parse(
-    sent[0]!.input,
-  );
-  assert.deepEqual(input, {
-    contractId: id(5),
-    fee: null,
-    seen: { amountCents: 15_000, dueDate: "2026-08-10" },
-    reason: "Lançada por engano",
   });
 });

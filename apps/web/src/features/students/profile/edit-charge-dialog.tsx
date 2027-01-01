@@ -21,7 +21,7 @@ type Props = {
   studentId: string;
   row: FinanceInstallmentRow;
   name: string;
-  edit: Exclude<ChargeEdit, { kind: "installment" }>;
+  edit: ChargeEdit;
   today: string;
   onClose: () => void;
 };

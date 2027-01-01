@@ -5,12 +5,9 @@ import {
   DollarSign,
   GraduationCap,
   Handshake,
-  Paperclip,
   Pencil,
   Receipt,
-  ReceiptText,
   Tag,
-  Trash2,
   type LucideIcon,
 } from "lucide-react";
 import { isNegotiableInstallment } from "@lazuli/domain";
@@ -20,7 +17,7 @@ import { businessDate, chargeLabel, installmentVm } from "~/features/installment
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
-import { chargeEdit, chargeRemoval, type ChargeEdit, type ChargeRemoval } from "./charge-rules";
+import { chargeEdit, type ChargeEdit } from "./charge-rules";
 import styles from "./student-charges.module.css";
 
 export type FinanceRow = FinanceInstallmentRow & { id: string };
@@ -35,12 +32,10 @@ export type ChargeHandlers = {
   bookInUse: (row: FinanceInstallmentRow) => boolean;
   onReceive: (row: FinanceInstallmentRow) => void;
   onNegotiate: (row: FinanceInstallmentRow) => void;
-  onReceipt: (row: FinanceInstallmentRow, options?: { attach: boolean }) => void;
   onEdit: (row: FinanceInstallmentRow, edit: ChargeEdit) => void;
-  onRemove: (row: FinanceInstallmentRow, removal: ChargeRemoval) => void;
 };
 
-export function chargeName(row: FinanceInstallmentRow): string {
+function chargeName(row: FinanceInstallmentRow): string {
   return row.material?.name ?? chargeLabel(row);
 }
 
@@ -186,11 +181,10 @@ function ChargeActions({
   row: FinanceRow;
   handlers: ChargeHandlers;
 }): ReactElement | null {
-  if (row.status === "PAID") return <ProofActions row={row} onReceipt={handlers.onReceipt} />;
+  if (row.status === "PAID") return null;
   if (row.collectibleBalanceCents <= 0) return null;
   const contractId = handlers.contractOf(row);
   const edit = chargeEdit(row, contractId);
-  const removal = chargeRemoval(row, contractId);
   const subject = chargeSubject(row);
   return (
     <div className={styles.rowActions}>
@@ -210,14 +204,6 @@ function ChargeActions({
           onClick={() => handlers.onEdit(row, edit)}
         />
       )}
-      {removal && (
-        <IconAction
-          icon={<Trash2 aria-hidden="true" />}
-          label={formatMessage(copyPt.formatDelete, subject)}
-          hint={copyPt.delete}
-          onClick={() => handlers.onRemove(row, removal)}
-        />
-      )}
       <Button
         size="sm"
         variant={row.installmentId === handlers.priorityId ? "primary" : "secondary"}
@@ -225,47 +211,6 @@ function ChargeActions({
         onClick={() => handlers.onReceive(row)}
       >
         <DollarSign aria-hidden="true" /> {copyPt.receive}
-      </Button>
-    </div>
-  );
-}
-
-function ProofActions({
-  row,
-  onReceipt,
-}: {
-  row: FinanceRow;
-  onReceipt: ChargeHandlers["onReceipt"];
-}): ReactElement {
-  const subject = chargeSubject(row);
-  if (row.hasProof)
-    return (
-      <div className={styles.rowActions}>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={formatMessage(copyPt.formatViewProofOfPayment, subject)}
-          onClick={() => onReceipt(row)}
-        >
-          <ReceiptText aria-hidden="true" /> {copyPt.seeProof}
-        </Button>
-      </div>
-    );
-  return (
-    <div className={styles.rowActions}>
-      <IconAction
-        icon={<Paperclip aria-hidden="true" />}
-        label={formatMessage(copyPt.formatPayAttachProofOf, subject)}
-        hint={copyPt.attachProof}
-        onClick={() => onReceipt(row, { attach: true })}
-      />
-      <Button
-        size="sm"
-        variant="text"
-        aria-label={formatMessage(copyPt.formatReceiptDetails, subject)}
-        onClick={() => onReceipt(row)}
-      >
-        {copyPt.details}
       </Button>
     </div>
   );
