@@ -51,7 +51,8 @@ void it("opens one contract form with named controls, native calendars and share
   }
   await settle(() => press(copyPt.tuitionPayments));
   const monthly = form.querySelector<HTMLInputElement>('input[name="monthlyAmount"]');
-  assert.ok(monthly?.hasAttribute("data-currency-input"));
+  assert.ok(monthly);
+  assert.ok(monthly.hasAttribute("data-currency-input"));
   assert.ok(monthly.placeholder);
   assert.equal(monthly.autocomplete, "off");
 });
