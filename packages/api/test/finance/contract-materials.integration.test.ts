@@ -1626,3 +1626,49 @@ void it("sells a book due outside the term at creation and later on a terminated
     assert.deepEqual(await dueDates(), ["2031-01-10", "2031-02-10"]);
   });
 });
+
+void it("checks the minimum and keeps spare cents on the last automatic book receivable", async () => {
+  await scenario(async (tx, { stageId, values }) => {
+    const service = finance(tx, ADMIN.id);
+    const settings = await service.readMaterialPrice();
+    assert.ok(settings);
+    const book = (
+      priceOverrideCents: number,
+    ): Parameters<typeof service.createMonthlyContract>[0] => ({
+      ...values,
+      commandId: randomUUID(),
+      durationMonths: 12,
+      books: [
+        {
+          stageId,
+          acquisitionSemester: null,
+          acquisition: {
+            stageIds: [stageId],
+            category: "ADULT",
+            payment: "CASH",
+            installmentCount: 1,
+            quoteVersion: settings.adult.version,
+            expectedTotalCents: settings.adult.cashCents,
+            priceOverrideCents,
+            firstDueDate: "2026-01-31",
+            schedule: [
+              { externalInstallments: 1 },
+              { externalInstallments: 1 },
+              { externalInstallments: 1 },
+            ],
+          },
+        },
+      ],
+    });
+    await assert.rejects(service.createMonthlyContract(book(2)), /pelo menos um centavo/);
+    const contract = await service.createMonthlyContract(book(101));
+    const lines = await tx.installment.findMany({
+      where: { order: { contractId: contract.id, kind: "MATERIAL" } },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    assert.deepEqual(
+      lines.map((line) => line.amountCents),
+      [33, 33, 35],
+    );
+  });
+});

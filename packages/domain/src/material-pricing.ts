@@ -1,3 +1,4 @@
+import { installmentAmounts } from "./installment-amounts.js";
 import { priceAfterDiscountCents } from "./monthly-contract.js";
 
 export const INITIAL_MATERIAL_PRICING = {
@@ -171,12 +172,7 @@ export function materialInstallmentPlan(
       "Informe uma quantidade de parcelas que mantenha pelo menos R$ 0,01 por parcela.",
     );
   }
-  const installmentCents = Math.floor(totalCents / installmentCount);
-  return {
-    installmentCount,
-    installmentCents,
-    lastInstallmentCents: totalCents - installmentCents * (installmentCount - 1),
-  };
+  return { installmentCount, ...installmentAmounts(totalCents, installmentCount) };
 }
 
 /** The agreed card total includes the global fee; the school receives the cash price once. */

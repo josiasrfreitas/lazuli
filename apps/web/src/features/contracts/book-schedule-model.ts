@@ -1,5 +1,9 @@
 import copyPt from "../../i18n/pt";
-import { addCalendarMonths, materialFinalPriceQuote } from "@lazuli/domain";
+import {
+  addCalendarMonths,
+  materialFinalPriceQuote,
+  splitPrincipal as evenAmounts,
+} from "@lazuli/domain";
 import type { ContractMaterialInput } from "@lazuli/validators";
 import { bookQuote } from "./book-agreement";
 
@@ -40,13 +44,7 @@ export type ScheduleLineView = {
   totalCents: number | null;
 };
 
-/** Even split in centavos; the remainder goes to the last receivable. */
-export function evenAmounts(netCents: number, count: number): number[] {
-  const unit = Math.floor(netCents / count);
-  return Array.from({ length: count }, (_slot, index) =>
-    index === count - 1 ? netCents - unit * index : unit,
-  );
-}
+export { splitPrincipal as evenAmounts } from "@lazuli/domain";
 
 export function hasCustomAmounts(schedule: readonly ScheduleLine[]): boolean {
   return schedule.length > 0 && schedule.every((line) => line.amountCents !== undefined);
