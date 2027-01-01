@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db } from "@lazuli/db";
-import { scenario, type Scene } from "../support/restructure-scenario.js";
+import {
+  accountOf,
+  chargeStatus,
+  isCoveredByCredit,
+  owedToday,
+} from "@lazuli/domain/student-ledger";
+import { siblingsFixture } from "../support/termination-fixture.js";
+import { receive, scenario, type Scene } from "../support/restructure-scenario.js";
 
 const DUE = "2025-12-10";
 const now = new Date("2026-03-17T15:00:00Z");
@@ -199,5 +206,176 @@ void test("the filters of the book to choose and of who renews keep exactly the 
     assert.ok(!filled.flat().includes(waiting));
     // Ended, there is nothing left to choose.
     assert.deepEqual(await told(new Date("2027-02-01T15:00:00Z")), [[], [], [], []]);
+  });
+});
+
+void test("renewal includes day 60 and excludes day 61 on the list and the student summary", async () => {
+  await scenario(base, async ({ tx, contractId, service }) => {
+    const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+    for (const [date, expected] of [
+      ["2026-10-31", []],
+      ["2026-11-01", [contractId]],
+    ] as const) {
+      const moment = new Date(date + "T15:00:00Z");
+      const options = { page: 1, now: moment, studentId };
+      const summary = await service.studentSummary({ studentId, now: moment });
+      const all = await service.listEnrollments(options);
+      const filtered = await service.listEnrollments({ ...options, missing: "RENEWAL" });
+      assert.deepEqual(
+        summary.pendingRenewals.map(({ id }) => id),
+        expected,
+      );
+      assert.deepEqual(
+        all.rows.map((row) => [row.id, row.renewalPending]),
+        [[contractId, expected.length > 0]],
+      );
+      assert.equal(filtered.total, expected.length);
+      assert.deepEqual(
+        filtered.rows.map(({ id }) => id),
+        expected,
+      );
+    }
+  });
+});
+
+void test("paginates students without splitting their separate registrations", async () => {
+  await scenario(base, async (scene) => {
+    const first = await newStudent(scene, "Paginação um");
+    const second = await newStudent(scene, "Paginação dois");
+    const earlier = await registration(scene, {
+      studentId: first,
+      startsOn: "2026-01-01",
+      endsOn: "2026-05-31",
+    });
+    const later = await registration(scene, {
+      studentId: first,
+      startsOn: "2026-07-01",
+      endsOn: "2026-12-31",
+    });
+    const other = await registration(scene, {
+      studentId: second,
+      startsOn: "2026-01-01",
+      endsOn: "2026-06-30",
+    });
+    for (const [page, studentId, expected] of [
+      [1, first, [later, earlier]],
+      [2, second, [other]],
+    ] as const) {
+      const list = await scene.service.listEnrollments({
+        page,
+        pageSize: 1,
+        query: "Paginação",
+        missing: "CONTRACT",
+        now,
+      });
+      const ledger = await scene.service.studentLedger({ studentId, now });
+      assert.equal(list.total, 2);
+      assert.deepEqual(
+        list.rows.map((row) => row.id),
+        expected,
+      );
+      assert.deepEqual(
+        list.rows.map((row) => row.enrollment?.id).toSorted(),
+        ledger.enrollments.map((row) => row.id).toSorted(),
+      );
+    }
+  });
+});
+
+void test("a class already on the sheet is not missing before the link is saved", async () => {
+  await scenario(base, async ({ tx, service, contractId }) => {
+    const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+    const { classId } = await siblingsFixture(tx);
+    const stay = await tx.enrollment.create({
+      data: { studentId, classId, entryDate: day("2026-01-05") },
+    });
+    const ledger = await service.studentLedger({ studentId, now });
+    const all = await service.listEnrollments({ studentId, page: 1, now });
+    assert.equal(all.total, 1);
+    assert.deepEqual(
+      ledger.enrollments[0]?.classes.map(({ id }) => id),
+      [stay.id],
+    );
+    assert.deepEqual(
+      all.rows.map((row) => [row.id, row.enrollment?.classes]),
+      [[contractId, ledger.enrollments[0]?.classes]],
+    );
+    const missing = await service.listEnrollments({ studentId, page: 1, now, missing: "CLASS" });
+    assert.equal(missing.total, 0);
+    assert.deepEqual(missing.rows, []);
+    assert.equal(await tx.registrationEnrollment.count({ where: { enrollmentId: stay.id } }), 0);
+  });
+});
+
+void test("a past due installment covered entirely by credit owes nothing on the sheet and list", async () => {
+  await scenario(
+    {
+      ...base,
+      lines: [
+        [DUE, 5000],
+        ["2026-01-10", 3000],
+      ],
+    },
+    async ({ tx, service, payerId, contractId, ids: lines }) => {
+      const [source, target] = lines;
+      assert.ok(source && target);
+      const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+      await tx.paymentEntry.create({
+        data: {
+          payerId,
+          date: day(DUE),
+          method: "PIX",
+          amountCents: 8000,
+          allocations: {
+            create: [
+              { installmentId: source, amountCents: 5000 },
+              { installmentId: target, creditFromId: source, amountCents: 3000 },
+            ],
+          },
+        },
+      });
+      const ledger = await service.studentLedger({ studentId, now });
+      const charge = ledger.charges.find((row) => row.id === target);
+      assert.ok(charge);
+      assert.ok(isCoveredByCredit(accountOf(ledger, charge)));
+      const owed = ledger.charges.reduce(
+        (sum, row) => sum + owedToday(accountOf(ledger, row), ledger.today),
+        0,
+      );
+      assert.equal(owed, 0);
+      const options = { now, page: 1, studentId };
+      const paid = await service.listEnrollments({ ...options, status: "QUITADO" });
+      assert.equal(paid.total, 1);
+      assert.deepEqual(
+        paid.rows.map((row) => [row.id, row.status, row.overdueTodayCents]),
+        [[contractId, "QUITADO", owed]],
+      );
+      const late = await service.listEnrollments({ ...options, status: "INADIMPLENTE" });
+      assert.equal(late.total, 0);
+      assert.deepEqual(late.rows, []);
+    },
+  );
+});
+
+void test("the list includes the balance still owed today after a partial receipt", async () => {
+  await scenario({ ...base, lines: [[DUE, 30_000]] }, async (scene) => {
+    const { tx, contractId, service } = scene;
+    const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+    const [id] = scene.ids;
+    assert.ok(id);
+    await receive(scene, { id, date: DUE, cents: 10_000 });
+    const ledger = await service.studentLedger({ studentId, now });
+    const charge = ledger.charges.find((row) => row.id === id);
+    assert.ok(charge);
+    const account = accountOf(ledger, charge);
+    assert.equal(chargeStatus(account, ledger.today), "partial");
+    const owed = owedToday(account, ledger.today);
+    assert.ok(owed > 20_000);
+    const late = await service.listEnrollments({ page: 1, now, studentId, status: "INADIMPLENTE" });
+    assert.equal(late.total, 1);
+    assert.deepEqual(
+      late.rows.map((row) => [row.id, row.status, row.overdueTodayCents]),
+      [[contractId, "INADIMPLENTE", owed]],
+    );
   });
 });
