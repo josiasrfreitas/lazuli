@@ -96,13 +96,20 @@ export async function pendingSource(
 }
 
 export async function readQueue(scope: Scope, key: PendingKey): Promise<PendingGroup> {
-  const { database, now, take } = scope;
+  const { database, now, staffUser, take } = scope;
   if (key === "formation") return formation(scope);
   if (key === "lessons") return lessons(scope);
   if (key === "overdue") return overdue(scope);
   return preview(
     { take, key },
-    await readHomePending(database, { kind: key, now, page: 1, pageSize: take, period: "all" }),
+    await readHomePending(database, {
+      kind: key,
+      staffUserId: staffUser.id,
+      now,
+      page: 1,
+      pageSize: take,
+      period: "all",
+    }),
   );
 }
 export function readPendingWork(ctx: Context & { staffUser: StaffUser }): Promise<PendingGroup[]> {

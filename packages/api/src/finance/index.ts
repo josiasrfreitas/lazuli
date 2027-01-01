@@ -122,6 +122,7 @@ import { paymentReversalOptions, reversePayment } from "./internal/payment-rever
 import { readSettings, saveSettings, readMaterialPrice } from "./internal/settings.js";
 import type { FinanceDatabase } from "./internal/shared.js";
 import { overdueStudents } from "./internal/overdue-students.js";
+import { readMaterialQueue, readRenewalQueue, type QueuePage } from "./internal/pending-queues.js";
 import { studentOverdueTotals, type StudentOverdueTotal } from "./internal/student-balances.js";
 import type { Payer } from "@lazuli/db";
 import type { ReceivablesSnapshot } from "@lazuli/domain";
@@ -229,10 +230,12 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
 
 function dashboardFinance(
   db: FinanceDatabase,
-): Pick<FinanceModule, "analytics" | "overdueStudents"> {
+): Pick<FinanceModule, "analytics" | "overdueStudents" | "renewalQueue" | "materialQueue"> {
   return {
     analytics: (values) => readAnalytics(db, values),
     overdueStudents: (now) => overdueStudents(db, now),
+    renewalQueue: (page) => readRenewalQueue(db, page),
+    materialQueue: (page) => readMaterialQueue(db, page),
   };
 }
 
@@ -534,6 +537,8 @@ export interface FinanceModule
   overdueList: (now: Date) => Promise<OverdueListResult>;
   /** What each student owes inside contracts, with the facts the dashboard shows beside it. */
   overdueStudents: (now: Date) => ReturnType<typeof overdueStudents>;
+  renewalQueue: (page: QueuePage) => ReturnType<typeof readRenewalQueue>;
+  materialQueue: (page: QueuePage) => ReturnType<typeof readMaterialQueue>;
   installments: (
     values: z.infer<typeof financeInstallmentsInputSchema>,
     now: Date,

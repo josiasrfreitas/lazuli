@@ -2,9 +2,7 @@ import { readHealthPending } from "./home-health.js";
 import { readOccurrencePending } from "./home-occurrences.js";
 import { readPlanningPending } from "./home-planning.js";
 import { adultCutoffDateOnly } from "../students/date-rules.js";
-import { pendingRenewalWhere } from "../finance/internal/renewal-pending.js";
-import { Prisma as SQL } from "@lazuli/db/prisma";
-import { upcomingMaterial } from "../finance/internal/upcoming-material.js";
+import { finance } from "../finance/index.js";
 import type { Prisma, TransactionClient } from "@lazuli/db";
 import { pendingClassRecordCutoff as pendingRecordCutoff } from "../class-records/pending-policy.js";
 import {
@@ -34,6 +32,8 @@ import {
 type Database = TransactionClient;
 type Scope = {
   kind: HomeGroupKind;
+  /** Who is reading, for the queues that belong to finance. */
+  staffUserId: string;
   now: Date;
   page: number;
   pageSize?: number;
@@ -108,35 +108,10 @@ async function readOtherGroup(
       return appointmentPage(database, { now: input.now, page, period: input.period });
     }
     case "materials": {
-      const rows = await database.$queryRaw<
-        Array<{ id: string | null; name: string; book: string; total: bigint }>
-      >(SQL.sql`
-        WITH params AS (SELECT ${saoPauloDateOnly(input.now)}::date AS today), needs AS (
-          SELECT s.id,s.full_name AS name,book.name AS book FROM "Student" s CROSS JOIN params
-          CROSS JOIN LATERAL (${upcomingMaterial(SQL.sql`s.id`)}) book WHERE s.deleted_at IS NULL AND s.status='ACTIVE'
-        ) SELECT page.*, totals.total FROM (SELECT count(*) AS total FROM needs) totals LEFT JOIN LATERAL
-          (SELECT * FROM needs ORDER BY name,id LIMIT ${page.take} OFFSET ${page.skip}) page ON true ORDER BY page.name,page.id
-      `);
-      return {
-        total: Number(rows[0]?.total ?? 0),
-        items: rows.flatMap((row) =>
-          row.id
-            ? [
-                linkItem({
-                  id: row.id,
-                  title: row.name,
-                  detail: row.book,
-                  pending: { studentId: row.id },
-                  date: null,
-                  href: `/alunos/${row.id}?secao=financeiro&material=1&voltar=%2F`,
-                }),
-              ]
-            : [],
-        ),
-      };
+      return materialPage(database, input);
     }
     case "renewals": {
-      return renewalPage(database, { now: input.now, page });
+      return renewalPage(database, input);
     }
     case "semester": {
       return readSemesterPending(database, { now: input.now, ...page });
@@ -533,29 +508,41 @@ async function appointmentPage(
 }
 async function renewalPage(
   database: Database,
-  { now, page }: { now: Date; page: Page },
+  { staffUserId, now, pagination }: Scope & { pagination: Page },
 ): Promise<Result> {
-  const today = saoPauloDateOnly(now);
-  const where = pendingRenewalWhere(today);
-  const [total, rows] = await Promise.all([
-    database.contract.count({ where }),
-    database.contract.findMany({
-      where,
-      ...page,
-      orderBy: [{ endsOn: "asc" }, { id: "asc" }],
-      select: { id: true, studentId: true, endsOn: true, student: { select: { fullName: true } } },
-    }),
-  ]);
+  const { total, rows } = await finance(database, staffUserId).renewalQueue({ now, ...pagination });
   return {
     total,
     items: rows.map((row) =>
       linkItem({
-        id: row.id,
+        id: row.contractId,
         pending: { studentId: row.studentId },
-        title: row.student.fullName,
+        title: row.studentName,
         detail: "Conversar sobre a continuidade do contrato",
-        href: `/alunos/${row.studentId}?secao=financeiro&renovarContrato=${row.id}&voltar=%2F`,
+        href: `/alunos/${row.studentId}?secao=financeiro&renovarContrato=${row.contractId}&voltar=%2F`,
         date: row.endsOn ? dateOnly(row.endsOn) : null,
+      }),
+    ),
+  };
+}
+async function materialPage(
+  database: Database,
+  { staffUserId, now, pagination }: Scope & { pagination: Page },
+): Promise<Result> {
+  const { total, rows } = await finance(database, staffUserId).materialQueue({
+    now,
+    ...pagination,
+  });
+  return {
+    total,
+    items: rows.map((row) =>
+      linkItem({
+        id: row.studentId,
+        title: row.studentName,
+        detail: row.book,
+        pending: { studentId: row.studentId },
+        date: null,
+        href: `/alunos/${row.studentId}?secao=financeiro&material=1&voltar=%2F`,
       }),
     ),
   };

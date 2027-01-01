@@ -97,7 +97,11 @@ export const dashboardRouter = router({
     .query(({ ctx, input }) => {
       const capability = homeGroupCapability(input.kind);
       if (capability) assertCapability(ctx.staffUser, capability);
-      return readHomePending(ctx.db, { ...input, now: ctx.now ?? new Date() });
+      return readHomePending(ctx.db, {
+        ...input,
+        staffUserId: ctx.staffUser.id,
+        now: ctx.now ?? new Date(),
+      });
     }),
   pendingLessons: teacherPerformanceProcedure.query(({ ctx }) =>
     readPendingLessons(ctx.db, ctx.now ?? new Date()),
