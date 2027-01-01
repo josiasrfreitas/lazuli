@@ -165,6 +165,22 @@ void test("not charging and deleting say what each leaves, before anything is wr
   assert.equal(sent[1]!.charges.put[0]?.canceled, false);
 });
 
+void test("removes a fee with its reason and the ledger version that was seen", async () => {
+  const fee = tuition(2, { due: "2027-01-11", kind: "ENROLLMENT_FEE" });
+  const ledger = studentLedger([fee]);
+  const { sent, read, answer } = saving(ledger);
+  await openPage(read, { onWrite: answer });
+  await openCharge("11/01/2027", "Mudar a cobrança");
+  await settle(() => press("Excluir"));
+  assert.equal(submit().disabled, true);
+  await fill("Motivo", "Lançada por engano");
+  await settle(() => submit().click());
+  await waitFor("the removal", () => sent.length === 1);
+  assert.deepEqual(sent[0]!.charges.remove, [fee.id]);
+  assert.equal(sent[0]!.version, ledger.version);
+  assert.match(sent[0]!.text, /Lançada por engano/u);
+});
+
 void test("a charge with money in stays active, and deleting it takes the money along", async () => {
   const partial = tuition(2, {
     due: "2027-01-11",
