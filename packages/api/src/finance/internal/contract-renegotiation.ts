@@ -5,7 +5,7 @@ import type {
   ContractRenegotiationPreview,
 } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
-import { confirmOnce } from "./confirmed-command.js";
+import { claimCommand } from "./confirmed-command.js";
 import { lockInstallments } from "./payment-store.js";
 import { loadSettlementItems, settlementLine, type SettlementItem } from "./settlement-data.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -186,33 +186,25 @@ export async function previewContractRenegotiation(
   };
 }
 
-type Confirmation = {
+export async function confirmContractRenegotiation(input: {
   database: FinanceDatabase;
   values: ContractRenegotiationConfirm;
   actor: { id: string; name: string };
   now: Date;
-};
-
-export function confirmContractRenegotiation(input: Confirmation): Promise<RenegotiationResult> {
-  const { database, values } = input;
-  return confirmOnce(database, {
+}): Promise<RenegotiationResult> {
+  const { database, values, actor, now } = input;
+  const { fingerprint, previous } = await claimCommand(database, {
     values,
     find: () =>
       database.contractRenegotiation.findUnique({ where: { commandId: values.commandId } }),
-    replay: (previous) => ({
+    reused: "Esta confirmação já foi usada para outra renegociação.",
+  });
+  if (previous)
+    return {
       contractId: previous.contractId,
       reductionCents: previous.reductionCents,
       count: previous.installmentCount,
-    }),
-    reused: "Esta confirmação já foi usada para outra renegociação.",
-    run: (fingerprint) => renegotiate(input, fingerprint),
-  });
-}
-
-async function renegotiate(
-  { database, values, actor, now }: Confirmation,
-  fingerprint: string,
-): Promise<RenegotiationResult> {
+    };
   await database.$queryRaw`SELECT id FROM "Contract" WHERE id = ${values.contractId}::uuid FOR UPDATE`;
   await lockInstallments(database, values.installmentIds.toSorted());
   const preview = await previewContractRenegotiation(database, { values, now });
