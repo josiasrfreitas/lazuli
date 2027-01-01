@@ -611,7 +611,7 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
     "keeps paid and cancelled situations distinct",
     statusFilterRespectsPaymentAndCancellation,
   );
-  void it("validates a contractual payment at São Paulo midnight using the request clock", async (t) => {
+  void it("validates a contractual payment at São Paulo midnight using the request clock", async (context) => {
     const { payer, values } = await fixture();
     const contract = await db.$transaction((tx) =>
       finance(tx, ADMIN.id).createMonthlyContract(values),
@@ -630,13 +630,13 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
     };
     const beforeMidnight = new Date("2026-04-01T02:59:00Z");
     const afterMidnight = new Date("2026-04-01T03:01:00Z");
-    t.mock.timers.enable({ apis: ["Date"], now: afterMidnight });
+    context.mock.timers.enable({ apis: ["Date"], now: afterMidnight });
     await assert.rejects(
       createCaller(contextFor(ADMIN, beforeMidnight)).finance.registerPayment(payment),
       { code: "BAD_REQUEST", message: "Data futura não é permitida." },
     );
     assert.equal(await db.paymentEntry.count({ where: { payerId: payer.id } }), 0);
-    t.mock.timers.setTime(beforeMidnight.getTime());
+    context.mock.timers.setTime(beforeMidnight.getTime());
     const result = await createCaller(contextFor(ADMIN, afterMidnight)).finance.registerPayment(
       payment,
     );
