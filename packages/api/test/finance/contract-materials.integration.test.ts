@@ -732,6 +732,8 @@ for (const scheduleType of ["REGULAR", "PERSONALIZED"] as const) {
           now: NOW,
         });
         assert.deepEqual(repeating.materialNeeds, []);
+        const books = await service.studentBooks({ studentId: values.studentId, now: NOW });
+        assert.equal(books.suggestedStageId, null);
         await tx.semesterPlacement.update({
           where: { id: advance.id },
           data: { stageId: next.id },
