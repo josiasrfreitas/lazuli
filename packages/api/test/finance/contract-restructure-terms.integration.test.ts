@@ -129,3 +129,25 @@ void test("a term may enter a renewal that already exists, with a notice, and be
     },
   );
 });
+
+void test("changing the base tuition to the exact floor does not warn", async () => {
+  await scenario({ lines: [["2026-02-10", 235_000]] }, async (scene) => {
+    await scene.tx.contract.update({
+      where: { id: scene.contractId },
+      data: {
+        monthlyAmountCents: 235_000,
+        baseMonthlyAmountCents: 235_000,
+        tuitionCeilingCents: 235_000,
+        maximumDiscountPct: 8.04,
+      },
+    });
+    const preview = (baseMonthlyAmountCents: number): ReturnType<typeof scene.preview> =>
+      scene.preview([{ type: "SET_TERMS", scope: "UPCOMING", terms: { baseMonthlyAmountCents } }]);
+    const atFloor = await preview(216_106);
+    const below = await preview(216_105);
+    assert.deepEqual(atFloor.warnings, []);
+    assert.deepEqual(below.warnings, [
+      { code: "BELOW_FLOOR", baseCents: 216_105, floorCents: 216_106 },
+    ]);
+  });
+});
