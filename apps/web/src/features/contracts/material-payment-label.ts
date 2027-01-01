@@ -4,13 +4,21 @@ import { materialInstallmentPlan } from "@lazuli/domain";
 import { formatBRLFromCents as money } from "~/lib/format";
 
 export function materialPaymentLabel(totalCents: number, count: number): string {
-  const plan = materialInstallmentPlan(totalCents, count);
-  return plan.installmentCents === plan.lastInstallmentCents
-    ? `${count} × ${money(plan.installmentCents)}`
+  return installmentsLabel(count, materialInstallmentPlan(totalCents, count));
+}
+
+/** Writes amounts already divided, so it accepts a plan that is still being typed. */
+export function installmentsLabel(
+  count: number,
+  amounts: { installmentCents: number; lastInstallmentCents: number },
+): string {
+  const { installmentCents, lastInstallmentCents } = amounts;
+  return installmentCents === lastInstallmentCents
+    ? `${count} × ${money(installmentCents)}`
     : formatMessage(
         copyPt.format1,
         count - 1,
-        money(plan.installmentCents),
-        money(plan.lastInstallmentCents),
+        money(installmentCents),
+        money(lastInstallmentCents),
       );
 }

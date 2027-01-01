@@ -1,7 +1,7 @@
 import type { RouterOutputs } from "@lazuli/api";
 import { materialDueDatesInPeriod, type ContractMaterialInput } from "@lazuli/validators";
 
-import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
+import { formatDateOnlyBR } from "~/lib/format";
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { bookQuote } from "../book-agreement";
@@ -21,6 +21,7 @@ import {
   type ScheduleLine,
   type ScheduleLineView,
 } from "../book-schedule-model";
+import { installmentsLabel } from "../material-payment-label";
 
 /**
  * The books of a contract that is still being written, one line per book. Every book becomes a
@@ -262,7 +263,15 @@ export function splitLabel(
     );
   return custom
     ? formatMessage(copyPt.formatOfDifferentAmounts, lines.length)
-    : `${lines.length} × ${money(lines[0]?.netCents ?? 0)}`;
+    : evenSplitLabel(lines);
+}
+
+/** An even split leaves the odd cents in the last installment. */
+function evenSplitLabel(lines: readonly ScheduleLineView[]): string {
+  return installmentsLabel(lines.length, {
+    installmentCents: lines[0]?.netCents ?? 0,
+    lastInstallmentCents: lines.at(-1)?.netCents ?? 0,
+  });
 }
 
 export function parseBooks(serialized: string | undefined): ContractBook[] {
