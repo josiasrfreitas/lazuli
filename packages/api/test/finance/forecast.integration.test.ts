@@ -303,3 +303,107 @@ void it("aggregates multiple entries by installment and returns zero for an empt
     (error) => error === rollback,
   );
 });
+
+async function reverseReceipt(tx: TransactionClient, installmentId: string): Promise<void> {
+  const allocation = await tx.paymentAllocation.findFirstOrThrow({ where: { installmentId } });
+  await tx.paymentReversal.create({
+    data: {
+      paymentEntryId: allocation.paymentEntryId,
+      commandId: crypto.randomUUID(),
+      commandFingerprint: "forecast",
+      kind: "CANCELLATION",
+      reason: "Estorno de teste",
+      occurredOn: NOW,
+      amountCents: allocation.amountCents,
+      createdById: ADMIN.id,
+      allocations: {
+        create: { paymentAllocationId: allocation.id, amountCents: allocation.amountCents },
+      },
+    },
+  });
+}
+
+void it("matches the automatic price and forecast balance after changes to terms and receipts", async () => {
+  await ensureAdminUser();
+  const rollback = new Error("rollback forecast terms");
+  await assert.rejects(
+    db.$transaction(async (tx) => {
+      const { id: payerId } = await tx.payer.create({ data: { name: "Previsão" } });
+      const { id: studentId } = await tx.student.create({ data: { fullName: "Teste" } });
+      const create = (): Promise<string> =>
+        createInstallment(tx, { scenario: {}, people: { payerId, studentId } });
+      const fixed = await create();
+      await tx.installmentAdjustment.create({
+        data: {
+          installmentId: fixed,
+          type: "DISCOUNT",
+          role: "FIXED_DISCOUNT",
+          amountCents: -1000,
+          reason: "Fixo",
+        },
+      });
+      const fee = await create();
+      await tx.installmentAdjustment.create({
+        data: { installmentId: fee, type: "LATE_FEE", amountCents: 500, effectiveDate: NOW },
+      });
+      await recordEvents(tx, { scenario: { paid: 2000 }, payerId, installmentId: fee });
+      const reversed = await create();
+      await recordEvents(tx, { scenario: { paid: 8001 }, payerId, installmentId: reversed });
+      await reverseReceipt(tx, reversed);
+      const own = await create();
+      await recordEvents(tx, { scenario: { fixed: true }, payerId, installmentId: own });
+      await tx.installmentAdjustment.updateMany({
+        where: { installmentId: own },
+        data: { deletedAt: NOW },
+      });
+      await tx.installment.update({
+        where: { id: own },
+        data: {
+          agreedTerms: {
+            interestRatePctMonthly: null,
+            punctualityDiscountPct: 10,
+            fixedLateFeeCents: null,
+          },
+        },
+      });
+      const rows = await forecastQuery({
+        kysely: tx.$kysely,
+        businessDate: TODAY,
+        search: undefined,
+        payerId,
+      })
+        .selectFrom("forecast")
+        .select([
+          "installmentId",
+          "onTimeAmountCents",
+          "forecastCents",
+          forecastBalance.as("balance"),
+        ])
+        .execute();
+      for (const facts of [
+        { id: fixed, nominal: 9001, rate: 20, paid: 0, charge: 0, price: 7201 },
+        { id: fee, nominal: NOMINAL_CENTS, rate: 20, paid: 2000, charge: 500, price: null },
+        { id: reversed, nominal: NOMINAL_CENTS, rate: 20, paid: 0, charge: 0, price: 8001 },
+        { id: own, nominal: NOMINAL_CENTS, rate: 10, paid: 0, charge: 0, price: 9001 },
+      ]) {
+        const quote = quoteSettlement({
+          nominalCents: facts.nominal,
+          terms: { dueDate: DUE_DATE, monthlyPct: 0, discountPct: facts.rate },
+          effectiveDate: TODAY,
+          payments: facts.paid ? [{ date: TODAY, amountCents: facts.paid }] : [],
+          principalAdjustments: [],
+          postedInterestCents: 0,
+          chargeAdjustments: facts.charge ? [{ date: TODAY, amountCents: facts.charge }] : [],
+        });
+        const row = rows.find(({ installmentId }) => installmentId === facts.id);
+        assert.ok(row);
+        assert.equal(row.onTimeAmountCents, facts.price);
+        const balance = quote.settlementCents - quote.outstandingChargesCents;
+        assert.equal(row.forecastCents, facts.paid + balance);
+        assert.equal(row.balance, balance);
+      }
+      throw rollback;
+    }),
+    (error) => error === rollback,
+  );
+});
