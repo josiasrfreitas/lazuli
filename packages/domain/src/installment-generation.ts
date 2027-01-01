@@ -87,7 +87,7 @@ export function generateInstallments(input: {
   return amounts.map((amountCents, index) => ({
     sequenceNumber: index + 1,
     amountCents,
-    dueDate: addCalendarMonths(firstDueDate, index),
+    dueDate: addCalendarMonths(firstDueDate, { months: index, day: input.dueDay }),
   }));
 }
 
