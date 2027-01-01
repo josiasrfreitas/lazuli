@@ -68,13 +68,14 @@ async function granted(work: (input: Granted) => Promise<void>): Promise<void> {
       contractId,
       studentId,
       preview,
-      confirm: async (operations, version) => {
+      confirm: async (operations, seen) => {
+        const { version } = seen === undefined ? await preview(operations) : { version: seen };
         await service.confirmContractRestructure({
           ...actor,
           values: {
             contractId,
             operations,
-            version: version ?? (await preview(operations)).version,
+            version,
             commandId: randomUUID(),
             reason,
           },
@@ -82,7 +83,7 @@ async function granted(work: (input: Granted) => Promise<void>): Promise<void> {
       },
       read: async () => {
         const { rows } = await service.listEnrollments({ page: 1, now, studentId });
-        const [listed] = rows.filter((row) => row.contractId === contractId);
+        const listed = rows.find((row) => row.contractId === contractId);
         assert.ok(listed);
         const { scholarshipPct, monthlyAmountCents } = await service.readContract(contractId, now);
         assert.equal(listed.scholarshipPct, scholarshipPct);
