@@ -15,7 +15,7 @@ import {
   type ReopenedMembership,
 } from "../../enrollment/reopen.js";
 import { returningSeats, type FullClass } from "../../enrollment/returning-seats.js";
-import { badRequest, notFound } from "../../trpc/errors.js";
+import { badRequest, conflict, notFound } from "../../trpc/errors.js";
 import { lockContract } from "./contract-termination.js";
 import { remainingAllocationCents } from "./payment-net.js";
 import { lockInstallments } from "./payment-store.js";
@@ -30,6 +30,8 @@ type StudentStatus = z.infer<typeof studentStatusSchema>;
 
 export type TerminationUndoReview = {
   contractId: string;
+  /** Which ending this is about: a contract can end, come back and end again. */
+  terminationId: string;
   studentId: string;
   studentName: string;
   kind: ContractEndingKind;
@@ -57,7 +59,10 @@ type Plan = {
   memberships: ReopenedMembership[];
   movements: Awaited<ReturnType<typeof cancelledMovements>>;
 };
-type EndedContract = Prisma.ContractGetPayload<Record<string, never>> & { terminatedAt: Date };
+type EndedContract = Prisma.ContractGetPayload<Record<string, never>> & {
+  terminatedAt: Date;
+  terminationCommandId: string;
+};
 
 export async function reviewTerminationUndo(
   database: FinanceDatabase,
@@ -77,6 +82,10 @@ export async function undoContractTermination(input: {
 }): Promise<TerminationUndoReview> {
   const { database, values, staffUserId, now } = input;
   const contract = endedContract(await lockContract(database, values.contractId));
+  if (contract.terminationCommandId !== values.terminationId)
+    throw conflict(
+      "O encerramento que você conferiu já foi desfeito e o contrato foi encerrado de novo. Confira de novo o que volta antes de desfazer.",
+    );
   await lockCharges(database, contract);
   const { review, snapshot, installmentIds, memberships, movements } = await planUndo(database, {
     contract,
@@ -134,8 +143,9 @@ function endedContract(
   contract: Prisma.ContractGetPayload<Record<string, never>> | null,
 ): EndedContract {
   if (!contract || contract.deletedAt) throw notFound("Contrato não encontrado.");
-  if (!contract.terminatedAt) throw badRequest("Este contrato não está encerrado.");
-  return { ...contract, terminatedAt: contract.terminatedAt };
+  const { terminatedAt, terminationCommandId } = contract;
+  if (!terminatedAt || !terminationCommandId) throw badRequest("Este contrato não está encerrado.");
+  return { ...contract, terminatedAt, terminationCommandId };
 }
 
 /** No payment may reach the settlement, nor the tuition being reopened, meanwhile. */
@@ -183,6 +193,7 @@ async function planUndo(
     movements,
     review: {
       contractId: contract.id,
+      terminationId: contract.terminationCommandId,
       studentId,
       studentName: student.fullName,
       kind: terminationKind(contract.terminationSnapshot),

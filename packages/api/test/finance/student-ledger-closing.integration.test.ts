@@ -1146,7 +1146,9 @@ void test("an ending from the older screen shows where it was made, and is undon
         kind: "WITHDRAWAL",
       },
     ]);
-    await service.undoTermination({ contractId: school.contractId }, now);
+    const { contractId } = school;
+    const { terminationId } = await service.reviewTerminationUndo(contractId, now);
+    await service.undoTermination({ contractId, terminationId }, now);
     await page.reload();
     assert.deepEqual(page.ledger.details.endedElsewhere, []);
   });

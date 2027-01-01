@@ -241,7 +241,9 @@ const paths: Path[] = [
     given: withContract,
     act: async (_id, [contractId, stay]) => {
       await terminate(contractId!, [stay!]);
-      await as().finance.undoTermination({ contractId: contractId! });
+      const ending = { contractId: contractId! };
+      const { terminationId } = await as().finance.reviewTerminationUndo(ending);
+      await as().finance.undoTermination({ ...ending, terminationId });
     },
     registrations: 1,
   },
