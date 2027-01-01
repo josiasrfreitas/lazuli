@@ -137,7 +137,7 @@ void test("with the tuition posted first, the full scholarship is taken off", as
     await page.save({ enrollments, charges: [...charges, ...tuition] });
     await confirm(terms({ scholarshipPct: 0 }));
     assert.deepEqual(await read(), { scholarshipPct: 0, monthlyAmountCents: 30_000 });
-    const { charges: posted } = await page.reload();
+    const { charges: posted, changes } = await page.reload();
     assert.deepEqual(
       posted.map(({ due, cents }) => [due, cents]),
       [
@@ -145,5 +145,9 @@ void test("with the tuition posted first, the full scholarship is taken off", as
         ["2026-03-10", 30_000],
       ],
     );
+    // Undoing what was posted leaves nothing to receive, and the contract is still read.
+    await page.revert(changes.at(-1)!.id);
+    assert.deepEqual(page.ledger.charges, []);
+    assert.deepEqual(await read(), { scholarshipPct: 0, monthlyAmountCents: 30_000 });
   });
 });
