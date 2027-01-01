@@ -5,6 +5,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { db, type Prisma } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 
+import { scenario } from "../support/restructure-scenario.js";
 import { finance } from "../../src/finance/index.js";
 import { ADMIN, caller, ensureAdminUser } from "../support/finance-test-support.js";
 import {
@@ -737,5 +738,47 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
         .map((row) => row.dueDate.toISOString().split("T")[0]),
       ["2027-02-28", "2027-03-31", "2027-04-30"],
     );
+  });
+});
+
+void it("keeps an active tuition current despite an older cancelled tuition with debt", async () => {
+  await scenario({ lines: [["2025-04-10", 10_000]] }, async ({ tx, contractId, service, ids }) => {
+    const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
+    const now = new Date("2025-03-15T15:00:00Z");
+    await tx.order.create({
+      data: {
+        contractId,
+        kind: "TUITION",
+        principalAmountCents: 5000,
+        installmentCount: 1,
+        startDate: new Date("2025-01-01"),
+        dueDay: 10,
+        cancelledAt: now,
+        cancelledReason: "Substituição",
+        installments: {
+          create: { sequenceNumber: 1, amountCents: 5000, dueDate: new Date("2025-02-10") },
+        },
+      },
+    });
+    const options = { page: 1, studentId, now };
+    const filter = { ...options, status: "EM_DIA" as const };
+    for (const page of [
+      await service.listContracts(filter),
+      await service.listEnrollments(filter),
+    ]) {
+      assert.equal(page.total, 1);
+      assert.deepEqual(
+        page.rows.map(({ id, status }) => [id, status]),
+        [[contractId, "EM_DIA"]],
+      );
+    }
+    const ledger = await service.studentLedger({ studentId, now });
+    assert.deepEqual(
+      ledger.charges.filter((row) => !row.canceled).map(({ id }) => id),
+      ids,
+    );
+    const late = await service.listEnrollments({ ...options, status: "INADIMPLENTE" });
+    assert.equal(late.total, 0);
+    assert.deepEqual(late.rows, []);
   });
 });
