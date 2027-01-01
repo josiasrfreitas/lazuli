@@ -506,7 +506,8 @@ void it("keeps the paid contract and enrollment in the paid filter after a linke
       allocations: [{ installmentId: active.installmentId, amountCents: 25_000 }],
     });
     const paid = { ...options, status: "QUITADO" as const };
-    assert.equal((await service.listEnrollments(paid)).total, 0);
+    const beforeRemoval = await service.listEnrollments(paid);
+    assert.equal(beforeRemoval.total, 0);
     await service.cancelCharge(
       { commandId: randomUUID(), orderId: linked.order.id, reason: "Lançada em dobro" },
       now,
