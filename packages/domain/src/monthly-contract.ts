@@ -1,4 +1,9 @@
-import { splitPrincipal } from "./installment-amounts.js";
+import { addCalendarMonths } from "./civil-date.js";
+import {
+  priceAfterDiscountCents,
+  splitPrincipal,
+  tuitionFloorCents,
+} from "./installment-amounts.js";
 
 export type MonthlyContractTerms = {
   startsOn: string;
@@ -29,30 +34,13 @@ export type ContractWarning = {
 };
 
 const MAX_INSTALLMENT_COUNT = 120;
-const PERCENT_UNITS = 1_000_000;
-const PERCENT_TO_UNITS = 10_000;
-const YEAR_END = 4;
-const MONTH_START = 5;
-const MONTH_END = 7;
 const DAY_START = 8;
 const DAY_END = 10;
 const MONTHS_PER_YEAR = 12;
-const ONE_BASED_MONTH = 1;
 const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
 const PERCENT_BASE = 100;
 
-export function addCalendarMonths(value: string, months: number): string {
-  const sourceYear = Number(value.slice(0, YEAR_END));
-  const sourceMonth = Number(value.slice(MONTH_START, MONTH_END));
-  const sourceDay = Number(value.slice(DAY_START, DAY_END));
-  const monthIndex = sourceYear * MONTHS_PER_YEAR + sourceMonth - ONE_BASED_MONTH + months;
-  const year = Math.floor(monthIndex / MONTHS_PER_YEAR);
-  const month = (monthIndex % MONTHS_PER_YEAR) + ONE_BASED_MONTH;
-  const monthEnd = new Date(0);
-  monthEnd.setUTCFullYear(year, month, 0);
-  const lastDay = monthEnd.getUTCDate();
-  return `${String(year).padStart(YEAR_END, "0")}-${String(month).padStart(2, "0")}-${String(Math.min(sourceDay, lastDay)).padStart(2, "0")}`;
-}
+export { addCalendarMonths } from "./civil-date.js";
 
 /**
  * One installment a month on the day of the first one. An agreed day the first month does not have
@@ -62,11 +50,7 @@ export function monthlyDueDate(
   firstDueDate: string,
   { index, dueDay }: { index: number; dueDay?: number | undefined },
 ): string {
-  if (dueDay === undefined) return addCalendarMonths(firstDueDate, index);
-  const month = Number(firstDueDate.slice(MONTH_START, MONTH_END)) - ONE_BASED_MONTH;
-  // January holds every day, so counting from it never loses the agreed one.
-  const january = `${firstDueDate.slice(0, YEAR_END)}-01-${String(dueDay).padStart(2, "0")}`;
-  return addCalendarMonths(january, month + index);
+  return addCalendarMonths(firstDueDate, { months: index, day: dueDay });
 }
 
 /** The agreed day, when it is later than what the month of the first due date could hold. */
@@ -99,12 +83,7 @@ export function nearestContractUnits(
   return Math.max(1, Math.round((lower + fraction) / monthsPerUnit));
 }
 
-/** Percentages have at most four decimal places. Integer units avoid float-cent drift. */
-export function priceAfterDiscountCents(amountCents: number, discountPct: number): number {
-  const discountUnits = BigInt(Math.round(discountPct * PERCENT_TO_UNITS));
-  const numerator = BigInt(amountCents) * (BigInt(PERCENT_UNITS) - discountUnits);
-  return Number((numerator + BigInt(PERCENT_UNITS / 2)) / BigInt(PERCENT_UNITS));
-}
+export { priceAfterDiscountCents } from "./installment-amounts.js";
 
 /** Discount is earned only when cumulative payments settle the on-time price by the due date. */
 export function punctualityDiscountOnPayment(input: {
@@ -155,10 +134,7 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
   const principalAmountCents = terms.durationMonths * chargedMonthlyCents;
   if (principalAmountCents > 0 && principalAmountCents < installmentCount)
     throw new Error("Cada parcela deve ter pelo menos um centavo.");
-  const numerator =
-    BigInt(terms.tuitionCeilingCents) *
-    BigInt(PERCENT_UNITS - Math.round(terms.maximumDiscountPct * PERCENT_TO_UNITS));
-  const floorCents = Number((numerator + BigInt(PERCENT_UNITS - 1)) / BigInt(PERCENT_UNITS));
+  const floorCents = tuitionFloorCents(terms.tuitionCeilingCents, terms.maximumDiscountPct);
   const onTimeMonthlyCents = priceAfterDiscountCents(
     chargedMonthlyCents,
     scholarshipPct > 0 ? 0 : terms.punctualityDiscountPct,

@@ -20,6 +20,7 @@ const EXCESSIVE_PRECISION = Number("0.12345");
 void describe("global finance settings", () => {
   void it("rounds the derived tuition floor upward to a cent", () => {
     assert.equal(tuitionFloorCents(CEILING, DISCOUNT), FLOOR);
+    assert.equal(tuitionFloorCents(235_000, 8.04), 216_106);
     assert.equal(tuitionFloorCents(FRACTIONAL_CEILING, DISCOUNT), ROUNDED_FLOOR);
   });
 

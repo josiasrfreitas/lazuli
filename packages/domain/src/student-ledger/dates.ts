@@ -1,6 +1,6 @@
-import { daysBetween } from "../civil-date.js";
+import { addCalendarMonths as addMonths, daysBetween } from "../civil-date.js";
 
-export { addDays, daysBetween, monthKey } from "../civil-date.js";
+export { addCalendarMonths as addMonths, addDays, daysBetween, monthKey } from "../civil-date.js";
 
 const ISO_LENGTH = 10;
 const MONTHS = 12;
@@ -19,20 +19,6 @@ export function monthOf(iso: string): number {
 }
 export function dayOf(iso: string): number {
   return Number(iso.slice(DAY_START, ISO_LENGTH));
-}
-/**
- * The same day in another month, or the one it is told; 30 becomes 28 in February instead of
- * spilling into March.
- */
-export function addMonths(
-  iso: string,
-  by: number | { months: number; day?: number | undefined },
-): string {
-  const { months: count, day = dayOf(iso) } = typeof by === "number" ? { months: by } : by;
-  const index = yearOf(iso) * MONTHS + monthOf(iso) - 1 + count;
-  const [year, month] = [Math.floor(index / MONTHS), index % MONTHS];
-  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month, Math.min(day, last))).toISOString().slice(0, ISO_LENGTH);
 }
 const LONGEST_MONTH = 31;
 /** Whether the date is where this day falls in its month: the 31st is on 28/02 and on 30/04. */

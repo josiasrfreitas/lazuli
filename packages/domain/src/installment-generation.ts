@@ -1,4 +1,4 @@
-import { addCalendarMonths } from "./monthly-contract.js";
+import { addCalendarMonths } from "./civil-date.js";
 import { splitPrincipal } from "./installment-amounts.js";
 
 export const FINANCE_DUE_DAY_FIFTH = 5;
@@ -14,15 +14,6 @@ export const FINANCE_DUE_DAYS = [
   FINANCE_DUE_DAY_TWENTIETH,
   FINANCE_DUE_DAY_TWENTY_FIFTH,
 ] as const;
-
-const DATE_ONLY_LENGTH = 10;
-const MONTHS_PER_YEAR = 12;
-const YEAR_START_INDEX = 0;
-const YEAR_END_INDEX = 4;
-const MONTH_START_INDEX = 5;
-const MONTH_END_INDEX = 7;
-const MONTH_INDEX_OFFSET = 1;
-const DATE_DAY_START_INDEX = 8;
 
 export type DueDay = (typeof FINANCE_DUE_DAYS)[number];
 
@@ -75,19 +66,11 @@ export function manyInstallments(input: {
 export function deriveFirstDueDate(input: { startDate: string; dueDay: number }): string {
   assertDueDay(input.dueDay);
 
-  const start = parseDateOnly(input.startDate);
-  const firstCandidate = dateOnDueDay({
-    year: start.year,
-    monthIndex: start.monthIndex,
-    dueDay: input.dueDay,
-  });
-
-  if (firstCandidate > input.startDate) {
-    return firstCandidate;
-  }
-
-  const nextMonth = addMonths({ year: start.year, monthIndex: start.monthIndex }, 1);
-  return dateOnDueDay({ ...nextMonth, dueDay: input.dueDay });
+  const { startDate, dueDay } = input;
+  const candidate = addCalendarMonths(startDate, { months: 0, day: dueDay });
+  return candidate > startDate
+    ? candidate
+    : addCalendarMonths(startDate, { months: 1, day: dueDay });
 }
 
 export function generateInstallments(input: {
@@ -100,15 +83,11 @@ export function generateInstallments(input: {
 
   const amounts = splitPrincipal(input.principalAmountCents, input.installmentCount);
   const firstDueDate = deriveFirstDueDate({ startDate: input.startDate, dueDay: input.dueDay });
-  const firstDue = parseDateOnly(firstDueDate);
 
   return amounts.map((amountCents, index) => ({
     sequenceNumber: index + 1,
     amountCents,
-    dueDate: dateOnDueDay({
-      ...addMonths({ year: firstDue.year, monthIndex: firstDue.monthIndex }, index),
-      dueDay: input.dueDay,
-    }),
+    dueDate: addCalendarMonths(firstDueDate, { months: index, day: input.dueDay }),
   }));
 }
 
@@ -141,32 +120,4 @@ function assertDueDay(dueDay: number): asserts dueDay is DueDay {
       "Due day must be one of 5, 10, 15, 20, or 25.",
     );
   }
-}
-
-function parseDateOnly(value: string): { year: number; monthIndex: number; day: number } {
-  const year = Number(value.slice(YEAR_START_INDEX, YEAR_END_INDEX));
-  const monthIndex = Number(value.slice(MONTH_START_INDEX, MONTH_END_INDEX)) - MONTH_INDEX_OFFSET;
-  const day = Number(value.slice(DATE_DAY_START_INDEX, DATE_ONLY_LENGTH));
-
-  return { year, monthIndex, day };
-}
-
-function addMonths(
-  input: { year: number; monthIndex: number },
-  months: number,
-): { year: number; monthIndex: number } {
-  const absoluteMonth = input.year * MONTHS_PER_YEAR + input.monthIndex + months;
-  return {
-    year: Math.floor(absoluteMonth / MONTHS_PER_YEAR),
-    monthIndex: absoluteMonth % MONTHS_PER_YEAR,
-  };
-}
-
-function dateOnDueDay(input: { year: number; monthIndex: number; dueDay: number }): string {
-  const lastDayOfMonth = new Date(Date.UTC(input.year, input.monthIndex + 1, 0)).getUTCDate();
-  const day = Math.min(input.dueDay, lastDayOfMonth);
-  const month = String(input.monthIndex + 1).padStart(2, "0");
-  const dayString = String(day).padStart(2, "0");
-
-  return `${input.year}-${month}-${dayString}`;
 }
