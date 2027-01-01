@@ -177,7 +177,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
       const dataset = await import("./internal/receivables-dataset.js");
       return dataset.readReceivablesDataset(db);
     },
-    analytics: (values) => readAnalytics(db, values),
+    ...dashboardFinance(db),
     ...studentFinance(db, staffUserId),
     contractInstallments: (values) => readContractInstallments(db, values),
     ...renegotiationFinance(db, staffUserId),
@@ -220,15 +220,23 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
       addInstallmentAdjustment({ database: db, values, staffUserId }),
     receivablesSnapshot: (now) => receivablesSnapshot(db, now),
     overdueList: (now) => overdueList(db, now),
-    overdueStudents: (now) => overdueStudents(db, now),
-    renewalQueue: (page) => readRenewalQueue(db, page),
-    materialQueue: (page) => readMaterialQueue(db, page),
     installments: (values, now) => listInstallments({ database: db, values, now }),
     installmentsToday: async (values, now) =>
       withOwedToday(db, { list: await listInstallments({ database: db, values, now }), now }),
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
   return service;
+}
+
+function dashboardFinance(
+  db: FinanceDatabase,
+): Pick<FinanceModule, "analytics" | "overdueStudents" | "renewalQueue" | "materialQueue"> {
+  return {
+    analytics: (values) => readAnalytics(db, values),
+    overdueStudents: (now) => overdueStudents(db, now),
+    renewalQueue: (page) => readRenewalQueue(db, page),
+    materialQueue: (page) => readMaterialQueue(db, page),
+  };
 }
 
 function studentFinance(
