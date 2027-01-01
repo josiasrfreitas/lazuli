@@ -1,165 +1,116 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import * as React from "react";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createTRPCClient, trpc } from "../../src/lib/trpc.js";
-import { emptyContractFields } from "../../src/features/contracts/contract-form-model.js";
-import {
-  FinanceStep,
-  FINANCE_FORM_ID,
-  type FinanceStepProps,
-} from "../../src/features/students/new-student/finance-step.js";
-import { initialNewStudentState } from "../../src/features/students/new-student/reducer.js";
+import { mount, settle, press } from "../support/trpc-dom.js";
+import type { EnrollmentModel } from "../../src/features/students/new-student/new-student-dialog.js";
+const { EnrollmentDialogView } =
+  await import("../../src/features/students/new-student/modal/enrollment-modal.js");
+const { useEnrollmentFlow, useEnrollmentContract, useEnrollmentIdentity } =
+  await import("../../src/features/students/new-student/new-student-state.js");
+const { default: copyPt } = await import("../../src/i18n/pt.js");
 
-(globalThis as typeof globalThis & { React: typeof React }).React = React;
-
-const STUDENT = {
-  ...initialNewStudentState.fields,
-  fullName: "Ana Souza",
-  guardianName: "Maria Souza",
-};
-
-function render(
-  overrides: Partial<FinanceStepProps["completion"]> = {},
-  student = STUDENT,
-): string {
-  const client = createTRPCClient();
-  const queryClient = new QueryClient();
-  const form = createElement(FinanceStep, {
-    student,
-    completion: {
-      state: {
-        fields: emptyContractFields,
-        errors: {},
-        change: () => {},
-        submissionError: "",
-      },
-      offer: { data: null, isPending: false, isError: false, refetch: () => {} },
-      preview: null,
-      pending: false,
-      finish: () => {},
-      ...overrides,
-    },
-  });
-  return renderToStaticMarkup(
-    createElement(trpc.Provider, {
-      client,
-      queryClient,
-      children: createElement(QueryClientProvider, { client: queryClient }, form),
-    }),
-  );
-}
-
-void it("submits a real named form with calendar controls", () => {
-  const markup = render();
-  assert.equal((markup.match(/<form\b/gu) ?? []).length, 1);
-  assert.match(markup, new RegExp(`id="${FINANCE_FORM_ID}"`));
-  assert.match(markup, /noValidate|novalidate/u);
-  const inputs = (markup.match(/<input\b[^>]*>/gu) ?? []).filter((tag) =>
-    /data-slot="input"/u.test(tag),
-  );
-  assert.deepEqual(
-    inputs.map((tag) => /name="([^"]+)"/u.exec(tag)?.[1]),
-    [
-      "payerSearch",
-      "firstDueDate",
-      "endsOn",
-      "agreedOn",
-      "monthlyAmount",
-      "enrollmentFee",
-      "material-stage-0",
-      "materialInstallments",
-    ],
-  );
-  for (const tag of inputs) {
-    assert.match(tag, /placeholder="[^"]+"/u);
-    assert.match(tag, /autoComplete="off"|autocomplete="off"/u);
-  }
-  for (const name of ["agreedOn", "firstDueDate", "endsOn"]) {
-    const tag = inputs.find((input) => input.includes(`name="${name}"`)) ?? "";
-    assert.match(tag, /type="date"/u);
-    assert.match(tag, /placeholder="dd\/mm\/aaaa"/u);
-  }
-});
-
-void it("uses the existing name search with one guardian copy action and no extra payer choices", () => {
-  const markup = render();
-  assert.match(markup, /name="payerSearch"/u);
-  assert.match(markup, /role="combobox"/u);
-  assert.match(markup, /aria-label="Copiar responsável para pagador"/u);
-  assert.doesNotMatch(markup, /Copiar aluno para pagador|Novo pagador|Já cadastrado/u);
-  assert.doesNotMatch(markup, /name="payerPhone"|name="payerEmail"|name="payerCpf"/u);
-  const adult = render({}, { ...initialNewStudentState.fields, fullName: "Ana Souza" });
-  assert.match(adult, /aria-label="Copiar aluno para pagador"/u);
-  assert.doesNotMatch(adult, /Copiar responsável para pagador/u);
-});
-
-void it("shows only the selected payer tag and hides its editable details and copy action", () => {
-  const markup = render({
+function Registration({
+  minor,
+  pending = false,
+  registered = false,
+}: {
+  minor: boolean;
+  pending?: boolean;
+  registered?: boolean;
+}) {
+  const identity = useEnrollmentIdentity(undefined);
+  const flow = useEnrollmentFlow("contract");
+  const data = useEnrollmentContract(flow, "2026-01-01");
+  const model = {
+    ...identity,
+    ...flow,
+    ...data,
+    minor,
+    pending,
+    today: "2026-01-01",
+    documents: { query: {}, extras: [] },
     state: {
+      ...identity.state,
       fields: {
-        ...emptyContractFields,
-        payerId: "00000000-0000-4000-8000-000000000011",
-        payerLabel: "Maria Souza",
+        ...identity.state.fields,
+        fullName: "Aluno de teste",
+        guardianName: "Responsável de teste",
       },
-      errors: {},
-      change: () => {},
-      submissionError: "",
     },
+    contract: {
+      ...data.contract,
+      errors: pending ? { payerName: "Campo obrigatório." } : {},
+      fields: registered
+        ? {
+            ...data.contract.fields,
+            payerMode: "existing",
+            payerId: "00000000-0000-4000-8000-000000000011",
+            payerName: "Pagador de teste",
+          }
+        : data.contract.fields,
+    },
+  } as unknown as EnrollmentModel;
+  return createElement(EnrollmentDialogView, { model });
+}
+const input = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+void it("uses one enrollment form with masked dates, currency and an editable installment count", async (t) => {
+  t.after(await mount(createElement(Registration, { minor: false }), () => ({ data: null })));
+  assert.equal(document.forms.length, 1);
+  const form = document.forms[0]!;
+  assert.ok(form.noValidate);
+  assert.equal(document.querySelector("button[type=submit]")?.getAttribute("form"), form.id);
+  for (const name of ["firstDueDate", "endsOn", "agreedOn", "billingFirstDueDate"]) {
+    const field = input(name);
+    assert.equal(field?.placeholder, "dd/mm/aaaa");
+    assert.equal(field?.inputMode, "numeric");
+  }
+  for (const name of [
+    "firstDueDate",
+    "endsOn",
+    "agreedOn",
+    "billingFirstDueDate",
+    "monthlyAmount",
+    "installmentCount",
+    "payerName",
+    "payerCpf",
+    "payerPhone",
+    "payerRg",
+    "payerEmail",
+  ]) {
+    assert.ok(input(name)?.placeholder, name);
+    assert.equal(input(name)?.autocomplete, "off", name);
+  }
+  assert.equal(input("installmentCount")?.inputMode, "numeric");
+  assert.equal(input("installmentCount")?.placeholder, "12");
+  assert.ok(input("monthlyAmount")?.hasAttribute("data-currency-input"));
+});
+for (const minor of [true, false]) {
+  void it(`suggests the ${minor ? "guardian" : "student"} as payer and allows another payer`, async (t) => {
+    t.after(await mount(createElement(Registration, { minor }), () => ({ data: null })));
+    assert.equal(input("payerName")?.value, minor ? "Responsável de teste" : "Aluno de teste");
+    await settle(() => press(copyPt.someoneElse));
+    for (const name of ["payerName", "payerCpf", "payerRg", "payerPhone", "payerEmail"])
+      assert.ok(input(name), name);
+    assert.equal(input("payerName")?.getAttribute("role"), "combobox");
   });
-  assert.match(markup, /Remover Maria Souza/u);
-  assert.doesNotMatch(
-    markup,
-    /name="payerSearch"|name="payerPhone"|name="payerEmail"|name="payerCpf"/u,
+}
+void it("hides editable details for an existing payer", async (t) => {
+  t.after(
+    await mount(createElement(Registration, { minor: false, registered: true }), () => ({
+      data: null,
+    })),
   );
-  assert.doesNotMatch(markup, /Copiar responsável para pagador|Copiar aluno para pagador/u);
+  assert.ok(document.body.textContent?.includes("Pagador de teste"));
+  for (const name of ["payerName", "payerCpf", "payerRg", "payerPhone", "payerEmail"])
+    assert.equal(input(name), null);
 });
-
-void it("reveals document and contact fields only while creating a payer with the existing pattern", () => {
-  const markup = render({
-    state: {
-      fields: { ...emptyContractFields, payerMode: "create", payerName: "Maria Souza" },
-      errors: {},
-      change: () => {},
-      submissionError: "",
-    },
-  });
-  for (const name of ["payerSearch", "payerCpf", "payerRg", "payerPhone", "payerEmail"])
-    assert.match(markup, new RegExp(`name="${name}"`));
-  assert.match(markup, /aria-label="Copiar responsável para pagador"/u);
-});
-
-void it("disables financial editing while completion is pending", () => {
-  const markup = render({
-    pending: true,
-    state: {
-      fields: { ...emptyContractFields, payerMode: "create" },
-      errors: { payerName: "Campo obrigatório." },
-      change: () => {},
-      submissionError: "Falha na criação.",
-    },
-  });
-  assert.match(markup, /<fieldset[^>]*disabled/u);
-  assert.match(markup, /aria-invalid="true"/u);
-  assert.match(markup, /Campo obrigatório\./u);
-});
-
-void it("keeps the advanced quantity named and shows its format hint", () => {
-  const markup = render({
-    state: {
-      fields: { ...emptyContractFields, payerMode: "create", paymentPlan: "special" },
-      errors: {},
-      change: () => {},
-      submissionError: "",
-    },
-  });
-  const quantity =
-    (markup.match(/<input\b[^>]*>/gu) ?? []).find((tag) =>
-      tag.includes('name="installmentCount"'),
-    ) ?? "";
-  assert.match(quantity, /placeholder="Ex\.: 3"/u);
-  assert.match(quantity, /autoComplete="off"|autocomplete="off"/u);
-  assert.match(quantity, /inputMode="numeric"|inputmode="numeric"/u);
+void it("disables editing while pending and shows field errors", async (t) => {
+  t.after(
+    await mount(createElement(Registration, { minor: false, pending: true }), () => ({
+      data: null,
+    })),
+  );
+  assert.ok(document.querySelector("fieldset[disabled]"));
+  assert.equal(input("payerName")?.getAttribute("aria-invalid"), "true");
+  assert.ok(document.body.textContent?.includes("Campo obrigatório."));
 });
