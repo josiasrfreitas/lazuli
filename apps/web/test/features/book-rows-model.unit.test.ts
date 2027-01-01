@@ -5,6 +5,7 @@ import {
   booksTotal,
   duePeriod,
   parseBooks,
+  splitLabel,
   suggestedBooks,
   swapBook,
   withBookPrice,
@@ -60,6 +61,21 @@ void it("splits the price in monthly installments that add up to the whole", () 
     73_440,
   );
   assert.equal(duePeriod(lines), "15/01 a 15/07/2027");
+});
+
+void it("says the last installment apart when it keeps the odd cents", () => {
+  const split = (priceCents: number, count: number): string =>
+    splitLabel(
+      view(withInstallments(withBookPrice(suggested(), priceCents), count)),
+      undefined,
+    ).replaceAll("\u00A0", " ");
+  assert.equal(split(60_001, 2), "1 × R$ 300,00 + 1 × R$ 300,01");
+  assert.equal(split(10_001, 3), "2 × R$ 33,33 + 1 × R$ 33,35");
+  assert.equal(split(60_000, 2), "2 × R$ 300,00");
+  assert.equal(split(60_001, 1), "Forma no pagamento");
+  // While the price is being typed, there may be fewer cents than installments.
+  assert.equal(split(1, 2), "1 × R$ 0,00 + 1 × R$ 0,01");
+  assert.equal(split(0, 2), "Sem cobrança");
 });
 
 void it("asks for the reason of a scholarship only when someone tries to move on", () => {
