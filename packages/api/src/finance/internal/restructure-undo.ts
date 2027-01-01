@@ -16,6 +16,7 @@ import {
 } from "./restructure-state.js";
 import { isSettled, saveInstallmentTerms } from "./restructure-terms-scope.js";
 import { loadSettlementItems, type SettlementItem } from "./settlement-data.js";
+import { termsOn } from "./student-ledger-charge.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 const TERM_FIELDS = new Set(["endsOn", "durationMonths"]);
@@ -29,7 +30,14 @@ type Entry = Prisma.ContractRestructureGetPayload<object> & {
   data: z.infer<typeof snapshotSchema>;
 };
 type Contract = { terminatedAt: Date | null; renewals: { createdAt: Date }[] };
-type Situation = { contract: Contract; entries: Entry[]; undone: Set<string>; state: TuitionState };
+type Situation = {
+  contract: Contract;
+  entries: Entry[];
+  undone: Set<string>;
+  state: TuitionState;
+  /** The installments whose terms some change wrote. */
+  items: Map<string, SettlementItem>;
+};
 
 type InstallmentRow = NonNullable<ReturnType<TuitionState["installments"]["get"]>>;
 
@@ -70,11 +78,14 @@ async function situation(database: FinanceDatabase, contractId: string): Promise
     ...row,
     data: snapshotSchema.safeParse(row.snapshot).data ?? {},
   }));
+  const ids = entries.flatMap(({ data }) => (data.undo?.terms ?? []).map(({ id }) => id));
+  const items = ids.length > 0 ? await loadSettlementItems(database, [...new Set(ids)]) : [];
   return {
     contract,
     entries,
     undone: new Set(entries.flatMap(({ data }) => data.undoes ?? [])),
     state: await readTuitionState(database, contractId),
+    items: new Map(items.map((item) => [item.id, item])),
   };
 }
 
@@ -149,6 +160,30 @@ function installmentBlock(after: InstallmentState, row: InstallmentRow | undefin
   return null;
 }
 
+/** In money, as staff agree them: the sheet may store another percentage for the same amount. */
+function termsText(item: SettlementItem): string {
+  const terms = installmentTerms(item);
+  const { lateFee, interest, punctuality } = termsOn(item.amountCents, {
+    interestPct: terms?.interestRatePctMonthly ?? 0,
+    punctualityPct: terms?.punctualityDiscountPct ?? 0,
+    lateFeeCents: terms?.fixedLateFeeCents ?? 0,
+    discountCents: item.adjustments
+      .filter(({ role }) => role === "FIXED_DISCOUNT")
+      .reduce((sum, row) => sum - row.amountCents, 0),
+  });
+  return JSON.stringify([lateFee, interest, punctuality]);
+}
+
+/** Terms agreed since for an installment still owed would be lost; a settled one keeps them. */
+function termsBlock(
+  { after }: NonNullable<UndoData["terms"]>[number],
+  item: SettlementItem | undefined,
+): string | null {
+  if (!item || isSettled(item)) return null;
+  if (termsText(item) === termsText({ ...item, agreedTerms: after })) return null;
+  return `Parcela ${item.sequenceNumber} teve multa, juros ou desconto em dia alterados depois desta alteração. Desfaça essa mudança no histórico da ficha do aluno ou ajuste direto na cobrança.`;
+}
+
 /** The single rule for both the history and the undo itself. */
 function blockedBy(entry: Entry, now: Situation): string | null {
   const { undo, undoes, materialOrderIds } = entry.data;
@@ -157,9 +192,12 @@ function blockedBy(entry: Entry, now: Situation): string | null {
   if (materialOrderIds?.length)
     return "Esta alteração incluiu material. Cancele ou registre o material pela ficha do aluno.";
   if (!undo) return "Esta alteração é anterior à opção de desfazer. Faça um novo remanejamento.";
-  const installments = undo.installments.map((row) =>
-    installmentBlock(row.after, now.state.installments.get(row.id)),
-  );
+  const installments = [
+    ...undo.installments.map((row) =>
+      installmentBlock(row.after, now.state.installments.get(row.id)),
+    ),
+    ...(undo.terms ?? []).map((row) => termsBlock(row, now.items.get(row.id))),
+  ];
   return (
     laterChange(entry, { undo, now }) ??
     contractBlock({ undo, since: entry.createdAt }, now) ??
