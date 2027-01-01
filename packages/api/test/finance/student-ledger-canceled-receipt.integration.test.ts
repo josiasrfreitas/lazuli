@@ -205,5 +205,9 @@ void test("every list says the same of the installment", async () => {
       const contracts = await service.listContracts({ page: 1, studentId, status, now });
       assert.equal(contracts.rows[0]!.financialSummary.overdueCents, 25_000);
     }
+    const { orders, calendar } = await service.readContract(contractId, now);
+    const [line] = orders[0]!.installments;
+    assert.deepEqual([line!.paidCents, line!.balanceCents, line!.status], [0, 25_000, "OVERDUE"]);
+    assert.deepEqual([calendar[0]!.paidCents, calendar[0]!.balanceCents], [0, 25_000]);
   });
 });
