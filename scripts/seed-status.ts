@@ -3,8 +3,9 @@ import { readHomePending } from "../packages/api/src/dashboard/home-pending.js";
 import { readPendingLessonSummaries } from "../packages/api/src/dashboard/home-lessons.js";
 import { readFile } from "node:fs/promises";
 import { createDbClient } from "../packages/db/src/client.js";
+import { DEV_ADMIN } from "../packages/db/src/seed-dev-data.js";
 import { saoPauloTodayIso, utcDate } from "../packages/db/src/seed-dev-support.js";
-import { listContracts } from "../packages/api/src/finance/internal/contracts.js";
+import { finance } from "../packages/api/src/finance/index.js";
 import { getStorage } from "../packages/storage/src/index.js";
 
 const workspaceSchema = z.object({ urls: z.object({ web: z.string() }) });
@@ -25,6 +26,8 @@ try {
   const current = await database.period.findFirstOrThrow({
     where: { deletedAt: null, startDate: { lte: date }, endDate: { gte: date } },
   });
+  // The same administrator who signs the contracts of the seed.
+  const admin = await database.user.findUniqueOrThrow({ where: { email: DEV_ADMIN.email } });
   const groups = { semesterId: current.id, deletedAt: null };
   const [
     students,
@@ -65,7 +68,7 @@ try {
       _min: { score: true },
       _max: { score: true },
     }),
-    listContracts(database, { page: 1, status: "INADIMPLENTE", now }),
+    finance(database, admin.id).listContracts({ page: 1, status: "INADIMPLENTE", now }),
     database.contract.count({ where: { deletedAt: null } }),
     database.studentDocumentFile.findMany({
       where: { kind: "photo", status: "READY", deletedAt: null },

@@ -12,7 +12,6 @@ import {
 } from "./pedagogical-retention.js";
 import { pedagogicalDemand } from "./pedagogical-demand.js";
 import { pedagogicalIndicators } from "./pedagogical-indicators.js";
-import { overdueStudents } from "../finance/internal/overdue-students.js";
 import { schoolAttendanceTrend } from "./attendance-trend.js";
 import {
   classTickets,
@@ -36,7 +35,7 @@ import {
   readPendingLessonSummaries,
   readPendingLessons,
 } from "./home-lessons.js";
-import { readOverdueContracts, withDebtToday } from "../finance/index.js";
+import { finance, readOverdueContracts, withDebtToday } from "../finance/index.js";
 
 const MAX_HOME_PAGE = 100_000;
 const MAX_HOME_PAGE_SIZE = 12;
@@ -63,7 +62,7 @@ export const dashboardRouter = router({
   pedagogicalDemand,
   pedagogicalIndicators,
   overdueStudents: capabilityProcedure("contracts-receivables").query(({ ctx }) =>
-    overdueStudents(ctx.db, ctx.now ?? new Date()),
+    finance(ctx.db, ctx.staffUser.id).overdueStudents(ctx.now ?? new Date()),
   ),
   weeklyAttendance: schoolAttendanceTrend,
   classTickets,
@@ -127,6 +126,7 @@ export const dashboardRouter = router({
       readHomeBusiness({
         database: ctx.db,
         now: ctx.now ?? new Date(),
+        staffUser: ctx.staffUser,
         requestedMonth: input?.month,
         requestId: ctx.requestId,
       }),

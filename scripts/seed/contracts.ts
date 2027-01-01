@@ -1,6 +1,5 @@
 import type { CreateMonthlyContractInput } from "../../packages/validators/src/index.js";
-import { finance } from "../../packages/api/src/finance/index.js";
-import { readMaterialPrice } from "../../packages/api/src/finance/internal/settings.js";
+import { finance, type FinanceModule } from "../../packages/api/src/finance/index.js";
 import { priceAfterDiscountCents } from "../../packages/domain/src/monthly-contract.js";
 import type { DatabaseClient, TransactionClient } from "../../packages/db/src/client.js";
 import {
@@ -106,7 +105,7 @@ const MATERIAL_TRACKS = [
 export async function seedContracts(database: DatabaseClient, todayIso: string): Promise<void> {
   const admin = await database.user.findUniqueOrThrow({ where: { email: DEV_ADMIN.email } });
   const settings = await database.financeSettings.findUniqueOrThrow({ where: { id: "singleton" } });
-  const materialPrices = await readMaterialPrice(database);
+  const materialPrices = await finance(database, admin.id).readMaterialPrice();
   if (!materialPrices) throw new Error("Finance settings missing for seeded contracts.");
   const contractedStudents = DEV_STUDENTS.filter((student) => student.enrollments.length > 0);
   const closingMonths = closingMonthOffsets(contractedStudents);
@@ -138,7 +137,7 @@ type ContractInput = {
   todayIso: string;
   adminId: string;
   discountPct: number;
-  materialPrices: NonNullable<Awaited<ReturnType<typeof readMaterialPrice>>>;
+  materialPrices: NonNullable<Awaited<ReturnType<FinanceModule["readMaterialPrice"]>>>;
 };
 
 async function seedContract(transaction: TransactionClient, input: ContractInput): Promise<void> {
