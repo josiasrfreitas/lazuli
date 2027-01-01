@@ -80,13 +80,7 @@
           {
             "from": "./packages/api/src/finance/internal",
             "message": "Finance internals are private. Call packages/api/src/finance/index.ts instead.",
-            "target": [
-              "./apps/**",
-              "./packages/api/src/*.ts",
-              "./packages/api/src/{attendance,calendar,classes,enrollment,reports,students,trpc}/**",
-              "./packages/api/test/**",
-              "./packages/{auth,db,domain,integrations,job-contracts,ui,worker-handlers}/**"
-            ]
+            "target": [".", "!./packages/api/src/finance"]
           }
         ]
       }

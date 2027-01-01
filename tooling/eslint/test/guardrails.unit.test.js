@@ -328,7 +328,7 @@ it("refuses finance internals to the scripts linted from the root", async () => 
 it("keeps the other boundaries on inside finance", async () => {
   const refused = await lintImportProbes("packages/api", [
     ["src/finance/internal", "../../../../worker-handlers/src/index.js"],
-    ["src/finance/treatments", "../../agent-data/semantic/index.js"],
+    ["src/finance/treatments", "../../agent-data/semantic/definitions.js"],
   ]);
   assert.deepEqual([...refused].toSorted(), ["src/finance/internal", "src/finance/treatments"]);
 });
