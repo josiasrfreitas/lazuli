@@ -395,10 +395,7 @@ function createCollector({
           neededOn,
         }),
       );
-    const later = laterBooks(catalog, following);
-    const missing = [book, ...(following ? [following] : []), ...later].find(
-      (item) => !owned.sold.has(item.id),
-    );
+    const missing = firstUnsold({ book, following, catalog, sold: owned.sold });
     if (!missing) return;
     const acquisition = coverage(missing, {
       owned,
@@ -409,6 +406,21 @@ function createCollector({
     if (!repeats || missing.id === book.id) suggestions.push(acquisition);
   };
   return { current, next, nextAcquisitions, suggestions, add };
+}
+
+function firstUnsold({
+  book,
+  following,
+  catalog,
+  sold,
+}: {
+  book: Book;
+  following: Book | undefined;
+  catalog: Book[];
+  sold: Set<string>;
+}): Book | undefined {
+  const books = [book, ...(following ? [following] : []), ...laterBooks(catalog, following)];
+  return books.find(({ id }) => !sold.has(id));
 }
 
 function laterBooks(catalog: Book[], following: Book | undefined): Book[] {

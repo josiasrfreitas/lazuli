@@ -174,7 +174,7 @@ async function student(work: (input: Student) => Promise<void>): Promise<void> {
       queue: async () => {
         const { rows } = await service.listEnrollments({ page: 1, now, studentId });
         return Object.fromEntries(
-          rows[0]!.materialOutlook.map(({ stageId, status }) => [stageId, status]),
+          rows[0]!.materialOutlook.map(({ stageId, status }) => [stageId ?? "", status] as const),
         );
       },
       suggested: async () => {
@@ -223,13 +223,20 @@ for (const [name, { endsOn, repeats, ...assessment }] of cases)
       assert.equal(needs.length, repeats ? 0 : 1);
       // A suggestion is no rule: the next book is still sold to whoever asks for it.
       const page = await ledgerPage(scene, studentId);
+      const prices = await scene.service.readMaterialPrice();
       const charge = newCharge({
         kind: "MATERIAL",
         description: "Livro 2",
         enrollmentId: page.ledger.enrollments[0]!.id,
       });
       await page.save(plus(page.ledger, charge), {
-        books: [{ stageIds: [next], chargeIds: [charge.id] }],
+        books: [
+          {
+            stageIds: [next],
+            chargeIds: [charge.id],
+            seenPriceCents: prices?.adult.cashCents ?? null,
+          },
+        ],
       });
       assert.deepEqual(await queue(), { [next]: repeats ? "REPEAT" : "AWAITING_PAYMENT" });
     });
