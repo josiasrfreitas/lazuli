@@ -17,6 +17,7 @@ void after(() => db.$disconnect());
 type Kind = "renewals" | "materials";
 type Group = Awaited<ReturnType<DashboardCaller["dashboard"]["pending"]>>;
 
+/** The pages as the screen gets them; `structuredClone` drops the fields kept for the server. */
 function pages(tx: TransactionClient): (kind: Kind, page: number) => Promise<Group> {
   const { dashboard } = createCaller({
     db: tx as object as Context["db"],
@@ -78,8 +79,12 @@ void it("pages the contracts to renew by end date, counting the whole queue", as
     const payer = await tx.payer.create({ data: { name: `${TEST_PREFIX}Renovação` } });
     const contract = async (
       name: string,
-      values: Omit<Parameters<typeof createContract>[1], "payerId" | "studentId">,
-      status?: "INACTIVE",
+      {
+        status,
+        ...values
+      }: Omit<Parameters<typeof createContract>[1], "payerId" | "studentId"> & {
+        status?: "INACTIVE";
+      },
     ): Promise<{ id: string; studentId: string; name: string; endsOn: string }> => {
       const studentId = await createStudent(tx, { name, ...(status ? { status } : {}) });
       const id = await createContract(tx, { payerId: payer.id, studentId, ...values });
@@ -95,7 +100,7 @@ void it("pages the contracts to renew by end date, counting the whole queue", as
     await contract("Depois do prazo", { endsOn: "2091-05-09" });
     await contract("Sem comando", { endsOn: TODAY, commandId: null });
     await contract("Apagado", { endsOn: TODAY, deletedAt: NOW });
-    await contract("Inativo", { endsOn: TODAY }, "INACTIVE");
+    await contract("Inativo", { endsOn: TODAY, status: "INACTIVE" });
     const renewed = await contract("Renovado", { endsOn: TODAY });
     await createContract(tx, {
       payerId: payer.id,
@@ -124,8 +129,8 @@ void it("pages the contracts to renew by end date, counting the whole queue", as
       await read("renewals", 3),
     ];
     assert.deepEqual([one.total, two.total, beyond.total], [14, 14, 14]);
-    assert.deepEqual(JSON.parse(JSON.stringify(one.items)), expected.slice(0, PAGE));
-    assert.deepEqual(JSON.parse(JSON.stringify(two.items)), expected.slice(PAGE));
+    assert.deepEqual(structuredClone(one.items), expected.slice(0, PAGE));
+    assert.deepEqual(structuredClone(two.items), expected.slice(PAGE));
     assert.deepEqual(beyond.items, []);
   });
 });
@@ -252,8 +257,8 @@ void it("pages who has a book to buy by name, counting the whole queue", async (
       await read("materials", 3),
     ];
     assert.deepEqual([one.total, two.total, beyond.total], [14, 14, 14]);
-    assert.deepEqual(JSON.parse(JSON.stringify(one.items)), expected.slice(0, PAGE));
-    assert.deepEqual(JSON.parse(JSON.stringify(two.items)), expected.slice(PAGE));
+    assert.deepEqual(structuredClone(one.items), expected.slice(0, PAGE));
+    assert.deepEqual(structuredClone(two.items), expected.slice(PAGE));
     assert.deepEqual(beyond.items, []);
   });
 });
