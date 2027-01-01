@@ -212,10 +212,13 @@ async function createIntakeMembership(
 ): Promise<{ studentId: string; enrollmentId: string | null; contractId: string | null }> {
   const { database, values, recordedById, now } = input;
   const contract = values.contract
-    ? await finance(database, recordedById).createMonthlyContract({
-        ...values.contract,
-        newStudent: values.student,
-      })
+    ? await finance(database, recordedById).createMonthlyContract(
+        {
+          ...values.contract,
+          newStudent: values.student,
+        },
+        now,
+      )
     : null;
   const student =
     contract?.student ??
@@ -502,7 +505,12 @@ export async function resumeStudentIntake({
     });
   await updateStudentContact({ database, id: values.studentId, values: values.contact });
   await assertResumeGuardian(database, { state, studentId: values.studentId });
-  const contract = await createMissingIntakeContract(database, { state, values, recordedById });
+  const contract = await createMissingIntakeContract(database, {
+    state,
+    values,
+    recordedById,
+    now,
+  });
   await allocateResumedIntake({ database, state, values, recordedById, now });
   await recordResumedIntake({ database, semester, state, values, recordedById, now });
   return { studentId: values.studentId, contractId: contract?.id ?? null };
@@ -564,14 +572,16 @@ async function createMissingIntakeContract(
     state,
     values,
     recordedById,
+    now,
   }: {
+    now: Date;
     state: ResumeState;
     values: ResumeValues;
     recordedById: string;
   },
 ): Promise<Awaited<ReturnType<ReturnType<typeof finance>["createMonthlyContract"]>> | null> {
   if (state.contract || !values.contract) return null;
-  return finance(database, recordedById).createMonthlyContract(values.contract);
+  return finance(database, recordedById).createMonthlyContract(values.contract, now);
 }
 
 type ResumeState = Awaited<ReturnType<typeof readStudentPendingActions>>;

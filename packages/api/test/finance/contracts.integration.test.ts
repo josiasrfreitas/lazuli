@@ -6,7 +6,8 @@ import { db, type Prisma } from "@lazuli/db";
 import type { CreateMonthlyContractInput } from "@lazuli/validators";
 
 import { finance } from "../../src/finance/index.js";
-import { ADMIN, caller, ensureAdminUser } from "../support/finance-test-support.js";
+import { createCaller } from "@lazuli/api";
+import { ADMIN, caller, contextFor, ensureAdminUser } from "../support/finance-test-support.js";
 import {
   cleanContractMaterialFixture,
   contractMaterialFixture,
@@ -610,6 +611,37 @@ void describe("monthly contract creation", { concurrency: 1 }, () => {
     "keeps paid and cancelled situations distinct",
     statusFilterRespectsPaymentAndCancellation,
   );
+  void it("validates a contractual payment at São Paulo midnight using the request clock", async (context) => {
+    const { payer, values } = await fixture();
+    const contract = await db.$transaction((tx) =>
+      finance(tx, ADMIN.id).createMonthlyContract(values),
+    );
+    const line = await db.installment.findFirstOrThrow({
+      where: { order: { contractId: contract.id, kind: "TUITION" } },
+      orderBy: { sequenceNumber: "asc" },
+    });
+    const payment = {
+      commandId: randomUUID(),
+      payerId: payer.id,
+      date: new Date("2026-04-01T00:00:00Z"),
+      amountCents: 10000,
+      method: "PIX" as const,
+      allocations: [{ installmentId: line.id, amountCents: 10000 }],
+    };
+    const beforeMidnight = new Date("2026-04-01T02:59:00Z");
+    const afterMidnight = new Date("2026-04-01T03:01:00Z");
+    context.mock.timers.enable({ apis: ["Date"], now: afterMidnight });
+    await assert.rejects(
+      createCaller(contextFor(ADMIN, beforeMidnight)).finance.registerPayment(payment),
+      { code: "BAD_REQUEST", message: "Data futura não é permitida." },
+    );
+    assert.equal(await db.paymentEntry.count({ where: { payerId: payer.id } }), 0);
+    context.mock.timers.setTime(beforeMidnight.getTime());
+    const result = await createCaller(contextFor(ADMIN, afterMidnight)).finance.registerPayment(
+      payment,
+    );
+    assert.equal(result.paymentEntry.amountCents, payment.amountCents);
+  });
   void it("settles R$ 250 with R$ 100 + R$ 130 on time, once per command", async () => {
     const { payer, values } = await fixture();
     const contract = await db.$transaction((tx) =>

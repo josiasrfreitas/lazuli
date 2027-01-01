@@ -198,7 +198,8 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     readMaterialPrice: () => readMaterialPrice(db),
     saveSettings: (values) => saveSettings({ database: db, staffUserId, values }),
     createPayer: (values) => createPayer({ database: db, values, staffUserId }),
-    createMonthlyContract: (values) => createMonthlyContract({ database: db, values, staffUserId }),
+    createMonthlyContract: (values, now = new Date()) =>
+      createMonthlyContract({ database: db, values, staffUserId, now }),
     findCommandResult: (values) => findCommandResult(db, values),
     listContracts: (options) => listContracts(db, options),
     listEnrollments: ({ pageSize = ENROLLMENT_STUDENTS_PER_PAGE, ...options }) =>
@@ -208,7 +209,8 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     createOrder: (values) => createOrder({ database: db, values, staffUserId }),
     updateOrder: (values) => updateOrder({ database: db, values, staffUserId }),
     cancelCharge: (values, now) => cancelCharge({ database: db, staffUserId, values, now }),
-    registerPayment: (values) => registerPayment({ database: db, values, staffUserId }),
+    registerPayment: (values, now = new Date()) =>
+      registerPayment({ database: db, values, staffUserId, now }),
     paymentReversalOptions: (paymentEntryId) => paymentReversalOptions(db, paymentEntryId),
     reversePayment: (values, now) => reversePayment({ database: db, values, staffUserId, now }),
     findPaymentCommand: (values) => findPaymentCommand(db, values),
@@ -468,6 +470,7 @@ export interface FinanceModule
   createPayer: (values: z.infer<typeof payerCreateProcedureInputSchema>) => Promise<Payer>;
   createMonthlyContract: (
     values: CreateMonthlyContractInput,
+    now?: Date,
   ) => ReturnType<typeof createMonthlyContract>;
   findCommandResult: (values: CreateMonthlyContractInput) => ReturnType<typeof findCommandResult>;
   listContracts: (options: {
@@ -497,6 +500,7 @@ export interface FinanceModule
   cancelCharge: (values: FinanceCancelChargeInput, now: Date) => ReturnType<typeof cancelCharge>;
   registerPayment: (
     values: z.infer<typeof financeRegisterPaymentInputSchema>,
+    now?: Date,
   ) => Promise<RegisterPaymentResult>;
   paymentReversalOptions: (paymentEntryId: string) => ReturnType<typeof paymentReversalOptions>;
   reversePayment: (

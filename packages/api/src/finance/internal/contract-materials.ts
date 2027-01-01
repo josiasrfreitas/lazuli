@@ -311,6 +311,7 @@ export function materialCreateData(input: {
 
 /** New material orders have a single school receivable, including card sales. */
 export async function receiveNewMaterial(input: {
+  now: Date;
   database: FinanceDatabase;
   staffUserId: string;
   order: { installments: { id: string; amountCents: number }[] };
@@ -326,6 +327,7 @@ export async function receiveNewMaterial(input: {
     method: receivedMethod,
   });
   await registerPayment({
+    now: input.now,
     database: input.database,
     staffUserId: input.staffUserId,
     values: {
@@ -385,6 +387,7 @@ export async function addContractMaterial(input: SaleInput): Promise<BookSale> {
     include: { installments: true },
   });
   await receiveNewMaterial({
+    now: input.now,
     database,
     staffUserId,
     order,

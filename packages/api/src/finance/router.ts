@@ -483,7 +483,7 @@ export const financeRouter = router({
       try {
         return await activityTransaction(ctx, {
           action: "finance.createMonthlyContract",
-          work: (tx) => finance(tx, ctx.staffUser.id).createMonthlyContract(input),
+          work: (tx) => finance(tx, ctx.staffUser.id).createMonthlyContract(input, ctx.now),
           describe: (result) => ({
             subject: { type: "contract", id: result.id, name: result.student.fullName },
             deduplicationKey: `finance.contract:${result.id}`,
@@ -542,7 +542,7 @@ export const financeRouter = router({
       try {
         return await activityTransaction(ctx, {
           action: "finance.registerPayment",
-          work: (tx) => finance(tx, ctx.staffUser.id).registerPayment(input),
+          work: (tx) => finance(tx, ctx.staffUser.id).registerPayment(input, ctx.now),
           describe: async (result, database) => ({
             subject: await payerSubject(database, result.paymentEntry.payerId),
             description: `Valor recebido: ${activityMoney(result.paymentEntry.amountCents)}.`,
