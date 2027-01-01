@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { mount, settle, press } from "../support/trpc-dom.js";
 import type { EnrollmentModel } from "../../src/features/students/new-student/new-student-dialog.js";
+const { useEnrollmentDocuments } =
+  await import("../../src/features/student-documents/use-enrollment-documents.js");
 const { EnrollmentDialogView } =
   await import("../../src/features/students/new-student/modal/enrollment-modal.js");
 const { useEnrollmentFlow, useEnrollmentContract, useEnrollmentIdentity } =
@@ -10,25 +12,27 @@ const { useEnrollmentFlow, useEnrollmentContract, useEnrollmentIdentity } =
 const { default: copyPt } = await import("../../src/i18n/pt.js");
 
 function Registration({
+  initialCandidateId,
   minor,
   pending = false,
   registered = false,
 }: {
+  initialCandidateId?: string;
   minor: boolean;
   pending?: boolean;
   registered?: boolean;
-}) {
-  const identity = useEnrollmentIdentity(undefined);
+}): ReactElement {
+  const identity = useEnrollmentIdentity(initialCandidateId);
   const flow = useEnrollmentFlow("contract");
   const data = useEnrollmentContract(flow, "2026-01-01");
-  const model = {
+  const model: Partial<EnrollmentModel> = {
     ...identity,
     ...flow,
     ...data,
     minor,
     pending,
     today: "2026-01-01",
-    documents: { query: {}, extras: [] },
+    documents: useEnrollmentDocuments({ identity, flow, studentId: undefined }),
     state: {
       ...identity.state,
       fields: {
@@ -49,12 +53,13 @@ function Registration({
           }
         : data.contract.fields,
     },
-  } as unknown as EnrollmentModel;
-  return createElement(EnrollmentDialogView, { model });
+  };
+  return createElement(EnrollmentDialogView, { model: model as EnrollmentModel });
 }
-const input = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]`);
-void it("uses one enrollment form with masked dates, currency and an editable installment count", async (t) => {
-  t.after(await mount(createElement(Registration, { minor: false }), () => ({ data: null })));
+const input = (name: string): HTMLInputElement | null =>
+  document.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+void it("uses one enrollment form with masked dates, currency and an editable installment count", async (context) => {
+  context.after(await mount(createElement(Registration, { minor: false }), () => ({ data: null })));
   assert.equal(document.forms.length, 1);
   const form = document.forms[0]!;
   assert.ok(form.noValidate);
@@ -82,11 +87,13 @@ void it("uses one enrollment form with masked dates, currency and an editable in
   }
   assert.equal(input("installmentCount")?.inputMode, "numeric");
   assert.equal(input("installmentCount")?.placeholder, "12");
-  assert.ok(input("monthlyAmount")?.hasAttribute("data-currency-input"));
+  const monthly = input("monthlyAmount");
+  assert.ok(monthly);
+  assert.ok(Object.hasOwn(monthly.dataset, "currencyInput"));
 });
 for (const minor of [true, false]) {
-  void it(`suggests the ${minor ? "guardian" : "student"} as payer and allows another payer`, async (t) => {
-    t.after(await mount(createElement(Registration, { minor }), () => ({ data: null })));
+  void it(`suggests the ${minor ? "guardian" : "student"} as payer and allows another payer`, async (context) => {
+    context.after(await mount(createElement(Registration, { minor }), () => ({ data: null })));
     assert.equal(input("payerName")?.value, minor ? "Responsável de teste" : "Aluno de teste");
     await settle(() => press(copyPt.someoneElse));
     for (const name of ["payerName", "payerCpf", "payerRg", "payerPhone", "payerEmail"])
@@ -94,8 +101,8 @@ for (const minor of [true, false]) {
     assert.equal(input("payerName")?.getAttribute("role"), "combobox");
   });
 }
-void it("hides editable details for an existing payer", async (t) => {
-  t.after(
+void it("hides editable details for an existing payer", async (context) => {
+  context.after(
     await mount(createElement(Registration, { minor: false, registered: true }), () => ({
       data: null,
     })),
@@ -104,8 +111,8 @@ void it("hides editable details for an existing payer", async (t) => {
   for (const name of ["payerName", "payerCpf", "payerRg", "payerPhone", "payerEmail"])
     assert.equal(input(name), null);
 });
-void it("disables editing while pending and shows field errors", async (t) => {
-  t.after(
+void it("disables editing while pending and shows field errors", async (context) => {
+  context.after(
     await mount(createElement(Registration, { minor: false, pending: true }), () => ({
       data: null,
     })),

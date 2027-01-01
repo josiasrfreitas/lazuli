@@ -6,7 +6,7 @@ import { mount, settle, press } from "../support/trpc-dom.js";
 const { default: copyPt } = await import("../../src/i18n/pt.js");
 const { NewContractDialog } = await import("../../src/features/contracts/contracts-page.js");
 
-void it("opens one contract form with named controls, native calendars and shared currency input", async (t) => {
+void it("opens one contract form with named controls, native calendars and shared currency input", async (context) => {
   const close = await mount(
     createElement(NewContractDialog, { open: true, onOpenChange: () => {}, onCreated: () => {} }),
     (path) => ({
@@ -22,7 +22,7 @@ void it("opens one contract form with named controls, native calendars and share
           : null,
     }),
   );
-  t.after(close);
+  context.after(close);
   assert.equal(document.forms.length, 1);
   const form = document.forms[0]!;
   assert.doesNotMatch(
@@ -52,7 +52,7 @@ void it("opens one contract form with named controls, native calendars and share
   await settle(() => press(copyPt.tuitionPayments));
   const monthly = form.querySelector<HTMLInputElement>('input[name="monthlyAmount"]');
   assert.ok(monthly);
-  assert.ok(monthly.hasAttribute("data-currency-input"));
+  assert.ok(Object.hasOwn(monthly.dataset, "currencyInput"));
   assert.ok(monthly.placeholder);
   assert.equal(monthly.autocomplete, "off");
 });
