@@ -44,7 +44,7 @@ export type ScheduleLineView = {
   totalCents: number | null;
 };
 
-export { evenAmounts };
+export { splitPrincipal as evenAmounts } from "@lazuli/domain";
 
 export function hasCustomAmounts(schedule: readonly ScheduleLine[]): boolean {
   return schedule.length > 0 && schedule.every((line) => line.amountCents !== undefined);
