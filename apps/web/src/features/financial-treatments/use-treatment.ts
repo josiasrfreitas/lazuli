@@ -18,6 +18,7 @@ import {
   type TreatmentMode,
 } from "./treatment-request";
 import { TreatmentConfirmation } from "./treatment-confirmation";
+import { useOtherInstallments } from "./use-other-installments";
 
 export type TreatmentRow = RouterOutputs["finance"]["treatmentInstallments"]["rows"][number];
 type TreatmentPreview = RouterOutputs["finance"]["previewTreatment"];
@@ -84,15 +85,17 @@ function useTreatmentRows(
   );
   const opened = initial.data?.rows ?? [];
   const others = useOtherInstallments(studentId ? [] : opened, showAll);
+  // A batch opens with every installment ticked in it; what goes on is the list of the others.
+  const more = studentId ? query : others;
   const listed = query.data?.pages.flatMap((page) => page.rows) ?? [];
   const rows = treatmentList([...opened, ...listed, ...others.rows]);
   return {
     rows,
     available: {
-      hasNextPage: query.hasNextPage,
-      isFetchingNextPage: query.isFetchingNextPage,
+      hasNextPage: more.hasNextPage,
+      isFetchingNextPage: more.isFetchingNextPage,
       fetchNextPage: async () => {
-        await query.fetchNextPage();
+        await more.fetchNextPage();
       },
       isPending: query.isPending || (initialIds.length > 0 && initial.isPending),
       isError: [query, initial, others].some((source) => source.isError),
@@ -119,34 +122,6 @@ function treatmentList(rows: TreatmentRow[]): TreatmentRow[] {
       left.party.key.localeCompare(right.party.key) ||
       left.dueDate.localeCompare(right.dueDate),
   );
-}
-/**
- * Opened from the table, the form knows the installments ticked there; "others" are the overdue
- * ones of the same students.
- */
-function useOtherInstallments(
-  rows: TreatmentRow[],
-  enabled: boolean,
-): { rows: TreatmentRow[]; isError: boolean; refetch: () => Promise<TreatmentRow[]> } {
-  const queries = trpc.useQueries((client) =>
-    partyStudents(rows).map((studentId) =>
-      client.finance.treatmentInstallments({ studentId }, { enabled, staleTime: 0 }),
-    ),
-  );
-  return {
-    rows: queries.flatMap((query) => query.data?.rows ?? []),
-    isError: queries.some((query) => query.isError),
-    refetch: async () => {
-      if (!enabled) return [];
-      const answers = await Promise.all(queries.map((query) => query.refetch()));
-      return answers.flatMap((answer) => answer.data?.rows ?? []);
-    },
-  };
-}
-/** A party is its students' ids joined by ":"; a sale without students is keyed by its payer. */
-function partyStudents(rows: TreatmentRow[]): string[] {
-  const keys = rows.map((row) => row.party.key).filter((key) => !key.startsWith("payer:"));
-  return [...new Set(keys.flatMap((key) => key.split(":")))];
 }
 function useTreatmentDraft(initialIds: string[]): {
   selected: string[];
