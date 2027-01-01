@@ -1,3 +1,4 @@
+import { addCalendarMonths } from "./civil-date.js";
 import { splitPrincipal } from "./installment-amounts.js";
 
 export type MonthlyContractTerms = {
@@ -31,28 +32,13 @@ export type ContractWarning = {
 const MAX_INSTALLMENT_COUNT = 120;
 const PERCENT_UNITS = 1_000_000;
 const PERCENT_TO_UNITS = 10_000;
-const YEAR_END = 4;
-const MONTH_START = 5;
-const MONTH_END = 7;
 const DAY_START = 8;
 const DAY_END = 10;
 const MONTHS_PER_YEAR = 12;
-const ONE_BASED_MONTH = 1;
 const MAX_PERSISTED_AMOUNT_CENTS = 2_147_483_647;
 const PERCENT_BASE = 100;
 
-export function addCalendarMonths(value: string, months: number): string {
-  const sourceYear = Number(value.slice(0, YEAR_END));
-  const sourceMonth = Number(value.slice(MONTH_START, MONTH_END));
-  const sourceDay = Number(value.slice(DAY_START, DAY_END));
-  const monthIndex = sourceYear * MONTHS_PER_YEAR + sourceMonth - ONE_BASED_MONTH + months;
-  const year = Math.floor(monthIndex / MONTHS_PER_YEAR);
-  const month = (monthIndex % MONTHS_PER_YEAR) + ONE_BASED_MONTH;
-  const monthEnd = new Date(0);
-  monthEnd.setUTCFullYear(year, month, 0);
-  const lastDay = monthEnd.getUTCDate();
-  return `${String(year).padStart(YEAR_END, "0")}-${String(month).padStart(2, "0")}-${String(Math.min(sourceDay, lastDay)).padStart(2, "0")}`;
-}
+export { addCalendarMonths } from "./civil-date.js";
 
 /**
  * One installment a month on the day of the first one. An agreed day the first month does not have
@@ -62,11 +48,7 @@ export function monthlyDueDate(
   firstDueDate: string,
   { index, dueDay }: { index: number; dueDay?: number | undefined },
 ): string {
-  if (dueDay === undefined) return addCalendarMonths(firstDueDate, index);
-  const month = Number(firstDueDate.slice(MONTH_START, MONTH_END)) - ONE_BASED_MONTH;
-  // January holds every day, so counting from it never loses the agreed one.
-  const january = `${firstDueDate.slice(0, YEAR_END)}-01-${String(dueDay).padStart(2, "0")}`;
-  return addCalendarMonths(january, month + index);
+  return addCalendarMonths(firstDueDate, { months: index, day: dueDay });
 }
 
 /** The agreed day, when it is later than what the month of the first due date could hold. */

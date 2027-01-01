@@ -59,11 +59,21 @@ void it("starts strictly after the agreed day for every supported installment da
   }
 });
 
-void it("preserves each caller's year representation for early civil dates", () => {
+void it("keeps early years in their own century and writes four digits", () => {
   assert.equal(addCalendarMonths("0000-01-31", 1), "0000-02-29");
-  assert.equal(addMonths("0000-01-31", 1), "1900-02-28");
-  assert.equal(deriveFirstDueDate({ startDate: "0099-01-01", dueDay: 5 }), "99-01-05");
-  assert.equal(deriveFirstDueDate({ startDate: "0999-01-01", dueDay: 5 }), "999-01-05");
+  assert.equal(addMonths("0000-01-31", 1), "0000-02-29");
+  assert.equal(deriveFirstDueDate({ startDate: "0099-01-01", dueDay: 5 }), "0099-01-05");
+  assert.equal(deriveFirstDueDate({ startDate: "0999-01-01", dueDay: 5 }), "0999-01-05");
+  const rows = generateInstallments({
+    startDate: "0099-12-01",
+    dueDay: 5,
+    installmentCount: 2,
+    principalAmountCents: 100,
+  });
+  assert.deepEqual(
+    rows.map((row) => row.dueDate),
+    ["0099-12-05", "0100-01-05"],
+  );
 });
 
 void it("keeps calendar parity in every month from 1900 through 2100", () => {
