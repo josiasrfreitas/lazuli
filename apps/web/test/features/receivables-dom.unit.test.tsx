@@ -165,6 +165,105 @@ void it("shows the new balance and what changed when the agreement is refused", 
   assert.match(document.querySelector("li s")?.textContent ?? "", /259,33/);
 });
 
+type Page = { studentId?: string; installmentIds?: string[]; cursor?: number };
+const PAGE = 50;
+/** Overdue charges by student, 50 at a time, as the server lists them. */
+async function openBatch(
+  students: Row[][],
+  server: { page?: (input: Page) => ReturnType<Answer> | undefined; preview?: Answer } = {},
+): Promise<void> {
+  const ids = students.map(([first]) => first!.id);
+  unmount = await mount(<TreatmentDialog initialIds={ids} onClose={() => {}} />, (path, input) => {
+    if (path === "finance.previewTreatment") return server.preview?.(path, input) ?? { data: null };
+    const wanted = input as Page;
+    const { studentId, installmentIds, cursor } = wanted;
+    const all = students.flat();
+    const special = server.page?.(wanted);
+    if (special) return special;
+    if (installmentIds)
+      return {
+        data: { rows: all.filter(({ id }) => installmentIds.includes(id)), nextCursor: null },
+      };
+    const own = all.filter(({ party }) => party.key === studentId);
+    const from = ((cursor ?? 1) - 1) * PAGE;
+    const nextCursor = own.length > from + PAGE ? (cursor ?? 1) + 1 : null;
+    return { data: { rows: own.slice(from, from + PAGE), nextCursor } };
+  });
+}
+const chargeId = (name: string, number: number): string =>
+  `15300000-0000-4000-${name.startsWith("Ana") ? "a" : "b"}000-${String(number).padStart(12, "0")}`;
+const overdue = (name: string, length: number): Row[] =>
+  Array.from({ length }, (_row, index) => ({
+    ...row(chargeId(name, index + 1), name),
+    sequenceNumber: index + 1,
+    scheduleTotal: length,
+  }));
+const listed = (): string[] =>
+  [...document.querySelectorAll<HTMLLabelElement>('label[for^="treatment-parcel-"]')].map((item) =>
+    item.htmlFor.replace("treatment-parcel-", ""),
+  );
+const has = (words: string): boolean => (document.body.textContent ?? "").includes(words);
+const LOAD_MORE = "Carregar mais";
+
+void it("goes on past the first 50 overdue charges of each student of a batch", async () => {
+  await openBatch([overdue("Ana Lima", 101), overdue("Bruno Reis", 51)]);
+  assert.equal(listed().length, 2);
+  await settle(() => press("Incluir outras"));
+  await waitFor("the first pages", () => listed().length === 100);
+  await settle(() => press(LOAD_MORE));
+  await waitFor("the second pages", () => listed().length === 151);
+  assert.equal(listed().filter((id) => id === chargeId("Bruno Reis", 51)).length, 1);
+  await settle(() => press(LOAD_MORE));
+  await waitFor("the last page", () => listed().includes(chargeId("Ana Lima", 101)));
+  assert.equal(new Set(listed()).size, 152);
+  assert.equal(listed().length, 152);
+  assert.equal(has(LOAD_MORE), false);
+});
+
+void it("says when more charges could not be read and reads them again", async () => {
+  let down = true;
+  await openBatch([overdue("Ana Lima", 51), overdue("Bruno Reis", 2)], {
+    page: ({ cursor }) => (cursor === 2 && down ? { refused: "fora do ar" } : undefined),
+  });
+  await settle(() => press("Incluir outras"));
+  await settle(() => press(LOAD_MORE));
+  await waitFor("the failure", () => alerts().includes("Não foi possível carregar"));
+  assert.equal(listed().length, 52);
+  // Closing the list is not a way around the failure, nor does it stop the new attempt.
+  await settle(() => press("Só as escolhidas"));
+  down = false;
+  await settle(() => press("Tentar novamente"));
+  await waitFor("the answer", () => alerts() === "");
+  await settle(() => press("Incluir outras"));
+  await waitFor("the last charge", () => listed().includes(chargeId("Ana Lima", 51)));
+  assert.equal(alerts(), "");
+  assert.equal(listed().length, 53);
+});
+
+void it("keeps and refreshes a charge of a later page after the list is closed", async () => {
+  const ana = overdue("Ana Lima", 51);
+  const last = chargeId("Ana Lima", 51);
+  await openBatch([ana], {
+    preview: () => {
+      ana[50] = { ...ana[50]!, balanceCents: 25_933, chargesCents: 933 };
+      return { refused: "O desconto passa dos encargos da parcela." };
+    },
+  });
+  await settle(() => press("Incluir outras"));
+  await settle(() => press(LOAD_MORE));
+  await waitFor("the last charge", () => listed().includes(chargeId("Ana Lima", 51)));
+  await settle(() => document.querySelector<HTMLElement>(`#treatment-parcel-${last}`)?.click());
+  await settle(() => press("Só as escolhidas"));
+  assert.deepEqual(listed(), [chargeId("Ana Lima", 1), last]);
+  await settle(() =>
+    document.querySelector<HTMLElement>('input[name="charges-mode"][value="forgive"]')?.click(),
+  );
+  await settle(() => type("#treatment-reason", "Combinado com o responsável"));
+  await settle(() => submitForm("financial-treatment"));
+  await waitFor("the new balance", () => alerts().includes("passou de"));
+  assert.match(alerts(), /Mensalidade 51\/51.*R\$\u00A0269,33.*R\$\u00A0259,33/);
+});
+
 void it("charges the fee on the book only and sends what is on screen", async () => {
   const book = { ...PAYMENT_ROW, installmentId: BOOK_ID, origin: "MATERIAL" as const };
   const sent = await openPayment([PAYMENT_ROW, book]);

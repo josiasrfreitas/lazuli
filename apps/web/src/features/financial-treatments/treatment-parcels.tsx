@@ -34,7 +34,7 @@ export function TreatmentParcels({ state }: StateProps): ReactElement {
           ))}
         </ul>
       )}
-      {state.showAll && state.available.hasNextPage && (
+      {state.showAll && (state.available.hasNextPage || state.available.isFetchingNextPage) && (
         <div>
           <Button
             type="button"
