@@ -1,9 +1,9 @@
 import { settleRegistrations } from "@lazuli/db/registrations";
 import type { Prisma } from "@lazuli/db";
-import { createHash } from "node:crypto";
 import { saoPauloDateOnly } from "@lazuli/domain";
 import { z, type ContractRestructureUndo } from "@lazuli/validators";
-import { badRequest, conflict, notFound } from "../../trpc/errors.js";
+import { conflict, notFound } from "../../trpc/errors.js";
+import { claimCommand } from "./confirmed-command.js";
 import { installmentTerms } from "./installment-terms.js";
 import { correctInterest } from "./restructure-interest.js";
 import { lockSchedule, numberByDueDate, saveOrder } from "./restructure-save.js";
@@ -335,14 +335,12 @@ export async function undoContractRestructure(
   { values, staffUserId, actorName, now }: UndoRequest,
 ): Promise<{ contractId: string; restructureId: string }> {
   const { commandId, contractId, restructureId } = values;
-  await database.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${commandId}, 0))`;
-  const fingerprint = createHash("sha256").update(JSON.stringify(values)).digest("hex");
-  const replay = await database.contractRestructure.findUnique({ where: { commandId } });
-  if (replay) {
-    if (replay.fingerprint !== fingerprint)
-      throw badRequest("Esta confirmação já foi usada para outra alteração.");
-    return { contractId, restructureId: replay.id };
-  }
+  const { fingerprint, previous } = await claimCommand(database, {
+    values,
+    find: () => database.contractRestructure.findUnique({ where: { commandId } }),
+    reused: "Esta confirmação já foi usada para outra alteração.",
+  });
+  if (previous) return { contractId, restructureId: previous.id };
   await lockSchedule(database, contractId);
   const current = await situation(database, contractId);
   const entry = current.entries.find((row) => row.id === restructureId);
