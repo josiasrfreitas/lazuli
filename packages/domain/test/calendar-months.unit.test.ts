@@ -63,4 +63,20 @@ void it("preserves each caller's year representation for early civil dates", () 
   assert.equal(addCalendarMonths("0000-01-31", 1), "0000-02-29");
   assert.equal(addMonths("0000-01-31", 1), "1900-02-28");
   assert.equal(deriveFirstDueDate({ startDate: "0099-01-01", dueDay: 5 }), "99-01-05");
+  assert.equal(deriveFirstDueDate({ startDate: "0999-01-01", dueDay: 5 }), "999-01-05");
+});
+
+void it("keeps calendar parity in every month from 1900 through 2100", () => {
+  for (let year = 1900; year <= 2100; year += 1) {
+    for (let month = 0; month < 12; month += 1) {
+      const start = new Date(Date.UTC(year, month, 5)).toISOString().slice(0, 10);
+      const next = new Date(Date.UTC(year, month + 1, 5)).toISOString().slice(0, 10);
+      const end = new Date(Date.UTC(year, month + 2, 0)).toISOString().slice(0, 10);
+      assert.equal(deriveFirstDueDate({ startDate: start, dueDay: 5 }), next);
+      assert.equal(addCalendarMonths(start, 1), next);
+      assert.equal(addMonths(start, 1), next);
+      assert.equal(monthlyDueDate(start, { index: 1, dueDay: 31 }), end);
+      assert.equal(addMonths(start, { months: 1, day: 31 }), end);
+    }
+  }
 });
