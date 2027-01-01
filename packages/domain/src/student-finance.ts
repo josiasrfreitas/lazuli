@@ -62,7 +62,7 @@ export function studentFinanceSummary(
   const outstandingCents = installments.reduce((sum, row) => sum + row.collectibleBalanceCents, 0);
   const oldestOverdueDays = oldestOverdue(overdue);
   return {
-    debtState: debtState(oldestOverdueDays, overdue.length),
+    debtState: studentDebtState(oldestOverdueDays, overdue.length),
     installmentCount: installments.length,
     receivedCents,
     outstandingCents,
@@ -84,7 +84,7 @@ function oldestOverdue(installments: readonly FinanceInstallment[]): number {
   return days;
 }
 
-function debtState(days: number, count: number): StudentFinanceDebtState {
+export function studentDebtState(days: number, count: number): StudentFinanceDebtState {
   if (days > SEVERE_OVERDUE_DAYS) return "SEVERE_OVERDUE";
   return count > 0 ? "OVERDUE" : "NO_OVERDUE";
 }
@@ -96,7 +96,7 @@ function paymentHistory(
   const late = settlements.filter((row) => row.lateDays > 0);
   const settledLateMonths = new Set(late.map((row) => row.dueDate.slice(0, MONTH_KEY_LENGTH))).size;
   return {
-    paymentState: paymentState(settledLateMonths, settlements.length),
+    paymentState: studentPaymentState(settledLateMonths, settlements.length),
     settledLateMonths,
     settledCount: settlements.length,
     onTimeCount: settlements.length - late.length,
@@ -110,7 +110,10 @@ function paymentHistory(
   };
 }
 
-function paymentState(lateMonths: number, settledCount: number): StudentFinancePaymentState {
+export function studentPaymentState(
+  lateMonths: number,
+  settledCount: number,
+): StudentFinancePaymentState {
   if (lateMonths > 1) return "RECURRING_DELAY";
   if (lateMonths === 1) return "OCCASIONAL_DELAY";
   return settledCount > 0 ? "ON_TIME" : "INSUFFICIENT_HISTORY";

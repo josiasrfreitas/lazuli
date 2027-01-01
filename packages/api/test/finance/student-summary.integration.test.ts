@@ -213,3 +213,68 @@ void it("chooses the student's initial charge filter server-side without a summa
     await db.$disconnect();
   }
 });
+
+void it("distinguishes 30 and 31 days overdue without any settled installment", async () => {
+  await ensureAdminUser();
+  try {
+    const {
+      studentIds: [studentId],
+    } = await createInstallmentOrder({ dueDate: "2026-01-31" });
+    assert.ok(studentId);
+    const service = finance(db, ADMIN.id);
+    const first = await service.studentSummary({ studentId, now: NOW });
+    assert.equal(first.oldestOverdueDays, 30);
+    assert.equal(first.debtState, "OVERDUE");
+    assert.equal(first.history.settledCount, 0);
+    assert.equal(first.history.paymentState, "INSUFFICIENT_HISTORY");
+    const next = await service.studentSummary({ studentId, now: new Date("2026-03-03T03:00:00Z") });
+    assert.equal(next.oldestOverdueDays, 31);
+    assert.equal(next.debtState, "SEVERE_OVERDUE");
+  } finally {
+    await cleanInstallmentsTestData();
+    await db.$disconnect();
+  }
+});
+
+void it("counts distinct late due months for payment history only after settlement", async () => {
+  await ensureAdminUser();
+  try {
+    const {
+      payerId,
+      studentIds: [studentId],
+      installmentIds,
+    } = await createInstallmentOrder({
+      installmentCount: 3,
+      dueDate: "2026-01-31",
+    });
+    const [first, second, last] = installmentIds;
+    assert.ok(studentId && first && second && last);
+    await db.installment.update({ where: { id: last }, data: { dueDate: new Date("2026-02-01") } });
+    const settle = async (installmentId: string): Promise<void> => {
+      await db.paymentEntry.create({
+        data: {
+          payerId,
+          date: new Date("2026-03-02"),
+          amountCents: 10_000,
+          method: "PIX",
+          allocations: { create: { installmentId, amountCents: 10_000 } },
+        },
+      });
+    };
+    await settle(first);
+    await settle(second);
+    const service = finance(db, ADMIN.id);
+    const open = await service.studentSummary({ studentId, now: NOW });
+    assert.equal(open.history.lateCount, 2);
+    assert.equal(open.history.lateMonths, 2);
+    assert.equal(open.history.settledLateMonths, 1);
+    assert.equal(open.history.paymentState, "OCCASIONAL_DELAY");
+    await settle(last);
+    const paid = await service.studentSummary({ studentId, now: NOW });
+    assert.equal(paid.history.settledLateMonths, 2);
+    assert.equal(paid.history.paymentState, "RECURRING_DELAY");
+  } finally {
+    await cleanInstallmentsTestData();
+    await db.$disconnect();
+  }
+});
