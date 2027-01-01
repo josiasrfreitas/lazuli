@@ -250,8 +250,8 @@ void it("counts distinct late due months for payment history only after settleme
     const [first, second, last] = installmentIds;
     assert.ok(studentId && first && second && last);
     await db.installment.update({ where: { id: last }, data: { dueDate: new Date("2026-02-01") } });
-    const settle = (installmentId: string) =>
-      db.paymentEntry.create({
+    const settle = async (installmentId: string): Promise<void> => {
+      await db.paymentEntry.create({
         data: {
           payerId,
           date: new Date("2026-03-02"),
@@ -260,6 +260,7 @@ void it("counts distinct late due months for payment history only after settleme
           allocations: { create: { installmentId, amountCents: 10_000 } },
         },
       });
+    };
     await settle(first);
     await settle(second);
     const service = finance(db, ADMIN.id);
