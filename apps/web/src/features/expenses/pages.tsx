@@ -24,8 +24,9 @@ import { ChangeRecurrenceDialog } from "./change-recurrence-dialog";
 import { ExpenseListControls } from "./list-controls";
 import { useExpenseFilters, type ExpenseFilters } from "./list-filters";
 
-import { SupplierPaymentDialog, type Payable } from "./supplier-payment-dialog";
+import { SupplierPaymentDialog } from "./supplier-payment-dialog";
 import { SupplierPaymentHistory } from "./supplier-payment-history";
+import type { Payable } from "./use-supplier-payment-registration";
 
 type Expense = RouterOutputs["finance"]["expenses"]["rows"][number];
 

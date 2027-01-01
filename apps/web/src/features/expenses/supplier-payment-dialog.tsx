@@ -1,8 +1,14 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { useRef, useState, type FormEvent, type ReactElement, type RefObject } from "react";
-import type { RouterOutputs } from "@lazuli/api";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactElement,
+  type RefObject,
+} from "react";
 import {
   Button,
   Checkbox,
@@ -35,9 +41,14 @@ import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { trpc } from "~/lib/trpc";
 
 import { SupplierProofDialog, type SupplierProofTarget } from "./supplier-payment-proof";
+import { SupplierPaymentRecovery } from "./supplier-payment-recovery";
 import { SupplierPaymentSummary } from "./supplier-payment-summary";
-
-export type Payable = RouterOutputs["finance"]["payables"]["rows"][number];
+import {
+  paymentTotal,
+  useSupplierPaymentRegistration,
+  type Payable,
+  type SupplierPaymentAttempt,
+} from "./use-supplier-payment-registration";
 
 type PaymentDialogProps = {
   rows: Payable[];
@@ -53,20 +64,15 @@ export function SupplierPaymentDialog({
   successFocus,
 }: PaymentDialogProps): ReactElement {
   const [open, setOpen] = useState(false);
-  const first = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<HTMLElement | false | null>(null);
   const [proofTarget, setProofTarget] = useState<SupplierProofTarget | null>(null);
   const registration = useSupplierPaymentRegistration({
-    onSaved: ({ id, input, attach }) => {
-      const total = input.allocations.reduce((sum, allocation) => sum + allocation.amountCents, 0);
-      if (attach)
-        setProofTarget({
-          id,
-          supplier: rows[0]?.supplier ?? copyPt.supplier,
-          description: `${formatDateOnlyBR(input.paidOn)} · ${money(total)}`,
-        });
-      returnFocus.current = attach ? false : successFocus.current;
+    rows,
+    onSaved: (payment) => {
+      const total = paymentTotal(payment.input);
+      if (payment.attach) setProofTarget(proofTargetOf(payment));
+      returnFocus.current = payment.attach ? false : successFocus.current;
       setOpen(false);
       onPaid(total);
     },
@@ -76,6 +82,7 @@ export function SupplierPaymentDialog({
       onConflict(message);
     },
   });
+  const { first, retry } = useContentFocus(registration.unanswered !== undefined);
   return (
     <>
       <Dialog
@@ -92,17 +99,19 @@ export function SupplierPaymentDialog({
         </DialogTrigger>
         <DialogPortal>
           <DialogBackdrop />
-          <DialogContent initialFocus={first} finalFocus={() => returnFocus.current}>
+          <DialogContent
+            initialFocus={() => retry.current ?? first.current}
+            finalFocus={() => returnFocus.current}
+          >
             <DialogHeader>
               <DialogTitle>{copyPt.registerPayment}</DialogTitle>
             </DialogHeader>
             {open && (
-              <PaymentDialogForm
+              <PaymentDialogContent
                 rows={rows}
                 first={first}
-                pending={registration.pending}
-                failure={registration.failure}
-                submit={registration.submit}
+                retry={retry}
+                registration={registration}
                 close={() => setOpen(false)}
               />
             )}
@@ -122,53 +131,68 @@ export function SupplierPaymentDialog({
   );
 }
 
-function PaymentDialogForm(
-  props: Omit<FormProps, "methods" | "methodsFailed" | "retryMethods">,
-): ReactElement {
+function proofTargetOf({
+  id,
+  input,
+  rows,
+}: SupplierPaymentAttempt & { id: string }): SupplierProofTarget {
+  return {
+    id,
+    supplier: rows[0]?.supplier ?? copyPt.supplier,
+    description: `${formatDateOnlyBR(input.paidOn)} · ${money(paymentTotal(input))}`,
+  };
+}
+
+/** The form and the recovery take each other's place while the dialog stays open. */
+function useContentFocus(recovering: boolean): {
+  first: RefObject<HTMLInputElement | null>;
+  retry: RefObject<HTMLButtonElement | null>;
+} {
+  const first = useRef<HTMLInputElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    (retry.current ?? first.current)?.focus();
+  }, [recovering]);
+  return { first, retry };
+}
+
+function PaymentDialogContent({
+  rows,
+  first,
+  retry,
+  registration,
+  close,
+}: Pick<FormProps, "rows" | "first" | "close"> & {
+  retry: RefObject<HTMLButtonElement | null>;
+  registration: ReturnType<typeof useSupplierPaymentRegistration>;
+}): ReactElement {
   const methods = trpc.finance.paymentMethods.useQuery();
+  const { unanswered, pending, failure, submit, startAnother } = registration;
+  if (unanswered)
+    return (
+      <SupplierPaymentRecovery
+        attempt={unanswered}
+        methods={methods.data ?? []}
+        retry={retry}
+        pending={pending}
+        failure={failure}
+        onRepeat={() => submit(unanswered)}
+        onAnother={startAnother}
+      />
+    );
   return (
     <SupplierPaymentForm
-      {...props}
+      rows={rows}
+      first={first}
+      pending={pending}
+      failure={failure}
+      submit={(input, attach) => submit({ input, attach, rows })}
+      close={close}
       methods={methods.data ?? []}
       methodsFailed={methods.isError}
       retryMethods={() => void methods.refetch()}
     />
   );
-}
-
-function useSupplierPaymentRegistration({
-  onSaved,
-  onConflict,
-}: {
-  onSaved: (payment: { id: string; input: SupplierPaymentInput; attach: boolean }) => void;
-  onConflict: (message: string) => void;
-}): Pick<FormProps, "pending" | "failure" | "submit"> & { reset: () => void } {
-  const utils = trpc.useUtils();
-  const save = trpc.finance.recordSupplierPayment.useMutation({
-    onSettled: () => {
-      void utils.finance.payables.invalidate();
-    },
-    onSuccess: () => {
-      void utils.finance.supplierPaymentHistory.invalidate();
-    },
-    onError: (error) => {
-      if (error.data?.code === "CONFLICT") onConflict(error.message);
-    },
-  });
-  const code = save.error?.data?.code;
-  let failure = "";
-  if (save.error)
-    failure =
-      code === "CONFLICT" || code === "BAD_REQUEST"
-        ? save.error.message
-        : copyPt.couldNotConfirmPaymentTryAgain;
-  return {
-    pending: save.isPending,
-    failure,
-    reset: save.reset,
-    submit: (input, attach) =>
-      save.mutate(input, { onSuccess: ({ id }) => onSaved({ id, input, attach }) }),
-  };
 }
 
 type FormProps = {
