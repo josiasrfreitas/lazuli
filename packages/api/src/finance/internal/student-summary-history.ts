@@ -1,4 +1,4 @@
-import type { StudentFinanceSummary } from "@lazuli/domain";
+import { studentPaymentState, type StudentFinanceSummary } from "@lazuli/domain";
 import { sql } from "kysely";
 import { ledgerQuery } from "./installments-query.js";
 
@@ -68,14 +68,8 @@ export async function readStudentPaymentHistory(input: LedgerInput): Promise<His
     .selectFrom("settlements")
     .select(HISTORY_SELECTION)
     .executeTakeFirstOrThrow();
-  return { ...result, paymentState: paymentState(result) };
-}
-
-function paymentState(history: {
-  settledLateMonths: number;
-  settledCount: number;
-}): History["paymentState"] {
-  if (history.settledLateMonths > 1) return "RECURRING_DELAY";
-  if (history.settledLateMonths === 1) return "OCCASIONAL_DELAY";
-  return history.settledCount > 0 ? "ON_TIME" : "INSUFFICIENT_HISTORY";
+  return {
+    ...result,
+    paymentState: studentPaymentState(result.settledLateMonths, result.settledCount),
+  };
 }

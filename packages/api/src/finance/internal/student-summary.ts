@@ -13,6 +13,7 @@ import { isMinorInSaoPaulo } from "../../students/date-rules.js";
 import {
   contractPayerRole,
   saoPauloDateOnly,
+  studentDebtState,
   type ContractSigner,
   type StudentFinanceSummary,
 } from "@lazuli/domain";
@@ -76,7 +77,7 @@ export async function readStudentSummary(
     ...totals,
     asOf,
     totalCents: totals.receivedCents + totals.outstandingCents,
-    debtState: debtState(totals),
+    debtState: studentDebtState(totals.oldestOverdueDays, totals.overdueCount),
     nextDueDate: next?.dueDate ?? null,
     nextDueCents: next?.amountCents ?? 0,
     history: await readStudentPaymentHistory(query),
@@ -152,15 +153,6 @@ async function readTotals(
       ),
     ])
     .executeTakeFirstOrThrow();
-}
-
-const SEVERE_OVERDUE_DAYS = 30;
-function debtState(totals: {
-  oldestOverdueDays: number;
-  overdueCount: number;
-}): StudentFinanceSummary["debtState"] {
-  if (totals.oldestOverdueDays > SEVERE_OVERDUE_DAYS) return "SEVERE_OVERDUE";
-  return totals.overdueCount > 0 ? "OVERDUE" : "NO_OVERDUE";
 }
 
 async function readLatestTermination(

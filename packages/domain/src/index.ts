@@ -157,7 +157,9 @@ export {
 } from "./teacher-schedule.js";
 
 export {
+  studentDebtState,
   studentFinanceSummary,
+  studentPaymentState,
   type StudentFinanceSummary,
   type StudentFinanceDebtState,
   type StudentFinancePaymentState,
