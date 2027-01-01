@@ -50,24 +50,28 @@ void describe("finance installments query", { concurrency: 1 }, () => {
       installmentIds: [due],
     } = await createOrder({ dueDate: "2026-03-01" });
     assert.ok(due);
+    const cases: (Pick<
+      Parameters<typeof deriveInstallmentLedger>[0],
+      "dueDate" | "waivedAt" | "adjustments" | "allocations"
+    > & { id: string })[] = [
+      {
+        id: waivedId,
+        dueDate: OVERDUE_DUE_DATE,
+        waivedAt: NOW,
+        adjustments: [],
+        allocations: [{ amountCents: TEN_THOUSAND_CENTS }],
+      },
+      {
+        id: zeroExpectedId,
+        dueDate: OVERDUE_DUE_DATE,
+        waivedAt: null,
+        adjustments: [{ amountCents: -TEN_THOUSAND_CENTS }],
+        allocations: [],
+      },
+      { id: due, dueDate: "2026-03-01", waivedAt: null, adjustments: [], allocations: [] },
+    ];
     for (const now of [new Date("2026-03-01T02:59:59Z"), new Date("2026-03-01T03:00:00Z")]) {
-      for (const item of [
-        {
-          id: waivedId,
-          dueDate: OVERDUE_DUE_DATE,
-          waivedAt: NOW,
-          adjustments: [],
-          allocations: [{ amountCents: TEN_THOUSAND_CENTS }],
-        },
-        {
-          id: zeroExpectedId,
-          dueDate: OVERDUE_DUE_DATE,
-          waivedAt: null,
-          adjustments: [{ amountCents: -TEN_THOUSAND_CENTS }],
-          allocations: [],
-        },
-        { id: due, dueDate: "2026-03-01", waivedAt: null, adjustments: [], allocations: [] },
-      ]) {
+      for (const item of cases) {
         const oracle = deriveInstallmentLedger({
           ...item,
           amountCents: TEN_THOUSAND_CENTS,
@@ -75,7 +79,8 @@ void describe("finance installments query", { concurrency: 1 }, () => {
           now,
         });
         const result = await read({ now, statuses: [oracle.status] });
-        const expected = item.id === zeroExpectedId ? [zeroExpectedId, paidId] : [item.id];
+        const expected: string[] =
+          item.id === zeroExpectedId ? [zeroExpectedId, paidId] : [item.id];
         assert.equal(result.total, expected.length);
         assert.deepEqual(
           result.rows.map((row) => row.installmentId).toSorted(),
