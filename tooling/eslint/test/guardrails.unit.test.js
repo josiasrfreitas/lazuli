@@ -269,6 +269,70 @@ it("enforces physical package and finance boundaries through production configs"
   }
 });
 
+/** Lints real files, in the workspace that owns them, through its production config. */
+async function lintImportProbes(workspace, probes) {
+  const cwd = path.join(repositoryRoot, workspace);
+  const created = [];
+  try {
+    for (const [directory, specifier] of probes) {
+      // Only the folders a probe brings into being are removed with it.
+      const madeDirectory = await mkdir(path.join(cwd, directory), { recursive: true });
+      if (madeDirectory) created.push(madeDirectory);
+      const file = path.join(cwd, directory, "finance-privacy-probe.ts");
+      await writeFile(file, `import "${specifier}";\n`, { flag: "wx" });
+      created.push(file);
+    }
+    const files = created.filter((entry) => entry.endsWith("finance-privacy-probe.ts"));
+    const results = await lintFiles({ cwd, files, args: ["--no-ignore"] });
+    return new Set(
+      results
+        .filter(({ messages }) =>
+          messages.some(({ ruleId }) => ruleId === "import-x/no-restricted-paths"),
+        )
+        .map(({ filePath }) => path.relative(cwd, path.dirname(filePath))),
+    );
+  } finally {
+    for (const entry of created.toReversed()) await rm(entry, { recursive: true, force: true });
+  }
+}
+
+it("refuses finance internals to every folder of the API outside the module", async () => {
+  const outside = [
+    ["src/dashboard", "../finance/internal/shared.js"],
+    ["src/assistant/sources", "../../finance/internal/shared.js"],
+    ["src/guardrail-new-area", "../finance/internal/shared.js"],
+    ["src/.guardrail-hidden", "../finance/internal/shared.js"],
+    ["src/finance2", "../finance/internal/shared.js"],
+    ["test/dashboard", "../../src/finance/internal/shared.js"],
+  ];
+  const allowed = [
+    ["src/finance", "./internal/shared.js"],
+    ["src/finance/internal", "./shared.js"],
+    ["src/finance/treatments", "../internal/shared.js"],
+    ["src/trpc", "../finance/index.js"],
+  ];
+  const refused = await lintImportProbes("packages/api", [...outside, ...allowed]);
+  assert.deepEqual([...refused].toSorted(), outside.map(([directory]) => directory).toSorted());
+});
+
+it("refuses finance internals to the scripts linted from the root", async () => {
+  const outside = [
+    ["scripts", "../packages/api/src/finance/internal/shared.js"],
+    ["scripts/seed", "../../packages/api/src/finance/internal/shared.js"],
+  ];
+  const allowed = [["scripts/guardrails", "../../packages/api/src/finance/index.js"]];
+  const refused = await lintImportProbes(".", [...outside, ...allowed]);
+  assert.deepEqual([...refused].toSorted(), outside.map(([directory]) => directory).toSorted());
+});
+
+it("keeps the other boundaries on inside finance", async () => {
+  const refused = await lintImportProbes("packages/api", [
+    ["src/finance/internal", "../../../../worker-handlers/src/index.js"],
+    ["src/finance/treatments", "../../agent-data/semantic/definitions.js"],
+  ]);
+  assert.deepEqual([...refused].toSorted(), ["src/finance/internal", "src/finance/treatments"]);
+});
+
 it("allows the agent-data entry and internal reuse but isolates semantic declarations", async () => {
   const cwd = path.join(repositoryRoot, "packages/api");
   const probes = [

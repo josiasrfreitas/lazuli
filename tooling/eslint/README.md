@@ -18,6 +18,11 @@ by the migration tool also keep their original implementations. Core compatibili
 rules are `no-undef`, `no-useless-assignment`, `no-restricted-syntax`, `id-length`,
 and `no-magic-numbers`. Preserve these aliases when updating rule options.
 
+In `no-restricted-paths`, `import-compat.js` adds one thing to the original rule: a target that
+starts with `!` is a folder whose files are exempt from that zone only. Finance uses it: everything
+in the repository is refused `finance/internal`, except the finance module itself. An exception for
+one file would be a `!` target with its path.
+
 `eslint-suppressions.json` retains the existing per-file, per-rule error counts.
 The runner maps Oxlint rule identifiers to the original identifiers before applying
 those counts. Exceeding an allowance reports every violation of that rule in the
