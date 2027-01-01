@@ -121,6 +121,7 @@ import {
 import { paymentReversalOptions, reversePayment } from "./internal/payment-reversals.js";
 import { readSettings, saveSettings, readMaterialPrice } from "./internal/settings.js";
 import type { FinanceDatabase } from "./internal/shared.js";
+import { overdueStudents } from "./internal/overdue-students.js";
 import { studentOverdueTotals, type StudentOverdueTotal } from "./internal/student-balances.js";
 import type { Payer } from "@lazuli/db";
 import type { ReceivablesSnapshot } from "@lazuli/domain";
@@ -175,7 +176,7 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
       const dataset = await import("./internal/receivables-dataset.js");
       return dataset.readReceivablesDataset(db);
     },
-    analytics: (values) => readAnalytics(db, values),
+    ...dashboardFinance(db),
     ...studentFinance(db, staffUserId),
     contractInstallments: (values) => readContractInstallments(db, values),
     ...renegotiationFinance(db, staffUserId),
@@ -224,6 +225,15 @@ export function finance(db: FinanceDatabase, staffUserId: string): FinanceModule
     studentOverdueTotals: (values) => studentOverdueTotals({ database: db, values }),
   };
   return service;
+}
+
+function dashboardFinance(
+  db: FinanceDatabase,
+): Pick<FinanceModule, "analytics" | "overdueStudents"> {
+  return {
+    analytics: (values) => readAnalytics(db, values),
+    overdueStudents: (now) => overdueStudents(db, now),
+  };
 }
 
 function studentFinance(
@@ -455,7 +465,12 @@ export interface FinanceModule
     context: { actorName: string; now: Date },
   ) => ReturnType<typeof confirmContractRenegotiation>;
   receivablesDataset: () => ReturnType<typeof readReceivablesDataset>;
-  analytics: (values: { year: number; now: Date }) => ReturnType<typeof readAnalytics>;
+  /** `months` replaces the calendar year, in order, as "YYYY-MM". */
+  analytics: (values: {
+    year: number;
+    now: Date;
+    months?: string[];
+  }) => ReturnType<typeof readAnalytics>;
   contractClosings: (
     year: number,
     now: Date,
@@ -517,6 +532,8 @@ export interface FinanceModule
   ) => Promise<AddInstallmentAdjustmentResult>;
   receivablesSnapshot: (now: Date) => Promise<ReceivablesSnapshot>;
   overdueList: (now: Date) => Promise<OverdueListResult>;
+  /** What each student owes inside contracts, with the facts the dashboard shows beside it. */
+  overdueStudents: (now: Date) => ReturnType<typeof overdueStudents>;
   installments: (
     values: z.infer<typeof financeInstallmentsInputSchema>,
     now: Date,

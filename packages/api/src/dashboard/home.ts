@@ -2,7 +2,7 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import { createServiceLogger, withCheckpoint } from "@lazuli/logging";
 import type { Context, StaffUser } from "../trpc/context.js";
 import { holdsCapability } from "../trpc/rbac.js";
-import { readAnalytics } from "../finance/internal/analytics.js";
+import { finance, type FinanceModule } from "../finance/index.js";
 import { HOME_GROUPS, HOME_PREVIEW_SIZE, homeGroupCapability } from "./home-model.js";
 import { readHomePending } from "./home-pending.js";
 import { readHomeAgenda } from "./home-schedule.js";
@@ -28,7 +28,7 @@ type HomeContext = {
   month?: string;
   requestId?: string;
 };
-type Analytics = Awaited<ReturnType<typeof readAnalytics>>;
+type Analytics = Awaited<ReturnType<FinanceModule["analytics"]>>;
 type Comparison = Awaited<ReturnType<typeof readBusinessComparison>>;
 type HomeBusiness = {
   month: string;
@@ -137,11 +137,13 @@ function readHomeGroups(
 export async function readHomeBusiness({
   database,
   now,
+  staffUser,
   requestedMonth,
   requestId,
 }: {
   database: Context["db"];
   now: Date;
+  staffUser: StaffUser;
   requestedMonth?: string | undefined;
   requestId?: string | undefined;
 }): Promise<HomeBusiness> {
@@ -151,7 +153,7 @@ export async function readHomeBusiness({
     withCheckpoint(requestLogger, {
       checkpoint: "business_analytics",
       action: () =>
-        readAnalytics(database, {
+        finance(database, staffUser.id).analytics({
           year: Number(period.month.slice(0, YEAR_LENGTH)),
           months: period.months,
           now,
