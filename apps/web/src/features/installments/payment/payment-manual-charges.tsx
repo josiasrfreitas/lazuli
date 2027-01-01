@@ -5,8 +5,9 @@ import { useId, useState, type ReactElement } from "react";
 import { Plus } from "lucide-react";
 import { manualInterestCents, manualInterestRate } from "@lazuli/domain";
 import { Checkbox, CurrencyInput, Input } from "@lazuli/ui";
+import { MAX_INTEREST_PCT } from "@lazuli/validators";
 import { formatBRLFromCents as money } from "~/lib/format";
-import { parsePct, type DraftCharges } from "./draft";
+import { hasUnreadableInterest, parsePct, type DraftCharges } from "./draft";
 import type { PaymentFormState } from "./logic";
 import { isLocked, type PaymentLine } from "./payment-lines";
 import { PlainButton } from "./payment-parts";
@@ -95,7 +96,6 @@ export function ManualCharges({
         </PlainButton>
       </div>
     );
-  const hint = interestHint(line);
   return (
     <fieldset className={styles.manualCharges} disabled={isLocked(state)}>
       <legend className="sr-only">{copyPt.payAddFeeAndInterest}</legend>
@@ -133,16 +133,27 @@ export function ManualCharges({
           aria-describedby={hintId}
           className="w-20 text-right font-numeric"
           value={charges.interestPct ?? ""}
+          invalid={hasUnreadableInterest(line.item)}
           onChange={(event) =>
             change({ interestPct: event.currentTarget.value, interestCents: null })
           }
         />
       </label>
-      <p id={hintId} className={styles.manualHint} aria-live="polite">
-        {hint}
-      </p>
+      <InterestNote id={hintId} line={line} />
       <ChargeChoices line={line} charges={charges} onChange={change} />
     </fieldset>
+  );
+}
+
+/** Under the fields: what the typed interest stands for, or why it cannot be used. */
+function InterestNote({ id, line }: { id: string; line: PaymentLine }): ReactElement {
+  const invalid = hasUnreadableInterest(line.item);
+  return (
+    <p id={id} className={styles.manualHint} data-invalid={invalid || undefined} aria-live="polite">
+      {invalid
+        ? formatMessage(copyPt.formatPayInterestPctInvalid, MAX_INTEREST_PCT)
+        : interestHint(line)}
+    </p>
   );
 }
 

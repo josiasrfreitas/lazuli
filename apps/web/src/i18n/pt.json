@@ -8234,6 +8234,8 @@
   "payAddFeeAndInterest": "Multa, juros e desconto",
   "payLateFee": "Multa",
   "payInterestPct": "Juros (%)",
+  "formatPayInterestPctInvalid": "Informe só o número, de 0 a {0}. Exemplo: 2,5.",
+  "formatPayFixInterest": "Parcela {0}: corrija os juros (%).",
   "formatPayInterestShare": "≈ {0}% do saldo",
   "formatPayInterestEquals": "= {0}",
   "formatPayInterestMonthly": "{0}% a.m.",

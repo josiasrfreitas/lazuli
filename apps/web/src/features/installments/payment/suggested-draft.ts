@@ -3,7 +3,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { isSignedOut } from "~/features/shared/session-expired";
 import { parseDateBR } from "~/lib/masks";
 import { trpc, type QueryResult } from "~/lib/trpc";
-import { itemCharges, type PaymentDraft, type PreviewRow } from "./draft";
+import { hasUnreadableInterest, itemCharges, type PaymentDraft, type PreviewRow } from "./draft";
 import type { PaymentFormState } from "./logic";
 import type { PaymentProofDrafts } from "./payment-proof";
 import { suggestedDraft } from "./with-receipt-fields";
@@ -34,7 +34,7 @@ export function useSuggestedDraft(
   const failed = requests.some((request) => request.isError);
   return {
     draft,
-    preview: onTheSameTerms(query.data ?? [], terms.data ?? []),
+    preview: withoutUnreadable(draft, onTheSameTerms(query.data ?? [], terms.data ?? [])),
     loading,
     failed,
     signedOut: requests.some((request) => isSignedOut(request.error)),
@@ -56,6 +56,14 @@ function onTheSameTerms(rows: PreviewRow[], terms: PreviewRow[]): PreviewRow[] {
     const { cardFee: _later, ...quoted } = row;
     return first.cardFee ? { ...quoted, cardFee: first.cardFee } : quoted;
   });
+}
+
+/** The request leaves unreadable interest out, so its answer is the contract's: not to be shown. */
+function withoutUnreadable(draft: PaymentDraft, rows: PreviewRow[]): PreviewRow[] {
+  const unreadable = new Set(
+    draft.items.filter(hasUnreadableInterest).map((item) => item.row.installmentId),
+  );
+  return rows.map((row) => (unreadable.has(row.installmentId) ? { ...row, line: null } : row));
 }
 
 function usePaymentPreview(draft: PaymentDraft): QueryResult<PreviewRow[]> {

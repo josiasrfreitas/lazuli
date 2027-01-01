@@ -8234,6 +8234,8 @@
   "payAddFeeAndInterest": "Fine, interest and discount",
   "payLateFee": "Fine",
   "payInterestPct": "Interest (%)",
+  "formatPayInterestPctInvalid": "Enter only the number, from 0 to {0}. Example: 2.5.",
+  "formatPayFixInterest": "Installment {0}: correct the interest (%).",
   "formatPayInterestShare": "≈ {0}% of balance",
   "formatPayInterestEquals": "= {0}",
   "formatPayInterestMonthly": "{0}% per month",

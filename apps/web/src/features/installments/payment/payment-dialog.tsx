@@ -39,7 +39,7 @@ import { formatBRLFromCents as money } from "~/lib/format";
 import { maskDateBR, parseDateBR } from "~/lib/masks";
 import { useScrollToError } from "~/lib/scroll-to-error";
 import { usePaymentForm, type PaymentFormState } from "./logic";
-import { paymentDraftError } from "./draft";
+import { hasUnreadableInterest, paymentDraftError } from "./draft";
 import { FeeSplit } from "./card-fee-fields";
 import { CardTerms } from "./card-terms";
 import { ChargeList, SingleCharge } from "./payment-charges";
@@ -369,8 +369,10 @@ function DateField({ state }: { state: PaymentFormState }): ReactElement {
 
 /** Refused before reaching the server: typing fixes it and a new preview would not. */
 function isTypedError({ draft, preview, error }: PaymentFormState): boolean {
-  const quoted = draft.items.every((item) =>
-    preview.some((row) => row.line && row.installmentId === item.row.installmentId),
+  const quoted = draft.items.every(
+    (item) =>
+      hasUnreadableInterest(item) ||
+      preview.some((row) => row.line && row.installmentId === item.row.installmentId),
   );
   return quoted && error !== null && error === paymentDraftError(draft, preview);
 }
@@ -499,6 +501,8 @@ function submissionLabel(state: PaymentFormState, receipts: PaymentReceipt[]): s
   if (state.uncertain) return copyPt.checkLog;
   // With a fee one amount would be ambiguous: the two sides are beside the button.
   if (state.draft.items.length === 0 || hasFee(receipts)) return copyPt.registerPayment;
+  // Nor is there an amount while one charge has none.
+  if (state.draft.items.some(hasUnreadableInterest)) return copyPt.registerPayment;
   const total = receipts.reduce((sum, receipt) => sum + receipt.amountCents, 0);
   return formatMessage(copyPt.formatRecord, money(total));
 }

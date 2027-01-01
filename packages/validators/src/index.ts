@@ -208,6 +208,7 @@ export {
   MAX_THIRD_PARTY_NAME_LENGTH,
   paymentPreviewSchema,
   paymentOperationSchema,
+  MAX_INTEREST_PCT,
   MAX_MANUAL_CHARGE_CENTS,
   manualChargesSchema,
   type ManualCharges,
