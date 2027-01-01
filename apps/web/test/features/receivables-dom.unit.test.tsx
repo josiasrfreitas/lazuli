@@ -96,6 +96,58 @@ void it("lets a single charge chosen by mistake be taken off", async () => {
   assert.ok(document.querySelector('input[name="search"]'));
 });
 
+const many = (length: number): typeof ROWS =>
+  Array.from({ length }, (_, index) => ({
+    ...PAYMENT_ROW,
+    installmentId: `15300000-0000-4000-9000-${String(index).padStart(12, "0")}`,
+    sequenceNumber: index + 1,
+    scheduleTotal: length,
+  }));
+
+/** The payment dialog with the search offering `offered`; answers with what each preview asked. */
+async function openMany(rows: typeof ROWS, offered: typeof ROWS): Promise<number[]> {
+  const asked: number[] = [];
+  unmount = await mount(
+    <PaymentDialog open rows={rows} onOpenChange={() => {}} onRegistered={() => {}} />,
+    (path, input) => {
+      if (path === "finance.paymentMethods") return { data: METHODS };
+      if (path === "finance.installments")
+        return { data: { view: "all", rows: offered, page: 1, pageCount: 1 } };
+      if (path !== "finance.previewPayments") return { data: null };
+      asked.push((input as Preview).items.length);
+      return { data: quotes(input as Preview) };
+    },
+  );
+  return asked;
+}
+const amounts = (): number => document.querySelectorAll('input[name^="received-"]').length;
+
+void it("explains at 100 charges why another one cannot be added", async () => {
+  const charges = many(101);
+  const asked = await openMany(charges.slice(0, 100), charges.slice(100));
+  await quoted();
+  await settle(() => press("Adicionar cobrança"));
+  await waitFor("the search", () => Boolean(document.querySelector("li button[aria-disabled]")));
+  assert.match(document.body.textContent ?? "", /Cada registro leva até 100 cobranças/);
+  await settle(() => press("Mensalidade 101/101"));
+  assert.equal(amounts(), 100);
+  await settle(() => press("Detalhes de Mensalidade 1/101"));
+  await settle(() => press("Tirar da lista"));
+  await waitFor("room for one more", () => amounts() === 99);
+  assert.doesNotMatch(document.body.textContent ?? "", /Cada registro leva até/);
+  await settle(() => press("Mensalidade 101/101"));
+  assert.equal(amounts(), 100);
+  assert.equal(Math.max(...asked), 100);
+});
+
+void it("never asks the server for more than 100 charges", async () => {
+  const asked = await openMany(many(101), []);
+  assert.equal(amounts(), 101);
+  assert.deepEqual(asked, []);
+  await settle(() => submitForm("register-payments"));
+  assert.match(alerts(), /Receba até 100 parcelas por vez\. Tire 1 da lista\./);
+});
+
 const ANA = "15300000-0000-4000-8000-00000000000a";
 const BRUNO = "15300000-0000-4000-8000-00000000000b";
 type Row = {
