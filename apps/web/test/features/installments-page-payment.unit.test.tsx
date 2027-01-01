@@ -61,14 +61,14 @@ const listing = (rows: object[]): Wire => ({
   total: rows.length,
 });
 
-async function mountPage(answers: Record<string, () => Wire>): Promise<void> {
+async function mountPage(answers: Record<string, (input: Wire) => Wire>): Promise<void> {
   unmount = await mount(
     <AppRouterContext.Provider value={router}>
       <NuqsTestingAdapter hasMemory>
         <InstallmentsPage />
       </NuqsTestingAdapter>
     </AppRouterContext.Provider>,
-    (path) => ({ data: answers[path]?.() ?? null }),
+    (path, input) => ({ data: answers[path]?.(input) ?? null }),
   );
   await waitFor("the charge", rowListed);
 }
@@ -228,4 +228,45 @@ void it("starts unscrolled again after another search", async () => {
   await new Promise((resolve) => setTimeout(resolve, 700));
   await settle();
   assert.equal(viewport().scrollLeft, 0);
+});
+
+const OVER_LIMIT = "Receba até 100 parcelas por vez.";
+const toolbarText = (): string =>
+  document.querySelector('[data-slot="floating-toolbar"]')?.textContent ?? "";
+const canReceiveSelected = (): boolean =>
+  [...document.querySelectorAll<HTMLButtonElement>('[data-slot="floating-toolbar"] button')].some(
+    (item) => item.textContent === "Receber" && !item.disabled,
+  );
+const tick = (label: string): Promise<void> =>
+  settle(() => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click());
+
+void it("receives up to 100 charges picked across pages and explains the 101st", async () => {
+  const charges = Array.from({ length: 101 }, (_row, index) => ({
+    ...CHARGE,
+    installmentId: `15300000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    sequenceNumber: index + 1,
+    scheduleTotal: 101,
+  }));
+  const PER_PAGE = 51;
+  await mountPage({
+    "finance.installments": (input) => {
+      const { page } = input as { page: number };
+      const rows = charges.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+      return { view: "all", rows, page, pageCount: 2, total: charges.length };
+    },
+  });
+  await tick("Selecionar recebíveis visíveis");
+  assert.match(toolbarText(), /^51 selecionados/);
+  await settle(() => press("Próxima"));
+  await waitFor("the second page", () => toolbarText().includes("51 fora da vista"));
+  await tick("Selecionar recebíveis visíveis");
+  // Nothing is left out of the selection to fit.
+  assert.match(toolbarText(), /^101 selecionados/);
+  assert.equal(toolbarText().includes(OVER_LIMIT), true);
+  assert.equal(canReceiveSelected(), false);
+
+  await tick(`Selecionar ${CHARGE.payer.name}, parcela 101, vencimento ${CHARGE.dueDate}`);
+  assert.match(toolbarText(), /^100 selecionados/);
+  assert.equal(toolbarText().includes(OVER_LIMIT), false);
+  assert.equal(canReceiveSelected(), true);
 });

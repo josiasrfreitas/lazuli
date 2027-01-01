@@ -3,7 +3,8 @@ import { z } from "zod";
 import { civilDateSchema } from "./civil-date.js";
 import { paymentMethodSchema } from "./finance.js";
 
-const MAX_ITEMS = 100;
+/** Most charges one registration takes, whatever the number of receipts. */
+export const MAX_PAYMENT_INSTALLMENTS = 100;
 const MAX_CENTS = 2_147_483_647;
 export const MAX_THIRD_PARTY_NAME_LENGTH = 120;
 const money = z.number().int().positive().max(MAX_CENTS);
@@ -48,7 +49,7 @@ export const paymentPreviewSchema = z
         }),
       )
       .min(1)
-      .max(MAX_ITEMS),
+      .max(MAX_PAYMENT_INSTALLMENTS),
   })
   .strict();
 const PCT_PRECISION = 10_000;
@@ -90,12 +91,12 @@ export const paymentOperationSchema = z
                 }),
               )
               .min(1)
-              .max(MAX_ITEMS),
+              .max(MAX_PAYMENT_INSTALLMENTS),
           })
           .strict(),
       )
       .min(1)
-      .max(MAX_ITEMS),
+      .max(MAX_PAYMENT_INSTALLMENTS),
   })
   .strict()
   .superRefine((operation, context) => {

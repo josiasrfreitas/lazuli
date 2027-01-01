@@ -4,7 +4,7 @@ import copyPt from "../../../i18n/pt";
 import { useId, useRef, useState, type ReactElement } from "react";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { Button, cn, Input } from "@lazuli/ui";
-import type { FinanceInstallmentRow } from "@lazuli/validators";
+import { MAX_PAYMENT_INSTALLMENTS, type FinanceInstallmentRow } from "@lazuli/validators";
 import { formatBRLFromCents as money, formatDateOnlyBR } from "~/lib/format";
 import { isSignedOut, SessionExpired } from "~/features/shared/session-expired";
 import { usePaymentSearch, type PaymentFormState } from "./logic";
@@ -75,6 +75,7 @@ function ChargeSearch({
   const { data } = query;
   return (
     <div className={styles.search}>
+      <FullNotice state={state} />
       <div ref={field} className={styles.searchField}>
         <Search aria-hidden />
         <Input
@@ -118,6 +119,19 @@ function ChargeSearch({
   );
 }
 
+/** One registration takes no more charges. */
+const isFull = (state: PaymentFormState): boolean =>
+  state.draft.items.length >= MAX_PAYMENT_INSTALLMENTS;
+
+function FullNotice({ state }: { state: PaymentFormState }): ReactElement | null {
+  if (!isFull(state)) return null;
+  return (
+    <p role="status" className={styles.searchStatus}>
+      {formatMessage(copyPt.formatPayListFull, MAX_PAYMENT_INSTALLMENTS)}
+    </p>
+  );
+}
+
 function SearchFailure({ error, onRetry }: { error: object; onRetry: () => void }): ReactElement {
   if (isSignedOut(error))
     return (
@@ -158,6 +172,7 @@ function SearchResults({
         {copyPt.searchingForReceptibles}
       </p>
     );
+  const blocked = fetching || isFull(state);
   const chosen = new Set(state.draft.items.map(({ row }) => row.installmentId));
   const offered = rows.filter((row) => !chosen.has(row.installmentId));
   const settled = offered.filter((row) => isSettled(row));
@@ -172,9 +187,9 @@ function SearchResults({
           <button
             type="button"
             // Until the answer arrives the list is of another search, or from before a payment.
-            aria-disabled={fetching || undefined}
+            aria-disabled={blocked || undefined}
             onClick={() => {
-              if (!fetching) addCharge(row, state);
+              if (!blocked) addCharge(row, state);
             }}
           >
             <Plus aria-hidden />

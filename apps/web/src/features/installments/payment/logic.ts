@@ -2,7 +2,11 @@
 import { formatMessage } from "../../../i18n/format-message";
 import copyPt from "../../../i18n/pt";
 import { useEffect, useReducer, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { FinanceInstallmentRow, PaymentOperationInput } from "@lazuli/validators";
+import {
+  MAX_PAYMENT_INSTALLMENTS,
+  type FinanceInstallmentRow,
+  type PaymentOperationInput,
+} from "@lazuli/validators";
 import type { RouterOutputs } from "@lazuli/api";
 import { keepPreviousData } from "@tanstack/react-query";
 import { trpc, type QueryResult } from "~/lib/trpc";
@@ -292,9 +296,18 @@ function paymentSubmitProblem({
   return (
     proofError ||
     methodError ||
+    tooManyChargesError(draft) ||
     settledChargeError(draft, preview) ||
     paymentDraftError(draft, preview)
   );
+}
+
+/** The page and the search stop at the limit; whatever gets past them is not cut in silence. */
+function tooManyChargesError({ items }: PaymentDraft): string | null {
+  const excess = items.length - MAX_PAYMENT_INSTALLMENTS;
+  return excess > 0
+    ? formatMessage(copyPt.formatPayTakeOffExcess, MAX_PAYMENT_INSTALLMENTS, excess)
+    : null;
 }
 
 /** Somebody else received it since it was picked: there is no amount that would be right. */
