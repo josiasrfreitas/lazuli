@@ -153,13 +153,14 @@ void it("takes cancellations and refunds out of the contract's detail and schedu
       | { kind: "CANCELLATION" }
       | { kind: "REFUND"; occurredOn: Date; refundMethod: "PIX" }
     ),
-  ): Promise<unknown> =>
-    caller().finance.reversePayment({
+  ): Promise<void> => {
+    await caller().finance.reversePayment({
       commandId: randomUUID(),
       paymentEntryId: payment.id,
       allocations: [{ paymentAllocationId: allocation.id, amountCents }],
       ...how,
     });
+  };
 
   await giveBack(4_000, { kind: "CANCELLATION", seenAvailableCents: 12_000 });
   assert.deepEqual(await toldByContract(fixture.contractId), {
