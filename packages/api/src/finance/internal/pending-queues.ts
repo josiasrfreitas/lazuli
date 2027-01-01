@@ -5,22 +5,10 @@ import type { FinanceDatabase } from "./shared.js";
 import { upcomingMaterial } from "./upcoming-material.js";
 
 /** One page of a school-wide queue; the total always counts the whole queue. */
-type QueuePage = { now: Date; skip: number; take: number };
-
-export interface PendingQueues {
-  renewalQueue: (page: QueuePage) => ReturnType<typeof readRenewalQueue>;
-  materialQueue: (page: QueuePage) => ReturnType<typeof readMaterialQueue>;
-}
-
-export function pendingQueues(database: FinanceDatabase): PendingQueues {
-  return {
-    renewalQueue: (page) => readRenewalQueue(database, page),
-    materialQueue: (page) => readMaterialQueue(database, page),
-  };
-}
+export type QueuePage = { now: Date; skip: number; take: number };
 
 /** Contracts to renew, the first to end on top. */
-async function readRenewalQueue(
+export async function readRenewalQueue(
   database: FinanceDatabase,
   { now, skip, take }: QueuePage,
 ): Promise<{
@@ -50,7 +38,7 @@ async function readRenewalQueue(
 }
 
 /** Active students with a book to buy now, by name. */
-async function readMaterialQueue(
+export async function readMaterialQueue(
   database: FinanceDatabase,
   { now, skip, take }: QueuePage,
 ): Promise<{ total: number; rows: { studentId: string; studentName: string; book: string }[] }> {
