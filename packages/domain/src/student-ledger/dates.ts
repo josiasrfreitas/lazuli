@@ -1,6 +1,9 @@
+import { daysBetween } from "../civil-date.js";
+
+export { addDays, daysBetween, monthKey } from "../civil-date.js";
+
 const ISO_LENGTH = 10;
 const MONTHS = 12;
-const DAY_MS = 86_400_000;
 const SECOND_SEMESTER = 7;
 const YEAR_END = 4;
 const MONTH_START = 5;
@@ -17,10 +20,6 @@ export function monthOf(iso: string): number {
 export function dayOf(iso: string): number {
   return Number(iso.slice(DAY_START, ISO_LENGTH));
 }
-export function monthKey(iso: string): string {
-  return iso.slice(0, MONTH_END);
-}
-
 /**
  * The same day in another month, or the one it is told; 30 becomes 28 in February instead of
  * spilling into March.
@@ -56,12 +55,6 @@ export const holdsBack = (iso: string, day: number): boolean =>
   dayOf(iso) < day && !(day === LONGEST_MONTH && fallsOn(iso, LONGEST_MONTH));
 export function monthsBetween(from: string, to: string): number {
   return (yearOf(to) - yearOf(from)) * MONTHS + monthOf(to) - monthOf(from);
-}
-export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
-}
-export function addDays(iso: string, days: number): string {
-  return new Date(Date.parse(iso) + days * DAY_MS).toISOString().slice(0, ISO_LENGTH);
 }
 export function semesterOf(iso: string): string {
   return `${yearOf(iso)}.${monthOf(iso) < SECOND_SEMESTER ? 1 : 2}`;
