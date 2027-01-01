@@ -15,6 +15,7 @@ import {
 
 import { responsibilitySelect, usualTeacherOn } from "../../teachers/responsibility.js";
 import { withoutLeftovers } from "./canceled-leftovers.js";
+import { heldCents, remainingAllocationCents } from "./payment-net.js";
 import { toDateOnlyString } from "./shared.js";
 
 export type ContractListRow = {
@@ -247,18 +248,11 @@ function plannedBookCoverage(
       order.installments.map((line) => ({
         amountCents: line.amountCents,
         waived: line.waivedAt !== null,
-        netPaidCents: line.allocations.reduce(
-          (sum, allocation) => sum + allocation.amountCents - sumReversals(allocation.reversals),
-          0,
-        ),
+        netPaidCents: heldCents(line.allocations),
       })),
     ),
   );
   return { acquired, awaitingPayment: !acquired && sales.length > 0 };
-}
-
-function sumReversals(reversals: { amountCents: number }[]): number {
-  return reversals.reduce((total, reversal) => total + reversal.amountCents, 0);
 }
 
 export const studentOf = (
@@ -369,6 +363,22 @@ function tuitionDetails(
   };
 }
 
+/** What counts on an installment today: neither reversed money nor what only that money had left. */
+export function standingEntries({
+  adjustments,
+  allocations,
+}: Pick<
+  SelectedContract["orders"][number]["installments"][number],
+  "adjustments" | "allocations"
+>): { adjustments: { amountCents: number }[]; allocations: { amountCents: number }[] } {
+  return {
+    adjustments: withoutLeftovers(adjustments, allocations),
+    allocations: allocations.map((allocation) => ({
+      amountCents: remainingAllocationCents(allocation),
+    })),
+  };
+}
+
 export function orderFinancialSummary(
   order: SelectedContract["orders"][number] | undefined,
   now: Date,
@@ -378,10 +388,7 @@ export function orderFinancialSummary(
     installments:
       order?.installments.map((installment) => ({
         ...installment,
-        adjustments: withoutLeftovers(installment.adjustments, installment.allocations),
-        allocations: installment.allocations.map((allocation) => ({
-          amountCents: allocation.amountCents - sumReversals(allocation.reversals),
-        })),
+        ...standingEntries(installment),
       })) ?? [],
     now,
     installmentCount: order?.installmentCount ?? 0,

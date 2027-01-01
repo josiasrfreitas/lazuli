@@ -5,6 +5,7 @@ import {
   contractSelect,
   toRow,
   renegotiatedInstallmentAmount,
+  standingEntries,
   type ContractListRow,
 } from "./contracts-select.js";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -142,6 +143,7 @@ function projectInstallment(input: {
   const { entry, order, now, calendar } = input;
   const ledger = deriveInstallmentLedger({
     ...entry,
+    ...standingEntries(entry),
     orderCancelledAt: order.cancelledAt,
     now,
   });

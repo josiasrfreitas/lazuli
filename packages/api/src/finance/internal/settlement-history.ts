@@ -5,6 +5,7 @@ import {
   type SettlementPayment,
 } from "@lazuli/domain";
 import { installmentTerms } from "./installment-terms.js";
+import { heldCents, remainingAllocationCents } from "./payment-net.js";
 import type { SettlementItem } from "./settlement-data.js";
 import { toDateOnlyString } from "./shared.js";
 
@@ -201,7 +202,7 @@ export const isStanding = (row: SettlementItem["allocations"][number]): boolean 
 
 /** What is still held from a receipt, after cancellations and refunds. */
 export function netCents(row: SettlementItem["allocations"][number]): number {
-  return row.reversals.reduce((sum, line) => sum - line.amountCents, row.amountCents);
+  return remainingAllocationCents(row);
 }
 
 /** What the lists show as owed: everything on the books, less what is still held. */
@@ -209,7 +210,7 @@ export function listedBalanceCents(item: SettlementItem): number {
   return (
     item.amountCents +
     item.adjustments.reduce((sum, row) => sum + row.amountCents, 0) -
-    item.allocations.reduce((sum, row) => sum + netCents(row), 0)
+    heldCents(item.allocations)
   );
 }
 
@@ -236,8 +237,6 @@ export function suggestedLateFee(item: SettlementItem): { cents: number; after: 
   const cents = installmentTerms(item)?.fixedLateFeeCents ?? 0;
   if (cents <= 0 || item.adjustments.some((row) => row.type === "LATE_FEE" && row.amountCents > 0))
     return null;
-  const chargedCents = item.adjustments.reduce((sum, row) => sum + row.amountCents, 0);
-  const heldCents = item.allocations.reduce((sum, row) => sum + netCents(row), 0);
-  if (item.amountCents + chargedCents - heldCents <= 0) return null;
+  if (listedBalanceCents(item) <= 0) return null;
   return { cents, after: toDateOnlyString(item.dueDate) };
 }

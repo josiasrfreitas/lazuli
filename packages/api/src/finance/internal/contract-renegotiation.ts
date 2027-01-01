@@ -5,6 +5,7 @@ import type {
   ContractRenegotiationPreview,
 } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
+import { heldCents } from "./payment-net.js";
 import { lockInstallments } from "./payment-store.js";
 import { loadSettlementItems, settlementLine, type SettlementItem } from "./settlement-data.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -138,13 +139,7 @@ export function reductionLine(
     openPrincipalCents,
     balanceCents,
     minimumCents: Math.max(0, principalCents - openPrincipalCents),
-    paidCents: item.allocations.reduce(
-      (sum, row) =>
-        sum +
-        row.amountCents -
-        row.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
-      0,
-    ),
+    paidCents: heldCents(item.allocations),
     chargesCents: quote.outstandingChargesCents,
     newInterestCents: quote.newInterestCents,
     version,

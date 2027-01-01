@@ -116,6 +116,72 @@ void it("reopens installment balance with partial cancellation and refund while 
   );
 });
 
+/** The one charge of the fixture, as the contract's detail, its schedule and its summary tell it. */
+async function toldByContract(contractId: string): Promise<{
+  line: { paidCents: number; balanceCents: number; status: string };
+  schedule: { paidCents: number; balanceCents: number };
+  summaryCents: number;
+}> {
+  const { orders, calendar, financialSummary } = await finance(db, ADMIN.id).readContract(
+    contractId,
+    NOW,
+  );
+  const lines = orders.flatMap((order) => order.installments);
+  assert.equal(lines.length, 1);
+  assert.equal(calendar.length, 1);
+  const { paidCents, balanceCents, status } = lines[0]!;
+  return {
+    line: { paidCents, balanceCents, status },
+    schedule: { paidCents: calendar[0]!.paidCents, balanceCents: calendar[0]!.balanceCents },
+    summaryCents:
+      financialSummary.overdueCents + financialSummary.dueTodayCents + financialSummary.futureCents,
+  };
+}
+
+void it("takes cancellations and refunds out of the contract's detail and schedule", async () => {
+  const fixture = await paymentFixture(PREFIX);
+  const [payment] = await confirmPaymentCommand(
+    await paymentCommand({ ...fixture, date: "2026-01-31", amountCents: 12_000 }),
+  );
+  assert.ok(payment);
+  const allocation = await db.paymentAllocation.findFirstOrThrow({
+    where: { paymentEntryId: payment.id },
+  });
+  const giveBack = async (
+    amountCents: number,
+    how: { seenAvailableCents: number } & (
+      | { kind: "CANCELLATION" }
+      | { kind: "REFUND"; occurredOn: Date; refundMethod: "PIX" }
+    ),
+  ): Promise<void> => {
+    await caller().finance.reversePayment({
+      commandId: randomUUID(),
+      paymentEntryId: payment.id,
+      allocations: [{ paymentAllocationId: allocation.id, amountCents }],
+      ...how,
+    });
+  };
+
+  await giveBack(4_000, { kind: "CANCELLATION", seenAvailableCents: 12_000 });
+  assert.deepEqual(await toldByContract(fixture.contractId), {
+    line: { paidCents: 8_000, balanceCents: 92_000, status: "OVERDUE" },
+    schedule: { paidCents: 8_000, balanceCents: 92_000 },
+    summaryCents: 92_000,
+  });
+
+  await giveBack(8_000, {
+    kind: "REFUND",
+    occurredOn: new Date("2026-02-15T00:00:00.000Z"),
+    refundMethod: "PIX",
+    seenAvailableCents: 8_000,
+  });
+  assert.deepEqual(await toldByContract(fixture.contractId), {
+    line: { paidCents: 0, balanceCents: 100_000, status: "OVERDUE" },
+    schedule: { paidCents: 0, balanceCents: 100_000 },
+    summaryCents: 100_000,
+  });
+});
+
 async function renameStudent(contractId: string, fullName: string): Promise<string> {
   const { studentId } = await db.contract.findUniqueOrThrow({ where: { id: contractId } });
   await db.student.update({ where: { id: studentId }, data: { fullName } });

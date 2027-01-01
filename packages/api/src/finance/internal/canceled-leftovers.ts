@@ -1,4 +1,5 @@
 import type { InstallmentAdjustment } from "@lazuli/db";
+import { remainingAllocationCents } from "./payment-net.js";
 import type { FinanceDatabase } from "./shared.js";
 
 /**
@@ -29,9 +30,9 @@ type Allocation = {
   reversals: ReadonlyArray<{ amountCents: number; reversal: { kind: string } }>;
 };
 
-const stands = ({ amountCents, reversals }: Allocation): boolean =>
-  reversals.every(({ reversal }) => reversal.kind !== "CANCELLATION") ||
-  reversals.reduce((left, line) => left - line.amountCents, amountCents) > 0;
+const stands = (allocation: Allocation): boolean =>
+  allocation.reversals.every(({ reversal }) => reversal.kind !== "CANCELLATION") ||
+  remainingAllocationCents(allocation) > 0;
 
 export function withoutLeftovers<Row extends Entry>(
   adjustments: Row[],

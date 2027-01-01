@@ -7,6 +7,7 @@ import type { financeReversePaymentInputSchema, z } from "@lazuli/validators";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { loadNamesakes, namedStudent, type NamedStudent } from "../../students/namesakes.js";
 import { settleCancellation, settleRefund } from "./payment-cancellation.js";
+import { remainingAllocationCents } from "./payment-net.js";
 import { moneyBRL, sortStrings, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 import { inLedgerHistory } from "./student-ledger-outside.js";
 import {
@@ -192,9 +193,7 @@ export async function paymentReversalOptions(
     ),
     kind: allocation.installment.order.kind,
     originalAmountCents: allocation.amountCents,
-    availableAmountCents:
-      allocation.amountCents -
-      allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
+    availableAmountCents: remainingAllocationCents(allocation),
   }));
   const consequences = await reversalConsequences(database, lines);
   const allocations = lines.map((line) => ({ ...line, ...consequences.get(line.id)! }));
