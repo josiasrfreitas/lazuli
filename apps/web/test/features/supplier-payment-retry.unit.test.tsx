@@ -3,7 +3,15 @@ import { afterEach, it } from "node:test";
 import { createRef, useState, type ReactElement } from "react";
 import type { SupplierPaymentInput } from "@lazuli/validators";
 import type { Payable } from "../../src/features/expenses/use-supplier-payment-registration.js";
-import { mount, press, settle, type, waitFor, type Answer } from "../support/trpc-dom.js";
+import {
+  mount,
+  press,
+  settle,
+  type,
+  waitFor,
+  type Answer,
+  type Wire,
+} from "../support/trpc-dom.js";
 
 const { SupplierPaymentDialog } =
   await import("../../src/features/expenses/supplier-payment-dialog.js");
@@ -30,7 +38,14 @@ const METHODS = [
 
 /** The server keeps what arrives; "lost" is an answer that never reaches the screen. */
 type Outcome = "lost" | "saved" | { refused: string; code: "CONFLICT" | "UNAUTHORIZED" };
-type Screen = { sent: SupplierPaymentInput[]; paid: number[]; notices: string[] };
+type Screen = {
+  sent: SupplierPaymentInput[];
+  paid: number[];
+  notices: string[];
+  /** What the server has open now, by expense. */
+  open: Map<string, number>;
+  balancesDown: boolean;
+};
 let unmount: (() => Promise<void>) | undefined;
 afterEach(async () => {
   await unmount?.();
@@ -38,18 +53,52 @@ afterEach(async () => {
 });
 
 async function open(outcomes: Outcome[]): Promise<Screen> {
-  const screen: Screen = { sent: [], paid: [], notices: [] };
+  const screen: Screen = {
+    sent: [],
+    paid: [],
+    notices: [],
+    open: new Map([REPAIR, PAPER].map((item) => [item.id, item.openCents])),
+    balancesDown: false,
+  };
   const answer: Answer = (path, input) => {
     if (path === "finance.paymentMethods") return { data: METHODS };
     if (path === "finance.supplierPaymentHistory") return { data: [] };
+    if (path === "finance.payables") return balances(screen, input);
     if (path !== "finance.recordSupplierPayment") return { data: null };
-    screen.sent.push(input as SupplierPaymentInput);
+    const command = input as SupplierPaymentInput;
+    const repeated = screen.sent.some(({ paymentId }) => paymentId === command.paymentId);
+    screen.sent.push(command);
     const outcome = outcomes[screen.sent.length - 1];
+    if (!repeated && typeof outcome === "string")
+      for (const { installmentId, amountCents } of command.allocations)
+        screen.open.set(installmentId, screen.open.get(installmentId)! - amountCents);
     if (outcome === undefined || outcome === "lost") throw new Error("answer lost");
     return outcome === "saved" ? { data: { id: screen.sent.at(-1)!.paymentId } } : outcome;
   };
   unmount = await mount(<Selection screen={screen} />, answer);
   return screen;
+}
+
+function balances(screen: Screen, input: Wire): ReturnType<Answer> {
+  if (screen.balancesDown) return { refused: "Sem leitura." };
+  const { expenseId } = input as { expenseId: string };
+  const rows = [REPAIR, PAPER].filter((item) => item.expenseId === expenseId);
+  return { data: { rows: rows.map((item) => ({ ...item, openCents: screen.open.get(item.id) })) } };
+}
+
+/** Holds the reading of the balances until it is let go. */
+function holdBalances(): () => void {
+  const answered = globalThis.fetch;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  globalThis.fetch = async (target, init) => {
+    const url = target instanceof Request ? target.url : target.toString();
+    if (url.includes("finance.payables")) await held;
+    return answered(target, init);
+  };
+  return release;
 }
 
 function Selection({ screen }: { screen: Screen }): ReactElement {
@@ -201,4 +250,30 @@ void it("still remembers it when the repetition is refused for lack of a session
   await close();
   await openDialog();
   assert.equal(asksToRepeat(), true);
+});
+
+const amount = (): HTMLInputElement =>
+  document.querySelector<HTMLInputElement>(`[name="valor-${REPAIR.id}"]`)!;
+const shown = (): string => amount().value.replaceAll(/\s/gu, " ");
+const submit = (): HTMLButtonElement =>
+  document.querySelector<HTMLButtonElement>('form button[type="submit"]')!;
+
+void it("starts a different payment from the balance left by the one without an answer", async () => {
+  const { sent, paid } = await open(["lost", "lost", "saved"]);
+  await openDialog();
+  await pay(REPAIR.id, "100,00");
+  await waitFor("the question", asksToRepeat);
+  await settle(() => press("Registrar outro pagamento"));
+  await waitFor("the balance after the first", () => shown() === "R$ 900,00");
+  assert.match(text(), /Em aberto R\$ 900,00/u);
+  await pay(REPAIR.id, "100,00");
+  await waitFor("the question again", asksToRepeat);
+  await settle(() => press("Registrar outro pagamento"));
+  await waitFor("the balance after the second", () => shown() === "R$ 800,00");
+  await settle(() => type(`[name="valor-${REPAIR.id}"]`, "100,00"));
+  assert.match(text(), /Saldo após pagamento\s?R\$ 700,00/u);
+  await settle(() => press("Pix"));
+  await settle(() => press("Confirmar pagamento"));
+  await waitFor("the registration", () => paid.length === 1);
+  assert.equal(new Set(sent.map(({ paymentId }) => paymentId)).size, 3);
 });
