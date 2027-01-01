@@ -141,10 +141,12 @@ void test("changing the base tuition to the exact floor does not warn", async ()
         maximumDiscountPct: 8.04,
       },
     });
-    const preview = (baseMonthlyAmountCents: number) =>
+    const preview = (baseMonthlyAmountCents: number): ReturnType<typeof scene.preview> =>
       scene.preview([{ type: "SET_TERMS", scope: "UPCOMING", terms: { baseMonthlyAmountCents } }]);
-    assert.deepEqual((await preview(216_106)).warnings, []);
-    assert.deepEqual((await preview(216_105)).warnings, [
+    const atFloor = await preview(216_106);
+    const below = await preview(216_105);
+    assert.deepEqual(atFloor.warnings, []);
+    assert.deepEqual(below.warnings, [
       { code: "BELOW_FLOOR", baseCents: 216_105, floorCents: 216_106 },
     ]);
   });

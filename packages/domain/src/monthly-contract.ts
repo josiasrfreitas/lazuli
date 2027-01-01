@@ -101,7 +101,7 @@ export function nearestContractUnits(
   return Math.max(1, Math.round((lower + fraction) / monthsPerUnit));
 }
 
-export { priceAfterDiscountCents };
+export { priceAfterDiscountCents } from "./installment-amounts.js";
 
 /** Discount is earned only when cumulative payments settle the on-time price by the due date. */
 export function punctualityDiscountOnPayment(input: {

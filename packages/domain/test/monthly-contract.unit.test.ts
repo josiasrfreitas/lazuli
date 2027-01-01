@@ -73,20 +73,20 @@ void describe("monthly contract", () => {
   });
 
   void it("warns only below the exact floor for a fractional discount", () => {
-    const preview = (monthlyAmountCents: number) =>
-      previewMonthlyContract({
-        startsOn: "2026-03-15",
-        durationMonths: 1,
-        firstDueDate: MARCH_31,
-        monthlyAmountCents,
-        tuitionCeilingCents: 235_000,
-        maximumDiscountPct: 8.04,
-        punctualityDiscountPct: 0,
-      });
-    assert.equal(preview(216_106).floorCents, 216_106);
-    assert.deepEqual(preview(216_106).warnings, []);
+    const terms = {
+      startsOn: "2026-03-15",
+      durationMonths: 1,
+      firstDueDate: MARCH_31,
+      tuitionCeilingCents: 235_000,
+      maximumDiscountPct: 8.04,
+      punctualityDiscountPct: 0,
+    };
+    const atFloor = previewMonthlyContract({ ...terms, monthlyAmountCents: 216_106 });
+    const below = previewMonthlyContract({ ...terms, monthlyAmountCents: 216_105 });
+    assert.equal(atFloor.floorCents, 216_106);
+    assert.deepEqual(atFloor.warnings, []);
     assert.deepEqual(
-      preview(216_105).warnings.map((warning) => warning.code),
+      below.warnings.map((warning) => warning.code),
       ["BELOW_DISCOUNT_FLOOR"],
     );
   });

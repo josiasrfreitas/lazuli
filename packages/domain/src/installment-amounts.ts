@@ -1,4 +1,7 @@
-const PERCENT_UNITS = 1_000_000n;
+const UNITS_PER_CENT = 1_000_000;
+const PERCENT_UNITS = BigInt(UNITS_PER_CENT);
+const HALF_CENT = BigInt(UNITS_PER_CENT / 2);
+const CEILING_OFFSET = BigInt(UNITS_PER_CENT - 1);
 const PERCENT_TO_UNITS = 10_000;
 
 /** Percentages have at most four decimal places. Integer units avoid float-cent drift. */
@@ -8,12 +11,12 @@ function discountedUnits(amountCents: number, discountPct: number): bigint {
 }
 
 export function priceAfterDiscountCents(amountCents: number, discountPct: number): number {
-  return Number((discountedUnits(amountCents, discountPct) + PERCENT_UNITS / 2n) / PERCENT_UNITS);
+  return Number((discountedUnits(amountCents, discountPct) + HALF_CENT) / PERCENT_UNITS);
 }
 
 /** The negotiation floor rounds a fractional cent up, even below half a cent. */
 export function tuitionFloorCents(ceilingCents: number, discountPct: number): number {
-  return Number((discountedUnits(ceilingCents, discountPct) + PERCENT_UNITS - 1n) / PERCENT_UNITS);
+  return Number((discountedUnits(ceilingCents, discountPct) + CEILING_OFFSET) / PERCENT_UNITS);
 }
 
 /**
