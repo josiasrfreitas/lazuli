@@ -33,7 +33,10 @@ async function edited(
   });
 }
 
-const withInterest = async (page: LedgerPage, id: string, interest: number): Promise<void> => {
+const withInterest = async (
+  page: LedgerPage,
+  { id, interest }: { id: string; interest: number },
+): Promise<void> => {
   await page.reload();
   await page.change(id, { own: { ...page.charge(id).own, interest } });
 };
@@ -45,9 +48,9 @@ const blockOf = async ({ service, contractId }: Scene, id: string): Promise<stri
   const history = await service.contractRestructureHistory(contractId);
   return history.find((row) => row.id === id)!.undoBlockedBy;
 };
-const termsOf = async ({ tx }: Scene, id: string): Promise<unknown> => {
+const termsOf = async ({ tx }: Scene, id: string): Promise<object | null> => {
   const { agreedTerms } = await tx.installment.findUniqueOrThrow({ where: { id } });
-  return agreedTerms;
+  return agreedTerms as object | null;
 };
 
 /** Everything the undo could write, hidden rows included. */
@@ -80,7 +83,7 @@ void test("interest edited on the sheet after the contract kept the old one refu
     await scene.confirm([upcoming]);
     const entry = await latest(scene);
     assert.equal(await blockOf(scene, entry), null);
-    await withInterest(page, overdue, 1_500);
+    await withInterest(page, { id: overdue, interest: 1_500 });
     const edit = page.ledger.changes.at(-1)!.id;
     const before = await books(scene);
     assert.deepEqual(await termsOf(scene, overdue), {
@@ -106,7 +109,7 @@ void test("the same interest in money does not count as a change, whatever perce
   await edited({ cents: 33_333, interestPct: 1.99 }, async ({ scene, page, overdue }) => {
     await scene.confirm([upcoming]);
     const entry = await latest(scene);
-    await withInterest(page, overdue, 1_500);
+    await withInterest(page, { id: overdue, interest: 1_500 });
     await page.revert(page.ledger.changes.at(-1)!.id);
     // R$ 6,63 a month again, now over a percentage with other decimals than the 1.99 it came from.
     assert.equal(page.charge(overdue).own.interest, 663);
@@ -124,7 +127,7 @@ void test("the same interest in money does not count as a change, whatever perce
 void test("interest edited on an installment the contract's change did not write stays and blocks nothing", async () => {
   await edited({}, async ({ scene, page, later }) => {
     await scene.confirm([upcoming]);
-    await withInterest(page, later, 1_500);
+    await withInterest(page, { id: later, interest: 1_500 });
     const kept = await termsOf(scene, later);
     await scene.undo(await latest(scene));
     assert.deepEqual(await termsOf(scene, later), kept);
@@ -134,7 +137,7 @@ void test("interest edited on an installment the contract's change did not write
 void test("a settled installment keeps the edited interest, so the undo goes ahead", async () => {
   await edited({}, async ({ scene, page, overdue }) => {
     await scene.confirm([upcoming]);
-    await withInterest(page, overdue, 1_500);
+    await withInterest(page, { id: overdue, interest: 1_500 });
     const kept = await termsOf(scene, overdue);
     await receive(scene, { id: overdue, date: "2026-01-30" });
     await scene.undo(await latest(scene));
@@ -145,7 +148,7 @@ void test("a settled installment keeps the edited interest, so the undo goes ahe
 void test("an edited installment canceled on the sheet comes back with the edited interest", async () => {
   await edited({}, async ({ scene, page, overdue }) => {
     await scene.confirm([upcoming]);
-    await withInterest(page, overdue, 1_500);
+    await withInterest(page, { id: overdue, interest: 1_500 });
     await page.save({
       enrollments: page.ledger.enrollments,
       charges: page.ledger.charges.filter(({ id }) => id !== overdue),
