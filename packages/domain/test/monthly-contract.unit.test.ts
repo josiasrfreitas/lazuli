@@ -72,6 +72,25 @@ void describe("monthly contract", () => {
     assert.equal(addCalendarMonths("2026-01-05", 1), "2026-02-05");
   });
 
+  void it("warns only below the exact floor for a fractional discount", () => {
+    const terms = {
+      startsOn: "2026-03-15",
+      durationMonths: 1,
+      firstDueDate: MARCH_31,
+      tuitionCeilingCents: 235_000,
+      maximumDiscountPct: 8.04,
+      punctualityDiscountPct: 0,
+    };
+    const atFloor = previewMonthlyContract({ ...terms, monthlyAmountCents: 216_106 });
+    const below = previewMonthlyContract({ ...terms, monthlyAmountCents: 216_105 });
+    assert.equal(atFloor.floorCents, 216_106);
+    assert.deepEqual(atFloor.warnings, []);
+    assert.deepEqual(
+      below.warnings.map((warning) => warning.code),
+      ["BELOW_DISCOUNT_FLOOR"],
+    );
+  });
+
   void it("applies the negotiation floor without capping the agreed price", () => {
     assert.equal(
       priceAfterDiscountCents(ROUNDING_AMOUNT_CENTS, ROUNDING_DISCOUNT_PCT),
