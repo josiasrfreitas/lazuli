@@ -193,6 +193,26 @@ void test("a book with part of a scholarship charges what is left and says why",
   ]);
 });
 
+void test("with no book to suggest, the link opens the sale without one and any book can be chosen", async () => {
+  const { books, onWrite } = server(known());
+  const nothing = { groups: [], planned: [], soldStageIds: [OWNED], suggestedStageId: null };
+  await openPage(() => books.now, {
+    answers: { ...answers, "finance.studentBooks": nothing },
+    onWrite,
+    search: "?material=1",
+  });
+  await waitFor("the sale", () => said(panel()).includes("Preço do livro"));
+  assert.equal(fieldOf("Qual livro").value, "");
+  assert.equal(submit().disabled, true);
+  await book("Livro 2");
+  await waitFor("the price", () => fieldOf("Preço do livro").value.includes("300,00"));
+  const { books: sold } = await send(books.sent);
+  assert.deepEqual(
+    sold?.map(({ stageIds }) => stageIds),
+    [[BOOK]],
+  );
+});
+
 void test("a free book belongs to the enrollment and leaves no charge", async () => {
   const { books, onWrite } = server(known());
   await openPage(() => books.now, { answers, onWrite, search: "?material=1" });

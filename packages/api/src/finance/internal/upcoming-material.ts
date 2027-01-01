@@ -1,5 +1,6 @@
 import { Prisma } from "@lazuli/db/prisma";
 import { ACADEMIC_COMPETENCES, ACADEMIC_PASS_SCORE, MATERIAL_REMINDER_DAYS } from "@lazuli/domain";
+import type { FinanceDatabase } from "./shared.js";
 
 export type MaterialOutlook = {
   enrollmentId: string;
@@ -91,6 +92,20 @@ export function enrollmentMaterialOutlook(studentId: Prisma.Sql): Prisma.Sql {
     WHERE e.student_id=${studentId} AND e.deleted_at IS NULL AND cl.deleted_at IS NULL
       AND e.entry_date <= params.today AND (e.exit_date IS NULL OR e.exit_date > params.today)
   `;
+}
+
+/** The current enrollments that keep the same book, by the same rule as the lists. */
+export async function repeatingEnrollments(
+  database: FinanceDatabase,
+  { studentId, asOf }: { studentId: string; asOf: string },
+): Promise<Set<string>> {
+  const rows = await database.$queryRaw<{ id: string }[]>(Prisma.sql`
+    WITH params AS (SELECT ${asOf}::date AS today)
+    SELECT book.id FROM params
+    CROSS JOIN LATERAL (${enrollmentMaterialOutlook(Prisma.sql`${studentId}::uuid`)}) book
+    WHERE book.status='REPEAT'
+  `);
+  return new Set(rows.map(({ id }) => id));
 }
 
 /** The student's orders, in contracts or sold without one. */

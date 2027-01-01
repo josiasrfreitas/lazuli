@@ -13,6 +13,7 @@ import type { Prisma } from "@lazuli/db";
 import { notFound } from "../../trpc/errors.js";
 import { contractMaterialOptions } from "./contract-materials.js";
 import { activeEnrollments } from "./material-needs.js";
+import { repeatingEnrollments } from "./upcoming-material.js";
 import { STUDENT_NOT_FOUND_MESSAGE, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Book = Awaited<ReturnType<typeof contractMaterialOptions>>[number];
@@ -153,8 +154,10 @@ export async function readStudentMaterials(
     awaitingPayment: coverageSets?.awaitingPayment ?? new Set(),
     sold: soldStages(coverageSets),
   };
-  const { current, next, nextAcquisitions, add } = createCollector({ catalog, owned, asOf });
-  applyCoverage({ enrollments, placements, catalog, add });
+  const collector = createCollector({ catalog, owned, asOf });
+  const { current, next, nextAcquisitions, suggestions } = collector;
+  const repeating = await repeatingEnrollments(database, { studentId, asOf });
+  applyCoverage({ enrollments, repeating, placements, catalog, add: collector.add });
   const unpaidOrders = acquisitions.filter((sale) => sale.balanceCents > 0).map((sale) => sale.id);
   const openMaterialRows = await openMaterialBalances(database, {
     studentId,
@@ -179,7 +182,7 @@ export async function readStudentMaterials(
     nextAcquisitions,
     acquisitions,
     acquiredCount: acquisitions.reduce((sum, sale) => sum + sale.books.length, 0),
-    suggestedStageId: nextAcquisitions[0]?.id ?? null,
+    suggestedStageId: suggestions[0]?.id ?? null,
   };
 }
 
@@ -284,16 +287,19 @@ export function enrollmentForecast(input: {
 
 function applyCoverage({
   enrollments,
+  repeating,
   placements,
   catalog,
   add,
 }: {
   enrollments: Awaited<ReturnType<typeof activeEnrollments>>;
+  repeating: Set<string>;
   placements: Array<{ stageId: string | null }>;
   catalog: Book[];
   add: Collector["add"];
 }): void {
-  for (const enrollment of enrollments) applyEnrollment(enrollment, { catalog, add });
+  for (const enrollment of enrollments)
+    applyEnrollment(enrollment, { catalog, add, repeats: repeating.has(enrollment.id) });
   for (const placement of placements) {
     const book = catalog.find((item) => item.id === placement.stageId);
     if (book) add(book);
@@ -302,7 +308,7 @@ function applyCoverage({
 
 function applyEnrollment(
   enrollment: Awaited<ReturnType<typeof activeEnrollments>>[number],
-  { catalog, add }: { catalog: Book[]; add: Collector["add"] },
+  { catalog, add, repeats }: { catalog: Book[]; add: Collector["add"]; repeats?: boolean },
 ): void {
   const progress = enrollment.progressRecords[0];
   const book = catalog.find(
@@ -317,6 +323,7 @@ function applyEnrollment(
   add(book, {
     plannedId: enrollment.sourceSemesterPlacements[0]?.stage?.id,
     neededOn: neededOn(enrollment, validPlan ? plan : null),
+    repeats,
   });
 }
 
@@ -345,10 +352,14 @@ type Collector = {
   current: Coverage[];
   next: Coverage[];
   nextAcquisitions: Coverage[];
-  add: (
-    book: Book,
-    options?: { plannedId?: string | null | undefined; neededOn?: string | null },
-  ) => void;
+  /** The ones to offer now: whoever repeats the stage keeps its book and needs no other. */
+  suggestions: Coverage[];
+  add: (book: Book, options?: AddOptions) => void;
+};
+type AddOptions = {
+  plannedId?: string | null | undefined;
+  neededOn?: string | null;
+  repeats?: boolean | undefined;
 };
 
 /** Paid books count as acquired; any sold book, paid or not, is never suggested again. */
@@ -366,12 +377,9 @@ function createCollector({
   const current: Coverage[] = [];
   const next: Coverage[] = [];
   const nextAcquisitions: Coverage[] = [];
+  const suggestions: Coverage[] = [];
   const coveredTracks = new Set<string>();
-  const add = (
-    book: Book,
-    options: { plannedId?: string | null | undefined; neededOn?: string | null } = {},
-  ): void => {
-    const { plannedId, neededOn = null } = options;
+  const add: Collector["add"] = (book, { plannedId, neededOn = null, repeats } = {}) => {
     if (coveredTracks.has(book.trackId)) return;
     coveredTracks.add(book.trackId);
     const planned = catalog.find((item) => item.id === plannedId);
@@ -387,20 +395,32 @@ function createCollector({
           neededOn,
         }),
       );
-    const later = laterBooks(catalog, following);
-    const missing = [book, ...(following ? [following] : []), ...later].find(
-      (item) => !owned.sold.has(item.id),
-    );
-    if (missing)
-      nextAcquisitions.push(
-        coverage(missing, {
-          owned,
-          source: coverageSource(missing, { book, planned }),
-          neededOn: coverageDate(missing, { book, following, asOf, neededOn }),
-        }),
-      );
+    const missing = firstUnsold({ book, following, catalog, sold: owned.sold });
+    if (!missing) return;
+    const acquisition = coverage(missing, {
+      owned,
+      source: coverageSource(missing, { book, planned }),
+      neededOn: coverageDate(missing, { book, following, asOf, neededOn }),
+    });
+    nextAcquisitions.push(acquisition);
+    if (!repeats || missing.id === book.id) suggestions.push(acquisition);
   };
-  return { current, next, nextAcquisitions, add };
+  return { current, next, nextAcquisitions, suggestions, add };
+}
+
+function firstUnsold({
+  book,
+  following,
+  catalog,
+  sold,
+}: {
+  book: Book;
+  following: Book | undefined;
+  catalog: Book[];
+  sold: Set<string>;
+}): Book | undefined {
+  const books = [book, ...(following ? [following] : []), ...laterBooks(catalog, following)];
+  return books.find(({ id }) => !sold.has(id));
 }
 
 function laterBooks(catalog: Book[], following: Book | undefined): Book[] {

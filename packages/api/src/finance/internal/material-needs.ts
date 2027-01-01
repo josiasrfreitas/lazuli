@@ -2,6 +2,7 @@ import { readMaterialCoverage, soldStages } from "@lazuli/db/material-purchases"
 import { stageMaterialAttention } from "@lazuli/domain";
 import type { Prisma } from "@lazuli/db";
 import { toDateOnlyString, type FinanceDatabase } from "./shared.js";
+import { repeatingEnrollments } from "./upcoming-material.js";
 
 const enrollmentSelect = {
   id: true,
@@ -56,10 +57,12 @@ export async function readMaterialNeeds(
 ): Promise<MaterialNeed[]> {
   const { studentId, asOf } = options;
   const today = new Date(asOf);
-  const [enrollments, sales] = await Promise.all([
+  const [active, sales, repeating] = await Promise.all([
     activeEnrollments(database, { studentId, today }),
     readMaterialCoverage(database, [studentId]),
+    repeatingEnrollments(database, { studentId, asOf }),
   ]);
+  const enrollments = active.filter(({ id }) => !repeating.has(id));
   // Asking for a book that already has a receivable would sell it twice.
   const acquiredStageIds = [...soldStages(sales.get(studentId))];
   const stages = await relevantStages(database, enrollments);
