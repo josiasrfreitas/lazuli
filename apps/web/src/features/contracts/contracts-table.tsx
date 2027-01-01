@@ -89,6 +89,7 @@ function groupContracts(rows: ContractRow[]): StudentContractGroup[] {
   return Array.from(byStudent, ([id, contracts]) => ({ id, rows: contracts }));
 }
 
+// ContractsTable already renders nonempty groups unless the query failed.
 function contractListState({
   groups,
   filtered,

@@ -157,8 +157,9 @@ void it("shows grouped enrollments, loading, empty and filtered states, and hide
     setPage: () => {},
     setFilters: () => {},
   };
-  const key = () => getQueryKey(trpc.finance.listEnrollments, contractListInput(filters), "query");
-  const render = () =>
+  const key = (): ReturnType<typeof getQueryKey> =>
+    getQueryKey(trpc.finance.listEnrollments, contractListInput(filters), "query");
+  const render = (): string =>
     renderToStaticMarkup(
       React.createElement(trpc.Provider, {
         client,
@@ -187,6 +188,7 @@ void it("shows grouped enrollments, loading, empty and filtered states, and hide
       queryKey: key(),
       queryFn: () => Promise.reject(new Error("offline")),
     }),
+    /^Error: offline$/u,
   );
   const failed = render();
   assert.ok(failed.includes(copyPt.contractsLoadFailed));
