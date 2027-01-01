@@ -23,6 +23,8 @@ type Registration = {
   failure: string;
   /** Sent for an installment now selected, with no answer: it may already be registered. */
   unanswered: SupplierPaymentAttempt | undefined;
+  /** The selected balances are from before a payment that had no answer. */
+  outdated: boolean;
   submit: (attempt: SupplierPaymentAttempt) => void;
   /** Goes on to a different payment. The unanswered one is kept until that payment is sent. */
   startAnother: () => void;
@@ -41,6 +43,8 @@ export function useSupplierPaymentRegistration({
 }): Registration {
   const utils = trpc.useUtils();
   const [attempts, setAttempts] = useState<SupplierPaymentAttempt[]>([]);
+  /** Installments of every payment that had no answer, kept even after it is settled. */
+  const [doubted, setDoubted] = useState<string[]>([]);
   const [putAside, setPutAside] = useState<string[]>([]);
   const save = trpc.finance.recordSupplierPayment.useMutation({
     onSettled: () => {
@@ -67,6 +71,7 @@ export function useSupplierPaymentRegistration({
             ...kept.filter((item) => !shareInstallment(item.rows, attempt.rows)),
             attempt,
           ]);
+          setDoubted((ids) => [...ids, ...attempt.rows.map((row) => row.id)]);
         }
         if (code === "CONFLICT") onConflict(error.message);
       },
@@ -79,6 +84,7 @@ export function useSupplierPaymentRegistration({
     pending: save.isPending,
     failure: registrationFailure(save.error),
     unanswered,
+    outdated: !unanswered && rows.some(({ id }) => doubted.includes(id)),
     submit,
     startAnother: () => {
       save.reset();

@@ -21,6 +21,8 @@ void it("starts with the outstanding amount per installment and a single dated p
   const html = renderWithQueries(
     createElement(SupplierPaymentForm, {
       rows: [row, { ...row, id: "second", openCents: 5000, amountCents: 5000 }],
+      balance: "ready",
+      retryBalance: () => {},
       first: createRef<HTMLInputElement>(),
       methods: [{ code: "PIX", name: "Pix" }],
       methodsFailed: false,

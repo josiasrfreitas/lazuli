@@ -36,13 +36,14 @@ const METHODS = [
   { code: "CASH", name: "Dinheiro" },
 ];
 
-/** The server keeps what arrives; "lost" is an answer that never reaches the screen. */
-type Outcome = "lost" | "saved" | { refused: string; code: "CONFLICT" | "UNAUTHORIZED" };
+/** "lost" is registered and its answer never reaches the screen; "unsent" never got there. */
+type Refusal = { refused: string; code: "CONFLICT" | "UNAUTHORIZED" | "BAD_REQUEST" };
+type Outcome = "lost" | "unsent" | "saved" | Refusal;
 type Screen = {
   sent: SupplierPaymentInput[];
   paid: number[];
   notices: string[];
-  /** What the server has open now, by expense. */
+  /** What the server has open now, by installment. */
   open: Map<string, number>;
   balancesDown: boolean;
 };
@@ -65,18 +66,25 @@ async function open(outcomes: Outcome[]): Promise<Screen> {
     if (path === "finance.supplierPaymentHistory") return { data: [] };
     if (path === "finance.payables") return balances(screen, input);
     if (path !== "finance.recordSupplierPayment") return { data: null };
-    const command = input as SupplierPaymentInput;
-    const repeated = screen.sent.some(({ paymentId }) => paymentId === command.paymentId);
-    screen.sent.push(command);
-    const outcome = outcomes[screen.sent.length - 1];
-    if (!repeated && typeof outcome === "string")
-      for (const { installmentId, amountCents } of command.allocations)
-        screen.open.set(installmentId, screen.open.get(installmentId)! - amountCents);
-    if (outcome === undefined || outcome === "lost") throw new Error("answer lost");
-    return outcome === "saved" ? { data: { id: screen.sent.at(-1)!.paymentId } } : outcome;
+    return record(screen, { command: input as SupplierPaymentInput, outcomes });
   };
   unmount = await mount(<Selection screen={screen} />, answer);
   return screen;
+}
+
+function record(
+  screen: Screen,
+  { command, outcomes }: { command: SupplierPaymentInput; outcomes: Outcome[] },
+): ReturnType<Answer> {
+  const repeated = screen.sent.some(({ paymentId }) => paymentId === command.paymentId);
+  screen.sent.push(command);
+  const outcome = outcomes[screen.sent.length - 1] ?? "unsent";
+  if (typeof outcome === "object") return outcome;
+  if (!repeated && outcome !== "unsent")
+    for (const { installmentId, amountCents } of command.allocations)
+      screen.open.set(installmentId, screen.open.get(installmentId)! - amountCents);
+  if (outcome !== "saved") throw new Error("answer lost");
+  return { data: { id: command.paymentId } };
 }
 
 function balances(screen: Screen, input: Wire): ReturnType<Answer> {
@@ -89,7 +97,7 @@ function balances(screen: Screen, input: Wire): ReturnType<Answer> {
 /** Holds the reading of the balances until it is let go. */
 function holdBalances(): () => void {
   const answered = globalThis.fetch;
-  let release = (): void => {};
+  let release: (() => void) | undefined;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -98,7 +106,7 @@ function holdBalances(): () => void {
     if (url.includes("finance.payables")) await held;
     return answered(target, init);
   };
-  return release;
+  return () => release?.();
 }
 
 function Selection({ screen }: { screen: Screen }): ReactElement {
@@ -276,4 +284,58 @@ void it("starts a different payment from the balance left by the one without an 
   await settle(() => press("Confirmar pagamento"));
   await waitFor("the registration", () => paid.length === 1);
   assert.equal(new Set(sent.map(({ paymentId }) => paymentId)).size, 3);
+});
+
+void it("waits for the current balance before a different payment can be confirmed", async () => {
+  const { sent } = await open(["lost"]);
+  await loseAnswer();
+  const release = holdBalances();
+  await settle(() => press("Registrar outro pagamento"));
+  assert.equal(submit().disabled, true);
+  assert.equal(submit().textContent, "Carregando saldo…");
+  assert.equal(shown(), "");
+  assert.doesNotMatch(text(), /R\$ [1-9]/u);
+  await settle(() => document.querySelector("form")?.requestSubmit());
+  assert.equal(sent.length, 1);
+  await settle(release);
+  await waitFor("the balance", () => shown() === "R$ 600,00");
+  assert.equal(submit().disabled, false);
+  assert.equal(submit().textContent, "Confirmar pagamento");
+  assert.equal(document.activeElement, amount());
+});
+
+void it("offers to read the balance again when it does not load", async () => {
+  const screen = await open(["lost"]);
+  await loseAnswer();
+  screen.balancesDown = true;
+  await settle(() => press("Registrar outro pagamento"));
+  await waitFor("the failure", () => /Não foi possível carregar o saldo atual/u.test(text()));
+  assert.equal(submit().disabled, true);
+  assert.equal(shown(), "");
+  screen.balancesDown = false;
+  await settle(() => press("Tentar de novo"));
+  await waitFor("the balance", () => shown() === "R$ 600,00");
+  assert.equal(submit().disabled, false);
+});
+
+void it("says there is nothing left when the payment without an answer settled it", async () => {
+  await open(["lost"]);
+  await openDialog();
+  await pay(REPAIR.id, "1000,00");
+  await waitFor("the question", asksToRepeat);
+  await settle(() => press("Registrar outro pagamento"));
+  await waitFor("the notice", () => /Não há mais saldo em aberto/u.test(text()));
+  assert.equal(submit().disabled, true);
+});
+
+void it("keeps reading the balance after a later payment is refused", async () => {
+  await open(["lost", "unsent", { refused: "Forma indisponível.", code: "BAD_REQUEST" }]);
+  await loseAnswer();
+  await settle(() => press("Registrar outro pagamento"));
+  await waitFor("the balance", () => shown() === "R$ 600,00");
+  await pay(REPAIR.id, "100,00");
+  await waitFor("the question again", asksToRepeat);
+  await settle(() => press("Repetir este pagamento"));
+  await waitFor("the form with the refusal", () => /Forma indisponível/u.test(text()));
+  await waitFor("the balance again", () => shown() === "R$ 600,00");
 });
