@@ -53,6 +53,7 @@ not rewrite history.
 | [0036 Executar a aplicação de produção em uma VM](0036-vm-unica-em-producao.md)                                           | Accepted   |
 | [0037 Matrícula como período do aluno na escola](0037-matricula-como-periodo-do-aluno.md)                                 | Proposed   |
 | [0038 Worker de staging em VM](0038-worker-staging-vm.md)                                                                 | Accepted   |
+| [0039 O que é imutável no financeiro](0039-o-que-e-imutavel-no-financeiro.md)                                             | Proposed   |
 
 Use this compact template:
 

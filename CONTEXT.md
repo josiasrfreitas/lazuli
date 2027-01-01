@@ -74,7 +74,32 @@ _Avoid_: Contract, purchase, sale
 
 **Installment**:
 One dated amount of an order. Adjustments and waivers change what it owes without rewriting it.
+A restructure, a negotiation or a direct edit may rewrite its date, and all but the negotiation
+its amount; the earlier value has to stay recoverable (decision 0039, proposed).
 _Avoid_: Parcela, invoice, charge
+
+**Settled Installment** (parcela quitada):
+An installment that owes nothing any more, through receipts or a waiver. Changes made to other
+installments or to the contract leave it as it was.
+
+**Payment Reversal** (estorno):
+A record that takes back all or part of a recorded payment, which stays as it was. A
+cancellation says the money never came in; a refund says it came in and was given back.
+_Avoid_: Deleted payment, edited payment
+
+**Restructure** (remanejamento):
+A reviewed change to the schedule, the terms or the end of a contract in force, kept with what
+it replaced so that it can be undone.
+_Avoid_: Renegotiation, negotiation
+
+**Negotiation** (negociação):
+More time for an installment, or forgiveness of its late charges, kept with the earlier due date.
+_Avoid_: Restructure, renegotiation
+
+**Renegotiation** (renegociação):
+A lower amount agreed for several open installments of one contract, recorded as adjustments
+without rewriting them.
+_Avoid_: Negotiation, restructure
 
 **Tuition**:
 The price of the student's educational service for an agreed period, commonly paid monthly.
