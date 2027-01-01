@@ -2,6 +2,7 @@ import { saoPauloDateOnly } from "@lazuli/domain";
 import type { FinanceInstallmentRow } from "@lazuli/validators";
 import { notFound } from "../../trpc/errors.js";
 import { ledgerQuery } from "./installments-query.js";
+import { remainingAllocationCents } from "./payment-net.js";
 import type { FinanceDatabase } from "./shared.js";
 
 type Proof = { id: string; fileName: string; byteLength: number };
@@ -98,8 +99,7 @@ async function readProofsByInstallment(
   });
   const byInstallment = new Map<string, Map<string, Proof>>();
   for (const allocation of allocations) {
-    const reversed = allocation.reversals.reduce((sum, reversal) => sum + reversal.amountCents, 0);
-    if (allocation.amountCents <= reversed) continue;
+    if (remainingAllocationCents(allocation) <= 0) continue;
     const proofs = byInstallment.get(allocation.installmentId) ?? new Map<string, Proof>();
     for (const proof of allocation.paymentEntry.proofs) proofs.set(proof.id, proof);
     byInstallment.set(allocation.installmentId, proofs);

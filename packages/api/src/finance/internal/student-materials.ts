@@ -13,6 +13,7 @@ import type { Prisma } from "@lazuli/db";
 import { notFound } from "../../trpc/errors.js";
 import { contractMaterialOptions } from "./contract-materials.js";
 import { activeEnrollments } from "./material-needs.js";
+import { remainingAllocationCents } from "./payment-net.js";
 import { STUDENT_NOT_FOUND_MESSAGE, toDateOnlyString, type FinanceDatabase } from "./shared.js";
 
 type Book = Awaited<ReturnType<typeof contractMaterialOptions>>[number];
@@ -240,10 +241,7 @@ function toAcquisition(sale: MaterialSale, now: Date): Acquisition {
   const { financialSummary } = orderFinancialSummary(sale.order, now);
   const receipts = sale.order.installments
     .flatMap((line) => line.allocations)
-    .filter(
-      (row) =>
-        row.amountCents > row.reversals.reduce((sum, reversal) => sum + reversal.amountCents, 0),
-    )
+    .filter((row) => remainingAllocationCents(row) > 0)
     .map((row) => row.paymentEntry)
     .toSorted((left, right) => right.date.getTime() - left.date.getTime());
   const latest = receipts[0];

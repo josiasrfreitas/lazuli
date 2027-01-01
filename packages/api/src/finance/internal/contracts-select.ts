@@ -15,7 +15,7 @@ import {
 
 import { responsibilitySelect, usualTeacherOn } from "../../teachers/responsibility.js";
 import { withoutLeftovers } from "./canceled-leftovers.js";
-import { remainingAllocationCents } from "./payment-net.js";
+import { heldCents, remainingAllocationCents } from "./payment-net.js";
 import { toDateOnlyString } from "./shared.js";
 
 export type ContractListRow = {
@@ -248,10 +248,7 @@ function plannedBookCoverage(
       order.installments.map((line) => ({
         amountCents: line.amountCents,
         waived: line.waivedAt !== null,
-        netPaidCents: line.allocations.reduce(
-          (sum, allocation) => sum + remainingAllocationCents(allocation),
-          0,
-        ),
+        netPaidCents: heldCents(line.allocations),
       })),
     ),
   );

@@ -1,4 +1,5 @@
 import type { Prisma } from "@lazuli/db";
+import { remainingAllocationCents } from "./payment-net.js";
 
 export function studentPaymentWhere(studentId?: string): Prisma.PaymentEntryWhereInput {
   return {
@@ -40,8 +41,8 @@ export function paymentAmounts(row: {
   amountCents: number;
   reversals: { amountCents: number }[];
 }): { reversed: number; available: number } {
-  const reversed = row.reversals.reduce((sum, item) => sum + item.amountCents, 0);
-  return { reversed, available: row.amountCents - reversed };
+  const available = remainingAllocationCents(row);
+  return { reversed: row.amountCents - available, available };
 }
 export const receiptFields = {
   id: true,

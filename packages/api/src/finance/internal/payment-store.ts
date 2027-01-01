@@ -10,6 +10,7 @@ import type { ManualCharges, PaymentCardFee } from "@lazuli/validators";
 import { badRequest } from "../../trpc/errors.js";
 import { releaseLeftovers } from "./canceled-leftovers.js";
 import { assertFeeFitsMethod } from "./card-fee.js";
+import { remainingAllocationCents } from "./payment-net.js";
 import { reconcileAfterPayment } from "./settlement-corrections.js";
 import { moneyBRL, type FinanceDatabase, toDateOnlyString } from "./shared.js";
 
@@ -303,11 +304,7 @@ export async function loadInstallments(
     adjustments: adjustments.filter((adjustment) => adjustment.installmentId === installment.id),
     allocations: allocations
       .filter((allocation) => allocation.installmentId === installment.id)
-      .map((allocation) => ({
-        amountCents:
-          allocation.amountCents -
-          allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
-      })),
+      .map((allocation) => ({ amountCents: remainingAllocationCents(allocation) })),
   }));
 }
 

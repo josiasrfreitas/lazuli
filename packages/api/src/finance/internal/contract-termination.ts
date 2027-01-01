@@ -15,6 +15,7 @@ import { hasEffectiveEnrollment } from "../../students/status-options.js";
 import { setStudentStatus } from "../../students/status.js";
 import { badRequest, notFound } from "../../trpc/errors.js";
 import { loadSettlementItems, settlementLine } from "./settlement-data.js";
+import { heldCents } from "./payment-net.js";
 import { lockInstallments } from "./payment-store.js";
 import { validateTermination, type TerminationTerms } from "./termination-rules.js";
 import { toDateOnly, toDateOnlyString, type FinanceDatabase } from "./shared.js";
@@ -284,13 +285,7 @@ function terminationLines(
         principalCents,
         chargesCents,
         version,
-        paidCents: item.allocations.reduce(
-          (sum, allocation) =>
-            sum +
-            allocation.amountCents -
-            allocation.reversals.reduce((total, reversal) => total + reversal.amountCents, 0),
-          0,
-        ),
+        paidCents: heldCents(item.allocations),
       };
     })
     .filter((line) => line.principalCents > 0 || line.chargesCents > 0);

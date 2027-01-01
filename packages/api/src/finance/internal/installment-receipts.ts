@@ -1,4 +1,5 @@
 import type { FinanceInstallmentRow } from "@lazuli/validators";
+import { remainingAllocationCents } from "./payment-net.js";
 import type { FinanceDatabase } from "./shared.js";
 
 export type InstallmentReceipt = Required<
@@ -33,9 +34,9 @@ export async function readInstallmentReceipts(
     },
   });
   const receipts = new Map<string, { names: Set<string>; hasProof: boolean }>();
-  for (const { installmentId, paymentEntry, amountCents, reversals } of allocations) {
-    if (amountCents <= reversals.reduce((total, reversal) => total + reversal.amountCents, 0))
-      continue;
+  for (const allocation of allocations) {
+    if (remainingAllocationCents(allocation) <= 0) continue;
+    const { installmentId, paymentEntry } = allocation;
     const receipt = receipts.get(installmentId) ?? { names: new Set(), hasProof: false };
     receipt.names.add(paymentEntry.paymentMethod.name);
     receipt.hasProof ||= paymentEntry.proofs.length > 0;
