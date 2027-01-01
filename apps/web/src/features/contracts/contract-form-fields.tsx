@@ -1,8 +1,6 @@
 "use client";
 import { formatMessage } from "../../i18n/format-message";
 import copyPt from "../../i18n/pt";
-import { ContractScholarshipFields } from "./contract-scholarship-fields";
-import { ContractMaterialSection } from "./contract-material-section";
 
 import type { ReactElement } from "react";
 import {
@@ -17,13 +15,10 @@ import {
   TooltipTrigger,
 } from "@lazuli/ui";
 import { Info, UserMinus, UserPlus } from "lucide-react";
-import { formatBRLFromCents } from "~/lib/format";
 import { maskPhoneBR } from "~/lib/masks";
 import { type DocumentInput, IdentityDocuments } from "~/components/identity-documents";
 import type { ContractFields } from "./contract-form-model";
-import { PaymentSection } from "./contract-payment-section";
 import { TextField } from "./contract-text-field";
-import { ContractPayerFields } from "./contract-payer-fields";
 import { ContractSelectedStudent } from "./contract-selected-student";
 import { PartyPicker } from "./party-picker";
 import { InlinePersonFields } from "./contract-person-fields";
@@ -226,18 +221,6 @@ function StudentPartyPicker({ fields, errors, change }: StudentProps): ReactElem
   );
 }
 
-function PartiesSection({ fields, errors, change }: FormProps): ReactElement {
-  const creatingPerson = fields.studentMode === "create" || fields.payerMode === "create";
-  return (
-    <div className="grid min-w-0 gap-3">
-      <FormRow columns={creatingPerson ? 1 : 2}>
-        <ContractStudentField fields={fields} errors={errors} change={change} />
-        <ContractPayerFields fields={fields} errors={errors} change={change} />
-      </FormRow>
-    </div>
-  );
-}
-
 export function TermFields({ fields, errors, change, maskedDates }: FormProps): ReactElement {
   return (
     <>
@@ -376,48 +359,5 @@ export function PunctualityField({
       error={errors.punctualityDiscountPct}
       onChange={(value) => change("punctualityDiscountPct", value)}
     />
-  );
-}
-
-export function ConditionsSection(props: FormProps): ReactElement {
-  const { offer } = props;
-  return (
-    <div className="grid min-w-0 gap-3">
-      <FormRow columns={2}>
-        <TermFields {...props} />
-        <PriceFields {...props} />
-      </FormRow>
-      <PunctualityField {...props} />
-      {props.allowEnrollmentFee !== false && <EnrollmentFeeField {...props} />}
-      {!props.separateScholarship && <ContractScholarshipFields {...props} />}
-      {offer && (
-        <details className="text-caption text-muted-foreground">
-          <summary className="cursor-pointer">{copyPt.financialConditionsOfTheSchool}</summary>
-          <p className="mt-2">
-            {copyPt.reference} {formatBRLFromCents(offer.tuitionCeilingCents)}{" "}
-            {copyPt.bulletMaximumDiscount} {offer.maximumDiscountPct.toLocaleString("pt-BR")}
-            {copyPt.percentPunctuality}{" "}
-            {(props.fields.scholarshipMode === "NONE"
-              ? (offer.punctualityDiscountPct ?? 0)
-              : 0
-            ).toLocaleString("pt-BR")}
-            {copyPt.percentInterest} {(offer.interestRatePctMonthly ?? 0).toLocaleString("pt-BR")}
-            {copyPt.percentPerMonthProratedDay30MonthTerminationFee}{" "}
-            {(offer.cancellationFeePct ?? 0).toLocaleString("pt-BR")}%
-          </p>
-        </details>
-      )}
-    </div>
-  );
-}
-
-export function ContractFormFields(props: FormProps): ReactElement {
-  return (
-    <>
-      <PartiesSection {...props} />
-      <ConditionsSection {...props} />
-      <ContractMaterialSection {...props} required />
-      <PaymentSection {...props} />
-    </>
   );
 }
