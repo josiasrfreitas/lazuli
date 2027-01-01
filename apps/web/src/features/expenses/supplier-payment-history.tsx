@@ -20,7 +20,7 @@ import {
   AllocationList,
   type HistoricalPayment,
 } from "./supplier-payment-reversal";
-import type { Payable } from "./supplier-payment-dialog";
+import type { Payable } from "./use-supplier-payment-registration";
 
 export function SupplierPaymentHistory({ row }: { row: Payable }): ReactElement {
   const [open, setOpen] = useState(false);
