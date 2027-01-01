@@ -98,7 +98,7 @@ export {
   priceAfterDiscountCents,
   punctualityDiscountOnPayment,
 } from "./monthly-contract.js";
-export { averageInstallment, splitPrincipal } from "./installment-amounts.js";
+export { averageInstallment, splitPrincipal, tuitionFloorCents } from "./installment-amounts.js";
 export type { ContractWarning, MonthlyContractTerms } from "./monthly-contract.js";
 
 export {

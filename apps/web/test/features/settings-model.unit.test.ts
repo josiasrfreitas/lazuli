@@ -73,3 +73,10 @@ void it("rejects invalid rates and cash prices", () => {
     errors: { tuitionCeilingCents: "A mensalidade deve ser maior que zero." },
   });
 });
+
+void it("shows the exact tuition floor for a fractional discount", () => {
+  assert.equal(
+    floorLabel({ ...fields, tuitionCeilingCents: "2350,00", maximumDiscountPct: "8,04" }),
+    "R$2.161,06",
+  );
+});

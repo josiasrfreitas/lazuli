@@ -1,5 +1,9 @@
 import { addCalendarMonths } from "./civil-date.js";
-import { splitPrincipal } from "./installment-amounts.js";
+import {
+  priceAfterDiscountCents,
+  splitPrincipal,
+  tuitionFloorCents,
+} from "./installment-amounts.js";
 
 export type MonthlyContractTerms = {
   startsOn: string;
@@ -30,8 +34,6 @@ export type ContractWarning = {
 };
 
 const MAX_INSTALLMENT_COUNT = 120;
-const PERCENT_UNITS = 1_000_000;
-const PERCENT_TO_UNITS = 10_000;
 const DAY_START = 8;
 const DAY_END = 10;
 const MONTHS_PER_YEAR = 12;
@@ -81,12 +83,7 @@ export function nearestContractUnits(
   return Math.max(1, Math.round((lower + fraction) / monthsPerUnit));
 }
 
-/** Percentages have at most four decimal places. Integer units avoid float-cent drift. */
-export function priceAfterDiscountCents(amountCents: number, discountPct: number): number {
-  const discountUnits = BigInt(Math.round(discountPct * PERCENT_TO_UNITS));
-  const numerator = BigInt(amountCents) * (BigInt(PERCENT_UNITS) - discountUnits);
-  return Number((numerator + BigInt(PERCENT_UNITS / 2)) / BigInt(PERCENT_UNITS));
-}
+export { priceAfterDiscountCents } from "./installment-amounts.js";
 
 /** Discount is earned only when cumulative payments settle the on-time price by the due date. */
 export function punctualityDiscountOnPayment(input: {
@@ -137,10 +134,7 @@ export function previewMonthlyContract(terms: MonthlyContractTerms): {
   const principalAmountCents = terms.durationMonths * chargedMonthlyCents;
   if (principalAmountCents > 0 && principalAmountCents < installmentCount)
     throw new Error("Cada parcela deve ter pelo menos um centavo.");
-  const numerator =
-    BigInt(terms.tuitionCeilingCents) *
-    BigInt(PERCENT_UNITS - Math.round(terms.maximumDiscountPct * PERCENT_TO_UNITS));
-  const floorCents = Number((numerator + BigInt(PERCENT_UNITS - 1)) / BigInt(PERCENT_UNITS));
+  const floorCents = tuitionFloorCents(terms.tuitionCeilingCents, terms.maximumDiscountPct);
   const onTimeMonthlyCents = priceAfterDiscountCents(
     chargedMonthlyCents,
     scholarshipPct > 0 ? 0 : terms.punctualityDiscountPct,
