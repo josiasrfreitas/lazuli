@@ -101,7 +101,10 @@ const entry = (name: Name): Case => CASES[name];
 type Receipt = { paymentEntryId: string; allocationId: string };
 type Books = { ids: Record<Name, string>; receipts: Record<Name, Receipt> };
 
-async function reverse({ tx }: Scene, receipt: Receipt, reversal: Reversal): Promise<void> {
+async function reverse(
+  { tx }: Scene,
+  { receipt, ...reversal }: Reversal & { receipt: Receipt },
+): Promise<void> {
   const commandId = randomUUID();
   await tx.paymentReversal.create({
     data: {
@@ -158,13 +161,12 @@ async function book(scene: Scene): Promise<Books> {
       ...(credit && { creditFromId: ids.untouched }),
     };
     const shared = credit ? receipts.untouched : undefined;
-    const paymentEntryId =
-      shared?.paymentEntryId ??
-      (
-        await tx.paymentEntry.create({
-          data: { payerId, date: new Date("2026-01-05"), method: "PIX", amountCents: paid },
-        })
-      ).id;
+    const entered =
+      shared ??
+      (await tx.paymentEntry.create({
+        data: { payerId, date: new Date("2026-01-05"), method: "PIX", amountCents: paid },
+      }));
+    const paymentEntryId = "paymentEntryId" in entered ? entered.paymentEntryId : entered.id;
     if (shared)
       await tx.paymentEntry.update({
         where: { id: paymentEntryId },
@@ -175,7 +177,7 @@ async function book(scene: Scene): Promise<Books> {
     });
     const receipt = { paymentEntryId, allocationId };
     receipts[name] = receipt;
-    for (const reversal of reversals) await reverse(scene, receipt, reversal);
+    for (const reversal of reversals) await reverse(scene, { receipt, ...reversal });
     if (waived)
       await tx.installment.update({
         where: { id: ids[name] },
@@ -268,9 +270,9 @@ void test("a settled charge names only the receipts that still hold money", asyn
       return list.rows.find((row) => row.installmentId === installmentId)?.paymentMethodNames;
     };
     const wrong = await receive(scene, { installmentId, on: "2026-01-06", method: "CASH" });
-    await reverse(scene, wrong, { kind: "CANCELLATION", cents: 3_999 });
+    await reverse(scene, { receipt: wrong, kind: "CANCELLATION", cents: 3_999 });
     assert.deepEqual(await named(), ["Dinheiro", "Pix"]);
-    await reverse(scene, wrong, { kind: "CANCELLATION", cents: 1 });
+    await reverse(scene, { receipt: wrong, kind: "CANCELLATION", cents: 1 });
     assert.deepEqual(await named(), ["Pix"]);
   });
 });
@@ -334,8 +336,8 @@ void test("the late fee is suggested only while something is owed", async () => 
 void test("a charge outside a contract takes what is owed and not a cent more", async () => {
   await booked(async ({ tx, service, orderId, payerId }, { ids }) => {
     await tx.order.update({ where: { id: orderId }, data: { contractId: null, payerId } });
-    const pay = async (name: Name, amountCents: number): Promise<unknown> =>
-      service.registerPayment({
+    const pay = async (name: Name, amountCents: number): Promise<void> => {
+      await service.registerPayment({
         commandId: randomUUID(),
         payerId,
         date: new Date(TODAY),
@@ -343,6 +345,7 @@ void test("a charge outside a contract takes what is owed and not a cent more", 
         amountCents,
         allocations: [{ installmentId: ids[name], amountCents }],
       });
+    };
     for (const name of NAMES.filter((key) => isOpen(entry(key)))) {
       const { owed } = entry(name);
       await assert.rejects(pay(name, owed + 1), /saldo/iu, name);
@@ -400,7 +403,7 @@ void test("the last receipt of a book is the last one that still holds money", a
     });
     const installmentId = order.installments[0]!.id;
     const { studentId } = await tx.contract.findUniqueOrThrow({ where: { id: contractId } });
-    const told = async (): Promise<unknown[]> => {
+    const told = async (): Promise<[number, { date: string; method: string } | null][]> => {
       const { acquisitions } = await service.studentMaterials({ studentId, now: NOW });
       return acquisitions.map(({ balanceCents, lastReceipt }) => [balanceCents, lastReceipt]);
     };
@@ -408,11 +411,11 @@ void test("the last receipt of a book is the last one that still holds money", a
     const last = await receive(scene, { installmentId, on: "2026-01-05", method: "CASH" });
     const lastTold = { date: "2026-01-05", method: "Dinheiro" };
     assert.deepEqual(await told(), [[2_000, lastTold]]);
-    await reverse(scene, last, { kind: "CANCELLATION", cents: 3_999 });
+    await reverse(scene, { receipt: last, kind: "CANCELLATION", cents: 3_999 });
     assert.deepEqual(await told(), [[5_999, lastTold]]);
-    await reverse(scene, last, { kind: "CANCELLATION", cents: 1 });
+    await reverse(scene, { receipt: last, kind: "CANCELLATION", cents: 1 });
     assert.deepEqual(await told(), [[6_000, { date: "2025-12-20", method: "Pix" }]]);
-    await reverse(scene, first, { kind: "REFUND", cents: 4_000, on: "2026-02-15" });
+    await reverse(scene, { receipt: first, kind: "REFUND", cents: 4_000, on: "2026-02-15" });
     assert.deepEqual(await told(), [[PRICE, null]]);
   });
 });
