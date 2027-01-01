@@ -60,7 +60,8 @@ function useUndoTermination({ contractId, kind, onClose }: UndoProps): UndoState
     // Undoing rereads the contract, which by then has nothing left to undo.
     failure: undo.isPending ? undefined : failure,
     undo: (reason) => {
-      if (ready && !undo.isPending) undo.mutate({ contractId, reason });
+      if (!review.data || !ready || undo.isPending) return;
+      undo.mutate({ contractId, terminationId: review.data.terminationId, reason });
     },
     check: () => {
       undo.reset();

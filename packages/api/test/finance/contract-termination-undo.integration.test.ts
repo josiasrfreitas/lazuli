@@ -51,8 +51,19 @@ async function outstanding({ tx, school }: Scene): Promise<number> {
   return summary.outstandingCents;
 }
 
-function undo({ tx, school }: Scene): ReturnType<ReturnType<typeof finance>["undoTermination"]> {
-  return finance(tx, school.actorId).undoTermination({ contractId: school.contractId }, LATER);
+/** As if whoever undoes had just reviewed the ending the contract has now. */
+async function undo({
+  tx,
+  school,
+}: Scene): ReturnType<ReturnType<typeof finance>["undoTermination"]> {
+  const { contractId } = school;
+  const { terminationCommandId } = await tx.contract.findUniqueOrThrow({
+    where: { id: contractId },
+  });
+  return finance(tx, school.actorId).undoTermination(
+    { contractId, terminationId: terminationCommandId ?? randomUUID() },
+    LATER,
+  );
 }
 
 async function statusOf({ tx, school }: Scene): Promise<string> {
@@ -449,5 +460,39 @@ void test("after a conflict, the review and the student's summary are already up
     assert.notEqual(fresh.version, stale.version);
     assert.equal(await outstanding(scene), before - 30_000);
     await terminate(scene, { version: fresh.version });
+  });
+});
+
+void test("an undo reviewed for one termination never takes back a later one", async () => {
+  await rolledBack(async (tx) => {
+    const school = await siblingsFixture(tx);
+    const scene = { tx, school };
+    const { contractId } = school;
+    const service = finance(tx, school.actorId);
+    await terminate(scene, { feeCents: 5_000 });
+    const reviewed = await service.reviewTerminationUndo(contractId, LATER);
+    // In another session the first one is undone and the contract ends again, on purpose.
+    await undo(scene);
+    await terminate(scene, { feeCents: 7_000, reason: "Agora a saída é de verdade" });
+    const books = async (): Promise<object> => ({
+      contract: await tx.contract.findUniqueOrThrow({ where: { id: contractId } }),
+      orders: await tx.order.findMany({
+        where: { OR: [{ contractId }, { payerId: school.payerId }] },
+        include: { installments: { where: { deletedAt: {} }, orderBy: { id: "asc" } } },
+        orderBy: { id: "asc" },
+      }),
+      enrollment: await tx.enrollment.findUniqueOrThrow({ where: { id: school.enrollmentId } }),
+      status: await statusOf(scene),
+    });
+    const before = await books();
+    await assert.rejects(
+      service.undoTermination({ contractId, terminationId: reviewed.terminationId }, LATER),
+      /já foi desfeito e o contrato foi encerrado de novo/u,
+    );
+    assert.deepEqual(await books(), before);
+    // Reviewed again, the one that stands is the one undone.
+    const { terminationId } = await service.reviewTerminationUndo(contractId, LATER);
+    const undone = await service.undoTermination({ contractId, terminationId }, LATER);
+    assert.equal(undone.settlementCents, reviewed.settlementCents + 2_000);
   });
 });

@@ -251,6 +251,7 @@ void test("two open contracts are both ended, one at a time", () => {
 void test("undoing says what comes back, or what to do before it can", () => {
   const review: Parameters<typeof UndoConsequences>[0]["review"] = {
     contractId: id(9),
+    terminationId: id(6),
     studentId: id(8),
     studentName: "Aluno Exemplo",
     kind: "WITHDRAWAL",

@@ -57,6 +57,8 @@ export const contractTerminationConfirmSchema = z
 export const contractTerminationUndoSchema = z
   .object({
     contractId: z.string().uuid(),
+    /** The ending that was reviewed, so a later one of the same contract is never undone for it. */
+    terminationId: z.string().uuid(),
     reason: z.string().trim().max(MAX_REASON_LENGTH).optional(),
   })
   .strict();
