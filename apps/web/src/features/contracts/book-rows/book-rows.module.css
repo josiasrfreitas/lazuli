@@ -107,6 +107,8 @@
 }
 
 .summary {
+  height: auto;
+  min-height: 2.375rem;
   margin-left: -0.625rem;
   padding-inline: 0.625rem;
 }
@@ -129,10 +131,8 @@
   white-space: nowrap;
 }
 
+/* Wraps instead of cutting: the end of the line is where the last installment differs. */
 .summary small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--muted-foreground);
   font-size: var(--lz-text-caption);
 }
