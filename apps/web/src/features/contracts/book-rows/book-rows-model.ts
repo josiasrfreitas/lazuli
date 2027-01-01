@@ -263,10 +263,15 @@ export function splitLabel(
     );
   return custom
     ? formatMessage(copyPt.formatOfDifferentAmounts, lines.length)
-    : installmentsLabel(lines.length, {
-        installmentCents: lines[0]?.netCents ?? 0,
-        lastInstallmentCents: lines.at(-1)?.netCents ?? 0,
-      });
+    : evenSplitLabel(lines);
+}
+
+/** An even split leaves the odd cents in the last installment. */
+function evenSplitLabel(lines: readonly ScheduleLineView[]): string {
+  return installmentsLabel(lines.length, {
+    installmentCents: lines[0]?.netCents ?? 0,
+    lastInstallmentCents: lines.at(-1)?.netCents ?? 0,
+  });
 }
 
 export function parseBooks(serialized: string | undefined): ContractBook[] {

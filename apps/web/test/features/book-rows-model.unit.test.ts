@@ -31,6 +31,11 @@ const prices: BookPrices = {
 };
 const period = { startsOn: "2026-12-15", endsOn: "2027-12-15", firstDueDate: "2027-01-15" };
 const view = (book: ContractBook): BookView => bookView(book, { prices, period });
+const split = (priceCents: number, count: number): string =>
+  splitLabel(view(withInstallments(withBookPrice(suggested(), priceCents), count)), []).replaceAll(
+    "\u00A0",
+    " ",
+  );
 
 function suggested(): ContractBook {
   const [book] = suggestedBooks(adult.id, { stages: [adult, child], prices });
@@ -64,11 +69,6 @@ void it("splits the price in monthly installments that add up to the whole", () 
 });
 
 void it("says the last installment apart when it keeps the odd cents", () => {
-  const split = (priceCents: number, count: number): string =>
-    splitLabel(
-      view(withInstallments(withBookPrice(suggested(), priceCents), count)),
-      undefined,
-    ).replaceAll("\u00A0", " ");
   assert.equal(split(60_001, 2), "1 × R$ 300,00 + 1 × R$ 300,01");
   assert.equal(split(10_001, 3), "2 × R$ 33,33 + 1 × R$ 33,35");
   assert.equal(split(60_000, 2), "2 × R$ 300,00");
