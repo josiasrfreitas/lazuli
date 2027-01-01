@@ -47,6 +47,7 @@ async function items({ actor, tx, now }: ReadContext): Promise<PendingItem[]> {
   for (const kind of visibleGroups(actor)) {
     const group = await readHomePending(tx, {
       kind,
+      staffUserId: actor.id,
       now,
       period: "all",
       page: 1,

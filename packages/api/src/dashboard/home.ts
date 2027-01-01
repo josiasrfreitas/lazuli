@@ -68,7 +68,7 @@ export async function readAdminHome({
   const [groups, agenda, audience, school, leadConversion] = await Promise.all([
     withCheckpoint(requestLogger, {
       checkpoint: "home_groups",
-      action: () => readHomeGroups(database, { now, kinds }),
+      action: () => readHomeGroups(database, { now, kinds, staffUserId: staffUser.id }),
     }),
     withCheckpoint(requestLogger, {
       checkpoint: "home_agenda",
@@ -105,13 +105,18 @@ export async function readAdminHome({
 
 function readHomeGroups(
   database: Context["db"],
-  { now, kinds }: { now: Date; kinds: readonly (typeof HOME_GROUPS)[number][] },
+  {
+    now,
+    kinds,
+    staffUserId,
+  }: { now: Date; kinds: readonly (typeof HOME_GROUPS)[number][]; staffUserId: string },
 ): Promise<Awaited<ReturnType<typeof readHomePending>>[]> {
   return Promise.all(
     kinds.map(async (kind) => {
       const records = kind === "lessons" || kind === "appointments";
       const group = await readHomePending(database, {
         kind,
+        staffUserId,
         now,
         page: 1,
         pageSize: HOME_PREVIEW_SIZE,
@@ -120,6 +125,7 @@ function readHomeGroups(
       if (!records) return group;
       const history = await readHomePending(database, {
         kind,
+        staffUserId,
         now,
         page: 1,
         pageSize: 1,

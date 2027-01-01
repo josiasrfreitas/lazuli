@@ -88,8 +88,8 @@ try {
   );
   writeStatus(`Frequência: ${attendance.map((row) => `${row.status}: ${row._count}`).join(" · ")}`);
   const [registration, materials, lessons] = await Promise.all([
-    readHomePending(database, { kind: "documents", page: 1, now }),
-    readHomePending(database, { kind: "materials", page: 1, now }),
+    readHomePending(database, { kind: "documents", staffUserId: admin.id, page: 1, now }),
+    readHomePending(database, { kind: "materials", staffUserId: admin.id, page: 1, now }),
     readPendingLessonSummaries(database, now),
   ]);
   writeStatus(
